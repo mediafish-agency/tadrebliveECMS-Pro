@@ -9,8 +9,8 @@
  *    body the global parsers skip the request (body-parser sees it finished). Any other content type, an oversized or
  *    malformed body is answered `400 card_invalid` / `wallet_phone` / `413` with a FIXED text, at once: the parser's
  *    error (which quotes the body) is dropped, never logged, never echoed;
- *  - cartNoStore: `Cache-Control: no-store` + `Pragma: no-cache` on every `/api/subscription/orders*` and
- *    `/api/subscription/saved-cards*` answer, errors included;
+ *  - cartNoStore: `Cache-Control: no-store` + `Pragma: no-cache` on every `/api/subscription*` answer (review 2: the
+ *    view, billing, renewal, change / change/quote besides the cart's orders and saved cards), errors included;
  *  - PaymentPathError: what an unexpected failure in the payment path becomes — a fixed 503 `billing_unavailable`
  *    whose message never carries the original error's (which might quote an input); only the error's class is logged.
  */
@@ -24,8 +24,10 @@ import { BILLING_MESSAGES } from '../errors.js';
  * global parser, which keeps a rawBody copy), on a path whose repeated slashes are collapsed (pathOf).
  */
 export const CARD_PATH_RE = /^\/api\/subscription\/orders\/[^/?#]+\/pay\/(?:card(?:\/add)?|wallet)\/?$/i;
-/** Every cart route (no-store). */
-export const CART_PATH_RE = /^\/api\/subscription\/(?:orders|saved-cards)(?:[/?#]|$)/i;
+/** Every cart route: the orders, the saved cards and (Phase 10) the mid-period change and its quote. */
+export const CART_PATH_RE = /^\/api\/subscription\/(?:orders|saved-cards|change)(?:[/?#]|$)/i;
+/** Review 2: every route of the center's subscription (the owner's view, billing, renewal, the cart): no-store. */
+export const SUBSCRIPTION_PATH_RE = /^\/api\/subscription(?:[/?#]|$)/i;
 
 const pathOf = (req: Request): string => ((req.originalUrl ?? req.url ?? '').split('?')[0] ?? '').replace(/\/{2,}/g, '/');
 
@@ -52,7 +54,8 @@ export function cardBodyParser(req: Request, res: Response, next: NextFunction):
 }
 
 export function cartNoStore(req: Request, res: Response, next: NextFunction): void {
-  if (CART_PATH_RE.test(pathOf(req))) res.set({ 'cache-control': 'no-store', pragma: 'no-cache' });
+  const path = pathOf(req);
+  if (CART_PATH_RE.test(path) || SUBSCRIPTION_PATH_RE.test(path)) res.set({ 'cache-control': 'no-store', pragma: 'no-cache' });
   next();
 }
 
