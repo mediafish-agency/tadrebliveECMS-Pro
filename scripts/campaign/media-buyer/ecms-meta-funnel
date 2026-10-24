@@ -1,0 +1,3 @@
+#!/bin/sh
+# The Meta campaign's signup funnel (read-only aggregates) for the media-buyer Claude session; takes no arguments.
+exec /usr/bin/node --env-file=/etc/ecms/api.env /usr/local/lib/ecms-meta-funnel/funnel.mjs

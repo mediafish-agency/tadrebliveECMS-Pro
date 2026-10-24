@@ -1,0 +1,46 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(/usr/local/sbin/ecms-meta-funnel)",
+      "Read(//root/ecms-media-buyer/**)",
+      "Edit(//root/ecms-media-buyer/log.md)",
+      "Write(//root/ecms-media-buyer/log.md)",
+      "CronCreate",
+      "CronList",
+      "CronDelete",
+      "PushNotification",
+      "mcp__claude_ai_meta__ads_get_ad_entities",
+      "mcp__claude_ai_meta__ads_get_field_context",
+      "mcp__claude_ai_meta__ads_get_ad_accounts",
+      "mcp__claude_ai_meta__ads_get_dataset_stats",
+      "mcp__claude_ai_meta__ads_get_dataset_quality",
+      "mcp__claude_ai_meta__ads_get_dataset_details",
+      "mcp__claude_ai_meta__ads_get_ad_preview",
+      "mcp__claude_ai_meta__ads_get_creatives",
+      "mcp__claude_ai_meta__ads_get_errors",
+      "mcp__claude_ai_meta__ads_get_opportunity_score",
+      "mcp__claude_ai_meta__ads_account_get_activity_logs",
+      "mcp__claude_ai_meta__ads_insights_performance_trend",
+      "mcp__claude_ai_meta__ads_insights_anomaly_signal",
+      "mcp__claude_ai_meta__ads_insights_performance_vs_peers",
+      "mcp__claude_ai_meta__ads_insights_auction_ranking_benchmarks",
+      "mcp__claude_ai_meta__ads_insights_industry_benchmark",
+      "mcp__claude_ai_meta__ads_get_help_article",
+      "mcp__claude_ai_meta__ads_update_entity"
+    ],
+    "deny": [
+      "mcp__claude_ai_meta__ads_activate_entity",
+      "Read(//etc/**)",
+      "Read(//srv/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__claude_ai_meta__ads_update_entity",
+        "hooks": [{ "type": "command", "command": "/usr/bin/node /root/ecms-media-buyer/guard.mjs" }]
+      }
+    ]
+  }
+}

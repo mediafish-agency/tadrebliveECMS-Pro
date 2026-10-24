@@ -1344,17 +1344,37 @@ to 250 EGP.
   the ads. Fix it before any raise.
 - **Month 2:** retargeting (M-R1–M-R4) and a 1% lookalike of `done` signups once ≥ 100 exist (§8.2–8.3).
 
-**Daily check (Claude, about 10:07 Cairo):**
-1. Meta: spend, impressions, link clicks, landing page views and CompleteRegistration per ad.
-2. The funnel query below.
-3. Apply the rules.
-4. Add a row to the log below.
-5. Report to the owner.
+**The media buyer runs on the VPS, around the clock (since 2026-10-24 20:30, owner: «use cloude session on VPS 162.243.84.124 it work 24 hourse»).**
+It is a Claude Code session in tmux `ads`, started by `ecms-media-buyer.service` at boot and restarted by `run.sh` when
+it exits. The owner reads it and talks to it through Remote Control (the Claude app, session «ECMS media buyer»).
 
-The check runs as a session cron, which lasts 7 days and must then be renewed.
+| Part | Where on the VPS | In this repo (`scripts/campaign/media-buyer/`) |
+|---|---|---|
+| Brief and rules (this section) | `/root/ecms-media-buyer/CLAUDE.md` | `CLAUDE.md` |
+| Permissions: the read-only Meta tools, `ads_update_entity` and one shell command; nothing else (`dontAsk`) | `/root/ecms-media-buyer/.claude/settings.json` | `settings.json` |
+| Hook on `ads_update_entity`: allows only pausing an ad, or the campaign's lifetime budget ≤ 40,000 EGP | `/root/ecms-media-buyer/guard.mjs` | `guard.mjs` |
+| Signup funnel: read-only JSON (`/etc/ecms/api.env`); per ad and per day, counts of started, verified, done and paid | `/usr/local/sbin/ecms-meta-funnel` → `/usr/local/lib/ecms-meta-funnel/funnel.mjs` | `ecms-meta-funnel`, `funnel.mjs` |
+| Service and loop | `/etc/systemd/system/ecms-media-buyer.service`, `/root/ecms-media-buyer/run.sh` | `ecms-media-buyer.service`, `run.sh` |
+| Daily log | `/root/ecms-media-buyer/log.md` | — |
+
+**Its schedule:**
+- On start (including after a reboot), it creates the daily 10:07 job and runs one check.
+- Every daily run deletes and re-creates the job, which resets the 7-day limit on scheduled jobs.
+
+**Its daily check:**
+1. Meta: spend, impressions, link clicks, landing page views and CompleteRegistration, per ad.
+2. The funnel script.
+3. Apply the rules.
+4. Add a row to `log.md`.
+5. Report in the session, with a push notification when it took an action or something needs attention.
+
+**Admin:**
+- Look in: `ssh root@162.243.84.124`, then `tmux attach -t ads`; detach with Ctrl-b d.
+- Stop: `systemctl stop ecms-media-buyer`.
+- Raise the ceiling: `CEILING` in `guard.mjs` and the 40,000 in `CLAUDE.md`.
 
 ```sql
--- read-only, aggregates only: sudo -u postgres psql -X -q -d ecms_platform -f - on the DB server
+-- the same counts by hand (read-only, aggregates only): sudo -u postgres psql -X -q -d ecms_platform -f - on the DB server
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '10s';
 select coalesce(utm->>'content','(none)') as ad, count(*) as started,
@@ -1382,3 +1402,4 @@ levers matter as much as budget:
 | When (Cairo) | Spend EGP | Impr. | Link clicks | Signups s / v / d | Meta CR | EGP per done | Action |
 |---|---|---|---|---|---|---|---|
 | 2026-10-24 20:20 | 0 (reports lag) | 0 | 0 | 2 / 2 / 0 | 0 | — | none (learning) |
+| 2026-10-24 20:31 | 128 | 1,608 | 15 | 2 / 2 / 1 | 0 | 128 | none (watch-only); 6 of 24 ads delivering; the log continues on the VPS (`log.md`) |

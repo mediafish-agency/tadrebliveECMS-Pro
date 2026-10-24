@@ -1,0 +1,15 @@
+[Unit]
+Description=ECMS Pro Meta media buyer (Claude Code in tmux «ads», Remote Control)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=HOME=/root
+WorkingDirectory=/root/ecms-media-buyer
+ExecStart=/usr/bin/tmux new-session -d -s ads -x 220 -y 50 /root/ecms-media-buyer/run.sh
+ExecStop=/usr/bin/tmux kill-session -t ads
+
+[Install]
+WantedBy=multi-user.target
