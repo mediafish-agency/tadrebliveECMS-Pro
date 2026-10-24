@@ -2149,7 +2149,7 @@ disk, the API's p95). `TRANSCODE_THREADS` (1) stays 1 under `CPUQuota=100%` (S4)
 | **a day** | **≈ 5 lecture-hours (4.8–6.6), less whenever the guard rails pause for the API** — night only (`TRANSCODE_DAY_DUTY=0`): ≈ 2.6–3.6 |
 | memory while encoding | the worker's cgroup ≤ 700 MB (ffmpeg ≈ 250–310 MB RSS + node ≈ 60 MB + page cache); MemAvailable ≈ 1 GB left on the 1962 MiB box with the API (installed unit: 650M max), ecms-site and Caddy |
 | disk per job | the source + one clear rendition (S4: 0.65 GB per lecture-hour for the whole ladder); the source goes after the last encode |
-| **the storage estimate** (the second Phase 10 review, F2: `@ecms/shared` LRN_LADDER_MEASURED_KBPS × LRN_VIDEO_ESTIMATE_SAFETY) | S4's measured output per rendition — 720p 364 MB/h ≈ 810 kbit/s, 480p 171 ≈ 380, 360p 109 ≈ 240; 1080p not measured: 720p's share of its maxrate (0.43) × 1080p's ≈ 1,550 — × 1.5 = 2,145 kbit/s ≈ **0.97 GB per lecture-hour** (with 1080p 4,470 ≈ 2.0 GB); the bound (maxrate) is 3,527 ≈ 1.59 GB (7,264 ≈ 3.27 GB). An upload is refused only when the room left is below the estimate; it then holds min(bound, room). **Recalibrate both constants from §16.4's real lecture** (a seed-free code change: saas-plans.ts) |
+| **the storage estimate** (the second Phase 10 review, F2: `@ecms/shared` LRN_LADDER_MEASURED_KBPS × LRN_VIDEO_ESTIMATE_SAFETY) | S4's measured output per rendition — 720p 364 MB/h ≈ 810 kbit/s, 480p 171 ≈ 380, 360p 109 ≈ 240; 1080p not measured: 720p's share of its maxrate (0.43) × 1080p's ≈ 1,550 — × 1.5 = 2,145 kbit/s ≈ **0.97 GB per lecture-hour** (with 1080p 4,470 ≈ 2.0 GB); the bound (maxrate) is 3,527 ≈ 1.59 GB (7,264 ≈ 3.27 GB). An upload is refused only when the room left is below the estimate; it then holds min(bound, room) — so one video may hold all the room left until its conversion completes: other uploads are refused meanwhile, the 409 naming the bytes videos hold (Q1, `videoReserved`; the page: «مساحة محجوزة لفيديوهات قيد المعالجة…»). A retry fits by the same rule, its original free (as once processing starts) and no 1080p below a 1080p source (Q1). **Recalibrate both constants from §16.4's real lecture** (a seed-free code change: saas-plans.ts) |
 
 A center uploading more than that a day waits; a queue older than 24 h is the console's «قائمة المعالجة طويلة» —
 the signal for a CPU-optimized droplet running the same release (§5.8 «Moving it later» of the plan) or the resize.
@@ -2164,7 +2164,8 @@ the signal for a CPU-optimized droplet running the same release (§5.8 «Moving 
 - **A video fails again and again:** the console's job row (`failure`, `last_error`); `journalctl -u ecms-transcode`
   around it (`ffmpeg failed` lines carry ffmpeg's last error, never a path or URL). `storage_full` (F2) is not the worker's:
   the center's learning storage could not hold the renditions at the probe — its original is kept 7 days; the owner adds
-  a pack or deletes files, then «إعادة المحاولة» (the API re-reserves; 409 learn_quota_exceeded while it does not fit).
+  a pack or deletes files, then «إعادة المحاولة» (the API re-reserves; 409 learn_quota_exceeded while it does not fit —
+  Q1: no stricter than the upload: the original free, the ladder of the height the probe kept with its refusal).
 - **Ops alert `learning_storage_overshoot`** (subject `t:<id>`; {mediaId, bytes, reserved, used, limit}): a video's
   renditions came out larger than its reservation — it completed (nothing is deleted, playback works); the center may be
   over its limit (its uploads are refused until space frees). Several of them mean the estimate (§16.7) is too low for

@@ -77,7 +77,7 @@ export class PortalMeController {
   @Get('sessions')
   sessions(): Promise<PortalSessionDto[]> {
     const p = currentPortal();
-    return sessionDtos(tdb(), p.identityId, p.familyId, new Date());
+    return sessionDtos(tdb(), p.identityId, p.familyId, new Date(), ctx().lang);
   }
 
   /**

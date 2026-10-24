@@ -285,7 +285,11 @@ This chapter is what the site, the help center and support **say**; the code's r
   converted size: the quality ladder's upper bound × its duration, or the room left when that is smaller — refused only
   when the room is below the measured size of such a video × 1.5 (docs/OPS.md §16.7). At the end the real size counts;
   a conversion larger than its reservation still completes (nothing is deleted), ops are alerted, and uploads wait for
-  space. A retry reserves again (refused with «امتلأت مساحة التعلّم» when it does not fit).
+  space. A retry reserves again, no stricter than the upload (Q1): its original free, as once its processing starts
+  (however old the upload), and no 1080p rendition below a 1080p source (the probe's height, kept with a `storage_full`
+  refusal too); refused with «امتلأت مساحة التعلّم» when it does not fit. One admitted video may hold all the room left
+  until its conversion completes (days, with night-only processing): an upload refused meanwhile says so — «مساحة
+  محجوزة لفيديوهات قيد المعالجة: {{size}}، وتُحرَّر عند اكتمالها.» (the 409's `videoReserved`).
 - **Over the limit** (packs removed, a lower override): nothing is deleted and playback continues; a new upload is
   refused (409 `learn_quota_exceeded`, «امتلأت مساحة التعلّم»), with «زيادة المساحة» for the owner and «اطلب من مالك
   المركز» for the staff. On the Basic plan (or its grace) the owner is offered «ترقية إلى باقة التعلّم وزيادة المساحة»
@@ -353,4 +357,7 @@ This chapter is what the site, the help center and support **say**; the code's r
   «اشتراك المركز».
 - **«Uploads are refused after I removed packs.»** The files are over the new limit: nothing is deleted; add a pack
   again, or delete files you no longer need.
+- **«A PDF is refused although my files are far from full.»** A video being uploaded or processed holds room for its
+  converted size (the room left, at most its upper bound) until its conversion completes; the refusal names it
+  («مساحة محجوزة لفيديوهات قيد المعالجة»). Wait for the conversion (the real, smaller size then counts) or add a pack.
 

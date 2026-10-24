@@ -1,12 +1,13 @@
 /**
  * What the portal keeps about a device (A6): a readable label for «الأجهزة» («Chrome على Android»), and HMACs of the
  * user agent and the address (portal_sessions.ua_hash / ip_hash) — never the raw strings. The label names a browser
- * family and an operating system only (no versions, no model), in the language of the sign-in.
+ * family and an operating system only (no versions, no model), stored in the language of the sign-in; every reader gets
+ * it in their own (Q1: @ecms/shared localizeDeviceLabel, in the DTOs and again on the web).
  */
-import { PORTAL_LIMITS, type Lang } from '@ecms/shared';
+import { PORTAL_LIMITS, formatDeviceLabel, type DeviceBrowser, type DeviceSystem, type Lang } from '@ecms/shared';
 import { derivedKey, hmacHex, ipHash } from '../../commerce/common/keys.js';
 
-const BROWSERS: [RegExp, string][] = [
+const BROWSERS: [RegExp, DeviceBrowser][] = [
   [/SamsungBrowser\//i, 'Samsung Internet'],
   [/\bEdg(?:e|A|iOS)?\//i, 'Edge'],
   [/\bOPR\/|\bOpera\b/i, 'Opera'],
@@ -15,7 +16,7 @@ const BROWSERS: [RegExp, string][] = [
   [/\bVersion\/[\d.]+.*\bSafari\//i, 'Safari'],
 ];
 
-const SYSTEMS: [RegExp, string][] = [
+const SYSTEMS: [RegExp, DeviceSystem][] = [
   [/\biPhone\b/i, 'iPhone'],
   [/\biPad\b/i, 'iPad'],
   [/\bAndroid\b/i, 'Android'],
@@ -25,15 +26,13 @@ const SYSTEMS: [RegExp, string][] = [
   [/\bLinux\b/i, 'Linux'],
 ];
 
-const first = (ua: string, list: [RegExp, string][]): string | null => list.find(([re]) => re.test(ua))?.[1] ?? null;
+const first = <T extends string>(ua: string, list: [RegExp, T][]): T | null => list.find(([re]) => re.test(ua))?.[1] ?? null;
 
 /** «Chrome على Android» / "Chrome on Android", one of the two alone, or null for an unknown agent. */
 export function deviceLabel(userAgent: string | null | undefined, lang: Lang): string | null {
   const ua = (userAgent ?? '').slice(0, 512);
   if (!ua) return null;
-  const browser = first(ua, BROWSERS);
-  const system = first(ua, SYSTEMS);
-  const label = browser && system ? (lang === 'en' ? `${browser} on ${system}` : `${browser} على ${system}`) : (browser ?? system);
+  const label = formatDeviceLabel({ client: first(ua, BROWSERS), system: first(ua, SYSTEMS) }, lang);
   return label ? label.slice(0, PORTAL_LIMITS.deviceLabelMax) : null;
 }
 

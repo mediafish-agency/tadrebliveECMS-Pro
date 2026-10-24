@@ -76,7 +76,7 @@ export async function prepareLrnSvg(quota: LearningStorageQuota, svg: string, me
   const prepared = { sha, rel, path, bytes, limit, meta, wrote: false };
   if (await liveSvg(tdb(), sha)) return prepared;
   const before = await storageUsed(tdb());
-  if (before.used + before.reserved + bytes.length > limit) throw await learnQuotaExceeded({ ...before, limit });
+  if (before.used + before.reserved + bytes.length > limit) throw await learnQuotaExceeded(tdb(), { ...before, limit });
   await putSvg(rel, bytes);
   return { ...prepared, wrote: true };
 }
@@ -95,7 +95,7 @@ export async function insertLrnSvgRow(tx: TenantConn, p: PreparedSvg, s: AuthorS
     return again;
   }
   const q = await storageUsed(tx);
-  if (q.used + q.reserved + p.bytes.length > p.limit) throw await learnQuotaExceeded({ ...q, limit: p.limit });
+  if (q.used + q.reserved + p.bytes.length > p.limit) throw await learnQuotaExceeded(tx, { ...q, limit: p.limit });
   // a live row written since step 1 by another request is found above; a row of this content whose file was not written
   // here (soft-deleted since) needs the file again
   if (!p.wrote) await putSvg(p.rel, p.bytes);

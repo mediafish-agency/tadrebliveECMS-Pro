@@ -16,6 +16,7 @@
  */
 import type { AuthResponse } from './api.js';
 import type { OtpChallengeInfo } from './commerce.js';
+import { formatDeviceLabel } from './device-label.js';
 import type { L, Lang } from './i18n.js';
 import type { PortalAuthResponse, PortalSection } from './portal.js';
 
@@ -590,8 +591,10 @@ export const MOBILE_ERRORS = {
 export type MobileErrorCode = keyof typeof MOBILE_ERRORS;
 export const MOBILE_ERROR_CODES = Object.keys(MOBILE_ERRORS) as MobileErrorCode[];
 
-/** A device label for «الأجهزة» when the app sent none: «تطبيق ECMS Pro على Android» (the plan's §2.3 wording). */
+/**
+ * A device label for «الأجهزة» when the app sent none: «تطبيق ECMS Pro على Android» (the plan's §2.3 wording) — written by
+ * device-label.ts, which reads it back in the reader's language (Q1).
+ */
 export function appDeviceLabel(platform: MobilePlatform, lang: Lang): string {
-  const os = platform === 'ios' ? 'iOS' : 'Android';
-  return lang === 'en' ? `ECMS Pro app on ${os}` : `تطبيق ECMS Pro على ${os}`;
+  return formatDeviceLabel({ client: 'app', system: platform === 'ios' ? 'iOS' : 'Android' }, lang)!;
 }

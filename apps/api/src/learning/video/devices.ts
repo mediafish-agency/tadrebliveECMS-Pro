@@ -2,7 +2,8 @@
  * Learning devices and the device limit (L-V1; docs/PHASE9-LMS-PLAN.md §6.4; tenant `lrn_devices`):
  *   - a device is, on the web, the portal REFRESH FAMILY the student signed in with (one sign-in on one browser), in the
  *     app Phase 8's `portal_devices` row — stored only as sha256(`web:<family>` | `app:<public id>`) + a label from the
- *     browser («Chrome على Android», the portal's own) or the app;
+ *     browser («Chrome على Android», the portal's own) or the app — stored in Arabic, read in the reader's language
+ *     (Q1: localizeDeviceLabel — the 409's devices here, the staff's student tab and security page);
  *   - a known device (not released) plays and its `last_seen` moves; a NEW one plays while the student's live devices
  *     (not released, used within LEARNING_PLAYBACK.deviceIdleDays = 60 days) are under `lrn_settings.device_limit`
  *     (default 2, 1–5); otherwise 409 learn_device_limit with the devices' labels and last use (+ a `device_limit`
@@ -12,7 +13,8 @@
  */
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { LEARNING_PLAYBACK } from '@ecms/shared';
+import { LEARNING_PLAYBACK, localizeDeviceLabel } from '@ecms/shared';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { deviceLabel as portalDeviceLabel } from '../../portal/auth/device.js';
 import { learnError } from '../learning-http.js';
@@ -51,7 +53,8 @@ export async function claimDevice(conn: TenantConn, studentId: number, d: Device
     order by last_seen desc`);
   if (live.length >= limit) {
     await onRefused();
-    throw learnError('learn_device_limit', { limit, devices: live.map((x) => ({ label: x.label ?? '', lastSeen: new Date(x.lastSeen).toISOString() })) });
+    const lang = maybeCtx()?.lang ?? 'ar';
+    throw learnError('learn_device_limit', { limit, devices: live.map((x) => ({ label: localizeDeviceLabel(x.label, lang) ?? '', lastSeen: new Date(x.lastSeen).toISOString() })) });
   }
   if (known) {
     await conn.execute(sql`update lrn_devices set released_at = null, released_by = null, last_seen = now(), label = ${d.label} where id = ${known.id}`);

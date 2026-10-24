@@ -27,6 +27,7 @@ export * from './saas-orders.js';
 export * from './saas-orders-admin.js';
 export * from './saas-plans.js';
 export * from './portal.js';
+export * from './device-label.js';
 export * from './portal-notices.js';
 export * from './portal-schemas.js';
 export * from './whatsapp.js';

@@ -1,6 +1,6 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it } from 'vitest';
-import { API, type PortalSessionDto } from '@ecms/shared';
+import { API, localizeDeviceLabel, type PortalSessionDto } from '@ecms/shared';
 import { PortalApi } from '@ecms/client/portal/portal-api';
 import { apiError, noContent, offline, portalHarness, type Reply } from '../portal-harness.testing';
 import { PortalSession } from '../portal-session';
@@ -71,5 +71,16 @@ describe('«الأجهزة»', () => {
     expect(deviceIcon('Chrome على Windows')).toBe('@tui.monitor');
     expect(deviceIcon('Safari على iPhone')).toBe('@tui.smartphone');
     expect(deviceIcon(null)).toBe('@tui.smartphone');
+    // Q1: the label as stored in either language, and as shown in the reader's (localizeDeviceLabel): the same icon
+    for (const lang of ['ar', 'en'] as const) {
+      for (const [label, icon] of [
+        ['Chrome على Windows', '@tui.monitor'], ['Firefox on macOS', '@tui.monitor'], ['Chrome on ChromeOS', '@tui.monitor'], ['Linux', '@tui.monitor'],
+        ['Safari on iPhone', '@tui.smartphone'], ['Samsung Internet على Android', '@tui.smartphone'], ['Safari on iPad', '@tui.smartphone'],
+        ['تطبيق ECMS Pro على iOS', '@tui.smartphone'], ['ECMS Pro app on Android', '@tui.smartphone'], ['Samsung SM-A546E', '@tui.smartphone'],
+      ] as const) {
+        expect(deviceIcon(label), label).toBe(icon);
+        expect(deviceIcon(localizeDeviceLabel(label, lang)), `${label} (${lang})`).toBe(icon);
+      }
+    }
   });
 });

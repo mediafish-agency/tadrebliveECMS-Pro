@@ -19,7 +19,7 @@
 import { randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  PORTAL_LIMITS, canManagePortal, canManagePortalAccess, portalLoginUrl, type Lang, type PortalAdminSessionDto, type PortalLoginLinkResponse,
+  PORTAL_LIMITS, canManagePortal, canManagePortalAccess, localizeDeviceLabel, portalLoginUrl, type Lang, type PortalAdminSessionDto, type PortalLoginLinkResponse,
 } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { appsMobileListed } from '../../auth/apps-state.js';
@@ -108,7 +108,10 @@ export class PortalStaffService {
     return { url, expiresAt: expiresAt.toISOString(), message, sent };
   }
 
-  /** GET sessions?studentId=: the live sessions of every phone on the student's record (guardian, own, contacts). */
+  /**
+   * GET sessions?studentId=: the live sessions of every phone on the student's record (guardian, own, contacts); each
+   * device's label in the reader's language (Q1).
+   */
   async studentSessions(studentId: number): Promise<PortalAdminSessionDto[]> {
     const now = new Date();
     const found = await rows<PortalAdminSessionDto & { id: number; createdAt: Date | string; lastUsedAt: Date | string | null }>(tdb(), sql`
@@ -126,7 +129,7 @@ export class PortalStaffService {
       ) f
       order by coalesce("lastUsedAt", "createdAt") desc, id desc`);
     return found.map((x) => ({
-      identityId: x.identityId, phone: x.phone, deviceLabel: x.deviceLabel, createdAt: new Date(x.createdAt).toISOString(),
+      identityId: x.identityId, phone: x.phone, deviceLabel: localizeDeviceLabel(x.deviceLabel, ctx().lang), createdAt: new Date(x.createdAt).toISOString(),
       lastUsedAt: x.lastUsedAt ? new Date(x.lastUsedAt).toISOString() : null,
     }));
   }

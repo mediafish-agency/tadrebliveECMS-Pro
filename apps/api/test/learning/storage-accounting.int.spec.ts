@@ -380,7 +380,8 @@ describe.skipIf(!world.up)('the 409 learn_quota_exceeded: upsell and owner', () 
       expect(r).toMatchObject({ status: 409, code: 'learn_quota_exceeded' });
       return r.body.details as Record<string, unknown>;
     };
-    expect(await details()).toEqual({ used: 0, reserved: 0, limit: 1000, upsell: 'contact', owner: true });
+    // Q1: + videoReserved (the part of `reserved` videos being uploaded or processed hold)
+    expect(await details()).toEqual({ used: 0, reserved: 0, limit: 1000, upsell: 'contact', owner: true, videoReserved: 0 });
     expect(await details(world.users.teacher)).toMatchObject({ upsell: 'contact', owner: false });
     await subscribe('founding');
     expect(await details()).toMatchObject({ upsell: 'contact' });

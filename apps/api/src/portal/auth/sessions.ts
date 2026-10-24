@@ -23,7 +23,7 @@
  * A sign-in may name its session label (SessionMeta.deviceLabel: the app's «تطبيق ECMS Pro على Android»); `null` keeps
  * the family's label (the app's refresh).
  */
-import { PORTAL_LIMITS, type DeviceRevokeReason, type Lang, type PortalSessionDto } from '@ecms/shared';
+import { PORTAL_LIMITS, localizeDeviceLabel, type DeviceRevokeReason, type Lang, type PortalSessionDto } from '@ecms/shared';
 import { and, eq, gt, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import type { RefreshSession, RefreshStore } from '../../auth/refresh-tokens.js';
 import { portalDevices, portalSessions } from '../../db/tenant.schema.js';
@@ -146,9 +146,10 @@ export async function liveFamilies(conn: TenantConn, identityId: number, now: Da
 /**
  * «الأجهزة» (PortalSessionDto[], newest first; `current` = the access token's family). Phase 8 (P8-A2): a family of the
  * app (a live portal_devices row) carries `app` {platform, appVersion, push} and the device's label (its manufacturer and
- * model, else the app's «تطبيق ECMS Pro على Android»); a browser's row is exactly as before (no `app` key).
+ * model, else the app's «تطبيق ECMS Pro على Android»); a browser's row is exactly as before (no `app` key). Q1: the label
+ * in the reader's language `lang` (stored in the sign-in's: localizeDeviceLabel).
  */
-export async function sessionDtos(conn: TenantConn, identityId: number, currentFamily: string, now: Date): Promise<PortalSessionDto[]> {
+export async function sessionDtos(conn: TenantConn, identityId: number, currentFamily: string, now: Date, lang: Lang): Promise<PortalSessionDto[]> {
   const families = await liveFamilies(conn, identityId, now);
   const devices = families.length
     ? await conn.select({
@@ -161,7 +162,8 @@ export async function sessionDtos(conn: TenantConn, identityId: number, currentF
   return families.map((f) => {
     const d = byFamily.get(f.familyId);
     const dto: PortalSessionDto = {
-      id: f.id, deviceLabel: d ? (d.label ?? f.deviceLabel) : f.deviceLabel, createdAt: f.createdAt.toISOString(), lastUsedAt: f.lastUsedAt?.toISOString() ?? null,
+      id: f.id, deviceLabel: localizeDeviceLabel(d ? (d.label ?? f.deviceLabel) : f.deviceLabel, lang), createdAt: f.createdAt.toISOString(),
+      lastUsedAt: f.lastUsedAt?.toISOString() ?? null,
       current: f.familyId === currentFamily,
     };
     if (d) dto.app = { platform: d.platform, appVersion: d.appVersion, push: d.pushToken !== null && d.pushEnabled };

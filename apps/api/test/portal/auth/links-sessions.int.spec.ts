@@ -171,6 +171,30 @@ describe.skipIf(!w.up)('devices «الأجهزة» and the 5-session cap', () =>
     for (const s of list.body) expect(Object.keys(s).sort()).toEqual(['createdAt', 'current', 'deviceLabel', 'id', 'lastUsedAt']);
   });
 
+  it('Q1: a device\'s label reads in the READER\'s language — the portal\'s list and the staff\'s, whatever the sign-in\'s language', async () => {
+    const WINDOWS_EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0';
+    // signed in on the Arabic page (stored «Safari على iPhone»), then on the English one (stored "Edge on Windows")
+    const ar = await linkSignIn(w, w.c1, w.c1.students.s1, PHONES.G1, { userAgent: IPHONE_SAFARI, lang: 'ar' });
+    await linkSignIn(w, w.c1, w.c1.students.s1, PHONES.G1, { userAgent: WINDOWS_EDGE, lang: 'en' });
+    expect((await w.c1.db.execute(sql`select device_label from portal_sessions order by id`)).rows.map((r) => r['device_label']))
+      .toEqual(['Safari على iPhone', 'Edge on Windows']);
+    await acceptNotice(w.c1, PHONES.G1);
+    const labels = async (lang: 'ar' | 'en') => {
+      const r = await w.call<PortalSessionDto[]>('GET', '/api/portal/sessions', { token: ar.access, lang });
+      expect(r.status).toBe(200);
+      return r.body.map((s) => s.deviceLabel).sort();
+    };
+    expect(await labels('en')).toEqual(['Edge on Windows', 'Safari on iPhone']);
+    expect(await labels('ar')).toEqual(['Edge على Windows', 'Safari على iPhone']);
+    const staff = async (lang: 'ar' | 'en') => {
+      const r = await w.call<PortalAdminSessionDto[]>('GET', `/api/portal-admin/sessions?studentId=${w.c1.students.s1}`, { token: await w.staffToken(w.c1, 'secretary'), lang });
+      expect(r.status).toBe(200);
+      return r.body.map((s) => s.deviceLabel).sort();
+    };
+    expect(await staff('en')).toEqual(['Edge on Windows', 'Safari on iPhone']);
+    expect(await staff('ar')).toEqual(['Edge على Windows', 'Safari على iPhone']);
+  });
+
   it('«تسجيل الخروج من الأجهزة الأخرى»: every other device ends, this one stays; ending one device by id; another identity\'s session is 404', async () => {
     const a = await linkSignIn(w, w.c1, w.c1.students.s1, PHONES.G1);
     const b = await linkSignIn(w, w.c1, w.c1.students.s1, PHONES.G1);

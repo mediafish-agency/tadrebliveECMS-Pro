@@ -7,7 +7,7 @@ import { PORTAL_LIMITS, TID, type PortalLinkKind } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
-import { AppDatePipe, LabelPipe, NumPipe } from '../../core/i18n/pipes';
+import { AppDatePipe, DeviceLabelPipe, LabelPipe, NumPipe } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { PortalBlockDialog, type BlockDialogData } from './block.dialog';
@@ -37,7 +37,7 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
   selector: 'ecms-student-portal-panel',
   imports: [
     RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiHint, TuiIcon, TuiSkeleton, TuiStatus,
-    AppDatePipe, LabelPipe, NumPipe,
+    AppDatePipe, DeviceLabelPipe, LabelPipe, NumPipe,
   ],
   providers: [StudentPortalStore, PORTAL_ADMIN_SCOPE],
   template: `
@@ -187,7 +187,7 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
                       <li>
                         <tui-icon icon="@tui.smartphone" class="d-ico" />
                         <span class="d-text">
-                          <span>{{ s.deviceLabel || ('portalAdmin.sessions.unknownDevice' | transloco) }}</span>
+                          <span>{{ (s.deviceLabel | deviceLabel) || ('portalAdmin.sessions.unknownDevice' | transloco) }}</span>
                           <small>{{ 'portalAdmin.sessions.lastUsed' | transloco: { at: ((s.lastUsedAt ?? s.createdAt) | appDate: 'datetime') } }}</small>
                         </span>
                       </li>

@@ -1,5 +1,5 @@
 import { Pipe, type PipeTransform, inject } from '@angular/core';
-import { formatEgPhone, toArabicDigits, toLatinDigits, type L } from '@ecms/shared';
+import { formatEgPhone, localizeDeviceLabel, toArabicDigits, toLatinDigits, type L } from '@ecms/shared';
 import { TIME24_RE, cairoHhmm, formatTime12 } from '@ecms/client/format/time12';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ltrNumber } from '@ecms/client/i18n/ltr-number';
@@ -122,4 +122,16 @@ export class LabelPipe implements PipeTransform {
   }
 }
 
-export const I18N_PIPES = [MoneyPipe, NumPipe, AppDatePipe, PhonePipe, LoginPipe, LabelPipe] as const;
+/**
+ * A device's label («Chrome على Android», stored once in the language of its sign-in) in the reader's language (Q1:
+ * @ecms/shared localizeDeviceLabel; anything else — a phone's model — as stored). Usage: {{ d.deviceLabel | deviceLabel }}
+ */
+@Pipe({ name: 'deviceLabel', pure: false })
+export class DeviceLabelPipe implements PipeTransform {
+  private i18n = inject(I18nService);
+  transform(v: string | null | undefined): string | null {
+    return localizeDeviceLabel(v, this.i18n.lang());
+  }
+}
+
+export const I18N_PIPES = [MoneyPipe, NumPipe, AppDatePipe, PhonePipe, LoginPipe, LabelPipe, DeviceLabelPipe] as const;
