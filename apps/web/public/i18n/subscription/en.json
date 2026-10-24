@@ -545,7 +545,7 @@
       "used": "Used: {{used}} of {{limit}}",
       "split": "{{base}} with the plan + {{extra}} extra storage",
       "splitBase": "{{base}} with the plan",
-      "hint": "Every learning file counts: processed videos in every quality, PDFs, images and diagrams. Original video uploads do not count.",
+      "hint": "Every learning file counts: processed videos in every quality, PDFs, images and diagrams. A video’s original upload does not count while it is processed and until it is deleted 30 days later; it counts when its processing has not started 7 days after the upload, or failed (also for lack of storage), until it is deleted.",
       "packsLabel": "Extra storage"
     },
     "packs": {
@@ -606,6 +606,7 @@
       "graceChosen": "Learning stays on your plan until {{date}}, and you chose the Learning plan for the renewal, so it continues without a break.",
       "graceTrial": "Learning stays on your plan until {{date}}. Choose the Learning plan when you subscribe to keep it.",
       "graceAtLeast": "Your plan does not include Learning, but it stays on in your center until at least {{date}}. Choose the Learning plan at the renewal to keep it without a break.",
+      "graceAtLeastTrial": "Your plan does not include Learning, but it stays on in your center until at least {{date}}. Choose the Learning plan when you subscribe to keep it without a break.",
       "graceEnded": "Learning ended on your plan at the end of {{date}}. Its data is kept and comes back when you upgrade to the Learning plan.",
       "storageFull": "Learning storage is full. Nothing is deleted, but new files cannot be uploaded until you add storage or delete unused files."
     },
