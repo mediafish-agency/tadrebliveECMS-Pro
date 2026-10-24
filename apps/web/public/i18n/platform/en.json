@@ -681,7 +681,7 @@
       "apps": "Apps"
     },
     "hints": {
-      "signup": "Signup mode and caps",
+      "signup": "Signup mode and caps, the sales alert",
       "lifecycle": "Periods and grace",
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
@@ -1076,6 +1076,20 @@
         "minAboveSoft": "The minimum is above the update suggestion.",
         "softAboveLatest": "The update suggestion is above the latest version.",
         "tooLong": "The text is longer than 500 characters."
+      }
+    },
+    "salesAlert": {
+      "title": "Sales alert",
+      "hint": "A message to sales about every new self-serve center",
+      "enabled": "Alert sales about every new center",
+      "on": "When a self-serve signup creates a center, the sales phone gets one WhatsApp or SMS message: the center and its governorate, the owner's name and mobile, the plan and the signup's source, to call the owner within 24 hours.",
+      "off": "Off: no message is sent.",
+      "phone": "Sales mobile",
+      "phoneHint": "An Egyptian mobile (01xxxxxxxxx) or an international number starting with +.",
+      "mediafish": "Sent through mediafish; the notification template “sales_new_trial” must be installed there.",
+      "errors": {
+        "required": "Enter the mobile to turn the alert on",
+        "invalid": "The mobile number is not valid"
       }
     }
   },
