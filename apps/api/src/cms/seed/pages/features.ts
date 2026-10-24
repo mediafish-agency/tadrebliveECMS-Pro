@@ -482,7 +482,7 @@ const FEATURES: FeatureCopy[] = [
       ['ابدأ مركزك في خمس خطوات', 'يجد مالك المركز الجديد على الصفحة الرئيسية قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». ولكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة.',
         'Start your center in five steps', 'A new center’s owner finds a five-step list on the home page: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and the progress updates on its own as you complete each step.',
         link('دليل إنشاء حسابك وتجهيز مركزك', 'Create your account and set up your center', '/help/getting-started/create-your-center')],
-      ['الإشعارات والإعلانات', 'يعرض جرس الإشعارات لحظة وقوعها التحصيل والاسترداد، وتغيّر الحصص، واكتمال المجموعات، وطلبات الالتحاق الجديدة، وانتهاء الاستيراد، مع تنبيهات سطح المكتب إن فعّلتها. وبعد كل حصة يصل ملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، وكل يوم ملخص المتأخرين في السداد. وترسل الإدارة إعلانًا إلى كل المستخدمين أو إلى أدوار محددة.',
+      ['الإشعارات والإعلانات', 'يعرض جرس الإشعارات التحصيل والاسترداد، وتغيّر الحصص، واكتمال المجموعات، وطلبات الالتحاق الجديدة، وانتهاء الاستيراد لحظة وقوعها، مع تنبيهات سطح المكتب إن فعّلتها. وبعد كل حصة يصل ملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، وكل يوم ملخص المتأخرين في السداد. وترسل الإدارة إعلانًا إلى كل المستخدمين أو إلى أدوار محددة.',
         'Notifications and announcements', 'The bell shows payments and refunds, session changes, full groups, new website inquiries and finished imports as they happen, with desktop alerts if you turn them on. After each session comes a summary of the absent students, or a reminder when attendance was not taken, and every day a summary of the students behind on fees. The administration sends announcements to every user or to chosen roles.',
         link('دليل الإشعارات والإعلانات', 'Notifications and announcements', '/help/admin/notifications')],
     ],
@@ -533,7 +533,7 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'students', key: 'students', order: 18, mock: null,
     title: ['الطلاب', 'Students'],
-    lead: ['صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تبدأ به بكل طلابك في دقائق.',
+    lead: ['صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تنقل به كل طلابك في دقائق.',
       'A page for every student with their details, guardian, groups, attendance, marks and payments; a students list you search, filter and export; and an Excel import to bring all your students in within minutes.'],
     rows: [
       ['كل شيء عن الطالب في صفحة واحدة', 'في رأس الصفحة كود الطالب وحالته (مستمر، أو موقوف، أو متخرج، أو منسحب)، وعدد مجموعاته ونسبة حضوره والمستحق عليه، و«طباعة بطاقة الطالب»، و«محادثة واتساب» إن فعّلت محادثات واتساب. ثم التبويبات: البيانات الأساسية، وولي الأمر، والمجموعات، والحضور، والدرجات، وخطة الدفع والمدفوعات، والبوابة والتعلّم والمنصة التعليمية حين تكون مفعّلة.',
