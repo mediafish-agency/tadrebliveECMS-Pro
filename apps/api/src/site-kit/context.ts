@@ -226,8 +226,11 @@ export interface VideoOpts {
  * An uploaded MP4 (`cms_media` kind video, a `{mediaId}` of a video block's `file` or an item's `clip`), nothing when
  * unknown. Without JS it is the native click-to-play player (`controls`, `preload="none"`: nothing is fetched before
  * play but the poster); site.js (`data-play="loop"`) drops the controls of a loop, plays it only while it is at least
- * half on screen, never under reduced motion or Save-Data, and shows its pause / play toggle (WCAG 2.2.2). Always
- * muted (silent product clips); the page's CSP gains `media-src` (the media CDN's origin when it has one).
+ * half on screen, never under reduced motion or Save-Data, and shows its pause / play toggle (WCAG 2.2.2). A loop is
+ * `muted` (a silent product clip: it has no audio track, publish-check.ts `video_loop_audio`, and only a muted video may
+ * start by itself); a click-to-play video is not (Phase 11: the product tour's music plays when the visitor presses
+ * play, and nothing — site.js included — mutes it). The page's CSP gains `media-src` (the media CDN's origin when it has
+ * one).
  * A loop's still is a responsive, LAZY `<img class="vid-still">` under the video (its `srcset`, never fetched before it
  * nears the screen) rather than a `poster` attribute, which every browser fetches at once, whole: below the fold a
  * clip then costs the page's first paint nothing. A click-to-play video keeps its `poster`.
@@ -245,7 +248,7 @@ export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o:
   const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   const type = file.codec && /^avc[13]\.[0-9A-F]{6}$/.test(file.codec) ? `video/mp4; codecs="${file.codec}"` : 'video/mp4';
   const video = html`<video${attrs({
-    muted: true, playsinline: true, preload: 'none', poster: poster ? mediaSrc(ctx, poster.path) : null, width: m.width, height: m.height,
+    muted: loop, playsinline: true, preload: 'none', poster: poster ? mediaSrc(ctx, poster.path) : null, width: m.width, height: m.height,
     controls: true, 'data-play': o.playback, disableremoteplayback: true, 'aria-label': alt || null,
   })}><source${attrs({ src: mediaSrc(ctx, file.path), type })}></video>`;
   const toggle = loop
