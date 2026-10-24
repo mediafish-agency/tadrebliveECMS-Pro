@@ -400,6 +400,12 @@ export class PlatformLearningSection {
       const message = n === null ? this.i18n.t('platform.settings.learning.confirmByPlanUnknown', { date })
         : n === 0 ? t('confirmByPlanNone') : this.i18n.t('platform.settings.learning.confirmByPlanCount', { n: this.num.transform(n, 0), date });
       if (!(await this.ask({ title: t('confirmByPlanTitle'), message, confirmText: t('confirmByPlan'), danger: n !== 0, icon: 'badge-percent' }))) return;
+    } else if (losses === 'some' && next.byPlan && next.allCenters) {
+      // the centers taken off the list fall back on their plan: one without «التعلّم» gets the notice period (the API's
+      // learning-flip.ts — the re-review's #3), it does not stop at once
+      const date = this.date.transform(addDays(cairoToday(), SAAS_LEARNING_FLIP_NOTICE_DAYS));
+      const message = this.i18n.t('platform.settings.learning.confirmCloseSomeByPlan', { date });
+      if (!(await this.ask({ title: t('confirmCloseTitle'), message, confirmText: t('confirmClose'), danger: true, icon: 'lock' }))) return;
     } else if (losses !== 'none') {
       const message = t(losses === 'all' ? 'confirmCloseAll' : 'confirmCloseSome');
       if (!(await this.ask({ title: t('confirmCloseTitle'), message, confirmText: t('confirmClose'), danger: true, icon: 'lock' }))) return;

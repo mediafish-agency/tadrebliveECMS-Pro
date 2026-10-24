@@ -20,7 +20,7 @@
   - hashed PII is sent server-side only.
 
 **Video and media**
-- Videos are **self-hosted on our Spaces CDN**, silent, with Arabic captions.
+- Videos are **self-hosted on our Spaces CDN**, with Arabic captions. The site's product loops stay silent. **Owner, 2026-10-24 (Phase 11):** the ad videos and the ~3-minute tour carry licensed background music (a free-licence library, commercial use without credit, the licence record beside the kit: docs/CAMPAIGNS.md §3.1, docs/PHASE11-PLAN.md) — this replaces the earlier «silent» rule; the site's tour plays its music only after a click on play.
 - The ad cuts are delivered to the owner as MP4 files.
 
 **Language and budget**

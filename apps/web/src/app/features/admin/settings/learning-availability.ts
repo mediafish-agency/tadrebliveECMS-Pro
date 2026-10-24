@@ -51,13 +51,13 @@ export function sameIds(a: readonly number[], b: readonly number[]): boolean {
 
 /**
  * The `saas-subscription` domain of the centers «حسب الباقة» takes `key` from (null: none can lose it): a plan without
- * it — or, for `learning`, a plan out of standing (saasPlanInStanding: locked, cancelled, past_due / read_only without a
+ * it — or, for `learning`, a plan out of standing (saasPlanInStanding: locked, past_due / read_only / cancelled without a
  * paid period) —, no running «يستمر التعلّم حتى», not ended (no access left to lose), not listed by name.
  */
 export function lossDomain(key: PlanEntitlementKey, plans: ReadonlyMap<number, PlanEntitlements>, exceptIds: readonly number[]): Domain | null {
   const ids = [...plans].filter(([, e]) => (key === 'video' ? e.learning && !e.video : !e.learning)).map(([id]) => id);
   const lapsed: Domain[] = key === 'learning'
-    ? [['state', 'in', ['locked', 'cancelled']], { and: [['state', 'in', [...SAAS_STANDING_PAID_STATES]], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }]
+    ? [['state', '=', 'locked'], { and: [['state', 'in', [...SAAS_STANDING_PAID_STATES]], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }]
     : [];
   if (!ids.length && !lapsed.length) return null;
   return {

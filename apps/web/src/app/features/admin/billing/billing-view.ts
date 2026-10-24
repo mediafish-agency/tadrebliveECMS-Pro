@@ -6,7 +6,7 @@
  */
 import {
   SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_CLOSE_MISSING_REFUSALS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS,
-  SAAS_ORDER_RECONCILE_FINDINGS, SAAS_READINESS_KEYS, SAAS_READINESS_KEYS_P10, SAAS_RECONCILE_MISMATCHES, addDays, saasLinesTotal,
+  SAAS_CHECKOUT_BLOCKS, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_READINESS_KEYS, SAAS_READINESS_KEYS_P10, SAAS_RECONCILE_MISMATCHES, addDays, saasLinesTotal,
   type ApiError, type SaasAdminInvoiceAction, type SaasAdminOrderAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto,
   type SaasLateApplyBlock, type SaasLineDto, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasReadinessKeyP10,
   type SaasRevenueRow,
@@ -263,6 +263,12 @@ const KNOWN: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The blocks «إصدار فاتورة» may answer (platform.billing.errors.blocked.*): the checkout's, the issuer's `addon_refused`
+ * (packs held that cannot be billed) and the console's own `period_start`.
+ */
+export const CONSOLE_CHECKOUT_BLOCKS = [...SAAS_CHECKOUT_BLOCKS, 'addon_refused', 'period_start'] as const;
+
+/**
  * The console's own text for a refusal of API.platform.billing.* / the `billing` setting (platform.billing.errors.*),
  * or null (the API's message is shown). `checkout_blocked` of an «إصدار فاتورة» names its block.
  */
@@ -271,8 +277,9 @@ export function billingAdminErrorKey(err: unknown): string | null {
   const code = typeof body?.code === 'string' ? body.code : null;
   if (!code || !KNOWN.has(code)) return (err as { status?: number } | null)?.status === 0 ? 'platform.billing.errors.network' : null;
   if (code === 'checkout_blocked') {
+    // re-review N4: only a block the console has words for (an unknown one reads as the generic refusal, never a raw key)
     const b = body?.details?.['blockedBy'];
-    return typeof b === 'string' ? `platform.billing.errors.blocked.${b}` : 'platform.billing.errors.checkout_blocked';
+    return typeof b === 'string' && (CONSOLE_CHECKOUT_BLOCKS as readonly string[]).includes(b) ? `platform.billing.errors.blocked.${b}` : 'platform.billing.errors.checkout_blocked';
   }
   const why = body?.details?.['why'];
   if (code === 'invoice_state_conflict' && why === 'order_mirror') return 'platform.billing.errors.order_mirror';

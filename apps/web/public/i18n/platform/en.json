@@ -245,7 +245,8 @@
       "bytes": "Size (bytes)",
       "reserved": "Reserved (bytes)",
       "limit": "Limit (bytes)",
-      "since": "Since"
+      "since": "Since",
+      "newest": "Newest"
     }
   },
   "dashboard": {
@@ -999,6 +1000,7 @@
       "confirmCloseTitle": "Take Learning away?",
       "confirmCloseAll": "«Learning» stops at once in every center not on the list; their courses and data stay.",
       "confirmCloseSome": "«Learning» stops at once in the centers you removed from the list; their courses and data stay.",
+      "confirmCloseSomeByPlan": "The plan now decides for the centers you removed from the list: where the plan does not include Learning, it continues until at least {{date}} (14 days, or until the end of the trial if later), the owner is reminded before then, and then it stops; the courses and data are kept.",
       "confirmClose": "Take away",
       "byPlan": "By plan",
       "byPlanOn": "Each center’s plan decides what it has: the Learning plan, trials and founding centers include Learning; the Basic plan includes it only until the center’s “Learning kept until” date. The centers chosen below have Learning whatever their plan.",
@@ -1518,7 +1520,9 @@
         "details_required": "The center owner has not entered the billing details yet.",
         "invoice_open": "The center already has an open invoice.",
         "order_open": "This center has an open payment order.",
-        "renewal_paid": "The center already paid its next period, so no invoice for a period overlapping it or after it is issued until that period starts."
+        "renewal_paid": "The center already paid its next period, so no invoice for a period overlapping it or after it is issued until that period starts.",
+        "addon_refused": "The center's extra packs cannot be billed with this plan or period (a pack that is not available or above its limit).",
+        "period_start": "The period start date is invalid: at most one year before today."
       },
       "order_not_found": "Subscription order not found",
       "order_state_conflict": "The order changed meanwhile. Please reload the page.",

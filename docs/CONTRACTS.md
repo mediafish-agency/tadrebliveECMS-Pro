@@ -8640,7 +8640,7 @@ the width is set before the page loads.
 From production's code (origin/main). What changed for every reader (the rules above are amended by these):
 - **Standing** (`@ecms/shared` `saasPlanInStanding`, `SaasPlanStanding`, `SAAS_STANDING_STATES` / `_PAID_STATES`): a
   plan's entitlements, a pending plan's and the packs apply only while the subscription is trialing / active, or
-  past_due / read_only WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
+  past_due / read_only / cancelled (re-review #4) WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
   takes `standing` (required); `addonLimitValues(rows, pendingOn, inStanding)`; core/limits reads `paidPeriod`, its SQL
   twin ANDs `STANDING_SQL` (learning/entitlements.int compares TS = SQL over every state); `learnQuotaUpsell` answers
   `upgrade` out of standing. The grace and the setting's lists are unaffected (Rule 1 amended).
@@ -8669,8 +8669,17 @@ From production's code (origin/main). What changed for every reader (the rules a
 - **`storage_full`** (`LRN_MEDIA_FAILURES` + its label; tenant migration **0020_learning_storage_full**, expand-only:
   `lrn_media_failure_chk` widened, NOWAIT preamble, idempotent; the worker's mirror list): the probe's quota refusal
   (422 reject `storage_full`) — the original kept 7 days, the probed duration stored for the retry.
-- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since} for sources never
-  probed 7 days after their upload; a ready video's older attempts purged again for 14 days.
+- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since, newest} for
+  sources never probed 7 days after their upload — only where protected video is on, only when they grew since the last
+  alert (re-review #5); a ready video's older attempts purged again for 14 days.
+- **Re-review follow-ups (after the deploy of 21333b09):** #1 the switch also extends a running grace that ends before
+  the notice's last day (the target: available before without its grace, available after read without `byPlan`, after
+  that by its grace at most, the grace < day + 14 — `learningOnSql(…, {grace: false})`; a save that changes nothing by
+  plan extends nothing); #2 `learning_grace_ending` carries `when` (bilingual: «عند التجديد», or «عند الاشتراك» without a
+  paid period; mediafish ignores the extra param), the owner's `graceAtLeastTrial`, the storage hint names when an
+  original counts; #3 taking a center off the list while «حسب الباقة» and «جميع المراكز» are on asks with
+  `confirmCloseSomeByPlan` (the notice, not «فورًا»); #4 `cancelled` with a paid period is in standing
+  (SAAS_STANDING_PAID_STATES, TS + STANDING_SQL).
 - **The web upsell**: `StorageUpsell` + `upgradeStorage` (`?change=upgrade-storage`: the upgrade dialog with one more pack,
   `changeDraftOf(…, {morePacks})`); out of standing → `checkout`; a trial's toast / meter carry `learning.storage.trialPacksLater`.
 - **Help texts that state a changed rule** (owned elsewhere this week, not edited here): see the F2 report.
@@ -8783,3 +8792,24 @@ the specs' own throw-away ones.
 **For the integrator:** F2 shares `subscriptions.service.ts` (the hunks named above; the file header's comment gained
 one bullet) and possibly `lifecycle.service.ts` (one SQL line here: the rollover skips free subscriptions). No migration;
 the readiness list and the ops-alert kinds grew by one each (labels in both languages).
+
+**The re-review round (2026-10-24; on 212e76c5; each finding a spec that failed there first — 6 more tests in
+`plans-review2.int.spec.ts`, 25 in all, + the web units):**
+- **N1** (rule 5 through the UI): the owner's renewal dialog always names the pack, so its 0 was an explicit 0 —
+  `renewalDraftForPlan()` (web plans.view.ts): back from a plan that cannot hold the packs to one that can, a draft of 0
+  packs proposes the packs held (`pending ?? quantity`, within the max; read from `planState.addons`, no API change);
+  the console's set-plan «at the renewal» back to such a plan sets a forced 0 to null (`details.packsRenewedAgain`), an
+  owner's own 0 on a plan holding the pack stays.
+- **N3** (rule 1's alert): `not_test_tenant` is a renew() skip (no alert); `details_required` alerts once per
+  subscription as a warning (never while another alert of the center is open, never again once acknowledged).
+- **N4** (the console's words): `consoleBlock()` answers `price_not_set` for the issuer's `no_price` (both modes); new
+  labels `platform.billing.errors.blocked.addon_refused` / `.period_start`; `billingAdminErrorKey` shows a block only
+  when the console has its words (CONSOLE_CHECKOUT_BLOCKS), else the generic refusal.
+- **N6** (rule 6): a forced past_due / read_only voids a live `change` order too.
+- **N7** (from F2): every state move — applyDueEvent's, an override's (force-state, a revived trial, founding),
+  applyPaid's (a trial or a lapsed center paying) — calls `afterPlanChange` as an edge: the limits cache dropped and the
+  site marked dirty (`reason: learning`), since the center's standing may change with its state.
+Gates of the round: billing-saas + commerce + fakes + the web subscription / console billing, centers, alerts,
+dashboard specs + Arabic lint / no-Odoo — 77 files, 883 tests passed; typechecks (API with specs, web app, e2e) clean
+(the re-reviewer's untracked `apps/api/test/_rerev_f1/` imports web code across the API's rootDir and fails the API
+typecheck while it is there — not committed); e2e Chromium `plans-flows` 11 / 11 + `subscription-plans` 8 / 8.

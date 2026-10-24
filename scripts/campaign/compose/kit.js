@@ -5,6 +5,11 @@
  *
  *   KIT.renderStatic(spec) → builds the picture;   KIT.check(spec) → { textRatio, problems }
  *   KIT.setupVideo(spec)   → builds the stage;     KIT.seek(t)     → shows instant t (s), resolves once painted-ready
+ *
+ * Phase 11: the tour (scripts/campaign/tour.ts, compose/tour.html) uses the same stage with `format.stage: 'tour'`
+ * (1920 × 1080: the screen on one side, the chapter's number, title and captions on the reading side), `spec.chapter`
+ * (the persistent header), `spec.fadeIn` (the first scene fades in from the page too) and `spec.fadeOut` (every layer
+ * fades out to the page over the chapter's last seconds), so the chapters join without a cut.
  */
 (() => {
   'use strict';
@@ -453,6 +458,8 @@
     tall: { cap: { x: 64, y: 290, w: 876, h: 270, phys: true }, capFont: 56, dev: { x: 30, y: 590, w: 1020, h: 1040, phys: true }, aspect: 1.12, phoneH: 1020, title: 80, sub: 40, brand: 46, endTitle: 66, cta: 40, url: 34, price: 30, safeTitle: { x: 64, y: 290, w: 876, h: 950, phys: true } },
     square: { cap: { x: 60, y: 44, w: 960, h: 176 }, capFont: 46, dev: { x: 50, y: 236, w: 980, h: 810 }, aspect: 1.6, phoneH: 800, title: 70, sub: 34, brand: 40, endTitle: 58, cta: 34, url: 30, price: 26, safeTitle: { x: 60, y: 60, w: 960, h: 960 } },
     wide: { cap: { x: 72, y: 200, w: 620, h: 680 }, capFont: 56, dev: { x: 740, y: 70, w: 1110, h: 940 }, aspect: 1.6, phoneH: 930, title: 84, sub: 40, brand: 48, endTitle: 70, cta: 38, url: 34, price: 30, safeTitle: { x: 120, y: 80, w: 1680, h: 920 } },
+    // the tour (16:9): the chapter's header and its captions in a column on the reading side, the screen beside it
+    tour: { chapter: { x: 96, y: 210, w: 560, h: 250 }, cap: { x: 96, y: 500, w: 560, h: 380 }, capFont: 44, dev: { x: 720, y: 70, w: 1130, h: 940 }, aspect: 1.6, phoneH: 900, title: 88, sub: 48, brand: 64, endTitle: 80, cta: 44, url: 40, price: 34, safeTitle: { x: 160, y: 120, w: 1600, h: 840 } },
   };
 
   const V = { scenes: [], spec: null };
@@ -461,9 +468,21 @@
     const { format, lang } = spec;
     const S = STAGES[format.stage];
     const c = canvas({ lang, theme: spec.theme }, format.w, format.h);
+    if (format.stage === 'tour') c.classList.add('tour');
     chevron(c, format.w * 0.55, format.h * 0.08, Math.min(format.w, format.h) * 0.9);
     V.spec = spec;
     V.scenes = [];
+    V.chapter = null;
+    if (spec.chapter && S.chapter) {
+      // the chapter's number and title: one element over every scene of the chapter (no flicker between scenes)
+      const ch = h('div', 'chapter', c);
+      placeBox(ch, S.chapter);
+      const num = h('div', 'num', ch, spec.chapter.num);
+      num.dataset.t = '1';
+      const t = h('h3', '', ch, spec.chapter.title);
+      t.dataset.t = '1';
+      V.chapter = ch;
+    }
     let t0 = 0;
     for (const sc of spec.scenes) {
       const layer = h('div', 'scene', c);
@@ -583,14 +602,21 @@
 
   async function seek(t) {
     const pending = [];
+    // the tour: the chapter fades out to the page over its last `fadeOut` seconds (and its header with it)
+    const out = V.spec.fadeOut ? clamp((V.total - t) / V.spec.fadeOut, 0, 1) : 1;
+    if (V.chapter) {
+      const kin = easeOut(clamp(t / 0.6, 0, 1));
+      V.chapter.style.opacity = String(kin * out);
+      V.chapter.style.transform = `translateY(${px((1 - kin) * 14)})`;
+    }
     for (let i = 0; i < V.scenes.length; i++) {
       const e = V.scenes[i];
       const visible = t >= e.t0 - 1e-6 && t < e.t1 + 1e-6 && (i === V.scenes.length - 1 || t < e.t1);
       if (!visible) { e.layer.style.opacity = '0'; e.layer.style.visibility = 'hidden'; continue; }
       e.layer.style.visibility = 'visible';
       const st = t - e.t0;
-      const fade = i === 0 ? 1 : clamp(st / 0.3, 0, 1);
-      e.layer.style.opacity = String(fade);
+      const fade = i === 0 && !V.spec.fadeIn ? 1 : clamp(st / (V.spec.fadeIn ? 0.45 : 0.3), 0, 1);
+      e.layer.style.opacity = String(fade * out);
       if (e.sc.kind === 'pic') pending.push(stepPic(e, st));
       else stepTitle(e, st);
     }

@@ -85,8 +85,9 @@ describe('a center\'s entitlements: the plan in force, a pending paid plan, the 
 
   it('second review P1: the plan (and a pending plan) apply only in standing — trialing / active, past_due / read_only after a paid period, founding always; the grace whatever the state', () => {
     const at = (state: string, paidPeriod: boolean, billingMode = 'invoice') => ({ state, billingMode, paidPeriod });
-    const ok = [at('trialing', false), at('active', false), at('active', true), at('past_due', true), at('read_only', true), at('active', false, 'free')];
-    const lapsed = [at('past_due', false), at('read_only', false), at('locked', true), at('locked', false), at('cancelled', true), at('ended', true), at('ended', false)];
+    // re-review #4: a center that cancelled at its period's end keeps its plan through the export window (a paid period)
+    const ok = [at('trialing', false), at('active', false), at('active', true), at('past_due', true), at('read_only', true), at('cancelled', true), at('active', false, 'free')];
+    const lapsed = [at('past_due', false), at('read_only', false), at('cancelled', false), at('locked', true), at('locked', false), at('ended', true), at('ended', false)];
     for (const st of ok) {
       expect(saasPlanInStanding(st), JSON.stringify(st)).toBe(true);
       expect(centerEntitlements({ plan: learning, standing: st, today: '2026-11-01' })).toMatchObject({ learning: true, video: true, source: { learning: 'plan' } });
@@ -104,7 +105,7 @@ describe('a center\'s entitlements: the plan in force, a pending paid plan, the 
     const pack = { limitKey: 'learningStorageBytes', unitValue: SAAS_STORAGE_PACK_BYTES, quantity: 3 };
     expect(addonLimitValues([pack], false, true)).toEqual({ learningStorageBytes: 15 * GiB });
     expect(addonLimitValues([pack], false, false)).toEqual({});
-    expect([...SAAS_STANDING_STATES, ...SAAS_STANDING_PAID_STATES].sort()).toEqual(['active', 'past_due', 'read_only', 'trialing']);
+    expect([...SAAS_STANDING_STATES, ...SAAS_STANDING_PAID_STATES].sort()).toEqual(['active', 'cancelled', 'past_due', 'read_only', 'trialing']);
   });
 });
 

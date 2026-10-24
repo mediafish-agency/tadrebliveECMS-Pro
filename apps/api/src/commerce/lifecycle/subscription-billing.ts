@@ -44,8 +44,9 @@
  *  - changeState(): `planState.change` of the owner's page (billing/plan-change.ts changeBlock, the cached get_config);
  *  - repricedSweep(): an unpaid `change` order whose Cairo day is over is voided (`repriced`; a live attempt waits).
  * Review 2 (F1): a live `change` order is voided with the rest by the overrides (founding, a plan / price change, a forced
- * lock / end / cancellation), the lock and the cancellation (and the void sweep after them); a refused renewal raises
- * `billing_renewal_refused` (once per center and day) besides the tick's log line.
+ * lock / end / cancellation; the re-review: a forced past_due / read_only too), the lock and the cancellation (and the
+ * void sweep after them); a refused renewal raises `billing_renewal_refused` (once per center and day; `details_required`
+ * once per subscription as a warning; a center outside the test allowlist is a skip) besides the tick's log line.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -362,7 +363,12 @@ export class SubscriptionBilling {
         if (!(e instanceof Error) || e.name !== 'IssueError') throw e;
         return refused(why);
       }
-      if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : refused(r.reason === 'addon_refused' ? `${r.reason}:${r.why}:${r.addon}` : r.reason);
+      if (!r.ok) {
+        // re-review N3: a center outside the test allowlist (a production deployment on the test environment) is never
+        // renewed there by design — a skip, not an alert
+        if (r.reason === 'exists' || r.reason === 'not_test_tenant') return { kind: 'skip', why: r.reason };
+        return refused(r.reason === 'addon_refused' ? `${r.reason}:${r.why}:${r.addon}` : r.reason);
+      }
       if ('orderId' in r) return { kind: 'offered', orderId: r.orderId, periodStart: start, periodEnd, priceId: price.id };
       return { kind: 'issued', invoiceId: r.invoiceId, periodStart: start, periodEnd, priceId: price.id };
     });
@@ -375,11 +381,17 @@ export class SubscriptionBilling {
    */
   private async renewalRefused(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, why: string, today: string): Promise<void> {
     const subject = `t:${s.tenantId}`;
-    const seen = await tx.execute(sql`select 1 from ops_alerts where kind = 'billing_renewal_refused' and subject = ${subject}
-      and (last_at at time zone 'Africa/Cairo')::date = ${today}::date limit 1`);
+    // re-review N3: no billing details (a center that never gave them, or after an environment switch) is the owner's to
+    // fill in at the checkout — a warning, raised ONCE per subscription (never while another alert of it is open)
+    const details = why === 'details_required';
+    const seen = details
+      ? await tx.execute(sql`select 1 from ops_alerts where kind = 'billing_renewal_refused' and subject = ${subject}
+          and (acked_at is null or details->>'why' = 'details_required') limit 1`)
+      : await tx.execute(sql`select 1 from ops_alerts where kind = 'billing_renewal_refused' and subject = ${subject}
+          and (last_at at time zone 'Africa/Cairo')::date = ${today}::date limit 1`);
     if (seen.rows.length) return;
     this.log.warn({ msg: 'renewal refused', subscriptionId: s.id, why });
-    await raiseOpsAlert({ kind: 'billing_renewal_refused', severity: 'critical', subject, details: { why } }, tx);
+    await raiseOpsAlert({ kind: 'billing_renewal_refused', severity: details ? 'warning' : 'critical', subject, details: { why } }, tx);
   }
 
   /** Subscriptions whose renewal may be due today (renew() decides; a cheap pre-filter for the tick). */
@@ -568,6 +580,8 @@ export class SubscriptionBilling {
             const to = patch.state as SubscriptionState | undefined;
             if (to === 'locked' || to === 'ended') return voidOrRefuse(tx, s, 'lock', actor, ['initial', 'renewal', 'change']);
             if (to === 'cancelled') return voidOrRefuse(tx, s, 'admin', actor, ['renewal', 'change']);
+            // re-review N6: a change upgrades a RUNNING paid period — past due / read-only it no longer runs
+            if (to === 'past_due' || to === 'read_only') return voidOrRefuse(tx, s, 'admin', actor, ['change']);
             return null;
           }
           default:

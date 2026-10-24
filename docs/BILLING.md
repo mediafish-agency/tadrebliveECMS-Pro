@@ -346,7 +346,7 @@ in the last 35 days:
 | `billing_reconcile order_open_unknown:<ref>` | Odoo names an open order ECMS does not know | the order in Odoo (another deployment with the same client?) |
 | `billing_invoice_failed <number>` (`order: true`) | Odoo refused `create_order` for good | the client's Return URL Pattern; issue again |
 | `billing_amount_mismatch <number>` `at: currency` / `create` / `lines` (Phase 10 review 2) | mediafish answered another currency than EGP; create_order's echoed lines (product, quantity, unit) differ from ECMS's (the order is never offered for payment); an order sent with lines whose invoice has none | the company / journal currency in mediafish; the cart addon's version; cancel the order and offer a new one |
-| `billing_renewal_refused t:<id>` (critical; Phase 10 review 2) | the lifecycle could not issue a center's renewal (no active price for the plan or a pack held, an add-on refused, no billing details…) — once per center and day; the center would lapse without a way to pay | the price / add-on in «الباقات والأسعار» / «الإضافات»; the center's billing details |
+| `billing_renewal_refused t:<id>` (critical; Phase 10 review 2) | the lifecycle could not issue a center's renewal (no active price for the plan or a pack held, an add-on refused…) — once per center and day; the center would lapse without a way to pay. No billing details (`details_required`) is a **warning, once per subscription**; a center outside the test allowlist is never alerted (skipped by design) | the price / add-on in «الباقات والأسعار» / «الإضافات»; the center's billing details |
 
 **Kill switch** (`BILLING_KILL_SWITCH=true`): no new order, no `create_order` sent, every `pay/*` answers 503; polls,
 resets, cancels and pulls go on, so money already moving is still applied. **Environment switch** (`ODOO_ENV`): live
@@ -377,6 +377,8 @@ on — `create_order` takes `lines[]`, one invoice line per order line, `get_con
 - **The subscription panel:** «تعيين كمركز مؤسس» and «تغيير الباقة أو المدة» «الآن» are refused while the center's next
   period is already paid (`renewal_paid`: «عند التجديد التالي» still works); a «now» move to the Basic plan or to founding takes the
   packs that plan cannot hold to 0 — the override's event names them (`packsRemoved`; the panel's timeline says how many):
-  refund their unused days by hand if due. A `change` order still live is voided by these overrides and by a forced lock / end / cancellation.
+  refund their unused days by hand if due. A `change` order still live is voided by these overrides and by a forced
+  lock / end / cancellation / past due / read-only. «عند التجديد التالي» back to a plan that holds the packs renews the
+  packs held again (the 0 the earlier plan forced is undone), as the owner's renewal dialog proposes them.
 - **Trials:** the Support role extends a running trial only, up to 44 days in all from its start, and never reopens a
   trial that ended (`trial_cap`); Accounting and the Owner may (both audited).

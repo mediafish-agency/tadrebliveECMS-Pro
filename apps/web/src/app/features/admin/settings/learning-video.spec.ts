@@ -176,7 +176,7 @@ describe('the second review (F2): the «حسب الباقة» switch gives a not
   it('counts a plan without «التعلّم» and, for «التعلّم», a plan out of standing (a lapsed never-paid trial, locked, cancelled); never ended, a running grace, a listed center', () => {
     expect(lossDomain('learning', plans, [9])).toEqual({
       and: [
-        { or: [['planId', 'in', [1]], ['state', 'in', ['locked', 'cancelled']], { and: [['state', 'in', ['past_due', 'read_only']], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }] },
+        { or: [['planId', 'in', [1]], ['state', '=', 'locked'], { and: [['state', 'in', ['past_due', 'read_only', 'cancelled']], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }] },
         ['state', '!=', 'ended'],
         { or: [['learningGraceUntil', 'not set'], ['learningGraceUntil', '<', '$today']] },
         ['tenantId', 'not in', [9]],
@@ -196,8 +196,11 @@ describe('the second review (F2): the «حسب الباقة» switch gives a not
       expect(copy.settings.learning['confirmByPlanUnknown']).toContain('{{date}}');
       expect(copy.settings.learning['confirmByPlanCount']).toContain('14');
       expect(copy.subscription.reasons['learning_grace_by_plan']).toContain('{{date}}');
+      // re-review #3: a center taken off the list while «حسب الباقة» is on gets the notice too — the dialog says so
+      expect(copy.settings.learning['confirmCloseSomeByPlan']).toContain('{{date}}');
     }
     const src = readFileSync(join(HERE, 'learning.section.ts'), 'utf8');
     expect(src).toContain('SAAS_LEARNING_FLIP_NOTICE_DAYS');
+    expect(src).toContain('confirmCloseSomeByPlan');
   });
 });

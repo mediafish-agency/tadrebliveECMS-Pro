@@ -60,8 +60,9 @@ export class CenterEntitlementsLookup {
 
   /**
    * How many centers outside `exceptIds` have a plan without `key` (or a plan with it but out of standing: a lapsed
-   * never-paid trial, a locked or cancelled center — `learning` only) and no running «يستمر التعلّم حتى» — those «حسب
-   * الباقة» takes it from (for `video`: among the plans that include «التعلّم»). Null when it cannot be counted.
+   * never-paid trial, a locked center, a cancelled one without a paid period — `learning` only) and no running «يستمر
+   * التعلّم حتى» — those «حسب الباقة» takes it from (for `video`: among the plans that include «التعلّم»). Null when it
+   * cannot be counted.
    */
   async countWithout(key: PlanEntitlementKey, exceptIds: readonly number[]): Promise<number | null> {
     try {

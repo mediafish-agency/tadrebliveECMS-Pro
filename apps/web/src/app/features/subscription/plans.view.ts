@@ -234,15 +234,18 @@ export function planNotes(v: CenterSubscriptionView, plans: readonly SaasCheckou
   }
   const grace = ps.entitlements.source.learning === 'grace' ? ps.entitlements.graceUntil : null;
   const chosen = ps.nextPlan?.code === SAAS_LEARNING_PLAN || pending?.code === SAAS_LEARNING_PLAN;
+  // no paid period yet (a trial — the «حسب الباقة» switch's notice to a trial on the Basic plan —, a lapsed one): the plan
+  // is chosen at the checkout, not «at the renewal»
+  const subscribes = !v.currentPeriodEnd;
   if (grace) {
-    // a trial (the «حسب الباقة» switch's notice to a trial on the Basic plan): it chooses at the checkout, not «at the renewal»
-    const key = chosen ? 'subscription.plans.notes.graceChosen' : v.state === 'trialing' ? 'subscription.plans.notes.graceTrial' : 'subscription.plans.notes.grace';
+    const key = chosen ? 'subscription.plans.notes.graceChosen' : subscribes ? 'subscription.plans.notes.graceTrial' : 'subscription.plans.notes.grace';
     out.push({ key, tone: chosen ? 'ok' : 'warn', icon: '@tui.graduation-cap', params: { date: grace } });
   } else if (ps.learningByPlan === false) {
     // the platform does not decide «التعلّم» by plan yet (F2): a running grace is the day it stays AT LEAST until — never
     // announced as a stop; an ended one is not reported by the API
     if (ps.learningGraceUntil && ps.learningGraceUntil >= today && !ps.entitlements.learning && !chosen) {
-      out.push({ key: 'subscription.plans.notes.graceAtLeast', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
+      const key = subscribes ? 'subscription.plans.notes.graceAtLeastTrial' : 'subscription.plans.notes.graceAtLeast';
+      out.push({ key, tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
     }
   } else if (ps.learningGraceUntil && ps.learningGraceUntil < today && !ps.entitlements.learning) {
     out.push({ key: 'subscription.plans.notes.graceEnded', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
@@ -311,6 +314,25 @@ export interface RenewalDraft {
 export function renewalDraftOf(v: CenterSubscriptionView): RenewalDraft {
   const packs = saasRenewalAddonQuantities(v.planState?.addons ?? [])[SAAS_STORAGE_ADDON] ?? 0;
   return { planCode: v.planState?.nextPlan?.code ?? v.planState?.pendingPlan?.code ?? v.plan.code, period: v.nextPeriod ?? v.period ?? 'month', packs };
+}
+
+/**
+ * The draft after the owner picks `planCode` in «تغيير الباقة عند التجديد» (re-review N1). Back from a plan that cannot
+ * hold the storage packs (Basic) to one that can, a draft of 0 packs — the earlier plan's forced 0, never the owner's
+ * own count — proposes the packs the center holds (those of its latest paid period: pending ?? in force), so the
+ * request names them and the renewal bills them again. Any other switch keeps the draft's packs.
+ */
+export function renewalDraftForPlan(
+  v: CenterSubscriptionView, d: RenewalDraft, planCode: string, plans: readonly SaasCheckoutPlanOption[], addon: SaasCheckoutAddonOption | null,
+): RenewalDraft {
+  const next = { ...d, planCode };
+  if (!addon?.requires || d.packs > 0) return next;
+  const from = plans.find((p) => p.code === d.planCode);
+  const to = plans.find((p) => p.code === planCode);
+  if (planIncludes(from, addon.requires) || !planIncludes(to, addon.requires)) return next;
+  const row = v.planState?.addons.find((r) => r.code === addon.code);
+  const held = row ? (row.pendingQuantity ?? row.quantity) : 0;
+  return { ...next, packs: Math.max(0, Math.min(held, addon.maxQuantity)) };
 }
 
 /** The PUT renewal body: the plan, the period, the packs (0 on a plan without the pack's entitlement). */

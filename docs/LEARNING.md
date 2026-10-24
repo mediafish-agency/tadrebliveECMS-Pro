@@ -251,17 +251,18 @@ This chapter is what the site, the help center and support **say**; the code's r
   until the end of the paid period it was in (inclusive); reminders at 14 and 3 days before; choosing the Learning plan
   for the renewal keeps it without a gap. Never call it «فترة السماح» (that is the payment grace, «مهلة السداد»).
 - **Switching «حسب الباقة» on never cuts a center at once** (the second review, F2): every center that would lose
-  «التعلّم» at the switch — a Basic center without a running grace, a trial kept on the Basic plan, a Basic trial, a trial
-  that lapsed without paying — gets a grace in the same save: until the switch's day + 14 at least, a trial until its end
-  when later (a subscription that has `ended`, or a center without one, gets none). Its owner is reminded at 14 and 3
+  «التعلّم» at the switch — a Basic center without a grace or with one ending within 14 days, a trial kept on the Basic
+  plan, a Basic trial, a trial that lapsed without paying — gets a grace in the same save: until the switch's day + 14 at
+  least, a trial until its end when later (a subscription that has `ended`, or a center without one, gets none). A Basic
+  center taken off the console's named list while «حسب الباقة» is on gets the same notice (the dialog says so). Its owner is reminded at 14 and 3
   days, its page shows the grace, the timeline says «يستمر التعلّم في هذا المركز حتى … (مهلة عند تفعيل «حسب الباقة»)»;
   the console's confirmation names the count and the first day it may stop. While the switch is OFF the owner's page
   announces no stop: a running grace reads «لا تشمل باقتك التعلّم، لكنه يستمر في مركزك حتى {{date}} على الأقل» (true
   whatever happens next), an ended one nothing. The console's `learning-grace` override sets at most 92 days ahead.
 - **A plan counts only while its subscription stands** (F2): the plan's «التعلّم» and its storage packs apply to a
   trial, a running paid period, and the payment grace / read-only days AFTER a paid period — a trial that lapsed without
-  paying is Basic-equivalent (no «التعلّم» by plan with «حسب الباقة» on, no pack); locked, cancelled and ended centers
-  likewise. Founding centers, the grace and the console's named list are unaffected.
+  paying is Basic-equivalent (no «التعلّم» by plan with «حسب الباقة» on, no pack); locked and ended centers likewise. A
+  center that cancelled at its period's end keeps its plan through the read-only export window (a paid period). Founding centers, the grace and the console's named list are unaffected.
 - **Turning it off never deletes** (decision 7): after a downgrade, a grace's end or the kill switch, «التعلّم» leaves the
   staff menu, the settings and the portal (Phase 9's «platform off»), the `/learn` catalog leaves the center's site at
   its next refresh, and every course, lesson, file, quiz, attempt and result is kept: an upgrade restores it as it was.

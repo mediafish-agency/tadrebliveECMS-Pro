@@ -7,8 +7,14 @@
  *    every number one of the owner's (14 days, the prices of prices.ts — the plans' and the pack's, from the shared
  *    data —, 10 months, 80 mm, A4); «التعلّم»'s protection said only in the approved P2 words (claims.md), never DRM or
  *    «لا يمكن تسجيله»;
- *  - UTM: every ready URL on ecms.tadreb.live, an allowed landing, the convention's source / medium / campaign /
- *    content / term; Meta ad names = utm_content;
+ *  - «التعلّم» named only as part of «باقة التعلّم» (a text that names it names the plan too; Phase 11);
+ *  - the storyboards: every concept with a 15 s and a 30 s cut in Arabic AND English (Phase 11), every cut as long as
+ *    its format, every caption inside its scene;
+ *  - the music record (music/tracks.json, its licence snapshot; `--kit`: the files and their sha256), and the tour's
+ *    captions (docs/design/copy/tour.md, tour-deck.ts) through the same text rules;
+ *  - UTM: every ready URL on ecms.tadreb.live, an allowed landing (the fixed pages, and every live feature page read
+ *    from the CMS seed, pages.ts), the convention's source / medium / campaign / content / term; Meta ad names =
+ *    utm_content;
  *  - keywords: no duplicate, every ad group with keywords, no negative that blocks a keyword;
  *  - budget: every phase's shares sum to 100%, the month's projected spend under the 15,000 EGP ceiling;
  *  - CSVs: docs/campaigns/*.csv parse (RFC 4180), their headers, a cell per column, and they equal what docs.ts
@@ -24,8 +30,12 @@ import {
   SITE, SOURCES, TIKTOK_ADS, daily, urlTable, type Medium, type Source,
 } from './copy.js';
 import { CSV_HEADERS, csvFiles, differences, len, parseCsv } from './docs.js';
-import { COMMON, CONCEPTS, CUTS, KIT, ROOT } from './kit.js';
+import { COMMON, CONCEPTS, CUTS, KIT, LANGS, ROOT, VIDEO_FORMATS } from './kit.js';
+import { musicProblems } from './music.js';
+import { FEATURES_OVERVIEW, featureSlugs } from './pages.js';
 import { PRICE_NUMBERS } from './prices.js';
+import { tourStoryboardProblems } from './tour-board.js';
+import { tourDeckProblems, tourTexts } from './tour-deck.js';
 
 /* ------------------------------------------------------------------------------------------------ the visible texts */
 
@@ -51,7 +61,8 @@ export function visibleTexts(): Text[] {
     g.descriptions.forEach((d, i) => add(`rsa ${g.id} description ${i + 1}`, g.lang, d));
     g.paths.forEach((p, i) => add(`rsa ${g.id} path${i + 1}`, g.lang, p));
   }
-  for (const a of GOOGLE_ASSETS) { add(`google ${a.kind}`, a.lang, a.text); if (a.kind !== 'snippet') { add(`google ${a.kind} line1`, a.lang, a.line1); add(`google ${a.kind} line2`, a.lang, a.line2); } }
+  // a price asset's lines are read with its name (the Learning plan's line 2 says what «باقة التعلّم» adds)
+  for (const a of GOOGLE_ASSETS) { add(`google ${a.kind}`, a.lang, a.text); if (a.kind !== 'snippet') { add(`google ${a.kind} line1`, a.lang, a.line1); add(`google ${a.kind} line2`, a.lang, a.line2 && (a.kind === 'price' ? `${a.text}: ${a.line2}` : a.line2)); } }
   for (const a of TIKTOK_ADS) add(`tiktok ${a.name}`, a.lang, a.text);
   return t;
 }
@@ -105,8 +116,12 @@ export function claimsFile(): string[] {
 }
 
 export function languageProblems(): string[] {
-  return visibleTexts().flatMap(textProblems);
+  return [...visibleTexts(), ...tourTexts()].flatMap(textProblems);
 }
+
+/** Phase 11 (owner, docs/PHASE11-PLAN.md «Rules for every package»): «التعلّم» is named as part of «باقة التعلّم». */
+const LEARNING_WORD = /(?<![\u0600-\u06FF])(?:[وفبلك]{0,2})(?:التعلّم|التعلم)(?![\u0600-\u06FF])/u;
+const LEARNING_PLAN = /باقة (?:التعلّم|التعلم)/u;
 
 /** One visible text against the style guide and the claims rules. */
 export function textProblems(t: Text): string[] {
@@ -121,6 +136,7 @@ export function textProblems(t: Text): string[] {
     for (const re of FORBIDDEN) if (re.test(t.text)) p.push(`${t.where}: forbidden claim wording ${re} in «${t.text}»`);
     for (const n of t.text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) if (!NUMBERS.has(n)) p.push(`${t.where}: the number ${n} is not one of the owner's facts («${t.text}»)`);
     p.push(...protectionProblems(t));
+    if (t.lang === 'ar' && LEARNING_WORD.test(t.text) && !LEARNING_PLAN.test(t.text)) p.push(`${t.where}: «التعلّم» without «باقة التعلّم» in «${t.text}»`);
   }
   return p;
 }
@@ -155,7 +171,14 @@ export function lengthProblems(): string[] {
 
 /* ------------------------------------------------------------------------------------------------ UTM */
 
-export const ALLOWED_PATHS = new Set(['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video'].flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]));
+/**
+ * Where an ad may land: the fixed pages and, Phase 11, every live feature page of the CMS seed (pages.ts: the «قريبًا»
+ * desktop page is not one) and the features overview — read from the seed, so a page W1 adds joins by itself.
+ */
+export const ALLOWED_PATHS = new Set(
+  ['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video', FEATURES_OVERVIEW, ...featureSlugs().map((s) => `/features/${s}`)]
+    .flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]),
+);
 const MEDIUM_OF: Record<Source, Medium[]> = { facebook: ['paid_social'], instagram: ['paid_social'], google: ['cpc'], tiktok: ['paid_video'] };
 
 export function utmProblems(): string[] {
@@ -184,6 +207,32 @@ export function utmProblems(): string[] {
   const files = new Set(parseCsv(csvFiles().get('creatives.csv')!).slice(1).map((r) => r[0]!.split('/').pop()!));
   for (const a of META_ADS) for (const f of a.assets) if (!files.has(f)) p.push(`meta ${a.name}: asset ${f} is not in the kit`);
   for (const a of TIKTOK_ADS) if (!files.has(a.asset)) p.push(`tiktok ${a.name}: asset ${a.asset} is not in the kit`);
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ storyboards */
+
+/** Every concept with a 15 s and a 30 s cut in both languages; every cut as long as its format; captions inside their scene. */
+export function storyboardProblems(): string[] {
+  const p: string[] = [];
+  for (const c of CONCEPTS) for (const lang of LANGS) for (const seconds of [...new Set(VIDEO_FORMATS.map((f) => f.seconds))]) {
+    const cuts = CUTS.filter((x) => x.concept === c.id && x.seconds === seconds && x.langs.includes(lang));
+    if (cuts.length !== 1) p.push(`storyboard ${c.id} ${lang} ${seconds} s: ${cuts.length} cuts, want one`);
+  }
+  for (const cut of CUTS) {
+    const w = `storyboard ${cut.concept} ${cut.langs.join('+')} ${cut.seconds} s`;
+    const total = cut.scenes.reduce((a, s) => a + s.dur, 0);
+    if (Math.abs(total - cut.seconds) > 0.01) p.push(`${w}: the scenes last ${total.toFixed(2)} s`);
+    if (cut.scenes[0]?.kind !== 'hook' || cut.scenes.at(-1)?.kind !== 'end') p.push(`${w}: a hook first and the end card last`);
+    for (const s of cut.scenes) {
+      if (s.kind === 'hook') for (const l of cut.langs) if (!s.title[l]) p.push(`${w}: no ${l} hook`);
+      if (s.kind !== 'pic') continue;
+      for (const cp of s.caps) {
+        for (const l of cut.langs) if (!cp.text[l]) p.push(`${w}: a caption without its ${l} text`);
+        if (cp.at < 0 || cp.at >= s.dur || (cp.to != null && (cp.to <= cp.at || cp.to > s.dur))) p.push(`${w}: a caption outside its scene (${cp.at}–${cp.to ?? s.dur} of ${s.dur} s)`);
+      }
+    }
+  }
   return p;
 }
 
@@ -258,20 +307,24 @@ export function kitProblems(): string[] {
   const p: string[] = [];
   const path = resolve(KIT, 'manifest.json');
   if (!existsSync(path)) return ['.tmp/campaign/kit/manifest.json is missing (run scripts/campaign/run.sh)'];
-  const rows = JSON.parse(readFileSync(path, 'utf8')) as { file: string; checks: string }[];
+  const rows = JSON.parse(readFileSync(path, 'utf8')) as { file: string; kind: string; checks: string; audio: string; music: string }[];
   const byFile = new Map(rows.map((r) => [r.file, r]));
   for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1)) {
     const f = r[0]!;
     const m = byFile.get(f);
     if (!m) p.push(`kit: ${f} was not rendered`);
     else if (m.checks !== 'ok') p.push(`kit: ${f}: ${m.checks}`);
+    else if (m.kind === 'video' && (m.audio !== 'aac' || !m.music || m.music.startsWith('PLACEHOLDER'))) p.push(`kit: ${f}: no licensed music bed (${m.music || 'none'})`);
     else if (!existsSync(resolve(KIT, f))) p.push(`kit: ${f} is in the manifest but not on disk`);
   }
   return p;
 }
 
 export function allProblems(kit: boolean): string[] {
-  return [...lengthProblems(), ...languageProblems(), ...claimsFile(), ...utmProblems(), ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : [])];
+  return [
+    ...lengthProblems(), ...languageProblems(), ...claimsFile(), ...storyboardProblems(), ...tourDeckProblems(), ...tourStoryboardProblems(), ...musicProblems(kit), ...utmProblems(),
+    ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : []),
+  ];
 }
 
 function main(): void {

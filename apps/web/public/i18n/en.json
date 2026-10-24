@@ -516,7 +516,7 @@
         },
         "learning_grace_ending": {
           "title": "Learning continues on your plan until {{date}}",
-          "body": "Choose the Learning plan at renewal to keep Learning without a break."
+          "body": "Choose the Learning plan {{when}} to keep Learning without a break."
         },
         "downgrade_scheduled": {
           "title": "Your center will renew on the Basic plan",

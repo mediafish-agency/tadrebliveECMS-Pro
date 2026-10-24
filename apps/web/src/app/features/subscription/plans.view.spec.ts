@@ -9,7 +9,7 @@ import { billingErrorText } from './billing.view';
 import { countedKey, storageText } from './plan-format';
 import {
   changeDraftOf, changeRequest, changedQuote, checkoutPlans, checkoutSummary, clampPacks, initialPlan, orderPacks, packsOffered, pageIntent, planActions, planErrorKey,
-  planNotes, quotaUpsellTarget, renewalDraftOf, renewalPaidFrom, renewalRequest, renewalTotal, renewalWarnings, sameRenewal, storageFacts, storageUpsell, upsellQuery,
+  planNotes, quotaUpsellTarget, renewalDraftForPlan, renewalDraftOf, renewalPaidFrom, renewalRequest, renewalTotal, renewalWarnings, sameRenewal, storageFacts, storageUpsell, upsellQuery,
   zeroTotalChange,
 } from './plans.view';
 import { subscriptionBanner } from './subscription.view';
@@ -196,6 +196,9 @@ describe('«باقتك»: the statements', () => {
     expect(keys(off({ learningGraceUntil: '2026-11-10' }))).toEqual([]);
     expect(keys(off({ learningGraceUntil: null }))).toEqual([]);
     expect(keys(off({ learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }))).toEqual(['nextPlan']);
+    // re-review #2: a trial (no paid period) chooses «عند الاشتراك», not «عند التجديد» — with the switch OFF too
+    expect(keys(view({ state: 'trialing', currentPeriodEnd: null, planState: planState({ learningByPlan: false, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceAtLeastTrial']);
+    expect(keys(view({ state: 'past_due', currentPeriodEnd: null, planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceTrial']);
   });
 
   it('a full storage: nothing deleted, uploads refused until it fits', () => {
@@ -243,6 +246,29 @@ describe('the change dialog (prorated, now) and the renewal choice', () => {
     expect(renewalRequest({ planCode: 'standard', period: 'year', packs: 3 }, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'standard', period: 'year', addons: { [SAAS_STORAGE_ADDON]: 0 } });
     expect(renewalRequest({ planCode: 'learning', period: 'month', packs: 3 }, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'learning', period: 'month', addons: { [SAAS_STORAGE_ADDON]: 3 } });
     expect(sameRenewal({ planCode: 'learning', period: 'month', packs: 1 }, renewalDraftOf(learning))).toBe(true);
+  });
+
+  it('re-review N1: back to a plan that holds the packs, the dialog proposes the packs held (the 0 was the earlier plan\'s), never an explicit 0', () => {
+    // Learning + 3 packs whose renewal was set to Basic (next_quantity forced to 0): the dialog opens on Basic, 0 packs
+    const downgraded = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      nextPlan: { code: 'standard', name: BASIC.name }, addons: [row(3, { nextQuantity: 0 })],
+    }) });
+    const d = renewalDraftOf(downgraded);
+    expect(d).toEqual({ planCode: 'standard', period: 'month', packs: 0 });
+    const back = renewalDraftForPlan(downgraded, d, 'learning', [BASIC, LEARNING], PACK);
+    expect(back).toEqual({ planCode: 'learning', period: 'month', packs: 3 });
+    expect(renewalRequest(back, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'learning', period: 'month', addons: { [SAAS_STORAGE_ADDON]: 3 } });
+    // the packs paid ahead (pending) are the ones held
+    const prepaid = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      nextPlan: { code: 'standard', name: BASIC.name }, addons: [row(1, { nextQuantity: 0, pendingQuantity: 4, pendingFrom: '2026-12-01' })],
+    }) });
+    expect(renewalDraftForPlan(prepaid, renewalDraftOf(prepaid), 'learning', [BASIC, LEARNING], PACK).packs).toBe(4);
+    // a choice the owner made on a plan that holds the packs stays as it is; to a plan without them: kept in the draft (sent as 0)
+    expect(renewalDraftForPlan(downgraded, { planCode: 'learning', period: 'month', packs: 1 }, 'learning', [BASIC, LEARNING], PACK).packs).toBe(1);
+    expect(renewalDraftForPlan(downgraded, { planCode: 'learning', period: 'month', packs: 2 }, 'standard', [BASIC, LEARNING], PACK)).toEqual({ planCode: 'standard', period: 'month', packs: 2 });
+    // nothing held: 0 stays 0
+    const none = view({ plan: { code: 'standard', name: BASIC.name }, planState: planState({ addons: [] }) });
+    expect(renewalDraftForPlan(none, renewalDraftOf(none), 'learning', [BASIC, LEARNING], PACK).packs).toBe(0);
   });
 
   it('review 2: during a period paid ahead the renewal draft is the pending plan (what the renewal after it bills), not the trial\'s', () => {
@@ -399,6 +425,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
       // learning_grace_invalid / learning_grace_too_far are the console's (W2, platform scope)
       ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid' && c !== 'learning_grace_too_far').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
       'kinds.change', 'banner.learningGraceUntil', 'banner.plan',
+      // re-review #2: the storage hint names the cases where an original counts
+      'plans.storage.hint',
     ];
     const lrnFiles = readdirSync(new URL('../learning/', dir)).filter((f: string) => /^lrn-(quota|storage-upsell)\.ts$/.test(f));
     const lrn = new Set<string>(['overview.source.addon']);
@@ -415,6 +443,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
       for (const k of signup) expect(get(g, k), `${lang}: signup.${k}`).toEqual(expect.any(String));
       // the owner's words (decision 10, the plan's §2): the day changes become possible
       if (lang === 'ar') expect(get(s, 'plans.blocked.renewal_paid')).toContain('يمكنك الترقية أو إضافة مساحة بدءًا من {{date}}');
+      // re-review #2: the original counts when its processing never started within 7 days, or failed (a full storage too)
+      expect(get(s, 'plans.storage.hint')).toContain(lang === 'ar' ? '7 أيام' : '7 days');
       // the grace is never «فترة السماح» (that is the payment grace «مهلة السداد»)
       if (lang === 'ar') expect(JSON.stringify(s.plans)).not.toContain('فترة السماح');
     }

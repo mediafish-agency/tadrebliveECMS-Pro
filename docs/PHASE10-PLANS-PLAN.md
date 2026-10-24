@@ -101,9 +101,11 @@ What the code had and lacked (verified on p9b-int):
 `video = available AND (listed in video.tenantIds OR (video.allCenters AND (NOT byPlan OR entitlements.video)))`.
 Entitlements = the plan in force (a pending paid plan from its first day) **while the subscription stands** OR the grace
 (the second review, F2: `saasPlanInStanding` — trialing / active, past_due / read_only after a paid period, founding;
-a lapsed never-paid trial, locked / cancelled / ended get nothing by plan, and their packs do not count).
+a lapsed never-paid trial, locked / ended get nothing by plan, and their packs do not count; cancelled with a paid
+period stands through its export window — the re-review's #4).
 **The switch gives notice (F2):** saving «حسب الباقة» on gives every center it would take «التعلّم» from (not ended, with a
-subscription) `learning_grace_until = max(its grace, its trial's end, the day + 14)` in the same transaction — audited,
+subscription; a running grace shorter than the notice is extended — the re-review's #1) `learning_grace_until = max(its
+grace, its trial's end, the day + 14)` in the same transaction — audited,
 on the timeline, the T-14 / T-3 reminders then go out (a trial's too); nobody is cut at the switch.
 
 | Center | byPlan off (deploy) | byPlan on |
@@ -245,14 +247,16 @@ its own (the hooks refuse a non-Basic plan price without one, and duplicates).
 - **Renewal choices.** Any applied period document (initial, renewal, reactivation, manual) consumes the renewal choice:
   `next_price_id` is cleared as the packs' `next_quantity` are (flow 8: a renewal paid with another plan than the one
   chosen bills, at the following renewal, what was paid). Undoing a downgrade (flow 6) restores the packs held
-  (`next_quantity` null) when the chosen plan holds them again. The owner's renewal dialog defaults to the pending plan
+  (`next_quantity` null) when the chosen plan holds them again — the owner's dialog proposes the packs held when the
+  plan switches back, the console's set-plan «at the renewal» undoes the forced 0. The owner's renewal dialog defaults to the pending plan
   during a period paid ahead; the checkout's preferred plan is the signup's choice only before the first paid period.
 - **The console (flow 12).** set-founding and set-plan «now» are refused while a period is paid ahead (`renewal_paid`);
   a «now» move to Basic or founding takes the packs that plan cannot hold to 0 (`packsRemoved` on the event; any refund
   by hand); the tick never rolls a pending period over on a free subscription; the console's issue (initial,
   reactivation, manual) bills the renewal's plan and the packs held, and refuses a period overlapping a pending one;
   support extends a running trial only, up to 44 days in all (`trial_cap`). A live `change` order is voided by the
-  overrides and by the lock / cancellation; one paid on a subscription no longer `active` is recorded, not applied
+  overrides (a forced past due / read-only too) and by the lock / cancellation; every state move (the tick, an override,
+  a payment) bumps the center's limits and marks its site for a refresh; one paid on a subscription no longer `active` is recorded, not applied
   (`change_not_active`, `billing_refund_manual`).
 - **The catalog (§3.3).** An add-on, or the last active price of a period of it, is never archived while a center holds
   its packs (`price_immutable` `addon_held`); a refused renewal raises `billing_renewal_refused`. A non-public add-on is

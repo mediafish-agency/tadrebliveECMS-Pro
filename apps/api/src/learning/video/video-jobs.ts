@@ -146,9 +146,9 @@ export const LRN_VIDEO_UPKEEP = { olderAttemptsDays: 14, batchSize: 50 } as cons
  * The daily upkeep of a center's videos (the second review, F2 item 7), with R44's steps (the daily center pass; deletes
  * nothing of the center's files, returns 0):
  *   L1  a video still `uploaded` / `queued` LRN_SOURCE_WAIT_FREE_DAYS (7) after its upload — never probed (the worker
- *       off, protected video turned off for the center, the month's transcode budget spent) — counts its original in
- *       full from then (storage-quota.ts); ops are told: `learning_video_stuck` (subject `t:<id>`, {total, since}),
- *       one open alert per center, bumped each day it lasts;
+ *       off or paused, the month's transcode budget spent) — counts its original in full from then (storage-quota.ts);
+ *       ops are told: `learning_video_stuck` (subject `t:<id>`, {total, since, newest}) — only while protected video is
+ *       on for the center, and only when the stuck videos grew since the last alert (acknowledged or not);
  *   L3  the older attempts' segments of a video ready in the last LRN_VIDEO_UPKEEP.olderAttemptsDays (a retry writes
  *       under a new prefix; the completion's purge is best effort — a failed one left them in the bucket for good):
  *       purged again (the counted bytes never included them).
@@ -158,12 +158,25 @@ export const LRN_VIDEO_UPKEEP_STEP: LearningRetentionStep = {
   batchSize: LRN_VIDEO_UPKEEP.batchSize,
   async batch(conn, tenant, now, batchSize) {
     const at = sql`${now.toISOString()}::timestamptz`;
-    const stuck = await first<{ n: number; since: string | null }>(conn, sql`
-      select count(*)::int as n, min(created_at)::text as since from lrn_media
+    // re-review #5: only where protected video is on for the center (else its videos wait by design — `off`), and only
+    // when the stuck videos GREW since the last alert (more of them, or a newer one): the same rows never reopen it
+    const setting = await learningSetting().catch(() => null);
+    const videoOn = !!setting && !!videoStore() && (await availabilityOf(setting, tenant.id).catch(() => ({ video: false }))).video;
+    const stuck = videoOn ? await first<{ n: number; since: string | null; newest: string | null }>(conn, sql`
+      select count(*)::int as n, min(created_at)::text as since, to_json(max(created_at)) #>> '{}' as newest from lrn_media
        where kind = 'video' and deleted_at is null and status in ('uploaded', 'queued') and src_key is not null
-         and created_at <= ${at} - make_interval(hours => ${LRN_SOURCE_WAIT_FREE_DAYS * 24})`);
-    if (Number(stuck?.n ?? 0) > 0) {
-      await raiseOpsAlert({ kind: 'learning_video_stuck', severity: 'warning', subject: `t:${tenant.id}`, details: { total: Number(stuck!.n), since: stuck!.since } });
+         and created_at <= ${at} - make_interval(hours => ${LRN_SOURCE_WAIT_FREE_DAYS * 24})`) : null;
+    const n = Number(stuck?.n ?? 0);
+    if (n > 0) {
+      const subject = `t:${tenant.id}`;
+      const last = await first<{ details: { total?: unknown; newest?: unknown } | null }>(platformDb(), sql`
+        select details from ops_alerts where kind = 'learning_video_stuck' and subject = ${subject} order by last_at desc limit 1`);
+      const before = last?.details ?? null;
+      const newest = Date.parse(stuck!.newest ?? '');
+      const grew = !before || n > Number(before.total ?? 0) || (Number.isFinite(newest) && newest > Date.parse(String(before.newest ?? '')));
+      if (grew || Number.isNaN(Date.parse(String(before?.newest ?? '')))) {
+        await raiseOpsAlert({ kind: 'learning_video_stuck', severity: 'warning', subject, details: { total: n, since: stuck!.since, newest: stuck!.newest } });
+      }
     }
     const store = videoStore();
     if (store) {

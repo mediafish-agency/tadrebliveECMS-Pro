@@ -2169,10 +2169,11 @@ the signal for a CPU-optimized droplet running the same release (§5.8 «Moving 
   renditions came out larger than its reservation — it completed (nothing is deleted, playback works); the center may be
   over its limit (its uploads are refused until space frees). Several of them mean the estimate (§16.7) is too low for
   real footage: recalibrate. Acknowledge it in /admin › التنبيهات.
-- **Ops alert `learning_video_stuck`** (subject `t:<id>`; {total, since}): the center has videos still `uploaded` /
-  `queued` 7 days after their upload (raised by the daily center pass, bumped each day): the worker down or paused for
-  good, protected video turned off for the center, its month's conversion budget spent («معالجة الفيديو», the job's wait
-  reason). Their originals count against the center's storage from the 7th day. The same daily pass purges again the
+- **Ops alert `learning_video_stuck`** (subject `t:<id>`; {total, since, newest}): the center has videos still
+  `uploaded` / `queued` 7 days after their upload (the daily center pass; only where protected video is on for the
+  center, and only when the stuck videos grew since the last alert — more of them or a newer one —, so the same rows never
+  reopen it after an acknowledgement): the worker down or paused for good, its month's conversion budget spent
+  («معالجة الفيديو», the job's wait reason). Their originals count against the center's storage from the 7th day. The same daily pass purges again the
   older attempts' segments of a video ready in the last 14 days (a retry's leftovers).
 - **Tenant migration 0020** (F2, expand-only): `lrn_media_failure_chk` gains `storage_full`. A code rollback keeps
   working; a row the newer release failed `storage_full` shows its failure without words in the previous release.
