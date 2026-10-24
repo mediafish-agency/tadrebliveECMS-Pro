@@ -8854,3 +8854,10 @@ Three small fixes, each with a spec that failed on production's code first. **No
   console's retry, a 720p source after a probe and after `storage_full`, `videoReserved` with and without videos),
   `learning/storage-accounting.int` (the exact details + `videoReserved: 0`), web `features/learning/lrn-quota.spec.ts`.
 - Docs: LEARNING.md §8.2 / §8.4, OPS.md §16.7 / §16.8, PORTAL.md PT3.
+- **Gates (2026-10-24):** typechecks shared, API with specs, web app, e2e clean (web `tsconfig.spec.json`: 10 errors in 5
+  untouched files, as on origin/main); full vitest (`--maxWorkers=3`) 657 files — 650 passed, 2 skipped, 5 failed: the
+  known local ones only (users-settings 1, notifications recipients 2 / stream 2, owner-sessions 8, desktop-manifest 1);
+  6,819 tests passed. e2e Chromium on `e2e/helpers/billing-stack.sh up --cart` (ports 3475 / 3575 / 4475, platform DB
+  `ecms_platform_q1e2e`, dropped after): `subscription-plans` 9 / 9 (D included), `portal` 9 / 9, `portal-admin` 8 / 9
+  (B3, the site header's portal link, needs the front door's site renderer — not on `ng serve`), `portal-learn-video-api`
+  6 / 6 (the fake learning bucket; test 5 the device limit). Production `ng build`: initial 1.01 MB / 247.33 kB.
