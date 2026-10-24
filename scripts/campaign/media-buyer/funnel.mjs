@@ -16,7 +16,11 @@ const COUNTS = `count(*)::int as started,
   count(*) filter (where s.status = 'done')::int as done,
   count(*) filter (where s.status = 'done' and s.ad_ctx->'consent'->>'m' = 'true')::int as done_consented,
   count(distinct s.tenant_id) filter (where exists (select 1 from billing_invoices i
-    where i.tenant_id = s.tenant_id and i.state = 'paid' and i.environment = 'production'))::int as paid`;
+    where i.tenant_id = s.tenant_id and i.state = 'paid' and i.environment = 'production'))::int as paid,
+  count(*) filter (where s.status = 'done' and exists (select 1 from tenant_activity a join tenants t on t.id = a.tenant_id
+    where a.tenant_id = s.tenant_id and a.first_attendance_at <= t.created_at + interval '72 hours'))::int as activated,
+  count(*) filter (where s.status = 'done' and exists (select 1 from tenant_activity a
+    where a.tenant_id = s.tenant_id and coalesce((a.metrics->>'students')::int, 0) > 0))::int as with_students`;
 
 const c = new pg.Client({
   host: e.DB_HOST, port: Number(e.DB_PORT), user: e.DB_USER, password: e.DB_PASSWORD,
@@ -35,7 +39,7 @@ try {
   await c.query('ROLLBACK');
   console.log(JSON.stringify({
     now: new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }), since: SINCE,
-    note: 'campaign signups by utm_content and by Cairo day; verified = past the OTP; done = center created; done_consented = done with marketing consent (only these reach Meta as CompleteRegistration); paid = a paid production invoice',
+    note: 'campaign signups by utm_content and by Cairo day; verified = past the OTP; done = center created; done_consented = done with marketing consent (only these reach Meta as CompleteRegistration); paid = a paid production invoice; activated = the center took its first attendance within 72 h of its creation; with_students = the center has students (both read hourly from the center)',
     byAd: byAd.rows, byDay: byDay.rows, allSignupsBySource: bySource.rows,
   }, null, 1));
 } finally {
