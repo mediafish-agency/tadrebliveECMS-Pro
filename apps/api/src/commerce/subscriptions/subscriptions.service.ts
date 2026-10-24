@@ -33,6 +33,11 @@
  *  - rolloverDue() / graceEdge(): the tick's pending rollover and the grace's end (an entitlement edge);
  *  - renewalChoice(): PUT API.saas.subscriptionBilling.renewal — the next renewal's plan, period and packs;
  *  - the console: `learning-grace`, set-plan at the renewal for another plan, planState in detail();
+ *  - review 2 (F1): any applied period document consumes the renewal choice (next_price_id cleared); set-founding /
+ *    set-plan «now» are refused while a paid period is pending (`renewal_paid`) and take the packs the new plan cannot
+ *    hold to 0; undoing a downgrade at the renewal restores the packs held; a non-public add-on is never chosen by code
+ *    beyond the packs held; support extends a running trial only, up to SUPPORT_TRIAL_MAX_DAYS in all (`trial_cap`);
+ *    a `change` paid on a subscription no longer `active` is recorded, not applied; no rollover on a free subscription;
  *  - after every subscription change the center's limits cache is bumped and its site marked dirty on a «التعلّم» edge.
  */
 import { Injectable } from '@nestjs/common';
@@ -107,6 +112,19 @@ export interface OverrideHooks {
   onOverride(tx: PlatformConn, s: SubscriptionRow, action: SubscriptionOverride, patch: Partial<SubscriptionRow>, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
 }
 
+/** How an override is asked for (the controller decides from the console member's role). */
+export interface OverrideOptions {
+  /**
+   * review 2: `extend-trial` by a role without TOTP (support): only a RUNNING trial, and only while it stays within
+   * SUPPORT_TRIAL_MAX_DAYS from its start — beyond that, or reviving a lapsed never-paid trial, needs accounting or the
+   * owner (TOTP_REQUIRED_ROLES); refused `trial_cap`
+   */
+  trialCap?: boolean;
+}
+
+/** review 2: the longest trial support may give (the plan's 14 days + 30): days from the trial's start to its end. */
+export const SUPPORT_TRIAL_MAX_DAYS = 44;
+
 /** The owner's cancellation's billing side: void the open renewal (`owner`), same transaction. */
 export interface CancelHooks {
   voidRenewal(tx: PlatformConn, s: SubscriptionRow, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
@@ -139,9 +157,10 @@ export type PaidOutcome =
    * Phase 10 (the review): paid, recorded, NOT applied — the sink raises billing_refund_manual with `why`:
    * `renewal_paid` a period after the one already paid and pending (review #1: it would overwrite that pending plan and
    * packs); a `change` that no longer fits (review #6) — `change_stale` (the period it prorated is not the one in force,
-   * or the plan / packs changed since the order was made), `change_in_force` (its upgrade is already in force: paid twice).
+   * or the plan / packs changed since the order was made), `change_in_force` (its upgrade is already in force: paid twice),
+   * `change_not_active` (review 2: the subscription is no longer `active` — an override or the lifecycle moved it).
    */
-  | { kind: 'not_applied'; tenantId: number; why: 'renewal_paid' | 'change_stale' | 'change_in_force' };
+  | { kind: 'not_applied'; tenantId: number; why: 'renewal_paid' | 'change_stale' | 'change_in_force' | 'change_not_active' };
 
 const CLEARED_TIMERS = { graceEndsAt: null, readOnlyEndsAt: null, lockedEndsAt: null } as const;
 
@@ -384,31 +403,49 @@ export class SubscriptionsService {
   /**
    * An admin override (§4.6). The caller checked the permission (`subscription:extend_trial` for extend-trial,
    * `subscription:override` otherwise) and the body (a reason is required). 409 subscription_override_invalid when the
-   * action makes no sense in the current state; a free (founding) subscription only ever is `active`.
+   * action makes no sense in the current state; a free (founding) subscription only ever is `active`. Review 2: a pending
+   * period whose day has come is rolled over first; set-founding and set-plan «now» are refused (`renewal_paid`) while
+   * a paid period is still pending; a «now» move takes the packs the new plan cannot hold to 0 (`packsRemoved` on the
+   * event); `opts.trialCap` (support) limits extend-trial (`trial_cap`).
    */
   async override(
     tenantId: number, action: SubscriptionOverride, body: SubscriptionOverrideRequest, adminId: number, hooks?: OverrideHooks,
+    opts: OverrideOptions = {},
   ): Promise<SaasSubscriptionDetail> {
     const actor: SubscriptionActor = `admin:${adminId}`;
     const today = cairoToday();
     const invalid = (why: string) => saasError('subscription_override_invalid', { action, why });
     const audit = await runInPlatformTx(async (tx) => {
-      const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).for('update');
-      if (!s) throw saasError('subscription_not_found');
+      const [locked] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).for('update');
+      if (!locked) throw saasError('subscription_not_found');
+      // review 2: a pending period whose first day has come is in force first (the tick may not have run yet), so a
+      // `pending_from` still set below is a paid period that starts LATER
+      const entRolled = await entitlementsOf(tx, { ...locked, pendingPlanId: null, pendingFrom: null }, today);
+      const rolled = locked.billingMode === 'free' ? null : await this.rollover(tx, locked, today);
+      const s = rolled?.row ?? locked;
+      if (rolled?.rolled) afterPlanChange(s.tenantId, entRolled.learning !== (await entitlementsOf(tx, s, today)).learning);
       const lc = await getSetting('lifecycle', tx);
       let patch: Patch = {};
       const details: Record<string, unknown> = { action };
       const entBefore = await entitlementsOf(tx, s, today);
       /** pack rows written after the patch (set-plan at the renewal for a plan without their entitlement) */
       let packsNext: { addonId: number; code: string }[] = [];
+      /** the plan a «now» move puts in force (set-founding, set-plan «now»): the packs it cannot hold go to 0 (review 2) */
+      let movedTo: PlanRow | null = null;
+      // review 2: what a paid pending period buys is never overwritten by an override «now» (it would come back at its
+      // first day: the rollover puts the paid plan in force, on a founding center too) — the console changes the renewal
+      // after it, or waits for that day
+      const notWhilePending = () => {
+        if (s.pendingFrom) throw invalid('renewal_paid');
+      };
 
       const toFree = (plan: PlanRow): Patch => ({
         planId: plan.id, billingMode: 'free', state: 'active', period: null, priceId: null, nextPriceId: null, trialEndsAt: null, currentPeriodStart: null,
-        currentPeriodEnd: null, cancelAtPeriodEnd: false, payOfferedAt: null, ...CLEARED_TIMERS,
+        currentPeriodEnd: null, cancelAtPeriodEnd: false, payOfferedAt: null, pendingPlanId: null, pendingFrom: null, ...CLEARED_TIMERS,
       });
       const toTrial = (plan: PlanRow, period: SaasPeriod | null): Patch => ({
         planId: plan.id, billingMode: 'invoice', state: 'trialing', period, priceId: null, nextPriceId: null, trialEndsAt: addDays(today, plan.trialDays),
-        currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, ...CLEARED_TIMERS,
+        currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanId: null, pendingFrom: null, ...CLEARED_TIMERS,
       });
       const plan = async (code: string): Promise<PlanRow> => {
         const p = await planByCode(code, tx);
@@ -424,6 +461,13 @@ export class SubscriptionsService {
           if (s.state === 'trialing') patch = { trialEndsAt: addDays(s.trialEndsAt && s.trialEndsAt > today ? s.trialEndsAt : today, days) };
           else if (s.state !== 'active' && s.state !== 'cancelled' && !s.currentPeriodEnd) patch = { state: 'trialing', trialEndsAt: addDays(today, days), ...CLEARED_TIMERS };
           else throw invalid('not_a_trial');
+          if (opts.trialCap) {
+            // review 2: support (a role without TOTP) extends a RUNNING trial only, while it stays within
+            // SUPPORT_TRIAL_MAX_DAYS in all; a lapsed never-paid trial and anything longer need accounting or the owner
+            const running = s.state === 'trialing' && !!s.trialEndsAt && s.trialEndsAt > today;
+            if (!running || patch.trialEndsAt! > addDays(await trialStartOf(tx, s), SUPPORT_TRIAL_MAX_DAYS)) throw invalid('trial_cap');
+            details['trialCap'] = SUPPORT_TRIAL_MAX_DAYS;
+          }
           details['days'] = days;
           break;
         }
@@ -438,11 +482,14 @@ export class SubscriptionsService {
           if (typeof body.founding !== 'boolean') throw invalid('founding');
           if (body.founding) {
             if (s.billingMode === 'free') throw invalid('already_founding');
-            patch = toFree(await plan(SAAS_FOUNDING_PLAN));
+            notWhilePending();
+            movedTo = await plan(SAAS_FOUNDING_PLAN);
+            patch = toFree(movedTo);
           } else {
             if (s.billingMode !== 'free') throw invalid('not_founding');
             // Phase 10: a new trial is on the Learning plan (decision 5)
-            patch = toTrial(await plan(SAAS_TRIAL_PLAN), null);
+            movedTo = await plan(SAAS_TRIAL_PLAN);
+            patch = toTrial(movedTo, null);
           }
           details['founding'] = body.founding;
           break;
@@ -454,6 +501,8 @@ export class SubscriptionsService {
           const period = body.period ?? null;
           if (!p.billable) {
             if (when !== 'now') throw invalid('when');
+            notWhilePending();
+            movedTo = p;
             patch = toFree(p);
           } else {
             const price = period ? await activePrice(p.id, period, tx) : null;
@@ -466,11 +515,14 @@ export class SubscriptionsService {
                 .filter((r) => (r.quantity > 0 || (r.pendingQuantity ?? 0) > 0 || (r.nextQuantity ?? 0) > 0) && !planAllowsAddon(p, { requiresEntitlement: r.requires }))
                 .map((r) => ({ addonId: r.addonId, code: r.code }));
             } else if (s.billingMode === 'free') {
+              movedTo = p;
               patch = toTrial(p, period);
             } else {
+              notWhilePending();
               // review #4: a running paid period keeps its period type — its dates are one month / one year, and the
               // proration divides the price by them; the switch happens at the renewal (when 'renewal')
               if (period && s.currentPeriodEnd && s.currentPeriodEnd >= today && period !== s.period) throw invalid('period_at_renewal');
+              movedTo = p;
               patch = { planId: p.id, period: period ?? s.period, priceId: price?.id ?? (p.id === s.planId && !period ? s.priceId : null), nextPriceId: null };
             }
           }
@@ -512,6 +564,19 @@ export class SubscriptionsService {
       if (Object.keys(patch).length) await this.write(tx, s, patch);
       for (const r of packsNext) await upsertAddonRow(tx, s, r.addonId, { nextQuantity: 0 });
       if (packsNext.length) details['packsNotRenewed'] = packsNext.map((r) => r.code);
+      if (movedTo) {
+        // review 2: the plan put in force «now» cannot hold these packs (they need its entitlement; founding has its fixed
+        // storage, raised in «الحدود»): in force, paid ahead and chosen → 0. The days already paid for them are not
+        // refunded here — the event names them (packsRemoved: code → the quantity in force) for the refund by hand
+        const removed: Record<string, number> = {};
+        for (const r of await addonStates(tx, s.id)) {
+          const held = r.quantity > 0 || (r.pendingQuantity ?? 0) > 0 || (r.nextQuantity ?? 0) > 0;
+          if (!held || planAllowsAddon(movedTo, { requiresEntitlement: r.requires })) continue;
+          await upsertAddonRow(tx, s, r.addonId, { quantity: 0, nextQuantity: null, pendingQuantity: null });
+          removed[r.code] = r.quantity;
+        }
+        if (Object.keys(removed).length) details['packsRemoved'] = removed;
+      }
       if (action !== 'note' && action !== 'exempt') {
         const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
         afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
@@ -536,7 +601,8 @@ export class SubscriptionsService {
    *    an invoice that adds no day after the current end changes nothing (recorded; the sink raises an alert);
    *  - trialing / past_due / read_only / locked / cancelled / ended → active (nextSubscriptionState 'paid'), timers
    *    cleared, a cancellation at the period end withdrawn (the owner paid for another period); price / period of the
-   *    invoice, next_price_id cleared once it is the one paid;
+   *    invoice; next_price_id cleared (review 2: any applied period document consumes the renewal choice, whatever plan
+   *    it paid — as setPeriodPacks clears the packs' next choices);
    *  - events `paid` (+ `period_extended`, `state_changed`); tenants.access + the resolver invalidated after the commit.
    */
   async applyPaid(tx: PlatformConn, f: PaidInvoiceFacts, invoiceNo: string | null): Promise<PaidOutcome> {
@@ -585,8 +651,7 @@ export class SubscriptionsService {
     // the Learning trial until its end, a renewal paid early the plan in force until the renewal's first day)
     const startsNow = f.periodStart <= today;
     const patch: Patch = {
-      priceId: f.priceId, period: f.period, cancelAtPeriodEnd: false, currentPeriodStart: f.periodStart, currentPeriodEnd: f.periodEnd,
-      ...(s.nextPriceId === f.priceId ? { nextPriceId: null } : {}),
+      priceId: f.priceId, period: f.period, cancelAtPeriodEnd: false, currentPeriodStart: f.periodStart, currentPeriodEnd: f.periodEnd, nextPriceId: null,
       ...(r.kind === 'move' ? { state: r.to, ...CLEARED_TIMERS } : {}),
       ...(startsNow ? { planId: paidPlanId, pendingPlanId: null, pendingFrom: null } : { pendingPlanId: paidPlanId, pendingFrom: f.periodStart }),
     };
@@ -714,7 +779,8 @@ export class SubscriptionsService {
     const today = cairoToday(now);
     return runInPlatformTx(async (tx) => {
       const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
-      if (!s || !s.pendingFrom || s.pendingFrom > today) return false;
+      // review 2: a free (founding) subscription is never invoiced — a pending period left on it is never rolled over
+      if (!s || s.billingMode === 'free' || !s.pendingFrom || s.pendingFrom > today) return false;
       // the entitlements as they were before the pending period's first day (the edge is that day)
       const before = await entitlementsOf(tx, { ...s, pendingPlanId: null, pendingFrom: null }, addDays(s.pendingFrom, -1));
       const r = await this.rollover(tx, s, today);
@@ -750,7 +816,8 @@ export class SubscriptionsService {
   /**
    * PUT API.saas.subscriptionBilling.renewal (the owner; rule 5): the NEXT renewal's plan, period and packs —
    * `next_price_id` (another plan's price allowed: the renewal bills the price's plan) and the packs' `next_quantity`
-   * (a plan without the pack's entitlement → 0). Refused (409 renewal_choice_blocked {why}) for a trial (it chooses at
+   * (a plan without the pack's entitlement → 0; review 2: back to the packs held when a plan choice that forced 0 is
+   * undone; a non-public add-on never above the packs held → 404 addon_not_found). Refused (409 renewal_choice_blocked {why}) for a trial (it chooses at
    * checkout), founding, a cancelled / cancelling / ended subscription or one without a paid period, a missing price,
    * a payment in progress on the renewal; packs only in cart mode with mediafish taking lines (409 lines_unsupported).
    * An unpaid renewal of other lines is voided (`plan_change`) and offered again.
@@ -785,9 +852,19 @@ export class SubscriptionsService {
       const rows = await addonStates(tx, s.id);
       const catalog = await addonCatalog(tx);
       const want: Record<string, number> = { ...saasRenewalAddonQuantities(rows) };
+      // review 2: a pack's renewal choice an earlier plan choice FORCED to 0 (the renewal's plan could not hold it) is
+      // restored — the packs held renew again — when the plan chosen now holds it and the request does not name it
+      for (const r of rows) {
+        const e = catalog.get(r.code);
+        if (r.nextQuantity !== 0 || !e || (req.addons && r.code in req.addons)) continue;
+        if (basePlan && !planAllowsAddon(basePlan, e.addon) && planAllowsAddon(plan, e.addon)) want[r.code] = r.pendingQuantity ?? r.quantity;
+      }
       for (const [code, q] of Object.entries(req.addons ?? {})) {
         const e = catalog.get(code);
         if (!e || !e.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
+        // review 2: a non-public add-on is never sold by code — the packs of it a center holds may keep renewing, never more
+        const row = rows.find((r) => r.code === code);
+        if (!e.addon.isPublic && q > (row ? (row.pendingQuantity ?? row.quantity) : 0)) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
         if (!Number.isInteger(q) || q < 0) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
         // the contract's renewal blocks (SAAS_RENEWAL_BLOCKS): above the add-on's max, a plan without its entitlement
         if (q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'renewal_choice_blocked', { why: 'addon_max', addon: code, max: e.addon.maxQuantity });
@@ -890,6 +967,18 @@ export class SubscriptionsService {
   }
 }
 
+/**
+ * The Cairo day the subscription's current trial began: its `trial_started` event, or the override that started a new
+ * trial (set-founding false / set-plan from founding: into `trialing` from another state) — else the row's creation day.
+ * A revival by `extend-trial` is not a new start (the cap counts the whole trial).
+ */
+async function trialStartOf(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'createdAt'>): Promise<string> {
+  const r = await tx.execute(sql`select max(at) as at from subscription_events where subscription_id = ${s.id} and to_state = 'trialing'
+    and (kind = 'trial_started' or (kind = 'admin_override' and from_state is distinct from 'trialing' and details->>'action' in ('set-founding', 'set-plan')))`);
+  const at = (r.rows[0] as { at: Date | string | null } | undefined)?.at ?? null;
+  return cairoToday(at ? new Date(at) : s.createdAt);
+}
+
 /** The timers of a state forced by an admin (its window starts today). */
 function forcedTimers(s: SubscriptionRow, to: SubscriptionState, today: string, lc: LifecycleTimers): Patch {
   switch (to) {
@@ -907,9 +996,12 @@ function forcedTimers(s: SubscriptionRow, to: SubscriptionState, today: string, 
  * Review #6: why a paid `change` no longer fits the subscription (null = it does) — the money is then recorded and
  * refunded by hand, never applied: `change_stale` — the period it prorated is not the one in force (a renewal began, the
  * period moved), or the plan / packs changed since the order was made (another change applied, a rollover, the
- * console's set-plan); `change_in_force` — its upgrade is the plan already in force (the same upgrade paid twice).
+ * console's set-plan); `change_in_force` — its upgrade is the plan already in force (the same upgrade paid twice);
+ * `change_not_active` (review 2) — the subscription is no longer `active` (a forced state, the lifecycle).
  */
-async function changeMisfit(tx: PlatformConn, s: SubscriptionRow, f: PaidInvoiceFacts, planId: number, upgrade: boolean): Promise<'change_stale' | 'change_in_force' | null> {
+async function changeMisfit(tx: PlatformConn, s: SubscriptionRow, f: PaidInvoiceFacts, planId: number, upgrade: boolean): Promise<'change_stale' | 'change_in_force' | 'change_not_active' | null> {
+  // review 2: a change upgrades a RUNNING paid period — never a cancelled / locked / lapsed one (the money is refunded by hand)
+  if (s.state !== 'active') return 'change_not_active';
   if (!s.currentPeriodStart || !s.currentPeriodEnd || f.periodEnd !== s.currentPeriodEnd || f.periodStart < s.currentPeriodStart) return 'change_stale';
   if (upgrade && planId === s.planId) return 'change_in_force';
   if (f.orderId) {

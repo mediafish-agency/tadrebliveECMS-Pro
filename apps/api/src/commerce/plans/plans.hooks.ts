@@ -25,6 +25,8 @@
  *  - add-on `saas-addon` / `saas-addon-price` (the engine models W2 registers): the code / names / limit key / unit /
  *           entitlement / max checked, a used add-on keeps its code; its prices follow the plan-price rules (one active
  *           per add-on and period, immutable once a line references them, their own unique product code — required).
+ *           Review 2: while a center holds packs of it (in force, pending or chosen for the renewal) the add-on is never
+ *           archived, nor the last active price of a period (409 price_immutable {field: 'active', why: 'addon_held'}).
  */
 import { HttpException, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
@@ -260,6 +262,20 @@ async function addonUsed(tx: PlatformConn, id: number): Promise<boolean> {
   return r.rows.length > 0;
 }
 
+/**
+ * Review 2: some center holds packs of the add-on — in force, paid for a later period (pending) or chosen for its
+ * renewal. Then the add-on stays active and keeps an active price for each period (its renewals bill them: without one
+ * the renewal is refused and the center lapses; an inactive add-on would drop the packs silently).
+ */
+async function addonHeld(tx: PlatformConn, addonId: number): Promise<boolean> {
+  const r = await tx.execute(sql`select 1 from subscription_addons where addon_id = ${addonId}
+    and (quantity > 0 or pending_quantity > 0 or next_quantity > 0) limit 1`);
+  return r.rows.length > 0;
+}
+
+/** 409 price_immutable {field: 'active', why: 'addon_held'}: «… مستخدمة في اشتراكات المراكز» in the console. */
+const addonHeldError = () => saasError('price_immutable', { field: 'active', why: 'addon_held' });
+
 /** What an add-on IS for the centers that hold or paid for it: frozen once used (review #5), like its code. */
 const ADDON_FROZEN = ['code', 'limitKey', 'unitValue', 'requiresEntitlement'] as const;
 
@@ -315,6 +331,8 @@ export function registerAddonHooks(): void {
       if (!cur) return out;
       const changed = ADDON_FROZEN.find((k) => k in out && (out[k] ?? null) !== (cur[k] ?? null));
       if (changed && (await addonUsed(tx, id))) throw saasError('price_immutable', { field: changed });
+      // review 2: never archived while a center holds its packs (the engine's archive and bulk archive come here too)
+      if ('active' in out && out['active'] === false && cur.active && (await addonHeld(tx, id))) throw addonHeldError();
       return out;
     },
     async afterCreate(_row, tx) {
@@ -349,6 +367,12 @@ export function registerAddonHooks(): void {
         odooProductCode: ('odooProductCode' in out ? out['odooProductCode'] : cur.odooProductCode) as string,
       };
       if (next.addonId !== cur.addonId) await assertAddonExists(tx, next.addonId);
+      // review 2: the last active price of an add-on for a period is never archived (or moved away) while a center holds
+      // its packs — a new price for the same slot replaces it instead
+      if (cur.active && !(next.active && next.addonId === cur.addonId && next.period === cur.period) && (await addonHeld(tx, cur.addonId))) {
+        const other = await tx.execute(sql`select 1 from addon_prices where addon_id = ${cur.addonId} and period = ${cur.period} and active and id <> ${id} limit 1`);
+        if (!other.rows.length) throw addonHeldError();
+      }
       if (next.active && ('odooProductCode' in out || 'addonId' in out || 'period' in out || ('active' in out && !cur.active))) {
         next.odooProductCode = (await checkProductCode(tx, next.odooProductCode, { addonId: next.addonId, period: next.period, exceptAddonPriceId: id, required: true }))!;
         if ('odooProductCode' in out) out['odooProductCode'] = next.odooProductCode;

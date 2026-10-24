@@ -27,7 +27,9 @@
  * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rules 3–4; plan-change.ts, lines.ts):
  *  - create() takes the plan (`planCode`, absent = the plan in force) and the packs (`addons`: the WHOLE quantities of the
  *    period; absent = none for a new period, the renewal's choices for a renewal) — the order's lines; packs need
- *    mediafish's lines (409 lines_unsupported). The live order is reused only when its period, price AND packs match;
+ *    mediafish's lines (409 lines_unsupported) and fit get_config.cart.max_lines (review 2); a non-public add-on is never
+ *    sold by code, only renewed up to the packs held (404 addon_not_found). The live order is reused only when its period,
+ *    price AND packs match;
  *  - quote() — POST change/quote: the prorated SaasChangeQuote (stores nothing);
  *  - change() — POST change: the quote again, `expectedGross` must equal its total (409 change_quote_changed with the new
  *    quote), a live unpaid renewal / earlier change voided first (`plan_change`, mediafish confirms before the
@@ -54,7 +56,7 @@ import { platformDb } from '../../../db/platform-db.js';
 import { tableError } from '../../../core/http/errors.js';
 import { activePrice, planByCode, planById, type PlanRow, type PriceRow } from '../../plans/plans.service.js';
 import { addonStates } from '../../subscriptions/plan-state.js';
-import { addonCatalog, addonPriceFor, addonQuantitiesOf, documentLines, orderLineDoc, planAllowsAddon, storedLines } from '../lines.js';
+import { addonCatalog, addonPriceFor, addonQuantitiesOf, documentLines, heldQuantities, orderLineDoc, planAllowsAddon, storedLines } from '../lines.js';
 import { changeEnvOf, changeExpiresAt, computeQuote, liveOrderOf, voidableForChange } from '../plan-change.js';
 import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform.schema.js';
 import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
@@ -206,16 +208,20 @@ export class OrderPaymentService {
       for (const [code, e] of catalog) if (!planAllowsAddon(plan, e.addon)) delete wanted[code];
     } else wanted = {};
     const addons: Record<string, number> = {};
+    let held: Record<string, number> | null = null;
     for (const [code, q] of Object.entries(wanted)) {
       const e = catalog.get(code);
       if (!e || !e.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
+      // review 2: a non-public add-on is never sold by code — the packs of it the center holds may renew, never more
+      if (!e.addon.isPublic && q > ((held ??= heldQuantities(await addonStates(conn, sub.id)))[code] ?? 0)) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
       if (!Number.isInteger(q) || q < 0 || q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
       if (q === 0) continue;
       if (!planAllowsAddon(plan, e.addon)) throw tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { requires: e.addon.requiresEntitlement });
       if (!addonPriceFor(e, period)) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
       addons[code] = q;
     }
-    if (Object.keys(addons).length && !linesOk) throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
+    // mediafish review: the plan line + one per pack, within the lines one mediafish order takes (get_config.cart.max_lines)
+    if (Object.keys(addons).length && (!linesOk || 1 + Object.keys(addons).length > this.odoo.maxLines())) throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
     return { plan, price, addons };
   }
 

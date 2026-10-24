@@ -130,7 +130,8 @@
       "whatsapp_webhook_forged": "WhatsApp deliveries with a bad signature",
       "lifecycle_failed": "A subscription step could not be applied",
       "learning_storage_overshoot": "A video larger than its learning storage reservation",
-      "learning_video_stuck": "Videos not processed 7 days after upload"
+      "learning_video_stuck": "Videos not processed 7 days after upload",
+      "billing_renewal_refused": "A subscription renewal could not be issued"
     },
     "center": "Center #{{id}}",
     "purposes": {
@@ -484,14 +485,17 @@
       "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”.",
       "period_at_renewal": "During a running paid period the billing period (monthly or yearly) changes at the renewal only. Choose “At the next renewal”, or keep the current period to change the plan now.",
       "learning_grace_invalid": "The date is not valid: choose today or a later date.",
-      "learning_grace_too_far": "Learning can be kept for at most 92 days from today."
+      "learning_grace_too_far": "Learning can be kept for at most 92 days from today.",
+      "renewal_paid": "The center already paid its next period, so its plan cannot change now nor can it become a founding center until that period starts. You can choose the plan of the renewal after it (\"at the next renewal\").",
+      "trial_cap": "The Support role extends a running trial up to 44 days in all and never reopens a trial that ended. Ask a member with the Accounting or Owner role."
     },
     "detail": {
       "days": "Days added: {{n}}",
       "exemptUntil": "Complimentary until {{date}}",
       "exemptCleared": "Complimentary days removed",
       "graceUntil": "Learning kept until {{date}}",
-      "graceCleared": "Learning grace removed"
+      "graceCleared": "Learning grace removed",
+      "packsRemoved": "Extra learning storage packs removed ({{n}}): the new plan does not hold them. Refund their remaining days by hand if due."
     },
     "planState": {
       "title": "Plan and what it includes",
@@ -1464,6 +1468,7 @@
         "callback_secret": "Callback signing secret",
         "ping_recent": "Connection now",
         "billing_addon": "Billing add-on in mediafish",
+        "currency_egp": "mediafish currency is EGP",
         "journal": "Subscriptions journal",
         "tax": "VAT 14% included",
         "outstanding_account": "Outstanding payment accounts",
@@ -1513,7 +1518,7 @@
         "details_required": "The center owner has not entered the billing details yet.",
         "invoice_open": "The center already has an open invoice.",
         "order_open": "This center has an open payment order.",
-        "renewal_paid": "The center already paid its next period, so no invoice for a later period is issued until that period starts."
+        "renewal_paid": "The center already paid its next period, so no invoice for a period overlapping it or after it is issued until that period starts."
       },
       "order_not_found": "Subscription order not found",
       "order_state_conflict": "The order changed meanwhile. Please reload the page.",

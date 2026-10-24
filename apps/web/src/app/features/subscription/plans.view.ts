@@ -304,10 +304,13 @@ export interface RenewalDraft {
   packs: number;
 }
 
-/** What the next renewal bills now: the scheduled plan / period / packs, else those in force. */
+/**
+ * What the next renewal bills now: the scheduled plan / period / packs, else those of the period paid ahead (a pending
+ * plan: what the renewal after it bills — review 2), else those in force.
+ */
 export function renewalDraftOf(v: CenterSubscriptionView): RenewalDraft {
   const packs = saasRenewalAddonQuantities(v.planState?.addons ?? [])[SAAS_STORAGE_ADDON] ?? 0;
-  return { planCode: v.planState?.nextPlan?.code ?? v.plan.code, period: v.nextPeriod ?? v.period ?? 'month', packs };
+  return { planCode: v.planState?.nextPlan?.code ?? v.planState?.pendingPlan?.code ?? v.plan.code, period: v.nextPeriod ?? v.period ?? 'month', packs };
 }
 
 /** The PUT renewal body: the plan, the period, the packs (0 on a plan without the pack's entitlement). */

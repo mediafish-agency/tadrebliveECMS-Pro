@@ -57,7 +57,9 @@ two-step verification states.
 ## 3. Readiness «جاهزية الفوترة» and switching billing on
 
 `/admin` › Settings › Integrations › «جاهزية الفوترة» (`GET /api/platform/billing/readiness`, `integrations:test`) pings
-Odoo and lists: Odoo configured, credentials, callback secret, ping now, billing addon (`get_config`), journal, tax
+Odoo and lists: Odoo configured, credentials, callback secret, ping now, billing addon (`get_config`), its currency is
+EGP (`currency_egp`, required since Phase 10 review 2: an order or a payment in another currency is never offered nor
+applied), journal, tax
 (14 % included), outstanding-receipts accounts, portal payment, providers (production: at least one and every one
 `enabled` — a `test` provider would accept sandbox payments), prices set, products synced (informative), **TOTP
 enrolled** for every active `owner` / `accounting` account, clock skew ≤ 120 s, a callback seen (informative).
@@ -296,8 +298,14 @@ The `billing` settings PUT with `mode` (owner only; audited `billing.mode_switch
   - **تطبيق دفعة متأخرة (apply-late-payment)** — money Odoo took for an order ECMS (or Odoo) had voided
     (`paid_after_void`): applied to the subscription once — refused while another order or invoice of the same period
     start is paid or live, for a founding center, or without the mirror. When it adds no day (`no_extension`) the order
-    is still marked paid and `billing_refund_manual` is raised: refund by hand.
-  - **إصدار فاتورة** in cart mode issues an initial / reactivation / manual ORDER (its `create_order` run now).
+    is still marked paid and `billing_refund_manual` is raised: refund by hand. Phase 10 review 2: it reads the order
+    from mediafish first and runs a payment's checks on its invoice — EGP, the total, the money per product against the
+    order's lines — else 409 `order_state_conflict` `amount_mismatch` (nothing applied; mediafish unreachable → 503).
+  - **إصدار فاتورة** in cart mode issues an initial / reactivation / manual ORDER (its `create_order` run now). Phase 10
+    review 2: every kind bills the renewal's plan (the next price's, else the price in force's, else the pending plan)
+    and the packs the center holds for its renewal — as the lifecycle's renewal does —, and a period that overlaps (or
+    follows) a period already paid ahead is refused (`checkout_blocked` `renewal_paid`). The invoice mode's issue takes
+    the same plan (one line).
   - A mirror invoice has no «تحديث رابط الدفع» / «إلغاء الرقم المرجعي» (it was paid when it was created).
 - **Reports** (current environment):
   - *Revenue:* unchanged — a mirror invoice is invoiced on its invoice date (= the payment day), its payment collected.
@@ -337,6 +345,8 @@ in the last 35 days:
 | `billing_reconcile odoo_open_ecms_void:<number>` (warning) | ECMS voided an order Odoo still keeps payable | «إلغاء الطلب» in Odoo (the next create_order of that center answers `order_open` until then) |
 | `billing_reconcile order_open_unknown:<ref>` | Odoo names an open order ECMS does not know | the order in Odoo (another deployment with the same client?) |
 | `billing_invoice_failed <number>` (`order: true`) | Odoo refused `create_order` for good | the client's Return URL Pattern; issue again |
+| `billing_amount_mismatch <number>` `at: currency` / `create` / `lines` (Phase 10 review 2) | mediafish answered another currency than EGP; create_order's echoed lines (product, quantity, unit) differ from ECMS's (the order is never offered for payment); an order sent with lines whose invoice has none | the company / journal currency in mediafish; the cart addon's version; cancel the order and offer a new one |
+| `billing_renewal_refused t:<id>` (critical; Phase 10 review 2) | the lifecycle could not issue a center's renewal (no active price for the plan or a pack held, an add-on refused, no billing details…) — once per center and day; the center would lapse without a way to pay | the price / add-on in «الباقات والأسعار» / «الإضافات»; the center's billing details |
 
 **Kill switch** (`BILLING_KILL_SWITCH=true`): no new order, no `create_order` sent, every `pay/*` answers 503; polls,
 resets, cancels and pulls go on, so money already moving is still applied. **Environment switch** (`ODOO_ENV`): live
@@ -353,7 +363,20 @@ on — `create_order` takes `lines[]`, one invoice line per order line, `get_con
 (Approve / Decline) · `4111111111111111` added, frictionless · `4000000000000010` added, declined at the charge ·
 `4000000000000101` added, its charge answered without PAID (502, the attempt pending until `POST /__order_pay`) ·
 `4000000000000069` refused by the plugin · «Cancel» → cancelled. Control endpoints: `docs/ODOO-ECMS-API.md` §22.5,
-§23.7, §24.8 (`/__env {lines, maxLines, linesDrift, invoiceProduct}`, `GET /__orders` with each order's lines, `GET
+§23.7, §24.8 (`/__env {lines, maxLines, linesDrift, invoiceProduct, currency, linesEchoDrift}`, `GET /__orders` with each order's lines, `GET
 /__products`). After restarting the fake, `up --fresh`
 (it numbers its orders from 1 again). A cart-mode stack needs a ping in cart mode before the first checkout
 («اختبار الاتصال», or the e2e specs' `odooPing`): a direct `mode cart` in SQL does not re-ping.
+
+### 10.8 Plans and packs: what the console refuses (Phase 10 review 2)
+
+- **«الإضافات»:** an add-on, or the last active price of a period of it, is never archived while a center holds packs of
+  it — in force, paid for a later period, or chosen for its renewal (409 `price_immutable` `addon_held`): its renewals
+  bill them. A new price for the same period replaces the old one as usual. A non-public add-on (`is_public` off) is
+  never sold to an owner by code; a center the team gave it to keeps renewing the packs it holds.
+- **The subscription panel:** «تعيين كمركز مؤسس» and «تغيير الباقة أو المدة» «الآن» are refused while the center's next
+  period is already paid (`renewal_paid`: «عند التجديد التالي» still works); a «now» move to the Basic plan or to founding takes the
+  packs that plan cannot hold to 0 — the override's event names them (`packsRemoved`; the panel's timeline says how many):
+  refund their unused days by hand if due. A `change` order still live is voided by these overrides and by a forced lock / end / cancellation.
+- **Trials:** the Support role extends a running trial only, up to 44 days in all from its start, and never reopens a
+  trial that ended (`trial_cap`); Accounting and the Owner may (both audited).

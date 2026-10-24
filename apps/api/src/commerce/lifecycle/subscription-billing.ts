@@ -43,6 +43,9 @@
  *  - renewalHooks(): the owner's renewal choice voids a live renewal of other lines (`plan_change`, re-offered);
  *  - changeState(): `planState.change` of the owner's page (billing/plan-change.ts changeBlock, the cached get_config);
  *  - repricedSweep(): an unpaid `change` order whose Cairo day is over is voided (`repriced`; a live attempt waits).
+ * Review 2 (F1): a live `change` order is voided with the rest by the overrides (founding, a plan / price change, a forced
+ * lock / end / cancellation), the lock and the cancellation (and the void sweep after them); a refused renewal raises
+ * `billing_renewal_refused` (once per center and day) besides the tick's log line.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -54,6 +57,7 @@ import {
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
+import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { saasPlanPrices, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { invoicesWhere, type InvoiceRow } from '../billing/apply.js';
@@ -250,8 +254,9 @@ export class SubscriptionBilling {
         };
       },
       afterMove: async (tx, s, _from, to) => {
-        if (to === 'locked' || to === 'ended') return this.voidsDetails(await this.voidLive(tx, s, 'lock', 'system', ['initial', 'renewal']));
-        if (to === 'cancelled') return this.voidsDetails(await this.voidLive(tx, s, 'owner', 'system', ['renewal']));
+        // review 2: a live `change` order goes too — it upgrades a running paid period, which a lock / cancellation ends
+        if (to === 'locked' || to === 'ended') return this.voidsDetails(await this.voidLive(tx, s, 'lock', 'system', ['initial', 'renewal', 'change']));
+        if (to === 'cancelled') return this.voidsDetails(await this.voidLive(tx, s, 'owner', 'system', ['renewal', 'change']));
         return null;
       },
     };
@@ -301,6 +306,11 @@ export class SubscriptionBilling {
       const timers = lc ?? (await getSetting('lifecycle', tx));
       const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
       if (!s) return { kind: 'skip', why: 'not_found' };
+      // review 2: a renewal that cannot be issued is a center that will lapse without a way to pay — an ops alert
+      const refused = async (why: string): Promise<RenewOutcome> => {
+        await this.renewalRefused(tx, s, why, today);
+        return { kind: 'refused', why };
+      };
       const start = renewalStart(s, today, timers);
       if (!start) return { kind: 'skip', why: 'not_due' };
       // Phase 10 review #1: the next period is paid already (pending from its first day): the one after it waits until
@@ -324,9 +334,9 @@ export class SubscriptionBilling {
          limit 1`);
       if (exo.rows.length) return { kind: 'skip', why: 'exists' };
       const priceId = s.nextPriceId ?? s.priceId ?? (s.period ? (await activePrice(s.planId, s.period, tx))?.id ?? null : null);
-      if (!priceId) return { kind: 'refused', why: 'no_price' };
+      if (!priceId) return refused('no_price');
       const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, priceId)).limit(1);
-      if (!price) return { kind: 'refused', why: 'no_price' };
+      if (!price) return refused('no_price');
       const periodEnd = saasPeriodEnd(start, price.period);
       const dueDate = dueDateFor('renewal', start, today);
       // Phase 10: the renewal bills the price's plan and the packs of the renewal that plan allows (cart mode: lines)
@@ -350,12 +360,26 @@ export class SubscriptionBilling {
         // IssueError (details_required…): nothing stored; the next tick tries again
         const why = (e as { code?: string }).code ?? (e instanceof Error ? e.message : String(e));
         if (!(e instanceof Error) || e.name !== 'IssueError') throw e;
-        return { kind: 'refused', why };
+        return refused(why);
       }
-      if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : { kind: 'refused', why: r.reason === 'addon_refused' ? `${r.reason}:${r.why}:${r.addon}` : r.reason };
+      if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : refused(r.reason === 'addon_refused' ? `${r.reason}:${r.why}:${r.addon}` : r.reason);
       if ('orderId' in r) return { kind: 'offered', orderId: r.orderId, periodStart: start, periodEnd, priceId: price.id };
       return { kind: 'issued', invoiceId: r.invoiceId, periodStart: start, periodEnd, priceId: price.id };
     });
+  }
+
+  /**
+   * Review 2: the ops alert of a renewal the issuer refused (`billing_renewal_refused`, subject `t:<tenant id>` — «المركز
+   * رقم …»), ONCE per subscription and Cairo day: the tick asks every 15 minutes, a repeat the same day changes nothing
+   * (the next day bumps the open alert's count). In renew()'s transaction.
+   */
+  private async renewalRefused(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, why: string, today: string): Promise<void> {
+    const subject = `t:${s.tenantId}`;
+    const seen = await tx.execute(sql`select 1 from ops_alerts where kind = 'billing_renewal_refused' and subject = ${subject}
+      and (last_at at time zone 'Africa/Cairo')::date = ${today}::date limit 1`);
+    if (seen.rows.length) return;
+    this.log.warn({ msg: 'renewal refused', subscriptionId: s.id, why });
+    await raiseOpsAlert({ kind: 'billing_renewal_refused', severity: 'critical', subject, details: { why } }, tx);
   }
 
   /** Subscriptions whose renewal may be due today (renew() decides; a cheap pre-filter for the tick). */
@@ -388,8 +412,9 @@ export class SubscriptionBilling {
     const env = currentBillingEnv();
     const due = (alias: string, live: SQL) => sql`exists (select 1 from ${sql.raw(alias === 'i' ? 'billing_invoices' : 'billing_orders')} ${sql.raw(alias)}
       where ${sql.raw(alias)}.subscription_id = s.id and ${sql.raw(alias)}.environment = ${env} and ${live}
-        and ((s.state in ('locked', 'ended') and ${sql.raw(alias)}.kind in ('initial', 'renewal'))
-          or ((s.state = 'cancelled' or (s.state = 'active' and s.cancel_at_period_end)) and ${sql.raw(alias)}.kind = 'renewal')))`;
+        and ((s.state in ('locked', 'ended') and ${sql.raw(alias)}.kind in ('initial', 'renewal', 'change'))
+          or (s.state = 'cancelled' and ${sql.raw(alias)}.kind in ('renewal', 'change'))
+          or (s.state = 'active' and s.cancel_at_period_end and ${sql.raw(alias)}.kind = 'renewal')))`;
     const r = await runInPlatformTx((tx) => tx.execute(sql`
       select s.id from subscriptions s
        where s.billing_mode = 'invoice'
@@ -412,7 +437,8 @@ export class SubscriptionBilling {
         const cancelling = s.state === 'cancelled' || (s.state === 'active' && s.cancelAtPeriodEnd);
         const locked = s.state === 'locked' || s.state === 'ended';
         if (!locked && !cancelling) return;
-        const v = await this.voidLive(tx, s, locked ? 'lock' : 'owner', 'system', locked ? ['initial', 'renewal'] : ['renewal']);
+        const kinds = locked ? ['initial', 'renewal', 'change'] : s.state === 'cancelled' ? ['renewal', 'change'] : ['renewal'];
+        const v = await this.voidLive(tx, s, locked ? 'lock' : 'owner', 'system', kinds);
         for (const x of v) if (x.result === 'queued') out.queued++;
         else if (x.result === 'payment_pending') out.pending++;
       });
@@ -518,7 +544,8 @@ export class SubscriptionBilling {
       if (v.some((x) => x.result === 'payment_pending')) throw refuse('payment_pending');
       return this.voidsDetails(v);
     };
-    const ALL = ['initial', 'renewal', 'reactivation', 'manual'];
+    // review 2: a live `change` order too — it prorated the plan / packs and the period the override replaces
+    const ALL = ['initial', 'renewal', 'reactivation', 'manual', 'change'];
     return {
       onOverride: async (tx, s, action, patch, actor) => {
         switch (action) {
@@ -539,8 +566,8 @@ export class SubscriptionBilling {
           }
           case 'force-state': {
             const to = patch.state as SubscriptionState | undefined;
-            if (to === 'locked' || to === 'ended') return voidOrRefuse(tx, s, 'lock', actor, ['initial', 'renewal']);
-            if (to === 'cancelled') return voidOrRefuse(tx, s, 'admin', actor, ['renewal']);
+            if (to === 'locked' || to === 'ended') return voidOrRefuse(tx, s, 'lock', actor, ['initial', 'renewal', 'change']);
+            if (to === 'cancelled') return voidOrRefuse(tx, s, 'admin', actor, ['renewal', 'change']);
             return null;
           }
           default:
