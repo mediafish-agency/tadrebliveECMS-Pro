@@ -117,9 +117,51 @@ export function checkPlanEntitlements(raw: unknown): { ok: true; value: PlanEnti
 export const ENTITLEMENT_SOURCES = ['plan', 'pending', 'grace', 'none'] as const;
 export type EntitlementSource = (typeof ENTITLEMENT_SOURCES)[number];
 
+/**
+ * The subscription facts that decide whether its plan's entitlements AND its packs apply (the second Phase 10 review,
+ * security P1: a trial that lapsed without ever paying kept the Learning plan's «التعلّم», protected video and packs).
+ */
+export interface SaasPlanStanding {
+  /** subscriptions.state */
+  state: string;
+  /** subscriptions.billing_mode (`free` = founding: never invoiced, always in standing) */
+  billingMode: string;
+  /** a period bought by a paid document (subscriptions.current_period_end is set — only a payment writes it) */
+  paidPeriod: boolean;
+}
+/** The states whose plan applies whatever was paid (a trial, a running period). */
+export const SAAS_STANDING_STATES = ['trialing', 'active'] as const;
+/** The states whose plan applies only after a paid period (the payment grace and the read-only days after it). */
+export const SAAS_STANDING_PAID_STATES = ['past_due', 'read_only'] as const;
+
+/**
+ * Do the plan's entitlements and the packs apply? Founding (`free`) always; `trialing` / `active`; `past_due` /
+ * `read_only` only WITH a paid period (a lapsed never-paid trial is Basic-equivalent: no «التعلّم» by plan, no packs);
+ * `locked`, `cancelled`, `ended` never. The grace (learning_grace_until) and the platform's own lists are not plan
+ * entitlements: they keep working whatever the state. The SQL twin is core/limits standingSql (the API's spec compares).
+ */
+export function saasPlanInStanding(s: SaasPlanStanding | null | undefined): boolean {
+  if (!s) return false;
+  if (s.billingMode === 'free') return true;
+  if ((SAAS_STANDING_STATES as readonly string[]).includes(s.state)) return true;
+  return (SAAS_STANDING_PAID_STATES as readonly string[]).includes(s.state) && s.paidPeriod;
+}
+
+/**
+ * The notice the «حسب الباقة» switch (learning.byPlan) gives a center it takes «التعلّم» from (the second review, F2):
+ * its grace becomes at least the switch's Cairo day + this many days (a trial: its end, when later) — the API grants it in
+ * the switch's transaction (platform/settings/learning-flip.ts), the console's confirmation names the day.
+ */
+export const SAAS_LEARNING_FLIP_NOTICE_DAYS = 14;
+
 export interface CenterEntitlementInput {
   /** the in-force plan's `plans.entitlements` as stored (null: no subscription → nothing) */
   plan: unknown;
+  /**
+   * the subscription's standing (saasPlanInStanding): out of standing the plan and a pending plan give nothing (the grace
+   * still does); null = no subscription
+   */
+  standing: SaasPlanStanding | null;
   /** a paid period of another plan starting on `from` (subscriptions.pending_from / pending_plan_id → plans.entitlements) */
   pending?: { from: string; entitlements: unknown } | null;
   /** subscriptions.learning_grace_until (inclusive Cairo date) */
@@ -137,7 +179,7 @@ export interface CenterEntitlements extends PlanEntitlements {
 /** A center's entitlements today (pure; the API's resolver passes the stored values, core/limits B2). */
 export function centerEntitlements(i: CenterEntitlementInput): CenterEntitlements {
   const pendingOn = !!i.pending && i.pending.from <= i.today;
-  const base = readPlanEntitlements(pendingOn ? i.pending!.entitlements : i.plan);
+  const base = saasPlanInStanding(i.standing) ? readPlanEntitlements(pendingOn ? i.pending!.entitlements : i.plan) : NO_PLAN_ENTITLEMENTS;
   const baseSource: EntitlementSource = pendingOn ? 'pending' : 'plan';
   const grace = !!i.learningGraceUntil && i.today <= i.learningGraceUntil;
   const learning = base.learning || grace;
@@ -246,10 +288,14 @@ export function saasRenewalAddonQuantities(rows: readonly Pick<SaasSubscriptionA
 
 /**
  * The extra each limit key gets from the add-ons in force (Σ quantity × unit_value per key) — the 4th argument of
- * resolveLimitValue() (limits.ts). `pendingOn`: the pending quantities apply (their first day has come).
+ * resolveLimitValue() (limits.ts). `pendingOn`: the pending quantities apply (their first day has come). `inStanding`
+ * (saasPlanInStanding of the subscription; the second review's P1): out of standing no pack applies.
  */
-export function addonLimitValues(rows: readonly { limitKey: string; unitValue: number; quantity: number; pendingQuantity?: number | null }[], pendingOn = false): Partial<Record<LimitKey, number>> {
+export function addonLimitValues(
+  rows: readonly { limitKey: string; unitValue: number; quantity: number; pendingQuantity?: number | null }[], pendingOn = false, inStanding = true,
+): Partial<Record<LimitKey, number>> {
   const out: Partial<Record<LimitKey, number>> = {};
+  if (!inStanding) return out;
   for (const r of rows) {
     const q = pendingOn && r.pendingQuantity != null ? r.pendingQuantity : r.quantity;
     if (!(q > 0) || !(r.unitValue > 0)) continue;
@@ -598,6 +644,13 @@ export interface SaasCenterPlanState {
   entitlements: CenterEntitlements;
   /** the grace's last day (also after it ended: the page explains why «التعلّم» stopped), else null */
   learningGraceUntil: string | null;
+  /**
+   * the owner's view only (the second review, F2): whether the platform decides «التعلّم» by plan now (learning.byPlan).
+   * false: every center has it whatever its plan — `entitlements` leave the grace out and `learningGraceUntil` is a
+   * running grace's last day only, the day «التعلّم» stays AT LEAST until (the page never says it stops then). Absent:
+   * the console's view (the stored facts) or an API before F2.
+   */
+  learningByPlan?: boolean;
   /** a paid period of another plan starting later (a renewal paid early, a trial paid before its end) */
   pendingPlan: { code: string; name: L; from: string } | null;
   /** the plan the next renewal will bill when it differs from the plan in force (next_price_id's plan) */

@@ -1,4 +1,7 @@
-import { learningAvailableFor, type LearningEntitlementFlags, type LearningPlatformSetting } from '@ecms/shared';
+import {
+  SAAS_STANDING_PAID_STATES, learningAvailableFor, type Domain, type LearningEntitlementFlags, type LearningPlatformSetting, type PlanEntitlementKey,
+  type PlanEntitlements,
+} from '@ecms/shared';
 
 /**
  * L-C1 + Phase 10 — the console's «التعلّم» availability (platform_settings.learning), pure: does a change take
@@ -44,4 +47,26 @@ export function sameIds(a: readonly number[], b: readonly number[]): boolean {
   const x = [...a].sort((p, q) => p - q);
   const y = [...b].sort((p, q) => p - q);
   return x.every((v, i) => v === y[i]);
+}
+
+/**
+ * The `saas-subscription` domain of the centers «حسب الباقة» takes `key` from (null: none can lose it): a plan without
+ * it — or, for `learning`, a plan out of standing (saasPlanInStanding: locked, cancelled, past_due / read_only without a
+ * paid period) —, no running «يستمر التعلّم حتى», not ended (no access left to lose), not listed by name.
+ */
+export function lossDomain(key: PlanEntitlementKey, plans: ReadonlyMap<number, PlanEntitlements>, exceptIds: readonly number[]): Domain | null {
+  const ids = [...plans].filter(([, e]) => (key === 'video' ? e.learning && !e.video : !e.learning)).map(([id]) => id);
+  const lapsed: Domain[] = key === 'learning'
+    ? [['state', 'in', ['locked', 'cancelled']], { and: [['state', 'in', [...SAAS_STANDING_PAID_STATES]], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }]
+    : [];
+  if (!ids.length && !lapsed.length) return null;
+  return {
+    and: [
+      { or: [...(ids.length ? [['planId', 'in', ids] as Domain] : []), ...lapsed] },
+      // an ended center has no access left to lose
+      ['state', '!=', 'ended'],
+      { or: [['learningGraceUntil', 'not set'], ['learningGraceUntil', '<', '$today']] },
+      ...(exceptIds.length ? [['tenantId', 'not in', [...exceptIds]] as Domain] : []),
+    ],
+  };
 }

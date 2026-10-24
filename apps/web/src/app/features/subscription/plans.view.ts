@@ -233,9 +233,17 @@ export function planNotes(v: CenterSubscriptionView, plans: readonly SaasCheckou
     }
   }
   const grace = ps.entitlements.source.learning === 'grace' ? ps.entitlements.graceUntil : null;
+  const chosen = ps.nextPlan?.code === SAAS_LEARNING_PLAN || pending?.code === SAAS_LEARNING_PLAN;
   if (grace) {
-    const chosen = ps.nextPlan?.code === SAAS_LEARNING_PLAN || pending?.code === SAAS_LEARNING_PLAN;
-    out.push({ key: chosen ? 'subscription.plans.notes.graceChosen' : 'subscription.plans.notes.grace', tone: chosen ? 'ok' : 'warn', icon: '@tui.graduation-cap', params: { date: grace } });
+    // a trial (the «حسب الباقة» switch's notice to a trial on the Basic plan): it chooses at the checkout, not «at the renewal»
+    const key = chosen ? 'subscription.plans.notes.graceChosen' : v.state === 'trialing' ? 'subscription.plans.notes.graceTrial' : 'subscription.plans.notes.grace';
+    out.push({ key, tone: chosen ? 'ok' : 'warn', icon: '@tui.graduation-cap', params: { date: grace } });
+  } else if (ps.learningByPlan === false) {
+    // the platform does not decide «التعلّم» by plan yet (F2): a running grace is the day it stays AT LEAST until — never
+    // announced as a stop; an ended one is not reported by the API
+    if (ps.learningGraceUntil && ps.learningGraceUntil >= today && !ps.entitlements.learning && !chosen) {
+      out.push({ key: 'subscription.plans.notes.graceAtLeast', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
+    }
   } else if (ps.learningGraceUntil && ps.learningGraceUntil < today && !ps.entitlements.learning) {
     out.push({ key: 'subscription.plans.notes.graceEnded', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
   }

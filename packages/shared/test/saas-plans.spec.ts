@@ -9,7 +9,7 @@ import {
   LEARN_QUOTA_UPSELLS, NO_PLAN_ENTITLEMENTS, PLAN_ENTITLEMENT_KEYS, PLAN_ENTITLEMENT_LABELS, SAAS_ADDON_CODE_RE, SAAS_ADDON_LIMITS, SAAS_BASIC_PLAN,
   LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_MAX_KBPS, LRN_SOURCE_UNCOUNTED_DAYS, SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_PLAN_ENTITLEMENTS_0018, SAAS_PLAN_ERRORS, SAAS_PRODUCT_CODES,
   SAAS_PROTECTED_PLAN_CODES, SAAS_PRORATION_REFUSALS, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES, SAAS_SUBSCRIPTION_OVERRIDES_P10,
-  SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
+  SAAS_STANDING_PAID_STATES, SAAS_STANDING_STATES, SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, saasPlanInStanding, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
   saasDaysInclusive, saasLegacyPlanLine, saasLineAmount, saasLineDescription, saasLinesTotal, saasProrate, saasRenewalAddonQuantities,
   saasStoragePackName, toPiastres, type SaasChangeTarget, type SaasPaidSegment,
 } from '../src/saas-plans.js';
@@ -58,27 +58,52 @@ describe('plans and entitlements', () => {
 describe('a center\'s entitlements: the plan in force, a pending paid plan, the grace', () => {
   const basic = SAAS_PLAN_ENTITLEMENTS_0018.standard;
   const learning = SAAS_PLAN_ENTITLEMENTS_0018.learning;
+  const standing = { state: 'active', billingMode: 'invoice', paidPeriod: true };
 
   it('the plan in force decides; nothing without a subscription', () => {
-    expect(centerEntitlements({ plan: basic, today: '2026-11-01' })).toMatchObject({ learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null });
-    expect(centerEntitlements({ plan: learning, today: '2026-11-01' })).toMatchObject({ learning: true, video: true, source: { learning: 'plan', video: 'plan' } });
-    expect(centerEntitlements({ plan: null, today: '2026-11-01' })).toMatchObject({ learning: false, video: false });
+    expect(centerEntitlements({ plan: basic, standing, today: '2026-11-01' })).toMatchObject({ learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null });
+    expect(centerEntitlements({ plan: learning, standing, today: '2026-11-01' })).toMatchObject({ learning: true, video: true, source: { learning: 'plan', video: 'plan' } });
+    expect(centerEntitlements({ plan: null, standing: null, today: '2026-11-01' })).toMatchObject({ learning: false, video: false });
   });
 
   it('a pending paid plan applies from its first day (no gap before the tick), not before', () => {
-    const downgrade = { plan: learning, pending: { from: '2026-12-01', entitlements: basic } };
+    const downgrade = { plan: learning, standing, pending: { from: '2026-12-01', entitlements: basic } };
     expect(centerEntitlements({ ...downgrade, today: '2026-11-30' })).toMatchObject({ learning: true, source: { learning: 'plan' } });
     expect(centerEntitlements({ ...downgrade, today: '2026-12-01' })).toMatchObject({ learning: false, source: { learning: 'none' } });
-    const upgrade = { plan: basic, pending: { from: '2026-12-01', entitlements: learning } };
+    const upgrade = { plan: basic, standing, pending: { from: '2026-12-01', entitlements: learning } };
     expect(centerEntitlements({ ...upgrade, today: '2026-12-01' })).toMatchObject({ learning: true, video: true, source: { learning: 'pending' } });
   });
 
   it('the grace keeps the Learning plan\'s entitlements through its last day (inclusive), then not', () => {
-    const g = { plan: basic, learningGraceUntil: '2026-11-15' };
+    const g = { plan: basic, standing, learningGraceUntil: '2026-11-15' };
     expect(centerEntitlements({ ...g, today: '2026-11-15' })).toEqual({ learning: true, video: true, source: { learning: 'grace', video: 'grace' }, graceUntil: '2026-11-15' });
     expect(centerEntitlements({ ...g, today: '2026-11-16' })).toEqual({ learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null });
     // on the Learning plan the grace adds nothing (the plan is the source)
-    expect(centerEntitlements({ plan: learning, learningGraceUntil: '2026-11-15', today: '2026-11-01' }).source.learning).toBe('plan');
+    expect(centerEntitlements({ plan: learning, standing, learningGraceUntil: '2026-11-15', today: '2026-11-01' }).source.learning).toBe('plan');
+  });
+
+  it('second review P1: the plan (and a pending plan) apply only in standing — trialing / active, past_due / read_only after a paid period, founding always; the grace whatever the state', () => {
+    const at = (state: string, paidPeriod: boolean, billingMode = 'invoice') => ({ state, billingMode, paidPeriod });
+    const ok = [at('trialing', false), at('active', false), at('active', true), at('past_due', true), at('read_only', true), at('active', false, 'free')];
+    const lapsed = [at('past_due', false), at('read_only', false), at('locked', true), at('locked', false), at('cancelled', true), at('ended', true), at('ended', false)];
+    for (const st of ok) {
+      expect(saasPlanInStanding(st), JSON.stringify(st)).toBe(true);
+      expect(centerEntitlements({ plan: learning, standing: st, today: '2026-11-01' })).toMatchObject({ learning: true, video: true, source: { learning: 'plan' } });
+    }
+    for (const st of lapsed) {
+      expect(saasPlanInStanding(st), JSON.stringify(st)).toBe(false);
+      // a lapsed never-paid trial on the Learning plan: Basic-equivalent
+      expect(centerEntitlements({ plan: learning, standing: st, today: '2026-11-01' })).toEqual({ learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null });
+      expect(centerEntitlements({ plan: basic, standing: st, pending: { from: '2026-10-01', entitlements: learning }, today: '2026-11-01' }).learning).toBe(false);
+      // the grace is not the plan's: it keeps working
+      expect(centerEntitlements({ plan: learning, standing: st, learningGraceUntil: '2026-11-15', today: '2026-11-01' })).toMatchObject({ learning: true, source: { learning: 'grace' } });
+    }
+    expect(saasPlanInStanding(null)).toBe(false);
+    // the packs: none out of standing
+    const pack = { limitKey: 'learningStorageBytes', unitValue: SAAS_STORAGE_PACK_BYTES, quantity: 3 };
+    expect(addonLimitValues([pack], false, true)).toEqual({ learningStorageBytes: 15 * GiB });
+    expect(addonLimitValues([pack], false, false)).toEqual({});
+    expect([...SAAS_STANDING_STATES, ...SAAS_STANDING_PAID_STATES].sort()).toEqual(['active', 'past_due', 'read_only', 'trialing']);
   });
 });
 

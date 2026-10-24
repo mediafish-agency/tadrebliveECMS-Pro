@@ -185,6 +185,17 @@ describe('«باقتك»: the statements', () => {
     expect(keys(view({ planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }) })))
       .toEqual(['nextPlan', 'graceChosen']);
     expect(keys(view({ planState: planState({ learningGraceUntil: '2026-11-10' }) }))).toEqual(['graceEnded']);
+    // F2: a trial's grace (the «حسب الباقة» switch's notice to a trial on the Basic plan) is chosen at the checkout
+    expect(keys(view({ state: 'trialing', currentPeriodEnd: null, planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceTrial']);
+    // F2: «حسب الباقة» OFF — every center has «التعلّم»: a running grace is a minimum («على الأقل»), never a stop; an
+    // ended one is not announced; the Learning plan chosen for the renewal: nothing to say
+    const off = (patch: Partial<SaasCenterPlanState>) => view({ planState: planState({ learningByPlan: false, ...patch }) });
+    expect(keys(off({ learningGraceUntil: '2026-11-30' }))).toEqual(['graceAtLeast']);
+    expect(planNotes(off({ learningGraceUntil: '2026-11-30' }), [BASIC, LEARNING], TODAY)[0]).toMatchObject({ tone: 'info', params: { date: '2026-11-30' } });
+    expect(keys(off({ learningGraceUntil: TODAY }))).toEqual(['graceAtLeast']);
+    expect(keys(off({ learningGraceUntil: '2026-11-10' }))).toEqual([]);
+    expect(keys(off({ learningGraceUntil: null }))).toEqual([]);
+    expect(keys(off({ learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }))).toEqual(['nextPlan']);
   });
 
   it('a full storage: nothing deleted, uploads refused until it fits', () => {

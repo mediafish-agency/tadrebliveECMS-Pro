@@ -146,6 +146,13 @@ describe('the Phase 10 reminders (reminder-plan.ts)', () => {
     // learning.byPlan OFF (the lead's decision): nobody loses «التعلّم» — no grace and no downgrade notices
     expect(kinds(base({ graceUntil: '2026-11-30', byPlan: false }), '2026-11-27')).toEqual([]);
     expect(kinds(base({ planLearning: true, byPlan: false }), '2026-11-20')).toEqual([]);
+    // the second review (F2): a trial's grace too — the «حسب الباقة» switch gives one to a trial kept on the Basic plan
+    const trial = base({ graceUntil: '2026-11-08', state: 'trialing', end: undefined });
+    trial.sub = { ...trial.sub, trialEndsAt: '2026-11-01', currentPeriodEnd: null };
+    expect(kinds(trial, '2026-10-25').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:14', 'subscription.learning_grace_ending', { date: '2026-11-08' }]]);
+    expect(kinds({ ...trial, sub: { ...trial.sub, state: 'past_due' } }, '2026-11-06').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:3', 'subscription.learning_grace_ending', { date: '2026-11-08' }]]);
+    // an ended / locked center is told nothing about «التعلّم»
+    expect(kinds({ ...trial, sub: { ...trial.sub, state: 'locked' } }, '2026-11-06').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([]);
   });
 
   it('a downgrade scheduled (the renewal plan without «التعلّم»), an upgrade and packs paid', () => {

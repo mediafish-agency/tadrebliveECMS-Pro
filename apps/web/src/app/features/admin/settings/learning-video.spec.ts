@@ -6,7 +6,7 @@ import { DEFAULT_PLATFORM_SETTINGS, LearningPlatformSettingsSchema, type Learnin
 import {
   VIDEO_MODES, sameVideo, sameWorkerForm, videoListing, videoLosses, videoModeOf, videoWithoutLearning, workerFromForm, workerToForm, type WorkerForm,
 } from './learning-video';
-import { learningLosses } from './learning-availability';
+import { learningLosses, lossDomain } from './learning-availability';
 
 const setting = (p: Partial<LearningPlatformSetting>): LearningPlatformSetting => ({ ...structuredClone(DEFAULT_PLATFORM_SETTINGS.learning), ...p });
 const v = (allCenters: boolean, tenantIds: number[]) => ({ allCenters, tenantIds });
@@ -165,5 +165,39 @@ describe('Phase 10 «حسب الباقة» (learning.byPlan)', () => {
     expect(videoWithoutLearning(learning, [1, 2, 3], (id) => (id === 2 ? none : id === 3 ? null : both))).toEqual([2]);
     expect(videoWithoutLearning(learning, [4])).toEqual([]);
     expect(videoWithoutLearning({ allCenters: false, tenantIds: [1], byPlan: true }, [1, 4])).toEqual([4]);
+  });
+});
+
+describe('the second review (F2): the «حسب الباقة» switch gives a notice period — the count and the words', () => {
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const I18N = resolve(HERE, '../../../../../public/i18n/platform');
+  const plans = new Map([[1, { learning: false, video: false }], [2, { learning: true, video: true }], [3, { learning: true, video: false }]]);
+
+  it('counts a plan without «التعلّم» and, for «التعلّم», a plan out of standing (a lapsed never-paid trial, locked, cancelled); never ended, a running grace, a listed center', () => {
+    expect(lossDomain('learning', plans, [9])).toEqual({
+      and: [
+        { or: [['planId', 'in', [1]], ['state', 'in', ['locked', 'cancelled']], { and: [['state', 'in', ['past_due', 'read_only']], ['currentPeriodEnd', 'not set'], ['billingMode', '!=', 'free']] }] },
+        ['state', '!=', 'ended'],
+        { or: [['learningGraceUntil', 'not set'], ['learningGraceUntil', '<', '$today']] },
+        ['tenantId', 'not in', [9]],
+      ],
+    });
+    // protected video: the plans with «التعلّم» but not video (the out-of-standing ones are counted by «التعلّم»)
+    expect(lossDomain('video', plans, [])).toEqual({
+      and: [{ or: [['planId', 'in', [3]]] }, ['state', '!=', 'ended'], { or: [['learningGraceUntil', 'not set'], ['learningGraceUntil', '<', '$today']] }],
+    });
+    expect(lossDomain('video', new Map([[2, { learning: true, video: true }]]), [])).toBeNull();
+  });
+
+  it('the confirmation names the count and the first day it may stop, in both languages', () => {
+    for (const lang of ['ar', 'en']) {
+      const copy = JSON.parse(readFileSync(join(I18N, `${lang}.json`), 'utf8')) as { settings: { learning: Record<string, string> }; subscription: { reasons: Record<string, string> } };
+      expect(copy.settings.learning['confirmByPlanCount']).toMatch(/\{\{n\}\}[\s\S]*\{\{date\}\}/);
+      expect(copy.settings.learning['confirmByPlanUnknown']).toContain('{{date}}');
+      expect(copy.settings.learning['confirmByPlanCount']).toContain('14');
+      expect(copy.subscription.reasons['learning_grace_by_plan']).toContain('{{date}}');
+    }
+    const src = readFileSync(join(HERE, 'learning.section.ts'), 'utf8');
+    expect(src).toContain('SAAS_LEARNING_FLIP_NOTICE_DAYS');
   });
 });

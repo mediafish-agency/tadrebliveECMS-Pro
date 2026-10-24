@@ -358,7 +358,7 @@ export class SubscriptionsService {
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
       mode: billing.mode, cartOrder,
       planState: {
-        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now), { hideGrace: !(await learningByPlan()) })),
+        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now), { byPlan: await learningByPlan() })),
         change: opts.change ? await opts.change(s) : { available: false, blockedBy: null },
       },
     };
