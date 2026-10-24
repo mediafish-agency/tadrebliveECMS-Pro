@@ -1316,3 +1316,69 @@ Text 2 — headline «ابدأ تجربتك المجانية», description «1,
 > الحضور والتحصيل والدرجات ورسائل واتساب في نظام واحد. جرّب كل المزايا مجانًا 14 يومًا، دون بيانات دفع.
 
 </details>
+
+### 13.4 Running it: media-buying rules and the daily check (from 2026-10-24, owner: «yuo now media buyer … watch it and increae budgut if needed»)
+
+**Launch:** campaign and ad set ACTIVE from 2026-10-24 19:57 (Cairo), ad set in learning; 15 ads approved, 9 in review
+at 20:20. The first two signups from the ads came within 20 minutes (`fees-vid15_v3`, `wa-vid15_v3`), both past the
+OTP, before Meta's reports showed a single impression.
+
+**Signups are counted in our own `signups` table, not in Meta.** The server sends CompleteRegistration only for a
+signup whose visitor accepted marketing cookies (`signupConsent`, `apps/api/src/commerce/analytics/server-events.ts`),
+so Meta's count is at most the real one (one of the first two declined). Cost per signup = Meta's spend ÷ the funnel
+query's `done` for that ad (`utm_content`). Meta's own count is still what the ad set optimizes on, so it must stay > 0.
+
+**Economics:** the Basic plan is 1,140 EGP a month. Target cost per completed signup (`done`) ≤ 150 EGP; acceptable up
+to 250 EGP.
+
+**Rules:**
+- **Days 0–3: watch only.** Act only on blockers: a rejected ad, zero delivery, a broken landing page, signups stuck
+  after the OTP.
+- **Pause an ad** after it spends ≥ 300 EGP (2× target) with 0 `done` signups. Not before 72 h, and keep at least 6 ads
+  running. A pause goes live at once (`ads_update_entity` `{"status":"PAUSED"}`).
+- **Raise the budget** when the campaign's cost per `done` signup over the last 3 days is ≤ 150 EGP with ≥ 10 `done`
+  signups. Each raise is +20% of the current lifetime budget, at most once every 3 days, up to a ceiling of 40,000 EGP
+  for this campaign (the owner may change it). Above 250 EGP for 3 days: no raise; rotate in new creatives instead.
+  Budget edits are staged as drafts (the Meta tools run in draft mode), so **the owner publishes them in Ads Manager**.
+- **Funnel first:** if more than half of the verified signups stop before `done`, the leak is the signup wizard, not
+  the ads. Fix it before any raise.
+- **Month 2:** retargeting (M-R1–M-R4) and a 1% lookalike of `done` signups once ≥ 100 exist (§8.2–8.3).
+
+**Daily check (Claude, about 10:07 Cairo):**
+1. Meta: spend, impressions, link clicks, landing page views and CompleteRegistration per ad.
+2. The funnel query below.
+3. Apply the rules.
+4. Add a row to the log below.
+5. Report to the owner.
+
+The check runs as a session cron, which lasts 7 days and must then be renewed.
+
+```sql
+-- read-only, aggregates only: sudo -u postgres psql -X -q -d ecms_platform -f - on the DB server
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '10s';
+select coalesce(utm->>'content','(none)') as ad, count(*) as started,
+       count(*) filter (where status in ('verified','awaiting_approval','provisioning','done')) as verified,
+       count(*) filter (where status = 'done') as done
+  from signups where created_at >= '2026-10-24 19:57+03' and utm->>'campaign' like 'p7_leads_owners_202611%'
+ group by 1 order by 4 desc, 2 desc;
+ROLLBACK;
+```
+
+**What 1,000 a month takes** (about 15% of trials paying is a planning guess until day 30 gives a real figure):
+
+| Goal | at 75 EGP per signup | at 150 EGP per signup |
+|---|---|---|
+| 1,000 signups a month | 75,000 EGP | 150,000 EGP |
+| 1,000 paying centers a month (≈ 6,700 signups) | ≈ 500,000 EGP | ≈ 1,000,000 EGP |
+
+20,000 EGP buys about 130–270 signups at these costs. Ads alone won't reach 1,000 paying centers a month. Two other
+levers matter as much as budget:
+- calling or messaging every trial within 24 hours on WhatsApp;
+- a referral offer.
+
+**Log** (spend from Meta; signups from the funnel query, started / verified / done):
+
+| When (Cairo) | Spend EGP | Impr. | Link clicks | Signups s / v / d | Meta CR | EGP per done | Action |
+|---|---|---|---|---|---|---|---|
+| 2026-10-24 20:20 | 0 (reports lag) | 0 | 0 | 2 / 2 / 0 | 0 | — | none (learning) |
