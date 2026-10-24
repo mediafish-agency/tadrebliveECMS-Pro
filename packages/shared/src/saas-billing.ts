@@ -971,7 +971,9 @@ export interface SaasReconciliationReport {
  * item must be ok before `billing.enabled` may be switched on in production (the settings PUT refuses it otherwise).
  */
 export const SAAS_READINESS_KEYS = [
-  'odoo_configured', 'credentials', 'callback_secret', 'ping_recent', 'billing_addon', 'journal', 'tax', 'outstanding_account', 'portal_payment',
+  // Phase 10 review 2 (mediafish review): `currency_egp` — get_config's currency is EGP (required; ECMS never applies or
+  // offers another), beside the add-on whose get_config it reads
+  'odoo_configured', 'credentials', 'callback_secret', 'ping_recent', 'billing_addon', 'currency_egp', 'journal', 'tax', 'outstanding_account', 'portal_payment',
   'providers_enabled', 'prices_set', 'products_synced', 'totp_enrolled', 'clock_skew', 'callback_seen',
   // cart payments (C0): get_config.cart answers available; at least one cart method (production: enabled + server_side)
   'cart_api', 'cart_methods',

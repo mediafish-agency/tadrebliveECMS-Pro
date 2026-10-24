@@ -14,6 +14,7 @@ import type { BentoVisual, MockScreen, SiteSection } from '@ecms/shared';
 import { withMedia } from '../media/resolve.js';
 import type { SeedMedia } from '../media/types.js';
 import type { SeedPage } from '../types.js';
+import { tourVideoSections } from './tour-video.js';
 
 const hero = section('homehero', 'hero', 'split', {
   eyebrow: l('نظام إدارة المراكز التعليمية في مصر', 'Education center management for Egypt'),
@@ -99,10 +100,12 @@ const pairs = section('homepairs', 'feature-rows', 'pairs', {
 type Tile = {
   icon: string; title: [string, string]; text: [string, string]; size: 's' | 'm' | 'l'; href: string;
   visual: BentoVisual | null; isNew?: boolean;
+  /** Phase 11: a tile drawn with a mock screen instead of a small visual (the dashboard's «kpis») */
+  mock?: MockScreen;
 };
 /** A bento tile: the whole tile links to the feature page (its label is the tile's title). */
 const tile = (t: Tile) => ({
-  icon: t.icon, title: l(...t.title), text: l(...t.text), media: null, mock: null, size: t.size,
+  icon: t.icon, title: l(...t.title), text: l(...t.text), media: null, mock: t.mock ?? null, size: t.size,
   link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}), ...NO_SHOT(),
 });
 
@@ -110,7 +113,9 @@ const tile = (t: Tile) => ({
  * Rows of 7 + 5 and 5 + 7, then 4 + 4 + 4 twice, then 7 + 5 (docs/DESIGN.md §9.7): twelve tiles, the catalog's limit.
  * The four new features and Phase 10's «التعلّم» are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture
  * for them; the showcase rows below draw the four). The desktop app («قريبًا»), the center address and the tadreb.live
- * connection stay on /features.
+ * connection stay on /features. Phase 11: the last row is the dashboard (its «kpis» mock screen) and the groups with
+ * their schedules; the roles and the import tiles gave them their places (both stay on /features, the roles tile's text
+ * on its overview card, the import tile's on the import card).
  */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
@@ -178,15 +183,16 @@ const bento = section('homebento', 'feature-bento', 'default', {
         'In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal.'],
     }),
     tile({
-      icon: 'shield-check', size: 'l', visual: 'roles', href: '/features/roles',
-      title: ['الأدوار والصلاحيات', 'Roles and permissions'],
-      text: ['لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ.', 'Every user gets a role. Teachers see their own groups and their students’ marks, never the money.'],
+      icon: 'layout-dashboard', size: 'l', visual: null, mock: 'kpis', href: '/features/dashboard',
+      title: ['لوحة المتابعة', 'Dashboard'],
+      text: ['مؤشرات المركز اليوم وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد مع التحصيل بضغطة، وإشعارات فورية لفريقك.',
+        'Today’s figures and sessions with their status, the students most behind on fees with one-tap collection, and live notifications for your team.'],
     }),
     tile({
-      icon: 'file-spreadsheet', size: 'm', visual: 'import', href: '/features/import-export',
-      title: ['الاستيراد والتصدير', 'Import and export'],
-      text: ['انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة.',
-        'Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list.'],
+      icon: 'calendar-days', size: 'm', visual: null, href: '/features/groups-schedules',
+      title: ['المجموعات والمواعيد', 'Groups and schedules'],
+      text: ['مواعيد أسبوعية لكل مجموعة، وحصص تُنشأ وحدها، والمدرسون والمواد والصفوف والقاعات.',
+        'A weekly schedule for every group, sessions created on their own, and your teachers, subjects, grades and rooms.'],
     }),
   ],
 }, { band: 'paper', anchor: 'features' });
@@ -590,9 +596,10 @@ export const HOME_PAGE: SeedPage = {
   nav: { header: false, footer: false, order: 0 },
   langs: ['ar', 'en'],
   legalVersion: null,
-  // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's
+  // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's;
+  // Phase 11: the ~3-minute tour video under it (tour-video.ts)
   ...withMedia((m) => ({
-    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), security, steps, quotes, teaser, faq, cta],
+    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), ...tourVideoSections(m, 'hometourvideo', 'paper'), security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'نظام إدارة المراكز التعليمية في مصر',
       'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',

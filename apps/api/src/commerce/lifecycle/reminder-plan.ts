@@ -40,7 +40,7 @@
  *  | plan_upgraded              | a paid change moved the plan (its `plan_changed` note, last 3 days)  | plan_upgraded:<invoice>     |
  *  | addons_added               | packs in force grew (an `addons_changed` note: a change, a period)   | addons_added:<invoice or day> |
  *  | learning_grace_ending      | the grace runs, today in [G−14, G−3) / [G−3, G], the plan in force   | learning_grace_ending:<G>:<n> |
- *  |                            | and the renewal's plan without «التعلّم»                             |                             |
+ *  |                            | and the renewal's plan without «التعلّم» (a trial's grace too: F2)    |                             |
  *  | downgrade_scheduled        | the renewal's plan (or a paid pending one) has no «التعلّم» while    | downgrade_scheduled:<D>:<plan> |
  *  |                            | the plan in force has it                                             |                             |
  *
@@ -230,7 +230,9 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
     }
     const running = s.state === 'active' || s.state === 'past_due' || s.state === 'read_only';
     const G = pl.graceUntil;
-    if (pl.byPlan && G && running && today <= G && !pl.planLearning && !pl.renewalLearning) {
+    // the second review (F2): a trial's grace too — the «حسب الباقة» switch gives one to a trial kept on the Basic plan
+    // (migration 0018) or a Basic trial, until its end at least (platform/settings/learning-flip.ts)
+    if (pl.byPlan && G && (running || s.state === 'trialing') && today <= G && !pl.planLearning && !pl.renewalLearning) {
       const marks: [number, string, string][] = [[14, addDays(G, -14), addDays(G, -3)], [3, addDays(G, -3), addDays(G, 1)]];
       for (const [n, from, until] of marks) {
         if (today >= from && today < until) out.push({ key: `learning_grace_ending:${G}:${n}`, kind: 'subscription.learning_grace_ending', params: { date: G }, offer: null, invoiceId: null });

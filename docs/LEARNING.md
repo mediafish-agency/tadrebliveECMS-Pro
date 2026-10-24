@@ -15,10 +15,11 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 
 | Phase | What a center gets | Status |
 |---|---|---|
-| **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
+| **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant — through the API only: no screen creates one, so the help and the site don't offer it); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
 | **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2); the owner approved the protection copy as written on 2026-10-22 (§3). **Offered since 2026-10-23 ~16:00**: the console's «الفيديو المحمي» = «جميع مراكز التعلّم» (`learning.video`), so help article 23 is live and the approved P2 lines may be said (§8.3). §6's table is still empty: [owner] record the protection tests there |
-| **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
+| **Phase 9b: the lesson tools and the P3 question types** | In the editor (`apps/web/src/app/shared/learning-editor/`): note boxes «إطار ملاحظة» (ملاحظة / نصيحة / تنبيه), diagrams «رسم توضيحي» (`diagram/`: lines, arrows, rectangles, ellipses, labels, freehand, circuit symbols, a background picture), structural formulas «صيغة بنائية» (`molecule/`: OpenChemLib's editor or SMILES, drawn on the server, 250 atoms at most and a daily limit per center), math and chemical equations; the question types of `QUESTION_TYPES_P3` (`packages/shared/src/learning/quiz.ts`): numeric «إجابة رقمية», short answer «إجابة قصيرة», fill-in-the-blank «أكمل الفراغات» (`cloze`, the toolbar's «فراغ»), matching «توصيل», ordering «ترتيب» and essay «سؤال مقالي» (graded by the teacher in «التصحيح»), with Word / Excel import, regrading, item analysis and the print forms (help 24, 25) | **Shipped** (Phase 9b), with «التعلّم» |
+| **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps (paused by the owner, 2026-10-22) | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
 1. The platform lists the center in the console's setting «التعلّم» (the default lists none), or gives it to every
@@ -249,6 +250,18 @@ This chapter is what the site, the help center and support **say**; the code's r
 - **The grace** «يستمر التعلّم في باقتك حتى {{date}}»: a paying Basic center that had «التعلّم» on 2026-10-23 keeps it
   until the end of the paid period it was in (inclusive); reminders at 14 and 3 days before; choosing the Learning plan
   for the renewal keeps it without a gap. Never call it «فترة السماح» (that is the payment grace, «مهلة السداد»).
+- **Switching «حسب الباقة» on never cuts a center at once** (the second review, F2): every center that would lose
+  «التعلّم» at the switch — a Basic center without a running grace, a trial kept on the Basic plan, a Basic trial, a trial
+  that lapsed without paying — gets a grace in the same save: until the switch's day + 14 at least, a trial until its end
+  when later (a subscription that has `ended`, or a center without one, gets none). Its owner is reminded at 14 and 3
+  days, its page shows the grace, the timeline says «يستمر التعلّم في هذا المركز حتى … (مهلة عند تفعيل «حسب الباقة»)»;
+  the console's confirmation names the count and the first day it may stop. While the switch is OFF the owner's page
+  announces no stop: a running grace reads «لا تشمل باقتك التعلّم، لكنه يستمر في مركزك حتى {{date}} على الأقل» (true
+  whatever happens next), an ended one nothing. The console's `learning-grace` override sets at most 92 days ahead.
+- **A plan counts only while its subscription stands** (F2): the plan's «التعلّم» and its storage packs apply to a
+  trial, a running paid period, and the payment grace / read-only days AFTER a paid period — a trial that lapsed without
+  paying is Basic-equivalent (no «التعلّم» by plan with «حسب الباقة» on, no pack); locked, cancelled and ended centers
+  likewise. Founding centers, the grace and the console's named list are unaffected.
 - **Turning it off never deletes** (decision 7): after a downgrade, a grace's end or the kill switch, «التعلّم» leaves the
   staff menu, the settings and the portal (Phase 9's «platform off»), the `/learn` catalog leaves the center's site at
   its next refresh, and every course, lesson, file, quiz, attempt and result is kept: an upgrade restores it as it was.
@@ -261,15 +274,22 @@ This chapter is what the site, the help center and support **say**; the code's r
   pack) and applies as soon as it is paid; removing packs applies from the next renewal.
 - **What counts** (D14; `lrnCountedBytes`, the same figure everywhere: the upload check, «ملفات التعلّم», «نظرة عامة»,
   the console's usage): every file of «التعلّم» — lesson PDFs, pictures, diagram and molecule SVGs, and (protected video)
-  each converted video in every quality. **Not counted:** a video's original upload during its conversion and for 30
-  days after it (a center that keeps originals longer — «مدة الاحتفاظ بالملف الأصلي» above 30 — counts them from the
-  31st day; a video whose processing failed counts its original until it is deleted 7 days later, at once when the
-  storage was full), the center website's media, anything outside «التعلّم». A video being uploaded or processed holds a
-  reservation of its converted size's upper bound (the quality ladder × its duration), released when the conversion
-  completes — so a finished conversion never passes the limit.
+  each converted video in every quality. **Not counted:** a video's original upload while it is being converted, while
+  it waits for its conversion up to 7 days after the upload (never started by then — the converter off, the month's
+  conversion budget spent — it counts, and ops are alerted), and for 30 days after the video is ready — until it is
+  actually deleted the night after its 30th day (a center that keeps originals longer — «مدة الاحتفاظ بالملف الأصلي»
+  above 30 — counts them from the 31st day); a video whose processing failed counts its original until it is deleted 7
+  days later (also when the storage was full: «امتلأت مساحة التعلّم…», so «إعادة المحاولة» works once there is room);
+  the center website's media; anything outside «التعلّم». A video being uploaded or processed holds a reservation for its
+  converted size: the quality ladder's upper bound × its duration, or the room left when that is smaller — refused only
+  when the room is below the measured size of such a video × 1.5 (docs/OPS.md §16.7). At the end the real size counts;
+  a conversion larger than its reservation still completes (nothing is deleted), ops are alerted, and uploads wait for
+  space. A retry reserves again (refused with «امتلأت مساحة التعلّم» when it does not fit).
 - **Over the limit** (packs removed, a lower override): nothing is deleted and playback continues; a new upload is
   refused (409 `learn_quota_exceeded`, «امتلأت مساحة التعلّم»), with «زيادة المساحة» for the owner and «اطلب من مالك
-  المركز» for the staff.
+  المركز» for the staff. On the Basic plan (or its grace) the owner is offered «ترقية إلى باقة التعلّم وزيادة المساحة»
+  (the upgrade starts with one pack: the Learning plan's own 5 GB free no room); a trial «اختيار الباقة والمساحة», with
+  the sentence that packs bought during the trial start with the first paid period (D13).
 
 ### 8.3 What the public texts may say (the claims rule, §3, D16)
 
@@ -282,7 +302,7 @@ This chapter is what the site, the help center and support **say**; the code's r
   /pricing's «ما الفرق بين الباقتين؟» names «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»; and what counts in the storage
   is said **with the videos** — «ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها»,
   never the original (kept 30 days for reprocessing); YouTube and other platforms' lessons do not count. Help article 23
-  «دروس الفيديو المحمي» (the seed gate `video`, open) says the reservation. Nothing else about protection: §3's
+  «دروس الفيديو المحمي» (the seed gate `video`, open: the article is live) says the reservation. Nothing else about protection: §3's
   forbidden list stands (no «لا يمكن تسجيل الفيديو», no DRM, nothing about filming or iPhone).
 - **The site's «التعلّم» pages (Phase 10, 2026-10-23):** `/features/learning` (linked from the footer, the `/features`
   overview and the home bento, where it took the tadreb.live connection's tile), the ad landing page `/p/learning-video`
@@ -290,8 +310,16 @@ This chapter is what the site, the help center and support **say**; the code's r
   the P2 lines verbatim (backed by §6's rows), help 21 / 23 and /pricing's FAQ; the recording question is answered with
   help 23's approved limit («لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح…», §2 items 1 and 3), never a promise.
   Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
-  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). They link no help article 23 (its
-  gate). Not said there: anything of §2 items 2 and 4, the device limit's number, the 720p / 1080p qualities, P3.
+  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). `/features/learning` links no help
+  article 23: a page is published whatever the gates, so its links must resolve with the gate `video` closed (the fresh
+  seed; `seed-publishable-media.int.spec.ts`); help 21 / 24 / 25 / 33 are linked instead. It states the «جودة 1080p»
+  setting in a FAQ with the app's own hint (`learning.video` settings: for writing on the board; it doubles the storage
+  and the processing time, and applies to the videos uploaded after it is turned on). Not said there: anything of §2
+  items 2 and 4, the device limit's number, P3 (the apps' lessons).
+- **The help center (Phase 11, 2026-10-24):** «التعلّم»'s articles have their own category `learning` «التعلّم»:
+  21, 23, 24 and 25 moved there from `portal` (their old `/help/portal/<slug>` answer 301 to `/help/learning/<slug>`,
+  written by cms-sync), and 33 «التعلّم للطلاب وأولياء الأمور», the learners' and guardians' guide (its protection
+  sentence is §3's learner notice, word for word).
 - **Their pictures (Phase 10 S6, 2026-10-23)** are real screens of the showcase's fictitious «مركز النور التعليمي»
   (`docs/SHOWCASE.md` §7): the course, a text lesson, the quiz builder and a quiz on a phone, a video lesson being
   processed, the student's protected player with its moving watermark (a fictitious student's first name and code), the
@@ -315,10 +343,13 @@ This chapter is what the site, the help center and support **say**; the code's r
   renewal is already paid, the upgrade is possible from the new period's first day (the page names it).
 - **«Will I lose my courses if I go back to Basic?»** No. «التعلّم» stops at the renewal; everything is kept and comes
   back with the Learning plan.
-- **«My storage jumped when I uploaded a video.»** The video holds a reservation of its converted size's upper bound
-  until its conversion completes; then only the converted video counts (its original does not for 30 days; a center
-  keeping originals longer counts them after that). A video that failed counts its original until it is deleted, 7
-  days later.
+- **«My storage jumped when I uploaded a video.»** The video holds a reservation for its converted size (its upper
+  bound, or the room left) until its conversion completes; then only the converted video counts (its original does not
+  for 30 days; a center keeping originals longer counts them after that). A video that failed counts its original until
+  it is deleted, 7 days later; one still waiting 7 days after its upload counts it too.
+- **«Learning was switched by plan: why do I still have it?»** A center that loses «التعلّم» when the platform starts
+  deciding by plan keeps it at least 14 days (a trial until its end), with reminders at 14 and 3 days; the date is on
+  «اشتراك المركز».
 - **«Uploads are refused after I removed packs.»** The files are over the new limit: nothing is deleted; add a pack
   again, or delete files you no longer need.
 

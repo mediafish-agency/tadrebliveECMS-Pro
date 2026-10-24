@@ -28,6 +28,8 @@ export type Rendition = (typeof RENDITIONS)[number];
 /** lrn_media failure codes (shared `LRN_MEDIA_FAILURES`). */
 export const FAILURES = [
   'not_video', 'no_video', 'unsupported', 'too_small', 'too_long', 'too_large', 'encode', 'resources', 'disk', 'upload', 'timeout', 'key_store',
+  // the API's own (the probe's quota refusal, `reject: 'storage_full'`); the worker never sends it
+  'storage_full',
 ] as const;
 export type FailureCode = (typeof FAILURES)[number];
 

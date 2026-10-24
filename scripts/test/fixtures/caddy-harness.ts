@@ -357,18 +357,20 @@ export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: st
 /**
  * Phase 9 (L-X): `/api/*` still caps a body at 12 MB but takes the local learning store's PUTs up to the largest PDF
  * (api.caddy: two `request_body` routes with exclusive matchers, where Release 0 had one, merged into the proxy's route) —
- * `lines` (of `hostRoutes()`) with them folded back as before.
+ * `lines` (of `hostRoutes()`) with them folded back as before. Phase 11 (M1): a third, the platform library's video upload
+ * (26 MB on API.platform.cms.mediaVideo alone), folded away the same way.
  */
 export function withApiBodyAsBefore(lines: string[]): string[] {
   const learn = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"request_body","max_size":50000000}]}';
   // …and their tokens kept out of the access log (p9-int): part of the same learning hunk
   const learnLogSkip = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"vars","log_skip":true}]}';
-  const rest = '{"match":[{"not":[{"path":["/api/public/learn-files/*"]}]}],"handle":[{"handler":"request_body","max_size":12000000}]}';
+  const video = '{"match":[{"path":["/api/platform/cms/media/video"]}],"handle":[{"handler":"request_body","max_size":26000000}]}';
+  const rest = '{"match":[{"not":[{"path":["/api/public/learn-files/*","/api/platform/cms/media/video"]}]}],"handle":[{"handler":"request_body","max_size":12000000}]}';
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!;
     const indent = l.slice(0, l.length - l.trimStart().length);
-    if (l.trim() === learn || l.trim() === learnLogSkip) continue;
+    if (l.trim() === learn || l.trim() === learnLogSkip || l.trim() === video) continue;
     const next = lines[i + 1];
     if (l.trim() === rest && next?.startsWith(`${indent}{"handle":[{"handler":"reverse_proxy"`)) {
       out.push(`${indent}{"handle":[{"handler":"request_body","max_size":12000000},${next.trim().slice('{"handle":['.length)}`);

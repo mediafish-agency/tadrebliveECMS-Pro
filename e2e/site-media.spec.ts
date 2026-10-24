@@ -117,6 +117,8 @@ test('without JS: the native player, nothing fetched before play; media-src only
   await page.goto(`${DOOR.url}${path}`);
   await expect(video(page)).toHaveAttribute('controls', '');
   await expect(video(page)).toHaveAttribute('preload', 'none');
+  // a loop is muted in the markup itself (Phase 11: only a click-to-play video plays its sound)
+  await expect(video(page)).toHaveAttribute('muted', '');
   await expect(page.locator('.vid-toggle')).toBeHidden();
   expect(w.requests.filter((r) => r.url.endsWith('.mp4')), 'no video byte before play').toEqual([]);
   await ctx.close();

@@ -1,10 +1,11 @@
 /**
  * The renderer's Phase 7 media (P7-C, docs/PHASE7-PLAN.md §C.3): real screenshots in device frames, self-hosted
- * videos (a click-to-play player with its VideoObject; a silent loop with its toggle, CSP media-src only on such a
- * page, through the media CDN when there is one), the mock screen still winning over a clip, the YouTube facade as
- * before, Markdown figures (srcset from the library item, caption, frame; the center sites unchanged), the landing
- * pages' bare header and minimal footer, new landing pages noindex, the video sitemap and the noindex rule, and the SEO
- * additions (og:locale:alternate, BreadcrumbList on a feature page, Article on a help article).
+ * videos (a click-to-play player with its VideoObject, never muted: Phase 11's tour plays its music once pressed; a
+ * silent, muted loop with its toggle, CSP media-src only on such a page, through the media CDN when there is one), the
+ * mock screen still winning over a clip, the YouTube facade as before, Markdown figures (srcset from the library item,
+ * caption, frame; the center sites unchanged), the landing pages' bare header and minimal footer, new landing pages
+ * noindex, the video sitemap and the noindex rule, and the SEO additions (og:locale:alternate, BreadcrumbList on a
+ * feature page, Article on a help article).
  */
 import { describe, expect, it } from 'vitest';
 import { newPageDoc, newSection, type SiteSection } from '@ecms/shared';
@@ -24,7 +25,12 @@ const vid = (id: number, c: string, posterMediaId: number | null, durationMs = 6
   id, mime: 'video/mp4', width: 1280, height: 800, focal: null, ogVariant: null, alt: l('مسح بطاقة الطالب', 'A student card scan'), kind: 'video', durationMs, posterMediaId,
   variants: [{ w: 1280, h: 800, path: `/files/p/${c}${c}/${sha(c)}-1280.mp4`, sha256: sha(c), bytes: 1, mime: 'video/mp4', audio: false, codec: 'avc1.64001F' }],
 });
-const LIB = new Map<number, SiteMediaView>([...MEDIA, [20, img(20, 'a')], [21, vid(21, 'b', 20)], [22, img(22, 'c', l('غلاف آخر', 'Another poster'))], [23, vid(23, 'd', null)]]);
+/** Phase 11: the product tour — 2 min 50 s at 1280×720 with its music (one AAC track), the poster 22 */
+const tourVid: SiteMediaView = {
+  ...vid(24, 'e', 22, 170_000), width: 1280, height: 720, alt: l('جولة في ECMS Pro قسمًا قسمًا', 'A tour of ECMS Pro, section by section'),
+  variants: [{ w: 1280, h: 720, path: `/files/p/ee/${sha('e')}-1280.mp4`, sha256: sha('e'), bytes: 23_000_000, mime: 'video/mp4', audio: true, codec: 'avc1.640020' }],
+};
+const LIB = new Map<number, SiteMediaView>([...MEDIA, [20, img(20, 'a')], [21, vid(21, 'b', 20)], [22, img(22, 'c', l('غلاف آخر', 'Another poster'))], [23, vid(23, 'd', null)], [24, tourVid]]);
 const CDN = 'https://media.example.cdn.digitaloceanspaces.com';
 
 function rows(item: Record<string, unknown>): SiteSection {
@@ -100,8 +106,10 @@ describe('device frames and shots', () => {
 describe('the video block', () => {
   it('a click-to-play file video: the native player, its VideoObject, media-src (through the CDN when there is one)', () => {
     const r = render([video({})]);
-    expect(r.html).toContain('<figure class="video video-file"><div class="vid" data-video><video muted playsinline preload="none"');
+    // never muted (Phase 11): pressing play plays its sound (the tour's music)
+    expect(r.html).toContain('<figure class="video video-file"><div class="vid" data-video><video playsinline preload="none"');
     expect(r.html).toContain('controls data-play="click"');
+    expect(r.html).not.toMatch(/<video[^>]* muted/);
     expect(r.html).not.toContain('vid-toggle');
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(r.html)![1]!.replace(/\\u003c/g, '<'));
     expect(ld['@graph']).toContainEqual({
@@ -124,6 +132,27 @@ describe('the video block', () => {
     expect(r.html).toContain('class="vid-toggle" hidden');
     expect(r.html).not.toContain('VideoObject');
     expect(renderPreviewDocument(draft(page(docOf([video({ playback: 'loop' })])), { media: LIB })).html).toContain('data-play="loop"');
+  });
+
+  it('Phase 11: a loop is muted (a silent clip), a click-to-play video never is — the tour plays its music once pressed', () => {
+    // the tour: click-to-play, its poster eager (a `poster` attribute) and nothing else fetched before play, no `muted`
+    const tour = render([video({ file: { mediaId: 24 }, title: l('جولة في النظام', 'Product tour') })]);
+    const tag = /<video[^>]*>/.exec(tour.html)![0];
+    expect(tag).toBe(`<video playsinline preload="none" poster="/files/p/cc/${sha('c')}-1280.webp" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="جولة في ECMS Pro قسمًا قسمًا">`);
+    expect(tour.html).toContain(`<source src="/files/p/ee/${sha('e')}-1280.mp4" type="video/mp4; codecs=&quot;avc1.640020&quot;"></video>`);
+    expect(tour.html).not.toContain('vid-toggle');
+    const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(tour.html)![1]!.replace(/\\u003c/g, '<'));
+    expect(ld['@graph']).toContainEqual(expect.objectContaining({ '@type': 'VideoObject', name: 'جولة في النظام', duration: 'PT2M50S' }));
+    // the same in English
+    const en = /<video[^>]*>/.exec(render([video({ file: { mediaId: 24 }, title: l('جولة في النظام', 'Product tour') })], { lang: 'en', path: '/en' }).html)![0];
+    expect(en).toMatch(/^<video playsinline preload="none" poster="[^"]+" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="A tour of ECMS Pro, section by section">$/);
+    // every loop — a block's or an item's clip — keeps `muted` (and site.js mutes it again): it may start by itself
+    for (const html of [render([video({ playback: 'loop' })]).html, render([rows({ media: { mediaId: 20 }, clip: { mediaId: 21 } })]).html]) {
+      const loop = /<video[^>]*>/.exec(html)![0];
+      expect(loop).toMatch(/^<video muted playsinline preload="none" /);
+      expect(loop).toContain('data-play="loop"');
+      expect(loop).not.toContain('poster=');
+    }
   });
 
   it('YouTube keeps working: the facade and frame-src, no media-src; a page without video keeps the Phase 6 policy', () => {

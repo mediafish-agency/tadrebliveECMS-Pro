@@ -4,11 +4,11 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiLabel, TuiRadio, TuiTextfield } from '@taiga-ui/core';
 import { TuiChip, TuiInputNumber, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { LRN_TID, TID, type Domain, type LearningEntitlementFlags, type LearningPlatformSetting, type M2O } from '@ecms/shared';
+import { LRN_TID, SAAS_LEARNING_FLIP_NOTICE_DAYS, TID, addDays, cairoToday, type Domain, type LearningEntitlementFlags, type LearningPlatformSetting, type M2O } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { NumPipe } from '../../../core/i18n/pipes';
+import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
 import { LabelFor } from '../../../engine/form/label-for';
 import { M2oAutocomplete } from '../../../shared/ui/m2o-autocomplete';
 import { TimeInput } from '../../../shared/ui/time-input';
@@ -43,7 +43,9 @@ export const BY_PLAN_TID = 'learning-console-by-plan';
  * plan includes «التعلّم» (the Learning plan, a trial, founding, a Basic center within «يستمر التعلّم حتى») and the
  * list holds the exceptions (they have it whatever their plan: the demo pilot); «جميع مراكز التعلّم» of protected video
  * likewise means the centers whose plan includes protected video, its list the exceptions. Switching it on asks first
- * with the number of centers that lose «التعلّم» (or protected video) at once (CenterEntitlementsLookup); a chosen video
+ * with the number of centers whose plan does not include «التعلّم» (CenterEntitlementsLookup) — they keep it for a notice
+ * period the API grants in the same save (14 days at least, a trial until its end; their owners are reminded at 14 and 3
+ * days), the dialog names its first possible end — or lose protected video at once; a chosen video
  * center is marked only when its plan is known to lack «التعلّم».
  * Fields this section does not know are kept as stored. Labels: the `platform` scope.
  */
@@ -53,7 +55,7 @@ export const BY_PLAN_TID = 'learning-console-by-plan';
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiChip, TuiError, TuiIcon, TuiInputNumber, TuiLabel, LabelFor, TuiRadio, TuiSwitch, TuiTextfield,
     SettingsSection, M2oAutocomplete, TimeInput,
   ],
-  providers: [CenterEntitlementsLookup, NumPipe],
+  providers: [CenterEntitlementsLookup, NumPipe, AppDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ecms-settings-section icon="book-open-check" [title]="'platform.settings.sections.learning' | transloco" [hint]="'platform.settings.hints.learning' | transloco"
@@ -238,6 +240,7 @@ export class PlatformLearningSection {
   private confirm = inject(ConfirmService);
   private i18n = inject(I18nService);
   private num = inject(NumPipe);
+  private date = inject(AppDatePipe);
   private lookup = inject(CenterEntitlementsLookup);
 
   protected readonly canEdit = computed(() => this.access.can('settings:platform'));
@@ -391,8 +394,11 @@ export class PlatformLearningSection {
       const message = t(next.byPlan ? 'confirmAllByPlanMessage' : 'confirmAllMessage');
       if (!(await this.ask({ title: t('confirmAllTitle'), message, confirmText: t('confirmAll'), icon: 'book-open-check' }))) return;
     } else if (losses === 'byPlan') {
+      // F2: the API gives each center that loses «التعلّم» a notice period (14 days at least; a trial until its end)
       const n = await this.lookup.countWithout('learning', next.tenantIds);
-      const message = n === null ? t('confirmByPlanUnknown') : n === 0 ? t('confirmByPlanNone') : tn('confirmByPlanCount', n);
+      const date = this.date.transform(addDays(cairoToday(), SAAS_LEARNING_FLIP_NOTICE_DAYS));
+      const message = n === null ? this.i18n.t('platform.settings.learning.confirmByPlanUnknown', { date })
+        : n === 0 ? t('confirmByPlanNone') : this.i18n.t('platform.settings.learning.confirmByPlanCount', { n: this.num.transform(n, 0), date });
       if (!(await this.ask({ title: t('confirmByPlanTitle'), message, confirmText: t('confirmByPlan'), danger: n !== 0, icon: 'badge-percent' }))) return;
     } else if (losses !== 'none') {
       const message = t(losses === 'all' ? 'confirmCloseAll' : 'confirmCloseSome');

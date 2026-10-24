@@ -26,11 +26,24 @@ export interface UpsellAction {
   /** i18n key of the link's label (learning scope) */
   label: string;
   query: Record<string, string> | null;
+  /**
+   * a sentence said with it (the second review, F2 item 6): a trial's packs apply from the trial's end (D13), not at
+   * once — `date` is trial_ends_at
+   */
+  note?: { key: string; date: string };
 }
 
-export function upsellAction(target: StorageUpsell, owner: boolean): UpsellAction {
+/**
+ * The owner's way out: «زيادة المساحة» (a pack), «ترقية إلى باقة التعلّم» or — from a refusal, F2 — «ترقية إلى باقة
+ * التعلّم وزيادة المساحة» (the upgrade with one more pack), «اختيار الباقة والمساحة» (a trial: with `trialEndsAt` the
+ * note that packs bought now apply from its end), founding's «تواصل»; anyone else «اطلب من مالك المركز».
+ */
+export function upsellAction(target: StorageUpsell, owner: boolean, trialEndsAt?: string | null): UpsellAction {
   if (!owner) return { kind: 'askOwner', label: 'learning.storage.askOwner', query: null };
   if (target === 'contact') return { kind: 'contact', label: 'learning.storage.contact', query: null };
-  const label = target === 'upgrade' ? 'learning.storage.upgrade' : target === 'checkout' ? 'learning.storage.choose' : 'learning.storage.more';
-  return { kind: 'link', label, query: upsellQuery(target) };
+  const label = target === 'upgrade' ? 'learning.storage.upgrade' : target === 'upgradeStorage' ? 'learning.storage.upgradeMore'
+    : target === 'checkout' ? 'learning.storage.choose' : 'learning.storage.more';
+  const out: UpsellAction = { kind: 'link', label, query: upsellQuery(target) };
+  if (target === 'checkout' && trialEndsAt) out.note = { key: 'learning.storage.trialPacksLater', date: trialEndsAt };
+  return out;
 }

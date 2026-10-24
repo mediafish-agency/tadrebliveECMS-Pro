@@ -68,7 +68,8 @@ describe('CMS seed: pages', () => {
       'home', 'features',
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
-      'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
+      'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address',
+      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
       'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', '404', '500',
     ]);
@@ -201,10 +202,11 @@ describe('CMS seed: pages', () => {
     // 7+5, 5+7, 4+4+4 twice, 7+5 (§9.7): the twelve tiles the catalog allows
     expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlsssssslm');
     expect(bento.data.items.every((t) => t.link)).toBe(true);
-    // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them)
+    // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them); Phase 11:
+    // the dashboard (its «kpis» mock screen) and the groups took the roles and import tiles' row, unbadged
     expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
       ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
-      ['/features/learning', 'جديد'],
+      ['/features/learning', 'جديد'], ['/features/dashboard', undefined], ['/features/groups-schedules', undefined],
     ]);
     expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
     expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
@@ -295,9 +297,9 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
   });
 
   // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
-  it('the 14 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  it('the 17 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
-    expect(features.map(({ p }) => p.slug)).toHaveLength(15);
+    expect(features.map(({ p }) => p.slug)).toHaveLength(18);
     for (const { p, doc } of features) {
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
@@ -360,14 +362,15 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('12 blog posts and 25 help articles, each in an existing category of its kind', () => {
+  it('12 blog posts and 33 help articles, each in an existing category of its kind', () => {
     // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
     expect(BLOG_POSTS).toHaveLength(12);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
-    // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»
-    expect(HELP_ARTICLES).toHaveLength(25);
-    expect(SEED_POSTS).toHaveLength(37);
+    // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
+    // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide)
+    expect(HELP_ARTICLES).toHaveLength(33);
+    expect(SEED_POSTS).toHaveLength(45);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

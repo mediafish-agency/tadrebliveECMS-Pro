@@ -604,6 +604,8 @@
       "packsComing": "Extra storage from the renewal on {{date}}: {{packs}}.",
       "grace": "Learning stays on your plan until {{date}}. Choose the Learning plan at the renewal to keep it.",
       "graceChosen": "Learning stays on your plan until {{date}}, and you chose the Learning plan for the renewal, so it continues without a break.",
+      "graceTrial": "Learning stays on your plan until {{date}}. Choose the Learning plan when you subscribe to keep it.",
+      "graceAtLeast": "Your plan does not include Learning, but it stays on in your center until at least {{date}}. Choose the Learning plan at the renewal to keep it without a break.",
       "graceEnded": "Learning ended on your plan at the end of {{date}}. Its data is kept and comes back when you upgrade to the Learning plan.",
       "storageFull": "Learning storage is full. Nothing is deleted, but new files cannot be uploaded until you add storage or delete unused files."
     },

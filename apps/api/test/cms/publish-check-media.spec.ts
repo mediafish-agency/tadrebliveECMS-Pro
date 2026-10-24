@@ -14,7 +14,10 @@ const L = (ar: string, en: string) => ({ ar, en });
 const sha = (c: string) => c.repeat(64);
 const variant = (s: string, w: number, ext: string, extra: Partial<CmsMediaVariant> = {}): CmsMediaVariant => ({ w, sha256: s, bytes: 1, path: `/files/p/${s.slice(0, 2)}/${s}-${w}.${ext}`, ...extra });
 
-/** 1, 2: images (2 without alt); 10: a 6 s silent clip with poster 1; 11: a 30 s clip; 12: a clip with sound; 13: a video without a poster */
+/**
+ * 1, 2: images (2 without alt); 10: a 6 s silent clip with poster 1; 11: a 30 s clip; 12: a clip with sound; 13: a video
+ * without a poster; 14: Phase 11's tour (2 min 50 s with its music, MEDIA_LIMITS.video's longest kind)
+ */
 const MEDIA: MediaInfo[] = [
   mediaInfoOf({ id: 1, sha256: sha('a'), alt: L('كشف الحضور', 'Attendance'), variants: [variant(sha('a'), 640, 'webp'), variant(sha('a'), 1280, 'webp'), variant(sha('a'), 2560, 'png')] }),
   mediaInfoOf({ id: 2, sha256: sha('b'), alt: L('', ''), variants: [variant(sha('b'), 640, 'webp')] }),
@@ -22,6 +25,7 @@ const MEDIA: MediaInfo[] = [
   mediaInfoOf({ id: 11, sha256: sha('d'), alt: L('جولة', 'A tour'), kind: 'video', durationMs: 30_000, posterMediaId: 1, variants: [variant(sha('d'), 1280, 'mp4')] }),
   mediaInfoOf({ id: 12, sha256: sha('e'), alt: L('صوت', 'Sound'), kind: 'video', durationMs: 5000, posterMediaId: 1, variants: [variant(sha('e'), 1280, 'mp4', { audio: true })] }),
   mediaInfoOf({ id: 13, sha256: sha('f'), alt: L('بلا غلاف', 'No poster'), kind: 'video', durationMs: 5000, posterMediaId: null, variants: [variant(sha('f'), 1280, 'mp4')] }),
+  mediaInfoOf({ id: 14, sha256: sha('7'), alt: L('جولة في النظام', 'Product tour'), kind: 'video', durationMs: 170_000, posterMediaId: 1, variants: [variant(sha('7'), 1280, 'mp4', { audio: true })] }),
 ];
 const ctx = (): LinkContext => ({ paths: new Set(['/']), media: new Map(MEDIA.map((m) => [m.id, m])) });
 const page = { title: L('صفحة', 'Page'), langs: ['ar', 'en'] as ('ar' | 'en')[] };
@@ -64,6 +68,12 @@ describe('publish checks of file videos and clips', () => {
     // a click video may be long and have sound
     expect(codes(doc(video({ file: { mediaId: 11 } })))).toEqual([]);
     expect(codes(doc(video({ file: { mediaId: 12 } })))).toEqual([]);
+  });
+
+  it('Phase 11: the tour plays with its music on a click; as a loop or a clip it is refused (long, and with sound)', () => {
+    expect(codes(doc(video({ file: { mediaId: 14 } })))).toEqual([]);
+    expect(codes(doc(video({ file: { mediaId: 14 }, playback: 'loop' })))).toEqual(['video01.file:video_loop_long', 'video01.file:video_loop_audio']);
+    expect(codes(doc(rows({ media: { mediaId: 1 }, clip: { mediaId: 14 } })))).toEqual(['rows001.items.0.clip:video_loop_long', 'rows001.items.0.clip:video_loop_audio']);
   });
 
   it('the kinds: file / clip are videos, every other media field an image', () => {

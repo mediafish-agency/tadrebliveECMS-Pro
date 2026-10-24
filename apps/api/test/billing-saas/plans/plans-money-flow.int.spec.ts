@@ -646,7 +646,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     if (n === 0) await expect(h.app.get(ModeSwitch).precheck('cart', 'invoice', { force: true })).resolves.toBeUndefined();
   });
 
-  it('the grace ends: the day after learning_grace_until is recorded once (an entitlement edge); the owner sees the grace only with learning.byPlan on', async () => {
+  it('the grace ends: the day after learning_grace_until is recorded once (an entitlement edge); the owner sees the grace as a stop only with learning.byPlan on', async () => {
     const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -20), end: monthEnd(addDays(today, -20)) });
     const learning = await getSetting('learning', platformDb());
     await putSetting('learning', { ...learning, byPlan: true }, platformDb());
@@ -658,10 +658,14 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await notes(c.subscriptionId, 'learning_grace_ended')).toEqual([{ until: addDays(today, -1), learning: false }]);
     await platformDb().execute(sql`update subscriptions set learning_grace_until = ${addDays(today, 3)}::date where id = ${c.subscriptionId}`);
     expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: addDays(today, 3), entitlements: { learning: true, source: { learning: 'grace' }, graceUntil: addDays(today, 3) } });
-    // byPlan OFF (the deploy's default): nobody loses «التعلّم» — the owner's view reports no grace
+    // byPlan OFF (the deploy's default): nobody loses «التعلّم» — the owner's view announces no stop (no grace in the
+    // entitlements); since the second review (F2) a RUNNING grace is reported as the day «التعلّم» stays at least until
+    // (learningByPlan false), an ended one not at all
     await putSetting('learning', { ...learning, byPlan: false }, platformDb());
     invalidateLearningSetting();
-    expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: null, entitlements: { learning: false, graceUntil: null } });
+    expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: addDays(today, 3), learningByPlan: false, entitlements: { learning: false, graceUntil: null } });
+    await platformDb().execute(sql`update subscriptions set learning_grace_until = ${addDays(today, -1)}::date where id = ${c.subscriptionId}`);
+    expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: null, learningByPlan: false, entitlements: { learning: false, graceUntil: null } });
   });
 
   it('review #10: the tick\'s rollover and grace steps go on past a failing row (logged, alerted lifecycle_failed); a grace that ended more than 7 days ago is still recorded, once', async () => {

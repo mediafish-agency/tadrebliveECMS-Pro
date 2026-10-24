@@ -1,10 +1,10 @@
 /**
  * Video uploads of the platform's media library (Phase 7, docs/PHASE7-PLAN.md §C.2): the MP4 itself is sent as it is
- * (the server checks it: core/media/video.ts — H.264 with its index first, ≤ 10 MB, ≤ 120 s, metadata blanked), and
- * its poster is a frame the browser captures from it — drawn on a canvas, then prepared like any picture
- * (image-prepare.ts prepareMedia: the WebP copies, the share image) and uploaded first, so the video's `<video poster>`
- * and its thumbnails are ordinary library images. A browser that cannot decode the file (another codec) cannot make its
- * poster: the upload says so before anything is sent.
+ * (the server checks it: core/media/video.ts — H.264 with its index first, ≤ MEDIA_LIMITS.video's 24 MiB and 240 s,
+ * metadata blanked), and its poster is a frame the browser captures from it — drawn on a canvas, then prepared like any
+ * picture (image-prepare.ts prepareMedia: the WebP copies, the share image) and uploaded first, so the video's
+ * `<video poster>` and its thumbnails are ordinary library images. A browser that cannot decode the file (another codec)
+ * cannot make its poster: the upload says so before anything is sent.
  */
 import { MEDIA_LIMITS } from '@ecms/shared';
 import { MediaPrepareError } from './image-prepare';

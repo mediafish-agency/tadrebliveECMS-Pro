@@ -17,6 +17,9 @@
  *                       when the mirrored money does not cover the expected total.
  * issueOrder() is «إصدار فاتورة» in cart mode: an initial / reactivation / manual ORDER offered through the order issuer
  * (the same refusals) and its create_order sent now.
+ * Review 2 (F1): apply-late-payment reads the order from mediafish now and runs a payment's checks on it (EGP, the money
+ * per product, §24.5) — else refused `amount_mismatch`; every console period bills the renewal's plan and the packs held
+ * (consoleIssueChoice) and is refused (`renewal_paid`) when it overlaps a period paid ahead (consoleIssueFits).
  */
 import { Injectable } from '@nestjs/common';
 import {
@@ -41,8 +44,12 @@ import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
 import { addonCatalog, documentLines, orderLineDoc, planAllowsAddon } from './lines.js';
 import { addonStates } from '../subscriptions/plan-state.js';
-import { planById } from '../plans/plans.service.js';
-import { saasRenewalAddonQuantities } from '@ecms/shared';
+import { activePrice, planById, type PlanRow, type PriceRow } from '../plans/plans.service.js';
+import { SAAS_CURRENCY, saasRenewalAddonQuantities, type OdooOrder, type SaasPeriod } from '@ecms/shared';
+import { OdooTransportError } from '../odoo/odoo-client.js';
+import { OdooService } from '../odoo/odoo.service.js';
+import type { SubscriptionRow } from '../subscriptions/subscriptions.service.js';
+import { invoiceLinesMismatch } from './orders/order-apply.js';
 import { billingError } from './errors.js';
 import { IssueError } from './issuer.js';
 import { ensureOp, enqueueOrderPull, rowOf } from './ops.js';
@@ -162,6 +169,7 @@ export class ConsoleOrdersService {
     private readonly worker: BillingWorker,
     private readonly issuer: SaasOrderIssuerService,
     private readonly sinks: SinkResolver,
+    private readonly odoo: OdooService,
   ) {}
 
   async detail(id: number, conn: PlatformConn = platformDb()): Promise<SaasOrderAdminDetail> {
@@ -282,13 +290,39 @@ export class ConsoleOrdersService {
     return !op || op.state !== 'done';
   }
 
+  /**
+   * mediafish's answer for the order now (get_order, outside any transaction): the invoice the late money was booked on,
+   * for the checks a pull runs at payment. 503 billing_unavailable when mediafish cannot answer (nothing is applied).
+   */
+  private async freshOdooOrder(o: OrderRow): Promise<OdooOrder> {
+    if (o.environment !== currentBillingEnv()) throw billingError('order_state_conflict', { why: 'env_mismatch' });
+    const client = await this.odoo.client();
+    if (!client) throw saasError('billing_unavailable');
+    try {
+      const r = await this.odoo.billingSlot(() => client.cart('get_order', { ecms_order_ref: o.ref }));
+      if (r.outcome.kind !== 'ok' || !r.data) throw saasError('billing_unavailable');
+      return r.data.order;
+    } catch (e) {
+      if (e instanceof OdooTransportError) throw saasError('billing_unavailable');
+      throw e;
+    }
+  }
+
   /** «تطبيق دفعة متأخرة» (see the file comment): in one transaction under the subscription → order locks. */
   private async applyLate(o: OrderRow, reason: string): Promise<void> {
+    // review 2: the checks of a payment (order-apply.ts) run on mediafish's invoice as it is now — EGP, and the money per
+    // product equal to the order's lines (§24.5); else refused `amount_mismatch` (nothing applied, a human decides)
+    const odoo = o.paidAfterVoid && (o.state === 'cancelled' || o.state === 'expired') ? await this.freshOdooOrder(o) : null;
     await runInPlatformTx(async (tx) => {
       const locked = await lockOrder(tx, o.id);
       if (!locked) throw billingError('order_not_found');
       const block = await lateApplyBlock(tx, locked);
       if (block) throw billingError('order_state_conflict', { why: block });
+      const inv = odoo?.invoice ?? null;
+      const linesOff = inv ? await invoiceLinesMismatch(tx, locked, inv) : { missing: 'invoice' };
+      if (!odoo || !inv || odoo.currency !== SAAS_CURRENCY || inv.currency !== SAAS_CURRENCY || round2(inv.amount_total) !== round2(locked.expectedGross) || linesOff) {
+        throw billingError('order_state_conflict', { why: 'amount_mismatch', ...(linesOff ? { lines: linesOff } : {}) });
+      }
       const mirror = (await invoiceById(tx, locked.invoiceId!))!;
       const now = new Date();
       const moved = await tx.execute(sql`
@@ -316,27 +350,20 @@ export class ConsoleOrdersService {
     const [sub] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
     if (!sub) throw saasError('subscription_not_found');
     if (sub.billingMode === 'free') throw billingError('checkout_blocked', { blockedBy: 'founding' });
-    const [price] = await platformDb().select().from(saasPlanPrices).where(sql`${saasPlanPrices.planId} = ${sub.planId} and ${saasPlanPrices.period} = ${body.period} and ${saasPlanPrices.active}`).limit(1);
-    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
     const today = cairoToday(now);
     const ruled = checkoutPlan(sub, today);
     const periodStart = body.periodStart ?? (body.kind === 'reactivation' ? today : ruled.periodStart);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || periodStart < addDays(today, -366)) throw billingError('checkout_blocked', { blockedBy: 'period_start' });
+    const periodEnd = saasPeriodEnd(periodStart, body.period);
+    consoleIssueFits(sub, periodEnd);
     const r = await runInPlatformTx(async (tx) => {
-      // Phase 10: a manual period bills the packs of the renewal the plan allows (a new period — initial, reactivation: none)
-      const addons: Record<string, number> = {};
-      if (body.kind === 'manual') {
-        const plan = await planById(sub.planId, tx);
-        const catalog = await addonCatalog(tx);
-        for (const [code, q] of Object.entries(saasRenewalAddonQuantities(await addonStates(tx, sub.id)))) {
-          const e = catalog.get(code);
-          if (plan && e && e.addon.active && q > 0 && planAllowsAddon(plan, e.addon) && e.prices.some((p) => p.period === body.period)) addons[code] = q;
-        }
-      }
+      // review 2: every console period (initial, reactivation, manual) bills the renewal's plan and the packs held, as
+      // renew() and the owner's renewal do
+      const { price, addons } = await consoleIssueChoice(tx, sub, body.period);
       let res;
       try {
         res = await this.issuer.offer({
-          subscriptionId: sub.id, kind: body.kind, priceId: price.id, periodStart, periodEnd: saasPeriodEnd(periodStart, body.period),
+          subscriptionId: sub.id, kind: body.kind, priceId: price.id, periodStart, periodEnd,
           dueDate: dueDateFor(body.kind, periodStart, today), actor: `admin:${adminId}`, addons,
         }, tx);
       } catch (e) {
@@ -357,6 +384,39 @@ export class ConsoleOrdersService {
     if (r.ops.length) await this.worker.runNow(r.ops, RUN_NOW_MS);
     return { ...(await this.detail(r.res.orderId)), queued: true };
   }
+}
+
+/**
+ * Review 2 (one period ahead at most, review #1): while a paid period is pending (`pending_from`), the console issues no
+ * period that overlaps it or comes after it — only one that ends before its first day (409 checkout_blocked
+ * renewal_paid). The issuers refuse a period after it too.
+ */
+export function consoleIssueFits(sub: Pick<SubscriptionRow, 'pendingFrom'>, periodEnd: string): void {
+  if (sub.pendingFrom && periodEnd >= sub.pendingFrom) throw billingError('checkout_blocked', { blockedBy: 'renewal_paid' });
+}
+
+/**
+ * Review 2: what a console-issued period bills — the renewal's plan as the owner's renewal and renew() take it (the next
+ * price's plan, else the price in force's, else the pending plan, else the plan in force) at its active price for
+ * `period` (409 checkout_blocked price_not_set), and the packs the center holds for its renewal (next ?? pending ?? in
+ * force) that plan allows. A pack without an active price for the period is refused by the issuer (price_not_set),
+ * never dropped.
+ */
+export async function consoleIssueChoice(
+  tx: PlatformConn, sub: Pick<SubscriptionRow, 'id' | 'planId' | 'priceId' | 'nextPriceId' | 'pendingPlanId'>, period: SaasPeriod,
+): Promise<{ plan: PlanRow; price: PriceRow; addons: Record<string, number> }> {
+  const pid = sub.nextPriceId ?? sub.priceId;
+  const [rp] = pid ? await tx.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, pid)).limit(1) : [];
+  const plan = await planById(rp?.planId ?? sub.pendingPlanId ?? sub.planId, tx);
+  const price = plan?.billable ? await activePrice(plan.id, period, tx) : null;
+  if (!plan || !price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+  const addons: Record<string, number> = {};
+  const catalog = await addonCatalog(tx);
+  for (const [code, q] of Object.entries(saasRenewalAddonQuantities(await addonStates(tx, sub.id)))) {
+    const e = catalog.get(code);
+    if (e && e.addon.active && q > 0 && planAllowsAddon(plan, e.addon)) addons[code] = q;
+  }
+  return { plan, price, addons };
 }
 
 /** Unfinished ops of the current environment matching `where`. */

@@ -445,7 +445,7 @@ and directories, the access log, and the switches (the platform's state on its b
 | File | Snippets | Used by |
 |---|---|---|
 | `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP — a pair since Phase 5: `@spaCspPlain` while `ECMS_MEDIA_ORIGIN` is unset, byte for byte the policy before, `@spaCspMedia` with the media CDN's origin in `img-src`, §12.4), each its own directive; `(learn_csp)` — Phase 9: the SPA's learning CSP, six `?` defaults that apply only while `ECMS_LEARNING=on` (§15.3) | `(common)` every host; `(learn_csp)` center hosts only, inside `(center_spa)` and the site route |
-| `api.caddy` | `(api)` — `/api/*` (12 MB bodies; Phase 9: the local learning store's `/api/public/learn-files/*` PUTs up to 50 MB, §15.2) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
+| `api.caddy` | `(api)` — `/api/*` (12 MB bodies; Phase 9: the local learning store's `/api/public/learn-files/*` PUTs up to 50 MB, §15.2; Phase 11: the console's `POST /api/platform/cms/media/video` up to 26 MB, for `MEDIA_LIMITS.video` 24 MiB / 240 s) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404 — except a stored media name (`p/…`, `t<id>/…`, Phase 9 `t<id>/lrn/…`, the API's patterns), which imports `(files_miss)`: defined by the importing file (deploy/Caddyfile: a 302 to `ECMS_MEDIA_CDN` cached a day, else the 404; the door: its fake CDN), §12.4. Phase 9b: the API's own learning SVGs (`t<id>/lrn/<aa>/<sha>.svg`) as `image/svg+xml` with the sandbox CSP + nosniff; one missing from disk with an https `ECMS_MEDIA_CDN` (the media on Spaces) is PROXIED from the CDN with those headers forced (`(lrn_svg_cdn)`: never a 302 — security review #11; the CDN's certificate verified, no cookie sent, a refusal the 404); `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
 | `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2); Phase 7 (§4.8): `(platform_console)` — the console's own host, `(platform_marketing)` — the platform host once the console moved (7 arguments: the console's origin last) | the platform host; `admin.ecms.tadreb.live` |
@@ -2149,6 +2149,7 @@ disk, the API's p95). `TRANSCODE_THREADS` (1) stays 1 under `CPUQuota=100%` (S4)
 | **a day** | **≈ 5 lecture-hours (4.8–6.6), less whenever the guard rails pause for the API** — night only (`TRANSCODE_DAY_DUTY=0`): ≈ 2.6–3.6 |
 | memory while encoding | the worker's cgroup ≤ 700 MB (ffmpeg ≈ 250–310 MB RSS + node ≈ 60 MB + page cache); MemAvailable ≈ 1 GB left on the 1962 MiB box with the API (installed unit: 650M max), ecms-site and Caddy |
 | disk per job | the source + one clear rendition (S4: 0.65 GB per lecture-hour for the whole ladder); the source goes after the last encode |
+| **the storage estimate** (the second Phase 10 review, F2: `@ecms/shared` LRN_LADDER_MEASURED_KBPS × LRN_VIDEO_ESTIMATE_SAFETY) | S4's measured output per rendition — 720p 364 MB/h ≈ 810 kbit/s, 480p 171 ≈ 380, 360p 109 ≈ 240; 1080p not measured: 720p's share of its maxrate (0.43) × 1080p's ≈ 1,550 — × 1.5 = 2,145 kbit/s ≈ **0.97 GB per lecture-hour** (with 1080p 4,470 ≈ 2.0 GB); the bound (maxrate) is 3,527 ≈ 1.59 GB (7,264 ≈ 3.27 GB). An upload is refused only when the room left is below the estimate; it then holds min(bound, room). **Recalibrate both constants from §16.4's real lecture** (a seed-free code change: saas-plans.ts) |
 
 A center uploading more than that a day waits; a queue older than 24 h is the console's «قائمة المعالجة طويلة» —
 the signal for a CPU-optimized droplet running the same release (§5.8 «Moving it later» of the plan) or the resize.
@@ -2161,7 +2162,20 @@ the signal for a CPU-optimized droplet running the same release (§5.8 «Moving 
 - **Paused for good:** `cat /run/ecms-transcode/state.json` — `reasons` says why; a stale `pause` / `drain` flag:
   `rm /run/ecms-transcode-flags/{pause,drain}`.
 - **A video fails again and again:** the console's job row (`failure`, `last_error`); `journalctl -u ecms-transcode`
-  around it (`ffmpeg failed` lines carry ffmpeg's last error, never a path or URL).
+  around it (`ffmpeg failed` lines carry ffmpeg's last error, never a path or URL). `storage_full` (F2) is not the worker's:
+  the center's learning storage could not hold the renditions at the probe — its original is kept 7 days; the owner adds
+  a pack or deletes files, then «إعادة المحاولة» (the API re-reserves; 409 learn_quota_exceeded while it does not fit).
+- **Ops alert `learning_storage_overshoot`** (subject `t:<id>`; {mediaId, bytes, reserved, used, limit}): a video's
+  renditions came out larger than its reservation — it completed (nothing is deleted, playback works); the center may be
+  over its limit (its uploads are refused until space frees). Several of them mean the estimate (§16.7) is too low for
+  real footage: recalibrate. Acknowledge it in /admin › التنبيهات.
+- **Ops alert `learning_video_stuck`** (subject `t:<id>`; {total, since}): the center has videos still `uploaded` /
+  `queued` 7 days after their upload (raised by the daily center pass, bumped each day): the worker down or paused for
+  good, protected video turned off for the center, its month's conversion budget spent («معالجة الفيديو», the job's wait
+  reason). Their originals count against the center's storage from the 7th day. The same daily pass purges again the
+  older attempts' segments of a video ready in the last 14 days (a retry's leftovers).
+- **Tenant migration 0020** (F2, expand-only): `lrn_media_failure_chk` gains `storage_full`. A code rollback keeps
+  working; a row the newer release failed `storage_full` shows its failure without words in the previous release.
 - **Local rehearsal:** `bash apps/transcode/test/e2e/local-stack.sh` (a throw-away platform DB `ecms_platform_9b2`,
   video-core's API on :3462 with the fake bucket on :3562 / CDN :3662, a 2-minute 1080p sample uploaded by the owner,
   the worker under the unit's limits with `systemd-run --user`, then test/e2e/verify.mjs: the manifest, the sealed keys,

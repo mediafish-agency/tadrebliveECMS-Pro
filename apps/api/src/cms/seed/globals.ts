@@ -62,6 +62,10 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
             nav('الأسعار', 'Pricing', '/pricing', 'pricing'),
             // Phase 10: «التعلّم» of «باقة التعلّم» (the tadreb.live connection keeps its own link below)
             nav('التعلّم الإلكتروني', 'Online learning', '/features/learning', 'features/learning'),
+            // Phase 11: the new pages
+            nav('لوحة المتابعة', 'Dashboard', '/features/dashboard', 'features/dashboard'),
+            nav('المجموعات والمواعيد', 'Groups and schedules', '/features/groups-schedules', 'features/groups-schedules'),
+            nav('الطلاب', 'Students', '/features/students', 'features/students'),
             nav('واتساب للأعمال', 'WhatsApp Business', '/features/whatsapp-business', 'features/whatsapp-business'),
             nav('موقع المركز', 'Center website', '/features/center-website', 'features/center-website'),
             nav('بوابة أولياء الأمور', 'Parent portal', '/features/portal', 'features/portal'),
@@ -116,11 +120,12 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
       ogImageMediaId: media.optional('og.default')?.mediaId ?? null,
       verification: {},
     },
-    // the ink bar above the home page's header (docs/DESIGN.md §9.3); the «جديد» tag is site-kit's
+    // the ink bar above the home page's header (docs/DESIGN.md §9.3); the «جديد» tag is site-kit's. Phase 11: «التعلّم», in
+    // the approved P1 line (docs/design/copy/learning/claims.md) and named with its plan
     announcement: {
       enabled: true,
-      text: l('واتساب للأعمال من رقم مركزك، ومحادثات واتساب.', 'WhatsApp Business from your center’s number, and WhatsApp chats.'),
-      link: { label: l('تعرّف عليها', 'See them'), href: '/features/whatsapp-business' },
+      text: l('مقررات ودروس واختبارات إلكترونية في بوابة المركز، في «باقة التعلّم».', 'Courses, lessons and online quizzes in your center’s portal, in the Learning plan.'),
+      link: { label: l('تعرّف على التعلّم', 'More about Learning'), href: '/features/learning' },
       startsAt: null,
       endsAt: null,
     },

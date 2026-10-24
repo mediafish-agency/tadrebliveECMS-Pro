@@ -113,11 +113,13 @@ export const validQuantity = (q: unknown): q is number => typeof q === 'number' 
 /**
  * The lines of a full period: the plan line, then one line per add-on with a quantity > 0 (catalog order). Refused when
  * an add-on is unknown / inactive, the plan lacks its entitlement, the quantity passes its `max_quantity`, or it has no
- * active price for the period type.
+ * active price for the period type. `opts.held` (review 2: an OWNER's document): the packs the center holds per add-on
+ * — a non-public add-on is never sold by code, only renewed up to what is held (else `addon_not_found`).
  */
 export function periodLines(
   catalog: Map<string, AddonEntry>, plan: Pick<PlanRow, 'id' | 'code' | 'name' | 'entitlements' | 'billable'>,
   price: Pick<PriceRow, 'id' | 'period' | 'amountGross' | 'odooProductCode'>, addons: Readonly<Record<string, number>>, start: string, end: string,
+  opts: { held?: Readonly<Record<string, number>> } = {},
 ): LineDraft[] | LinesRefusal {
   const out: LineDraft[] = [planLine(plan, price, start, end)];
   for (const [code, q] of Object.entries(addons)) if (!catalog.has(code) && q > 0) return { refused: 'addon_not_found', code };
@@ -125,6 +127,7 @@ export function periodLines(
     const q = addons[code] ?? 0;
     if (!(q > 0)) continue;
     if (!e.addon.active) return { refused: 'addon_not_found', code };
+    if (opts.held && !e.addon.isPublic && q > (opts.held[code] ?? 0)) return { refused: 'addon_not_found', code };
     if (!planAllowsAddon(plan, e.addon)) return { refused: 'addon_needs_plan', code, requires: (e.addon.requiresEntitlement as PlanEntitlementKey | null) ?? null };
     if (q > e.addon.maxQuantity) return { refused: 'addon_max', code, max: e.addon.maxQuantity };
     const p = addonPriceFor(e, price.period);
@@ -277,6 +280,13 @@ export function totalsByProduct(lines: readonly Pick<SaasLineDto, 'productCode' 
   for (const l of lines) out.set(l.productCode, (out.get(l.productCode) ?? 0) + toPiastres(l.amountGross));
   return out;
 }
+
+/**
+ * The packs a center HOLDS per add-on (review 2): those of its latest paid period — paid ahead (`pending_quantity`), else
+ * in force (`quantity`). What a non-public add-on may be renewed up to on an owner's document.
+ */
+export const heldQuantities = (rows: readonly { code: string; quantity: number; pendingQuantity: number | null }[]): Record<string, number> =>
+  Object.fromEntries(rows.map((r) => [r.code, r.pendingQuantity ?? r.quantity]));
 
 /** The add-on quantities a period document bills (code → packs; a code with no line = 0). */
 export const addonQuantitiesOf = (lines: readonly Pick<SaasLineDto, 'kind' | 'code' | 'quantity'>[]): Record<string, number> => {

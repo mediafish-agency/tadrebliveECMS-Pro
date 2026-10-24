@@ -11,7 +11,9 @@
  * `price_id` row's amount, the packs in force; saasProrate(today, [segment], target) → the lines. A lower price or fewer
  * packs is a renewal choice (`downgrade`). The segment must be ONE period of its price's type (saasPeriodEnd(start,
  * price.period) = current_period_end), else `period_mismatch` (review #4: a yearly price over a monthly segment would
- * charge ten times the difference; the period type changes at the renewal only).
+ * charge ten times the difference; the period type changes at the renewal only). Review 2: a non-public add-on is never
+ * added by code (404 addon_not_found; the packs of it held may stay); the lines stay within get_config.cart.max_lines
+ * (ChangeEnv.maxLines, else `addon_max`).
  */
 import {
   SAAS_ADDON_LIMITS, SAAS_PLAN_ERRORS, addDays, readPlanEntitlements, resolveLimitValue, saasProrate,
@@ -40,6 +42,8 @@ export interface ChangeEnv {
   billingReady: boolean;
   /** get_config.cart.lines (OdooService.linesSupported / cachedLinesSupported) */
   linesOk: boolean;
+  /** the most lines one order takes: min(get_config.cart.max_lines, SAAS_ADDON_LIMITS.maxLines) — mediafish review */
+  maxLines?: number;
 }
 
 /** The live order of the subscription (current environment), if any. */
@@ -89,10 +93,12 @@ export async function segmentPrice(conn: PlatformConn, s: SubscriptionRow): Prom
 }
 
 /** The deployment facts of a change (billing on, the ping of the current mode) — `linesOk` from the caller. */
-export async function changeEnvOf(conn: PlatformConn, ping: { pingReady(conn: PlatformConn, now: Date, mode?: 'invoice' | 'cart'): Promise<boolean> }, linesOk: boolean, now: Date = new Date()): Promise<ChangeEnv> {
+export async function changeEnvOf(
+  conn: PlatformConn, ping: { pingReady(conn: PlatformConn, now: Date, mode?: 'invoice' | 'cart'): Promise<boolean>; maxLines?(): number }, linesOk: boolean, now: Date = new Date(),
+): Promise<ChangeEnv> {
   const billing = await getSetting('billing', conn);
   const ready = billing.enabled && !env().BILLING_KILL_SWITCH && (await ping.pingReady(conn, now, billing.mode));
-  return { mode: billing.mode, billingReady: ready, linesOk };
+  return { mode: billing.mode, billingReady: ready, linesOk, maxLines: ping.maxLines?.() ?? SAAS_ADDON_LIMITS.maxLines };
 }
 
 /** A computed quote and what the order needs (the lines, the target plan's price row). */
@@ -131,6 +137,8 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
   for (const [code, q] of Object.entries(req.addons ?? {})) {
     const entry = catalog.get(code);
     if (!entry || !entry.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
+    // review 2: a non-public add-on is never sold by code — only the packs of it the center holds may stay
+    if (!entry.addon.isPublic && q > (inForce[code] ?? 0)) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
     if (!Number.isInteger(q) || q < 0 || q > SAAS_ADDON_LIMITS.maxLineQuantity) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: entry.addon.maxQuantity });
     want[code] = q;
   }
@@ -179,7 +187,8 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
     }
   }
   const drafts = changeLines(r.items, plan, planPrice, catalog);
-  if (drafts.length > SAAS_ADDON_LIMITS.maxLines) return { quote: blocked('addon_max', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
+  // mediafish review: the lines one order takes (get_config.cart.max_lines, never above ECMS's own 10)
+  if (drafts.length > Math.min(e.maxLines ?? SAAS_ADDON_LIMITS.maxLines, SAAS_ADDON_LIMITS.maxLines)) return { quote: blocked('addon_max', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
   const lines: SaasLineDto[] = drafts.map(({ planId: _p, priceId: _pr, addonId: _a, addonPriceId: _ap, ...l }, i) => ({ ...l, lineNo: i + 1 }));
   // review #11: the renewal's chosen period the new plan does not sell — the renewal keeps the current one (said here)
   let kept: SaasPeriod | null = null;

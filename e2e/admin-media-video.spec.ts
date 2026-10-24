@@ -4,8 +4,9 @@
  *     in the alt-text dialog), uploads it as a library image, then the video with it; the tile says «فيديو» with its
  *     length, its thumbnail is the poster;
  *  2. a page holding that video (a `video` section, source file, click-to-play) is published from the editor («نشر»);
- *     the live page plays it from /files with the captured poster, names it in its VideoObject JSON-LD, and lists
- *     `media-src` in its CSP. No console error anywhere, no third-party request.
+ *     the live page plays it from /files with the captured poster — unmuted once the visitor presses play (Phase 11) —
+ *     names it in its VideoObject JSON-LD, and lists `media-src` in its CSP. No console error anywhere, no third-party
+ *     request.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -121,7 +122,9 @@ test('a page with the video, published from the editor: the live page plays it w
   const res = await request.get(`${DOOR.url}${path}`);
   const html = await res.text();
   expect(html).toContain(`<source src="${video.variants[0]!.path}"`);
-  expect(html).toMatch(/<video muted playsinline preload="none" poster="\/files\/p\/[0-9a-f]{2}\/[0-9a-f]{64}-64\.webp" width="64" height="36" controls data-play="click"/);
+  // click-to-play is never muted (Phase 11: a video's sound — the tour's music — plays once the visitor presses play)
+  expect(html).toMatch(/<video playsinline preload="none" poster="\/files\/p\/[0-9a-f]{2}\/[0-9a-f]{64}-64\.webp" width="64" height="36" controls data-play="click"/);
+  expect(html).not.toMatch(/<video[^>]* muted/);
   expect(html).toContain('"@type":"VideoObject"');
   expect(res.headers()['content-security-policy']).toContain("media-src 'self'");
   // the file itself is served as a video, in ranges
@@ -129,11 +132,17 @@ test('a page with the video, published from the editor: the live page plays it w
   expect(file.status()).toBe(206);
   expect(file.headers()['content-type']).toBe('video/mp4');
 
-  // and it plays in the visitor's browser
+  // and it plays in the visitor's browser once pressed — unmuted (a real click: the user activation an unmuted video
+  // needs; site.js leaves a click-to-play video alone)
   const visitor = await page.context().browser()!.newContext({ locale: 'ar-EG' });
   const vp = await visitor.newPage();
   await vp.goto(`${DOOR.url}${path}`);
-  await vp.locator('video[data-play="click"]').evaluate((v: HTMLVideoElement) => v.play());
-  await expect.poll(() => vp.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.1);
+  const player = vp.locator('video[data-play="click"]');
+  await expect(player).toHaveAttribute('controls', '');
+  await player.click();
+  // Chrome's native controls start it on that click; if the click met the control bar instead, it still activated the page
+  await player.evaluate((v: HTMLVideoElement) => (v.paused ? v.play() : undefined));
+  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.1);
+  expect(await player.evaluate((v: HTMLVideoElement) => ({ muted: v.muted, volume: v.volume }))).toEqual({ muted: false, volume: 1 });
   await visitor.close();
 });

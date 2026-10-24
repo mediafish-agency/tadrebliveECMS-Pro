@@ -87,7 +87,7 @@ excerpt_en: From the starter site to “Publish the site”: the design, pages, 
 
 ### نطاقك الخاص
 
-لربط نطاق مثل `example.com`: أضفه من «إعدادات المركز» ← «النطاق»، وأنشئ سجلَّي DNS اللذين يظهران لك، ثم اضغط «تحقق». بعد التحقق اضغط «تعيينه نطاقًا أساسيًا للموقع» في القسم نفسه، فتعتمده محركات البحث عنوانًا لموقع المركز. ويبقى رابط المركز الأصلي يعمل دائمًا.
+لربط نطاق مثل `example.com`: أضفه من «إعدادات المركز» ← «النطاق»، وأنشئ سجلَّي DNS اللذين يظهران لك، ثم اضغط «تحقق». بعد التحقق اضغط «تعيينه نطاقًا أساسيًا للموقع» في القسم نفسه، فتعتمده محركات البحث عنوانًا لموقع المركز. ويبقى رابط المركز الأصلي يعمل دائمًا. الخطوات كاملة في [رابط المركز والنطاق الخاص](/help/website/center-domain).
 
 ### إيقاف الموقع
 
@@ -173,7 +173,7 @@ Everything visitors send from the site’s form reaches “Students” → “In
 
 ### Your own domain
 
-To connect a domain such as `example.com`: add it under “Center settings” → “Domain”, create the two DNS records shown to you, then press “Verify”. Once verified, press “Make it the website’s main domain” in the same section: search engines then use it as the address of the center’s website. Your original center address keeps working.
+To connect a domain such as `example.com`: add it under “Center settings” → “Domain”, create the two DNS records shown to you, then press “Verify”. Once verified, press “Make it the website’s main domain” in the same section: search engines then use it as the address of the center’s website. Your original center address keeps working. The full steps are in [The center link and your own domain](/help/website/center-domain).
 
 ### Turning the website off
 

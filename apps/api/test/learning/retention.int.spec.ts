@@ -76,8 +76,9 @@ describe.skipIf(!w.up)('R40–R45 boundaries', () => {
       (${w.c2.tenant.id}, ${day(LEARNING_RETENTION.usageDays + 5)}::date)`);
 
     const r = await purgeLearningData(c.db, c.tenant, NOW);
-    // `lrnFiles`: L-A3's R44, registered at the app's start as a step of this pass (p9-int); `lrnVideo`: V1's (Phase 9b) — nothing to purge here
-    expect(r).toEqual({ playSessions: 1, securityEvents: 1, learnerData: 3, devices: 2, usage: 1, extra: { lrnFiles: 0, lrnVideo: 0 }, done: true });
+    // `lrnFiles`: L-A3's R44, registered at the app's start as a step of this pass (p9-int); `lrnVideo`: V1's (Phase 9b) — nothing to purge here;
+    // `lrnVideoUpkeep`: the second Phase 10 review's daily upkeep (F2: never-probed sources alerted, older attempts purged — counts nothing)
+    expect(r).toEqual({ playSessions: 1, securityEvents: 1, learnerData: 3, devices: 2, usage: 1, extra: { lrnFiles: 0, lrnVideo: 0, lrnVideoUpkeep: 0 }, done: true });
     expect(await count(c, 'lrn_play_sessions')).toBe(1);
     expect(await count(c, 'lrn_security_events')).toBe(1);
     expect(((await c.db.execute(sql`select ref_hash from lrn_devices where student_id = ${s} order by ref_hash`)).rows as { ref_hash: string }[]).map((x) => x.ref_hash)).toEqual(['idle-new', 'released-new']);
@@ -89,7 +90,7 @@ describe.skipIf(!w.up)('R40–R45 boundaries', () => {
     const usage = (await platformDb().execute(sql`select tenant_id as t from learning_usage_daily order by tenant_id`)).rows as { t: number }[];
     expect(usage.map((u) => u.t)).toEqual([c.tenant.id, w.c2.tenant.id]);
     // idempotent
-    expect(await purgeLearningData(c.db, c.tenant, NOW)).toEqual({ playSessions: 0, securityEvents: 0, learnerData: 0, devices: 0, usage: 0, extra: { lrnFiles: 0, lrnVideo: 0 }, done: true });
+    expect(await purgeLearningData(c.db, c.tenant, NOW)).toEqual({ playSessions: 0, securityEvents: 0, learnerData: 0, devices: 0, usage: 0, extra: { lrnFiles: 0, lrnVideo: 0, lrnVideoUpkeep: 0 }, done: true });
   });
 
   it('bounded: batches leave the rest for the next run', async () => {

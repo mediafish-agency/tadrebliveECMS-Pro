@@ -26,7 +26,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V13_CALLS, SAAS_BILLING_LIMITS, SAAS_ORDER_LIMITS, odooBillingReady,
+  ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V13_CALLS, SAAS_ADDON_LIMITS, SAAS_BILLING_LIMITS, SAAS_ORDER_LIMITS, odooBillingReady,
   type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer, type SaasBillingMode,
 } from '@ecms/shared';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -185,6 +185,15 @@ export class OdooService {
   /** The same from the cache only (no call; refreshed in the background when old; false while unknown). */
   cachedLinesSupported(): boolean {
     return this.cachedConfig()?.cart?.lines === true;
+  }
+
+  /**
+   * The most lines one order may carry (mediafish review): get_config.cart.max_lines from the cache, never above ECMS's
+   * own SAAS_ADDON_LIMITS.maxLines (10; also while unknown — a v1.3 cart sells one plan line anyway).
+   */
+  maxLines(): number {
+    const m = this.cachedConfig()?.cart?.max_lines;
+    return typeof m === 'number' && Number.isInteger(m) && m >= 1 ? Math.min(m, SAAS_ADDON_LIMITS.maxLines) : SAAS_ADDON_LIMITS.maxLines;
   }
 
   /** The cached get_config answer without calling Odoo (null when none yet); refreshed in the background when old. */

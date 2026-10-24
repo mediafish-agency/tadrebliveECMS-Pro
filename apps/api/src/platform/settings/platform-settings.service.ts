@@ -7,7 +7,9 @@
  * it, are audited with `{field: [old, new]}` (settings hold no secret: ecms_site_ro reads this table), and bump the
  * platform site epoch in the same transaction when the marketing site renders the key (SITE_SETTING_KEYS). Saving
  * `portal` (Phase 4) marks, after the commit, the published center sites whose portal availability changed: their
- * header link «بوابة أولياء الأمور» (CenterSitePayload.portalOpen) follows within the refresher's minute.
+ * header link «بوابة أولياء الأمور» (CenterSitePayload.portalOpen) follows within the refresher's minute. Saving `learning`
+ * so that the plans take «التعلّم» from a center («حسب الباقة» switched on) gives that center a notice period in the same
+ * transaction (learning-flip.ts: its grace ≥ 14 days, a trial until its end — the second Phase 10 review, F2).
  *
  * Secrets are write-only: sealed with the secret box (AES-256-GCM, AAD `ecms:platform-secret:<key>`), never returned,
  * never logged, never in an error or an audit row; the API only says whether a value is set. From /admin only the
@@ -36,6 +38,7 @@ import type { PlatformConn } from '../../db/types.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
 import { applyBillingModeSwitch, assertBillingModeSwitch, assertBillingWrite, billingEnableChecked, billingModeGiven } from './billing-rule.js';
+import { grantFlipGrace } from './learning-flip.js';
 import { bumpPlatformSiteEpoch } from './site-epoch.js';
 
 export const SETTINGS_PERM = 'settings:platform';
@@ -153,7 +156,12 @@ export class PlatformSettingsService {
       }
       if (SITE_SETTING_KEYS.has(key)) await bumpPlatformSiteEpoch(tx);
       if (key === 'portal') await markPortalSites(tx, before as PortalPlatformSetting, value as PortalPlatformSetting);
-      if (key === 'learning') await markLearningSites(tx, before as LearningPlatformSetting, value as LearningPlatformSetting);
+      if (key === 'learning') {
+        // the second Phase 10 review: «حسب الباقة» never cuts a center with no notice — the centers it takes «التعلّم» from
+        // get a grace (14 days at least; a trial until its end) in this transaction, BEFORE the sites are weighed
+        await grantFlipGrace(tx, before as LearningPlatformSetting, value as LearningPlatformSetting, user.id);
+        await markLearningSites(tx, before as LearningPlatformSetting, value as LearningPlatformSetting);
+      }
       return { key, value, version: saved!.version, updatedAt: saved!.updatedAt.toISOString() };
     }).catch((e: unknown) => {
       // two first writes of a key that has no row yet: the loser hits the primary key

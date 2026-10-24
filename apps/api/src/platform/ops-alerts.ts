@@ -35,6 +35,13 @@ export const OPS_ALERT_KINDS = [
   // Phase 10 (review #10): one subscription the lifecycle tick could not move — a pending period's rollover or a grace's
   // end (subject `rollover:<subscription id>` / `grace:<subscription id>`); the others went on, it is tried next tick
   'lifecycle_failed',
+  // the second Phase 10 review (F2; learning/video): a video's renditions came out larger than its storage reservation
+  // (it completed: nothing is deleted; the center may be over its limit — uploads refused until space frees), and a
+  // center's videos not probed 7 days after their upload (their originals count from then) — subject `t:<id>`
+  'learning_storage_overshoot', 'learning_video_stuck',
+  // Phase 10 review 2: a renewal the issuer refused (no active price — the plan's or a pack's —, an add-on refused, no
+  // billing details…): the center would lapse without a way to pay (subject `t:<tenant id>`; once per center and day)
+  'billing_renewal_refused',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

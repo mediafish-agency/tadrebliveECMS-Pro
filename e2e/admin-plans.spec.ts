@@ -386,8 +386,9 @@ test('Settings › «التعلّم» › «حسب الباقة»: on asks with 
   await page.getByTestId(TID.admin.settingsSave).click();
   const confirm = page.getByTestId('learning-console-confirm');
   await expect(confirm).toBeVisible();
-  // the wizard's Basic trial at least: its plan has no «التعلّم»
-  await expect(page.getByRole('dialog')).toContainText(/وعددها \u2066?[1-9١-٩][0-9٠-٩]*/);
+  // the wizard's Basic trial at least: its plan has no «التعلّم» — they keep it 14 days at least (the second review, F2)
+  await expect(page.getByRole('dialog')).toContainText(/عددها \u2066?[1-9١-٩][0-9٠-٩]*/);
+  await expect(page.getByRole('dialog')).toContainText('على الأقل (14 يومًا');
   expect(await axeCheck(page, 'the by-plan confirmation')).toEqual([]);
   await shot(page, 'by-plan-confirm');
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === API.platform.settings('learning'));

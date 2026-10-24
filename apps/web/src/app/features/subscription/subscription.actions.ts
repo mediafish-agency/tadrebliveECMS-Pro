@@ -175,12 +175,12 @@ export class SubscriptionActions {
    * Phase 10 «ترقية إلى باقة التعلّم» / «زيادة المساحة»: the change dialog (the prorated quote with its lines and dates,
    * then «تأكيد والدفع» → the `change` order) and, once ordered, its method list — the usual cart pages pay it.
    */
-  async openChange(kind: ChangeKind, view: CenterSubscriptionView, billing: SaasCenterBillingView): Promise<void> {
+  async openChange(kind: ChangeKind, view: CenterSubscriptionView, billing: SaasCenterBillingView, o: { morePacks?: boolean } = {}): Promise<void> {
     if (this.billing.busy()) return;
     const { ChangeDialog } = await import('./change.dialog');
-    const res = await this.dialogs.open<SaasOrderView | { applied: true } | { renewal: true }, { view: CenterSubscriptionView; billing: SaasCenterBillingView; kind: ChangeKind }>(ChangeDialog, {
+    const res = await this.dialogs.open<SaasOrderView | { applied: true } | { renewal: true }, { view: CenterSubscriptionView; billing: SaasCenterBillingView; kind: ChangeKind; morePacks?: boolean }>(ChangeDialog, {
       label: this.i18n.t(kind === 'upgrade' ? 'subscription.plans.change.titleUpgrade' : 'subscription.plans.change.titleStorage'),
-      size: 'm', data: { view, billing, kind }, injector: this.injector, destroyRef: this.destroyRef,
+      size: 'm', data: { view, billing, kind, ...(o.morePacks ? { morePacks: true } : {}) }, injector: this.injector, destroyRef: this.destroyRef,
     });
     if (!res) return;
     // nothing to charge for the days left: the renewal choice instead

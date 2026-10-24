@@ -287,7 +287,7 @@ describe('media over HTTP', () => {
     expect((await call('DELETE', API.platform.cms.mediaItem(m.id))).status).toBe(404);
   });
 
-  it('Phase 7 video: an MP4 with its poster (201), over 10 MB (413), a broken one (422), only `video` + `meta`, media:manage; ?kind=', async (t) => {
+  it('Phase 7 video: an MP4 with its poster (201), over MEDIA_LIMITS.video.maxBytes (413), a broken one (422), only `video` + `meta`, media:manage; ?kind=', async (t) => {
     need(t);
     const loop = readFileSync(new URL('../media/fixtures/video-loop.mp4', import.meta.url));
     const send = (files: Record<string, Buffer | string>, perms = CONTENT) => {
@@ -302,6 +302,9 @@ describe('media over HTTP', () => {
     const meta = JSON.stringify({ alt: L('مقطع', 'Clip'), posterMediaId: poster.id });
     expect((await send({ video: loop, meta }, 'cms:edit')).status).toBe(403);
     expect(await send({ video: Buffer.alloc(MEDIA_LIMITS.video.maxBytes + 10), meta })).toMatchObject({ status: 413, json: { code: 'cms_media_too_large', details: { maxBytes: MEDIA_LIMITS.video.maxBytes } } });
+    // Phase 11: the upload's limit IS MEDIA_LIMITS.video.maxBytes (24 MiB): a file of exactly that size gets through
+    // multipart to the video check (not an MP4 here: 422, never 413)
+    expect(await send({ video: Buffer.alloc(MEDIA_LIMITS.video.maxBytes), meta })).toMatchObject({ status: 422, json: { code: 'cms_media_invalid', details: { field: 'video', reason: 'type' } } });
     expect(await send({ video: loop.subarray(0, 900), meta })).toMatchObject({ status: 422, json: { code: 'cms_media_invalid', details: { field: 'video' } } });
     expect(await send({ video: loop, original: png(5, 5), meta })).toMatchObject({ status: 422, json: { code: 'cms_media_invalid' } });
     const ok = await send({ video: loop, meta });

@@ -33,7 +33,8 @@ import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform
 import type { PlatformConn } from '../../../db/types.js';
 import { afterCommit } from '../../../modules/notifications/bus.js';
 import { planById } from '../../plans/plans.service.js';
-import { addonCatalog, documentLines, insertLines, linesTotal, periodLines, storedLines, type LineDraft, type StoredLine } from '../lines.js';
+import { addonCatalog, documentLines, heldQuantities, insertLines, linesTotal, periodLines, storedLines, type LineDraft, type StoredLine } from '../lines.js';
+import { addonStates } from '../../subscriptions/plan-state.js';
 import { billingEnabled, writeEvent } from '../../subscriptions/subscriptions.service.js';
 import { recordEvent } from '../apply.js';
 import { BillingWorker } from '../billing-worker.js';
@@ -128,7 +129,9 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
     let lines: readonly LineDraft[];
     if (r.lines) lines = r.lines;
     else {
-      const built = periodLines(await addonCatalog(tx), plan, price, r.addons ?? {}, r.periodStart, r.periodEnd);
+      // review 2: an owner's order never sells a non-public add-on by code (only the packs held renew)
+      const held = r.actor.startsWith('owner:') ? heldQuantities(await addonStates(tx, sub.id)) : undefined;
+      const built = periodLines(await addonCatalog(tx), plan, price, r.addons ?? {}, r.periodStart, r.periodEnd, { held });
       if (!Array.isArray(built)) {
         if (built.refused === 'price_not_set') return { ok: false, reason: 'no_price' };
         return { ok: false, reason: 'addon_refused', why: built.refused, addon: built.code };
@@ -136,6 +139,8 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
       lines = built;
     }
     if (!lines.length) throw new Error('offer: an order has at least one line');
+    // mediafish review: never more lines than one mediafish order takes (get_config.cart.max_lines, at most ECMS's 10)
+    if (lines.length > this.odoo.maxLines()) return { ok: false, reason: 'addon_refused', why: 'addon_max', addon: [...lines].reverse().find((l) => l.kind === 'addon')?.code ?? '' };
     const expectedGross = linesTotal(lines);
     if (!(expectedGross > 0)) return { ok: false, reason: 'no_price' };
 
@@ -198,6 +203,8 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
     const lines: StoredLine[] = stored.length ? stored : (await documentLines(tx, { orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross })).map((l) => ({ ...l, planId: o.planId, priceId: o.priceId, addonId: null, addonPriceId: null }));
     const onePlanLine = lines.length === 1 && lines[0]!.kind === 'plan' && !lines[0]!.prorated;
     if (!linesOk && !onePlanLine) throw new IssueError('lines_unsupported');
+    // mediafish review: a new create never carries more lines than mediafish takes (a create already queued keeps its own)
+    if (!priorParams && linesOk && lines.length > this.odoo.maxLines()) throw new IssueError('lines_unsupported');
     // one upsert_product per distinct product of the lines (a plan price's, an add-on price's)
     const codes: string[] = [];
     for (const l of lines) {

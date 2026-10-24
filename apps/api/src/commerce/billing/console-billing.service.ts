@@ -49,7 +49,7 @@ import {
 import { desc, eq, sql, type SQL } from 'drizzle-orm';
 import { currentUser, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
-import { saasPayments, saasPlanPrices, saasSubscriptions, tenants } from '../../db/platform.schema.js';
+import { saasPayments, saasSubscriptions, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { consoleAudit } from '../../platform/admin-actions/console-audit.js';
 import { saasError } from '../common/messages.js';
@@ -59,7 +59,7 @@ import { writeEvent } from '../subscriptions/subscriptions.service.js';
 import { applyVoided, invoiceById, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { cancelPendingReference } from './center-billing.service.js';
-import { ConsoleOrdersService } from './console-orders.service.js';
+import { ConsoleOrdersService, consoleIssueChoice, consoleIssueFits } from './console-orders.service.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
 import { documentLines, invoiceLineDoc } from './lines.js';
@@ -308,12 +308,13 @@ export class ConsoleBillingService {
     if (!sub) throw saasError('subscription_not_found');
     // §4.2 rule 5: never invoiced (the issuer refuses it too; said first so the console shows why)
     if (sub.billingMode === 'free') throw billingError('checkout_blocked', { blockedBy: 'founding' });
-    const [price] = await platformDb().select().from(saasPlanPrices).where(sql`${saasPlanPrices.planId} = ${sub.planId} and ${saasPlanPrices.period} = ${body.period} and ${saasPlanPrices.active}`).limit(1);
-    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+    // review 2: the renewal's plan, as the cart mode's issue takes it (invoice mode bills no pack: one plan line)
+    const { price } = await consoleIssueChoice(platformDb(), sub, body.period);
     const today = cairoToday(now);
     const ruled = checkoutPlan(sub, today);
     const periodStart = body.periodStart ?? (body.kind === 'reactivation' ? today : ruled.periodStart);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || periodStart < addDays(today, -366)) throw billingError('checkout_blocked', { blockedBy: 'period_start' });
+    consoleIssueFits(sub, saasPeriodEnd(periodStart, body.period));
     const r = await runInPlatformTx(async (tx) => {
       let res;
       try {

@@ -10,7 +10,8 @@
  * the split per line, the natural key with lines, the lines of the order and of the invoice booked at payment, a
  * `change` order paid / expired / cancelled `repriced`, `/__env {lines: false}` (a v1.3 Odoo), `linesDrift` and the
  * products of §24.2; O1's settled points (cart doc/API.md §9 items 12–18: the key order, `quantity` a JSON integer, the
- * natural key only for lines requests) and the invoice product (api addon §7A; on by default, as production).
+ * natural key — since cart 19.0.1.2.1 a v1.3 request compares its one line too) and the invoice product (api addon §7A;
+ * on by default, as production); api 19.0.1.5.1: a company not in EGP is not configured.
  */
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -831,8 +832,8 @@ describe('v1.4 create_order with lines (§24.1, §24.3, §24.6)', () => {
     ]) {
       expect(await rpc('create_order', linesData(ref, invoiceRef, customer, other)), JSON.stringify(other)).toMatchObject({ code: 409, error: 'order_ref_conflict' });
     }
-    // the lines are compared only for a request WITH lines (O1 item 16): a v1.3 repeat with v1.3's fields equal is the order
-    expect((await rpc<OdooCreateOrderData>('create_order', { ...createData(ref, invoiceRef, customer), price_gross: 1940 })).data).toMatchObject({ created: false, order: { ecms_order_ref: ref } });
+    // cart 19.0.1.2.1 (the second Phase 10 review): a v1.3 repeat compares too, as its one line — of a two-line order → conflict
+    expect(await rpc('create_order', { ...createData(ref, invoiceRef, customer), price_gross: 1940 })).toMatchObject({ code: 409, error: 'order_ref_conflict' });
     // the replay of the first key: the first reply, nothing runs again
     const replay = await rpc<OdooCreateOrderData>('create_order', firstData);
     expect(replay).toMatchObject({ code: 200, replayed: true });
@@ -840,6 +841,40 @@ describe('v1.4 create_order with lines (§24.1, §24.3, §24.6)', () => {
     // the same key with other lines: idempotency_key_conflict
     expect(await rpc('create_order', { ...firstData, lines: [line('ECMS-LRN-M', 1, 1940)] })).toMatchObject({ code: 409, error: 'idempotency_key_conflict' });
     expect([...fake.fake.orders.values()].filter((o) => o.ref === ref)).toHaveLength(1);
+  });
+
+  it('cart 19.0.1.2.1: a v1.3 repeat compares its one line (product_code, 1, price_gross) with the order\'s lines', async () => {
+    const customer = await linesCustomer();
+    // a v1.3 order (one line ECMS-STD-M × 1 at 1140): the same product and price → the order; another product → conflict
+    const a = randomUUID();
+    const ai = randomUUID();
+    expect((await rpc<OdooCreateOrderData>('create_order', createData(a, ai, customer))).data.created).toBe(true);
+    expect((await rpc<OdooCreateOrderData>('create_order', createData(a, ai, customer))).data).toMatchObject({ created: false, order: { ecms_order_ref: a } });
+    expect(await rpc('create_order', createData(a, ai, customer, { product_code: 'ECMS-LRN-M' }))).toMatchObject({ code: 409, error: 'order_ref_conflict' });
+    // a single-line v1.4 order repeated as v1.3 with its line → the order (created: false)
+    fake.fake.orders.get(a)!.state = 'cancelled';
+    const b = randomUUID();
+    const bi = randomUUID();
+    expect((await rpc<OdooCreateOrderData>('create_order', linesData(b, bi, customer, [line('ECMS-LRN-M', 1, 1640)]))).data.created).toBe(true);
+    expect((await rpc<OdooCreateOrderData>('create_order', createData(b, bi, customer, { product_code: 'ECMS-LRN-M', price_gross: 1640 }))).data).toMatchObject({ created: false, order: { ecms_order_ref: b } });
+    expect(await rpc('create_order', createData(b, bi, customer, { product_code: 'ECMS-STD-M', price_gross: 1640 }))).toMatchObject({ code: 409, error: 'order_ref_conflict' });
+    // a v1.3 Odoo never compared lines
+    fake.fake.env.lines = false;
+    expect((await rpc<OdooCreateOrderData>('create_order', createData(a, ai, customer, { product_code: 'ECMS-LRN-M' }))).data).toMatchObject({ created: false });
+    fake.fake.env.lines = true;
+  });
+
+  it('api 19.0.1.5.1: a company that does not keep its books in EGP is not configured (503) and the cart is not available', async () => {
+    const customer = await linesCustomer();
+    fake.fake.env.currency = 'USD';
+    try {
+      const cfg = await rpc<OdooGetConfigData>('get_config', {});
+      expect(cfg.data).toMatchObject({ currency: 'USD', cart: { available: false } });
+      expect(await rpc('create_order', linesData(randomUUID(), randomUUID(), customer, LEARNING_2_PACKS()))).toMatchObject({ code: 503, error: 'environment_not_configured' });
+    } finally {
+      fake.fake.env.currency = 'EGP';
+    }
+    expect((await rpc<OdooGetConfigData>('get_config', {})).data).toMatchObject({ currency: 'EGP', cart: { available: true } });
   });
 
   it('a dry run echoes the lines with their split computed locally and stores nothing', async () => {

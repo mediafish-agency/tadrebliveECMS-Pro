@@ -83,11 +83,11 @@ excerpt_en: From choosing a plan to the invoice: the two plans, the billing peri
 
 بعد الانتقال إلى «الباقة الأساسية» يتوقف «التعلّم» لفريقك وطلابك دون أن يُحذف شيء: تبقى المقررات والاختبارات والملفات ونتائج الطلاب محفوظة، وتعود كما هي عند الترقية إلى «باقة التعلّم». وإذا زادت ملفات التعلّم على المساحة بعد إزالة حزم، تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.
 
-> **«يستمر التعلّم في باقتك حتى …»** تظهر هذه الرسالة في مركز على «الباقة الأساسية» كان «التعلّم» يعمل فيه قبل إطلاق الباقتين: يستمر «التعلّم» حتى نهاية فترته المدفوعة، فاضغط «اختيار الباقة» فيها واختر «باقة التعلّم» للتجديد ليستمر دون انقطاع.
+> **«يستمر التعلّم في باقتك حتى …»** تظهر هذه الرسالة في مركز على «الباقة الأساسية» كان «التعلّم» يعمل فيه: يستمر «التعلّم» حتى التاريخ الظاهر على الأقل، ويصلك تنبيه قبل انتهائه بـ14 يومًا ثم بـ3 أيام. فاضغط «اختيار الباقة» فيها واختر «باقة التعلّم» ليستمر دون انقطاع.
 
 ### مساحة ملفات التعلّم
 
-تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).
+تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو في الثلاثين يومًا التي يُحفظ فيها لإعادة المعالجة، إلا إذا لم تبدأ معالجته خلال 7 أيام من رفعه. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).
 
 ![«باقتك»: ما تشمله باقة التعلّم، و«مساحة التعلّم» المستخدمة من 5 جيجابايت في الباقة و5 جيجابايت إضافية، وزرا «زيادة المساحة» و«تغيير الباقة عند التجديد»](media:feat.learning.storage.desk.ar "browser: مساحة التعلّم في «باقتك»")
 
@@ -179,11 +179,11 @@ Before you pay the renewal, press “Change at the renewal” under “Your plan
 
 After moving to the Basic plan, “Learning” stops for your staff and students, but nothing is deleted: courses, quizzes, files and students’ results are kept, and come back as they were when you upgrade to the Learning plan. If your learning files are over the storage after packs are removed, lessons stay as they are, and new uploads stop until you add space.
 
-> **“Learning continues on your plan until …”** This message shows in a center on the Basic plan that had “Learning” before the two plans were launched: “Learning” continues until the end of its paid period, so press “Choose a plan” in it and choose the Learning plan for the renewal to keep it without a break.
+> **“Learning continues on your plan until …”** This message shows in a center on the Basic plan where “Learning” was running: “Learning” continues at least until the date shown, and you get a notice 14 days and again 3 days before it ends. Press “Choose a plan” in it and choose the Learning plan to keep it without a break.
 
 ### Learning storage
 
-The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/portal/learning).
+The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file does not count during the 30 days it is kept for reprocessing, unless its processing has not started within 7 days of the upload. The details are in [Learning: online courses and quizzes](/help/learning/learning).
 
 ![Your plan: what the Learning plan includes, the learning storage used of 5 GB in the plan and 5 GB extra, and the Add storage and Change at the renewal buttons](media:feat.learning.storage.desk.en "browser: the learning storage in Your plan")
 

@@ -19,8 +19,11 @@ features (WhatsApp Business, WhatsApp chats, the center website, the portal).
 | Key | AR | EN |
 |---|---|---|
 | tag | جديد | New |
-| text | واتساب للأعمال من رقم مركزك، ومحادثات واتساب. | WhatsApp Business from your center’s number, and WhatsApp chats. |
-| link | تعرّف عليها (← `/features/whatsapp-business`) | See them |
+| text | مقررات ودروس واختبارات إلكترونية في بوابة المركز، في «باقة التعلّم». | Courses, lessons and online quizzes in your center’s portal, in the Learning plan. |
+| link | تعرّف على التعلّم (← `/features/learning`) | More about Learning |
+
+Phase 11: the bar announces «التعلّم» in the approved P1 line (`docs/design/copy/learning/claims.md`), named with its plan;
+before it announced WhatsApp Business and the WhatsApp chats («واتساب للأعمال من رقم مركزك، ومحادثات واتساب.»).
 
 ## Header and navigation (global)
 
@@ -97,7 +100,9 @@ number and the website designs; both stay true and are told on the reminders and
 
 Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features and Phase 10's
 «التعلّم» (`/features/learning`) are small icon tiles with the «جديد» badge; the desktop app («قريبًا»), the center address
-and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/features/lms` stay on `/features`.
+and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/features/lms` stay on `/features`. Phase 11: the last
+row is the dashboard (7, drawn with the `kpis` mock screen) and the groups and schedules (5, an icon tile); the roles and the
+import tiles left for them — both pages stay on `/features`, whose cards carry those two tiles' texts.
 
 | Key | AR | EN |
 |---|---|---|
@@ -124,10 +129,10 @@ and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/fe
 | reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
 | learning.title «جديد» | التعلّم الإلكتروني | Online learning |
 | learning.text | في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز. | In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal. |
-| roles.title | الأدوار والصلاحيات | Roles and permissions |
-| roles.text | لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
-| import.title | الاستيراد والتصدير | Import and export |
-| import.text | انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة. | Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list. |
+| dashboard.title (mock `kpis`) | لوحة المتابعة | Dashboard |
+| dashboard.text | مؤشرات المركز اليوم وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد مع التحصيل بضغطة، وإشعارات فورية لفريقك. | Today’s figures and sessions with their status, the students most behind on fees with one-tap collection, and live notifications for your team. |
+| groups-schedules.title | المجموعات والمواعيد | Groups and schedules |
+| groups-schedules.text | مواعيد أسبوعية لكل مجموعة، وحصص تُنشأ وحدها، والمدرسون والمواد والصفوف والقاعات. | A weekly schedule for every group, sessions created on their own, and your teachers, subjects, grades and rooms. |
 
 ## «الجديد في ECMS Pro» (showcase rows, `#new`)
 
@@ -211,6 +216,16 @@ below do not change. The loops never play before the tour is on screen (preload 
 | 5.lead | صورة المركز اليوم في نظرة واحدة، ومنها إلى أي عمل بضغطة. | Your center today at a glance, and any task one tap away. |
 | 5.points | الطلاب المستمرون وحصص اليوم ونسبة الحضور. / المحصَّل هذا الشهر والمتأخرات، وأكثر الطلاب تأخرًا في السداد. / يرى كل مستخدم ما تسمح به صلاحياته فقط. | Active students, today’s sessions and the attendance rate. / Collected this month, overdue amounts and the students most behind on payments. / Every user sees only what their permissions allow. |
 | 5.link | تفاصيل لوحة المتابعة | More about the dashboard |
+
+## Tour video (Phase 11, under the product tour)
+
+The ~3-minute tour (`docs/design/copy/tour.md`; the media items `tour.ar` / `tour.en`): a click-to-play file video with
+its music, the Arabic tour on the Arabic page and the English one on the English page. Same section on `/features`,
+before the closing band.
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | ECMS Pro في ثلاث دقائق | ECMS Pro in three minutes |
 
 ## Trust and security (`#trust`)
 
@@ -319,7 +334,7 @@ list is what both plans include; «تفاصيل الأسعار» leads to both p
 |---|---|---|
 | about | نظام عربي لإدارة المراكز التعليمية في مصر: الحضور والتحصيل والدرجات ورسائل أولياء الأمور. | The Arabic-first system for education centers in Egypt: attendance, payments, marks and messages to parents. |
 | col.product | المنتج | Product |
-| product links | المزايا، الأسعار، التعلّم الإلكتروني، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, Online learning, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
+| product links | المزايا، الأسعار، التعلّم الإلكتروني، لوحة المتابعة، المجموعات والمواعيد، الطلاب، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, Online learning, Dashboard, Groups and schedules, Students, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
 | col.company | الشركة | Company |
 | company links | من نحن، المدونة، تواصل معنا، احجز عرضًا توضيحيًا | About us, Blog, Contact us, Book a demo |
 | col.help | المساعدة | Help |
