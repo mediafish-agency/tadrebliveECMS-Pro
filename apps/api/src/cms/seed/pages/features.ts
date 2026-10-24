@@ -56,6 +56,8 @@ const FEATURES: FeatureCopy[] = [
         'A student from another group', 'When a student attends another group’s session, add them to that register as a free make-up. Before adding them, the system warns you about a clash with their own session, or a different grade or subject. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group.'],
       ['بطاقة الطالب', 'اطبع بطاقات بشعار المركز واسم الطالب وكوده وصفه، مع رمز QR ورمز شريطي، على ورق A4 (10 بطاقات) أو على طابعة بطاقات PVC.',
         'Student cards', 'Print cards with your logo and the student’s name, code and grade, plus a QR code and a barcode, on A4 paper (10 cards a sheet) or on a PVC card printer.'],
+      ['سجل الحضور', 'كل تسجيل حضور في المركز في قائمة واحدة: التاريخ والمجموعة والطالب والحالة، ووقت الحضور ومن سجّله ودرجتا التسميع والواجب إن أردت. صفِّها باليوم أو الأسبوع أو الشهر، أو بالغياب أو التأخير أو «حضر في مجموعة أخرى»، وجمّعها حسب المجموعة أو الطالب أو المدرس، وصدّر النتيجة إلى إكسل.',
+        'The attendance log', 'Every attendance record of the center in one list: date, group, student and status, plus the check-in time, who recorded it and the recitation and homework marks if you want them. Filter it by day, week or month, or by absences, lateness or “Attended in another group”, group it by group, student or teacher, and export the result to Excel.'],
     ],
     faq: [
       ['هل أحتاج إلى قارئ رموز؟', 'لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع.',
@@ -81,10 +83,11 @@ const FEATURES: FeatureCopy[] = [
         'Collect in seconds', 'A large keypad, quick amounts (“Due” and “Total open”) and the payment methods your center accepts, such as cash, Vodafone Cash and InstaPay. Before you collect you see what remains after the payment, and any extra goes to the student’s credit.'],
       ['إيصال حراري يُطبع فورًا', 'على طابعة 80 مم أو 58 مم أو على ورق A5، دون نافذة الطباعة عند تجهيز المتصفح بوضع الطباعة الصامتة. كل إيصال مرقّم، ويحمل رمز QR يفتح نسخة الإيصال على هاتف الطالب أو ولي الأمر.',
         'A thermal receipt, printed at once', 'On an 80 mm or 58 mm printer or on A5 paper, with no print dialog once the browser is set up for silent printing. Every receipt is numbered and carries a QR code that opens a copy on the student’s or parent’s phone.'],
-      ['ملخص اليوم', 'يرى كل موظف ما حصّله اليوم بطرق الدفع، ويطبعه عند الإغلاق.',
-        'Today’s summary', 'Each staff member sees what they collected today by payment method, and prints it at closing.'],
-      ['أعمال الاستقبال الأخرى', 'من البطاقة نفسها: تسجيل الحضور في حصة اليوم، ودرجة التسميع والواجب، ودرجات الاختبارات.',
-        'More at the front desk', 'From the same card: check the student in to today’s session, enter recitation and homework marks, and record exam scores.'],
+      ['ملخص اليوم', 'يرى كل موظف ما حصّله اليوم بطرق الدفع، والمسترد والصافي وأرقام الإيصالات، ويطبعه عند الإغلاق ليوقّع المستلم.',
+        'Today’s summary', 'Each staff member sees what they collected today by payment method, with refunds, the net and the receipt numbers, and prints it at closing for the receiver to sign.'],
+      ['تبويب لكل عمل', 'بعد مسح البطاقة: «تحصيل»، و«الحضور» لتسجيل حضور الطالب في حصة اليوم أو تغييره إلى متأخر أو إضافته إلى حصة مجموعة أخرى، و«التسميع والواجب» بعد تسجيل حضوره، و«الاختبارات» لدرجته في اختبارات مجموعاته خلال آخر 21 يومًا، مع «غائب» وملاحظة. ويرى كل موظف التبويبات التي تسمح بها صلاحياته.',
+        'A tab for every task', 'After the scan: “Collect”, “Attendance” to check the student in to today’s session, change them to late or add them to another group’s session, “Recitation & homework” once they are checked in, and “Exams” for their score in their groups’ exams of the last 21 days, with “Absent” and a note. Each staff member sees the tabs their permissions allow.',
+        link('دليل تبويبات شاشة الاستقبال', 'The reception screen’s tabs', '/help/reception/reception-tabs')],
     ],
     faq: [
       ['ماذا لو انقطع الاتصال أثناء التحصيل؟', 'تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين.',
@@ -258,6 +261,8 @@ const FEATURES: FeatureCopy[] = [
         'Can the site run on my own domain?', 'Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working.'],
       ['كيف يدخل فريقي إلى النظام بعد نشر الموقع؟', 'من /admin على رابط مركزك، وتبقى شاشة الاستقبال والحضور الذاتي والإيصالات على روابطها.',
         'How does my team sign in once the site is live?', 'At /admin on your center’s address; the reception screen, self check-in and receipts keep their addresses.'],
+      ['هل يعرض الموقع مقررات «التعلّم»؟', 'نعم، في «باقة التعلّم». إذا جعلت مقررًا «عامًا»، تظهر صفحة «التعلّم الإلكتروني» في موقع مركزك ورابطها في رأسه تلقائيًا، بالمقررات العامة ووحداتها ودروسها وحتى معاينتين مجانيتين لكل مقرر، وزر «ابدأ التعلّم» يفتح الدخول إلى البوابة. ولا تظهر فيها ملفات PDF ولا الاختبارات ولا أسماء الطلاب. [تعرّف على التعلّم](/features/learning)',
+        'Does the website show the “Learning” courses?', 'Yes, in the Learning plan. When you make a course “Public”, an “Online learning” page appears on your center’s site, with its link in the header, listing the public courses with their units and lessons and up to two free previews each, and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students’ names never show there. [More about Learning](/features/learning)'],
       ['هل للموقع رسوم إضافية؟', 'لا، الموقع مشمول في الباقة.', 'Is there an extra fee for the website?', 'No, the website is included in the plan.'],
     ],
     tryName: ['موقع المركز', 'the center website'],
@@ -280,6 +285,9 @@ const FEATURES: FeatureCopy[] = [
         'The center decides', 'Choose who signs in (guardians, and older students if you wish), which sections show and which student statuses are allowed. Add a number for another guardian, block a number from a student’s data, or switch the portal off at any time.'],
       ['على هاتف ولي الأمر', 'تفتح على رابط مركزك، ويضيفها ولي الأمر إلى الشاشة الرئيسية كأي تطبيق، ويظهر رابطها في رأس موقع المركز إن أردت.',
         'On the parent’s phone', 'It opens on your center’s address, parents add it to their home screen like any app, and its link can show in your center website’s header.'],
+      ['«التعلّم» في البوابة', 'مع «باقة التعلّم» يجد الطالب في البوابة «مقرراتي» بدروسها واختباراتها الإلكترونية، ويدخل برقم محموله أو بكود الطالب ورقمه السري. ويرى ولي الأمر في تبويب «التعلّم» تقدّم ابنه في كل مقرر ونتائج اختباراته الإلكترونية، ولا يفتح الدروس إلا إذا سمح المركز بذلك.',
+        '“Learning” in the portal', 'With the Learning plan, the student finds “My courses” in the portal with its lessons and online quizzes, and signs in with their mobile number or with their student code and PIN. The guardian’s “Learning” tab shows their child’s progress in each course and online quiz results; guardians open the lessons only if the center allows it.',
+        link('تعرّف على التعلّم', 'More about Learning', '/features/learning')],
     ],
     faq: [
       ['هل يستطيع ولي الأمر تعديل أي بيانات؟', 'لا. البوابة للاطلاع فقط: يوافق على إشعار الخصوصية ويدير أجهزته، ولا يغيّر أي بيانات.',
@@ -302,16 +310,16 @@ const FEATURES: FeatureCopy[] = [
     lead: ['مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.',
       'Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.'],
     rows: [
-      ['مقررات بوحداتها ودروسها', 'المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل.',
-        'Courses with their units and lessons', 'A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play.'],
-      ['اختبارات إلكترونية بتصحيح تلقائي', 'اكتب أسئلتك في بنك الأسئلة بأنواع منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي»، ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.',
-        'Online quizzes, graded automatically', 'Write your questions in the question bank, in types such as “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”, then build a quiz from questions you pick or that are drawn at random from the bank, and set its duration and dates. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.'],
+      ['مقررات بوحداتها ودروسها', 'المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل. وفي الدرس النصي أيضًا إطارات «ملاحظة» و«نصيحة» و«تنبيه»، وجداول وصور، ورسوم توضيحية برموز الدوائر الكهربية، وصيغ بنائية للجزيئات.',
+        'Courses with their units and lessons', 'A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play. A text lesson also takes “Note”, “Tip” and “Warning” boxes, tables and pictures, diagrams with electric circuit symbols, and structural formulas of molecules.'],
+      ['اختبارات إلكترونية بتصحيح تلقائي', 'تسعة أنواع في بنك الأسئلة: اختيار من متعدد بإجابة واحدة أو أكثر، وصواب أو خطأ، وإجابة رقمية، وإجابة قصيرة، وأكمل الفراغات، وتوصيل، وترتيب، وسؤال مقالي. أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وعدد محاولاته. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.',
+        'Online quizzes, graded automatically', 'Nine types in the question bank: multiple choice with one answer or several, true or false, numeric answer, short answer, fill in the blanks, matching, ordering and essay. Build a quiz from questions you pick or that are drawn at random from the bank, and set its duration, dates and attempts. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.'],
       ['دروس الفيديو المحمي', 'ارفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
         'Protected video lessons', 'Upload a lesson video yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player, with encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.'],
-      ['يدخل الطالب بنفسه، ويتابع ولي الأمر', 'يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز، ويدرس من البوابة على الهاتف أو الكمبيوتر. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.',
-        'Students sign in themselves; guardians follow', 'A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them, and studies in the portal on a phone or a computer. Guardians follow their children’s progress and results.'],
-      ['أنت تحدد من يدرس كل مقرر', 'تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، أو لطالب بعينه. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.',
-        'You choose who studies each course', 'Open a course to all the center’s students, a group’s students, a grade, those who paid the month or the full course, or one student. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.'],
+      ['يدخل الطالب بنفسه، ويتابع ولي الأمر', 'يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز في بطاقة مطبوعة برمز QR يفتح صفحة الدخول، ويدرس من البوابة على الهاتف أو الكمبيوتر، ويغيّر رقمه السري بنفسه. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.',
+        'Students sign in themselves; guardians follow', 'A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them on a printed slip with a QR code that opens the sign-in page, studies in the portal on a phone or a computer, and changes the PIN themselves. Guardians follow their children’s progress and results.'],
+      ['أنت تحدد من يدرس كل مقرر', 'تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لكل مجموعات المدرس للمادة والصف، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، والمقرر كله أو وحدة منه، من تاريخ إلى تاريخ إن أردت. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.',
+        'You choose who studies each course', 'Open a course to all the center’s students, a group’s students, all of a teacher’s groups of a subject and grade, a grade, or those who paid the month or the full course — the whole course or one unit, between two dates if you want. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.'],
       [`${LEARNING_COPY_FACTS.storage.ar} لملفات التعلّم`,
         `تشمل «باقة التعلّم» ${LEARNING_COPY_FACTS.storage.ar} للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ ${LEARNING_COPY_FACTS.sourceKeptDays} يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى. ويزيد مالك المركز المساحة بحزم «${LEARNING_COPY_FACTS.packName.ar}»، وإذا امتلأت المساحة لا يُحذف شيء.`,
         `${LEARNING_COPY_FACTS.storage.en} for learning files`,
@@ -327,6 +335,26 @@ const FEATURES: FeatureCopy[] = [
         'What happens to my courses if I go back to the Basic plan?', '“Learning” stops for your students and staff from the next renewal, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade.'],
       ['من يرى بيانات الطالب في «التعلّم»؟', 'المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط.',
         'Who sees a student’s data in “Learning”?', 'The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses.'],
+      // Phase 11 (W1): the staff tools and the learner side, each checked against the code (packages/shared/src/learning,
+      // apps/web/src/app/features/learning, shared/learning-editor, api/src/learning, site/center-handler.ts) and help 21, 24, 25
+      ['ما الأدوات التي يجدها المدرس في الدرس النصي؟', 'معادلات رياضية وفيزيائية بمحرر المعادلات أو بصيغة LaTeX، ومعادلات كيميائية، ورموز جاهزة، وإطارات «ملاحظة» و«نصيحة» و«تنبيه»، وجداول وصور، و«رسم توضيحي» بالخطوط والأسهم والأشكال ورموز الدوائر الكهربية، و«صيغة بنائية» ترسم بها الجزيء أو تكتبه بصيغة SMILES. والأدوات نفسها في نصوص الأسئلة وشرح إجاباتها. التفاصيل في [دليل أدوات محتوى الدروس](/help/learning/lesson-content-tools).',
+        'Which tools does a teacher get in a text lesson?', 'Math and physics equations in the equation editor or in LaTeX, chemical equations, ready-made symbols, “Note”, “Tip” and “Warning” boxes, tables and pictures, a “Diagram” of lines, arrows, shapes and electric circuit symbols, and a “Structural formula” to draw a molecule or type it in SMILES. The same tools work in question texts and their explanations. The details are in the [lesson content tools guide](/help/learning/lesson-content-tools).'],
+      ['هل أستورد أسئلتي من Word أو Excel؟', 'نعم. من ملف Word تُقرأ أسئلة الاختيار من متعدد والصواب والخطأ بمفاتيح إجاباتها ومعادلاتها، ويُقرأ الملف على جهازك ولا يُرفع. ومن Excel تنزّل القالب وتملؤه ثم ترفعه. وفي الحالتين تراجع الأسئلة قبل حفظها، ولا تُحفظ الأسئلة المكررة. ويُصدَّر بنك الأسئلة إلى Excel أيضًا.',
+        'Can I import my questions from Word or Excel?', 'Yes. From a Word file, multiple-choice and true-or-false questions are read with their answer keys and equations, and the file is read on your device, not uploaded. From Excel, you download the template, fill it in and upload it. Either way you review the questions before saving them, and duplicates are not saved. The question bank exports to Excel too.'],
+      ['هل أطبع الاختبار على ورق؟', 'نعم. يُطبع الاختبار بشعار المركز وزمنه ودرجة كل سؤال في «نموذج A» و«نموذج B»، ويختلف ترتيب الأسئلة والاختيارات بين النموذجين إذا فعّلت الترتيب العشوائي، ومعه «مفتاح الإجابة» و«ورقة الإجابة» بدوائر يظللها الطالب. وتُصحَّح ورقة الإجابة يدويًا، فالنظام لا يقرؤها آليًا. التفاصيل في [دليل الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading).',
+        'Can I print a quiz on paper?', 'Yes. The quiz prints with the center’s logo, its time and each question’s points as “Form A” and “Form B”, whose order of questions and choices differs when random order is on, with the “Answer key” and an “Answer sheet” of bubbles for the student to fill in. The answer sheet is marked by hand: the system does not read it. The details are in the [questions and grading guide](/help/learning/quiz-questions-and-grading).'],
+      ['من يصحح الأسئلة المقالية، وماذا لو أخطأت في مفتاح الإجابة؟', 'يصححها المدرس من صفحة «التصحيح» التي تجمع المحاولات المنتظرة، الأقدم أولًا، فيضع الدرجة وملاحظة للطالب إن أراد. وإذا عدّلت مفتاح سؤال بعد التصحيح، فاضغط «إعادة التصحيح»: تعرض «معاينة التغييرات» الدرجات قبل التعديل وبعده، ثم «تطبيق إعادة التصحيح». وتبقى الدرجات التي وضعها المصحح يدويًا كما هي.',
+        'Who grades essays, and what if an answer key was wrong?', 'The teacher grades them on the “Grading” page, which gathers the waiting attempts, oldest first, and enters the score and a note for the student if they want. If you change a question’s key after grading, press “Regrade”: “Preview the changes” shows the scores before and after, then “Apply the regrade”. Scores set by hand stay as they are.'],
+      ['كيف أعرف جودة أسئلتي؟', 'من «تحليل الأسئلة»: لكل سؤال نسبة الإجابة الصحيحة ومعامل التمييز والارتباط بالدرجة وتوزيع الاختيارات بين الطلاب الأعلى والأدنى درجة، وتنبيهات مثل «صعب جدًا» و«اختيار لم يختره أحد»، ومعامل الثبات (KR-20) للاختبار كله.',
+        'How do I know if my questions are good?', 'In “Item analysis”: each question’s share of correct answers, discrimination, correlation with the score and how the choices were picked by the top and bottom students, with flags such as “Too hard” and “A choice nobody picked”, and the reliability (KR-20) of the whole quiz.'],
+      ['هل يكشف النظام الغش؟', 'يسجّل مؤشرات تستحق نظرة: الخروج من صفحة الاختبار، والانتقال إلى نافذة أخرى، ومحاولات النسخ واللصق، والإجابات السريعة جدًا، ونمط إجابات مطابق لمحاولة أخرى، وغيرها. والمؤشرات ليست دليلًا على الغش، ولا تغيّر الدرجة.',
+        'Does the system detect cheating?', 'It records signals worth a look: leaving the quiz page, switching to another window, copy and paste attempts, very fast answers, an answer pattern matching another attempt, and more. The signals are not proof of cheating, and they never change the score.'],
+      ['كيف يحصل الطالب على كوده ورقمه السري؟', 'من تبويب «التعلّم» في صفحة الطالب: «إصدار رقم سري» يظهر مرة واحدة مع بطاقة تطبعها، فيها كود الطالب والرقم السري ورمز QR يفتح صفحة الدخول. ويغيّر الطالب رقمه السري بنفسه، ويعيد المركز ضبطه إن نسيه. دليل الطالب وولي الأمر في [التعلّم للطلاب وأولياء الأمور](/help/learning/learning-for-students-and-guardians)، ودليل المركز في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).',
+        'How does a student get their code and PIN?', 'On the student page’s Learning tab: “Issue a PIN” shows it once, with a slip to print holding the student code, the PIN and a QR code that opens the sign-in page. The student changes the PIN themselves, and the center resets it if they forget it. The student’s and guardian’s guide is [Learning for students and guardians](/help/learning/learning-for-students-and-guardians), and the center’s is [Learning: courses and online quizzes](/help/learning/learning).'],
+      ['هل يرى زوار موقع المركز المقررات؟', 'إذا جعلت المقرر «عامًا» يظهر في صفحة «التعلّم الإلكتروني» على موقع مركزك بوحداته ودروسه، ومعه حتى معاينتين مجانيتين، وزر «ابدأ التعلّم» يفتح الدخول إلى البوابة. ولا تظهر ملفات PDF ولا الاختبارات ولا الطلاب. وتفتح دروس «معاينة مجانية» لطلاب المركز في البوابة قبل إتاحة المقرر لهم.',
+        'Can visitors to the center’s website see the courses?', 'When you make a course “Public”, it shows on the “Online learning” page of your center’s site with its units and lessons, up to two free previews and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students never show. “Free preview” lessons also open to the center’s students in the portal before the course is opened to them.'],
+      ['ما «جودة 1080p»؟', 'إعداد في «إعدادات التعلّم» لدروس الفيديو المحمي، لتوضيح الكتابة على السبورة. يضاعف مساحة التخزين ووقت المعالجة، ويُطبَّق على الفيديوهات التي تُرفع بعد تفعيله. التفاصيل في [دليل دروس الفيديو المحمي](/help/learning/protected-video).',
+        'What is “1080p quality”?', 'A setting in “Learning settings” for protected video lessons, to keep writing on a board sharp. It doubles the storage and the processing time, and applies to the videos uploaded after it is turned on. The details are in the [protected video lessons guide](/help/learning/protected-video).'],
     ],
     tryName: ['التعلّم الإلكتروني', 'online learning'],
     seo: ['التعلّم الإلكتروني لطلاب مركزك التعليمي', 'مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، في باقة التعلّم.',
@@ -344,6 +372,9 @@ const FEATURES: FeatureCopy[] = [
       ['متابعة كل اشتراك', 'صفحة «اشتراكات المنصة» تعرض حالة كل طالب: مشترك، أو قيد المزامنة، أو يحتاج إلى متابعة، مع «إعادة المحاولة» عند الحاجة.',
         'Every enrollment tracked', 'The “Platform subscriptions” page shows each student’s status: subscribed, syncing or needing attention, with a retry when needed.'],
       ['مفاتيحك محمية', 'يدخل كل مركز مفاتيح منصته بنفسه، ولا يظهر المفتاح السري بعد حفظه.', 'Your keys stay protected', 'Each center enters its own platform keys, and the secret key is never shown after it is saved.'],
+      ['غير «التعلّم»', 'تربط هذه الميزة مركزك بموقعه التعليمي على tadreb.live. أما «التعلّم» فمقررات ودروس واختبارات إلكترونية داخل بوابة مركزك نفسها، في «باقة التعلّم».',
+        'Not the same as “Learning”', 'This feature connects your center to its own learning site on tadreb.live. “Learning” is courses, lessons and online quizzes inside your center’s own portal, in the Learning plan.',
+        link('تعرّف على التعلّم', 'More about Learning', '/features/learning')],
     ],
     faq: [
       ['هل أحتاج إلى منصة على tadreb.live؟', 'نعم، هذه الميزة تعمل مع المنصات التعليمية على tadreb.live فقط.', 'Do I need a site on tadreb.live?', 'Yes. This feature works with learning sites on tadreb.live only.'],
@@ -360,11 +391,14 @@ const FEATURES: FeatureCopy[] = [
     lead: ['لكل مستخدم في مركزك دوره، ولكل دور ما يحتاجه فقط، من المالك حتى جهاز الحضور الذاتي.',
       'Every user at your center gets a role, and every role gets only what it needs, from the owner to the self check-in device.'],
     rows: [
-      ['أدوار جاهزة', 'المالك، ومدير المركز، والسكرتير، والمحاسب، والمدرس، والمساعد، وجهاز الحضور الذاتي.', 'Ready-made roles', 'Owner, administrator, secretary, accountant, teacher, assistant and self check-in device.'],
+      ['أدوار جاهزة', 'المالك، ومدير المركز، والسكرتير، والمحاسب، والمدرس، والمساعد، وجهاز الحضور الذاتي. ويجمع المستخدم أكثر من دور، فتجتمع صلاحياتها.',
+        'Ready-made roles', 'Owner, administrator, secretary, accountant, teacher, assistant and self check-in device. A user can hold several roles, and gets the permissions of all of them.'],
       ['صلاحيات لكل شاشة', 'عرض، وإضافة، وتعديل، وحذف، واستيراد، وتصدير لكل شاشة، وصلاحيات خاصة مثل التحصيل والاسترداد وإرسال الرسائل. ويمكنك إنشاء أدوار جديدة.',
         'Permissions per screen', 'View, add, edit, delete, import and export on every screen, plus special permissions such as collecting payments, refunds and sending messages. You can also create your own roles.'],
-      ['المدرس يرى مجموعاته فقط', 'يسجّل المدرس الحضور والدرجات لمجموعاته، ولا تظهر له المستحقات ولا المدفوعات في أي شاشة.',
-        'Teachers see their own groups', 'Teachers take attendance and enter marks for their groups, and never see dues or payments on any screen.'],
+      ['المدرس يرى مجموعاته فقط', 'يسجّل المدرس الحضور والدرجات لمجموعاته، ويعدّ مقرراته واختباراته الإلكترونية ويصححها، ولا تظهر له المستحقات ولا المدفوعات في أي شاشة.',
+        'Teachers see their own groups', 'Teachers take attendance and enter marks for their groups, author and grade their own courses and online quizzes, and never see dues or payments on any screen.'],
+      ['صلاحيات المزايا الأحدث', 'صلاحيات خاصة لتعديل الموقع الإلكتروني ونشره، ولإدارة بوابة الطلاب وأولياء الأمور وإدارة الدخول إليها، ولإدارة واتساب للأعمال، ولعرض محادثات واتساب والرد عليها، ولإدارة التعلّم وإعداد المقررات والاختبارات الإلكترونية وتصحيحها، ولإرسال الإعلانات. وتظهر صلاحيات البوابة وواتساب للأعمال والمحادثات والتعلّم بعد تفعيلها لمركزك.',
+        'Permissions for the newer features', 'Special permissions to edit and publish the website, to manage the student and guardian portal and who signs in to it, to manage WhatsApp Business, to read and reply to WhatsApp chats, to manage learning, author courses and online quizzes and grade them, and to send announcements. The portal, WhatsApp Business, chats and learning permissions show once those features are turned on for your center.'],
       ['حساب لكل جهاز', 'حساب مستقل لكل شاشة استقبال، وحساب لجهاز الحضور الذاتي لا يفتح إلا صفحة الحضور الذاتي.',
         'An account per device', 'A separate account for each reception screen, and a self check-in account that can open only the self check-in page.'],
     ],
@@ -389,8 +423,12 @@ const FEATURES: FeatureCopy[] = [
         'A ready-made Arabic template', 'With Arabic column names, an example row and ready drop-down lists. Known columns are matched automatically, and you can save your matching as a template to reuse.'],
       ['لا شيء يُحفظ قبل المراجعة', 'ترى الصفوف السليمة والصفوف التي بها أخطاء قبل الاستيراد، وتختار تحديث السجلات الموجودة أو تركها، وتنزّل الأخطاء في ملف إكسل لتصحيحها.',
         'Nothing is saved before you review it', 'You see the valid rows and the rows with errors before importing, choose whether existing records are updated or left alone, and download the errors as an Excel file to fix them.'],
-      ['بحث وتصفية وتصدير في كل قائمة', 'تصفية وتجميع ومفضلة محفوظة، ثم تصدير القائمة كما تراها.',
-        'Search, filter and export every list', 'Filters, grouping and saved favorites, then export the list exactly as you see it.'],
+      ['ليس الطلاب فقط', 'تستورد بالخطوات نفسها المجموعات (وتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل.',
+        'Not only students', 'The same steps import groups (with their sessions), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before.',
+        link('دليل استيراد البيانات الأخرى', 'Importing other data', '/help/getting-started/import-other-data')],
+      ['بحث وتصفية وتصدير في كل قائمة', 'تصفية جاهزة أو مخصصة، وتجميع حتى مستويين بمجاميعه، ومفضلة تحفظ البحث والأعمدة وتشاركها مع المركز إن أردت، و«تثبيت في القائمة» يضع القائمة بتصفيتها في «المفضلة» بالقائمة الجانبية. ثم صدّر السجلات المختارة أو كل النتائج إلى إكسل أو CSV، للقراءة أو بصيغة تقبلها شاشة الاستيراد.',
+        'Search, filter and export every list', 'Ready-made or custom filters, grouping up to two levels with totals, favorites that save the search and the columns and can be shared with the center, and “Pin to the menu”, which puts the list with its filters under “Favorites” in the side menu. Then export the selected records or all the results to Excel or CSV, readable or in the form the import accepts.',
+        link('دليل القوائم والتصفية والتصدير', 'The lists, filters and export guide', '/help/admin/lists-filters-export')],
     ],
     faq: [
       ['ما صيغة التاريخ المقبولة؟', 'يوم/شهر/سنة أو سنة-شهر-يوم أو شهر/يوم/سنة؛ تختارها قبل المراجعة.',
@@ -411,8 +449,8 @@ const FEATURES: FeatureCopy[] = [
       ['رابط تختاره عند التسجيل', 'بالأحرف الإنجليزية، ويعمل فورًا بشهادة أمان (https).', 'An address you choose at sign-up', 'In English letters, working at once with a security certificate (https).'],
       ['قاعدة بيانات لكل مركز', 'بيانات طلابك ومدفوعاتك في قاعدة بيانات خاصة بمركزك، منفصلة تمامًا عن غيرها.',
         'A database per center', 'Your students and payments live in a database of their own, completely separate from everyone else’s.'],
-      ['نطاقك الخاص', 'أضف نطاقك (مثل example.com)، وأنشئ سجلَّي DNS اللذين يظهران لك، ثم اضغط «تحقق»؛ ويبقى رابط المركز الأصلي يعمل دائمًا.',
-        'Your own domain', 'Add your domain (such as example.com), create the two DNS records shown to you and press “Verify”; your original center address keeps working.'],
+      ['نطاقك الخاص', 'أضف نطاقك (مثل example.com) من «إعدادات المركز» ← «النطاق»، فيظهر لك سجل TXT يثبت ملكيتك وسجل CNAME (أو سجل A للنطاق الرئيسي)، ثم اضغط «تحقق». تصدر شهادة الأمان (https) لنطاقك تلقائيًا بعد التحقق، ويمكنك جعله النطاق الأساسي لموقع مركزك، ويبقى رابط المركز الأصلي يعمل دائمًا.',
+        'Your own domain', 'Add your domain (such as example.com) under “Center settings” → “Domain”: a TXT record that proves it is yours and a CNAME record (or an A record for a root domain) show up, then press “Verify”. The security certificate (https) is issued for your domain automatically once verified, you can make it your center website’s main domain, and your original center address keeps working.'],
       ['نسيت الرابط؟', 'أدخل رقم محمولك في صفحة «نسيت رابط مركزك؟»، وبعد التحقق تظهر لك مراكزك.',
         'Forgot the address?', 'Enter your mobile number on the “Forgot your center’s address?” page; once verified, your centers are listed.'],
     ],
@@ -423,6 +461,108 @@ const FEATURES: FeatureCopy[] = [
     tryName: ['ECMS Pro', 'ECMS Pro'],
     seo: ['رابط خاص وقاعدة بيانات لكل مركز', 'يعمل مركزك على رابطه الخاص وبقاعدة بيانات مستقلة ونسخ احتياطية يومية، ويمكنك ربط نطاقك الخاص.',
       'Its own address and database', 'Your center runs on its own address with its own database and daily backups, and you can connect your own domain.'],
+  },
+  // Phase 11 (W1): the screens every center uses from the first day — the home page, the groups and their sessions with the
+  // master data, the student record — each checked against the code (features/dashboard, features/groups, the registry,
+  // features/students) and help 17 / 19 / 01 / 18 / 02, 26–29. `order` 16–18: after «التعلّم»'s 15, so no order moves.
+  {
+    slug: 'dashboard', key: 'dashboard', order: 16, mock: 'kpis',
+    title: ['لوحة المتابعة', 'Dashboard'],
+    lead: ['أول ما يراه فريقك بعد الدخول: مؤشرات المركز اليوم، وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد، واختصارات أكثر الأعمال تكرارًا، مع إشعارات فورية بما يحدث في المركز.',
+      'The first thing your team sees after signing in: today’s figures, the day’s sessions and their status, the students most behind on fees and shortcuts to the most frequent tasks, with live notifications of what happens at the center.'],
+    rows: [
+      ['مؤشرات اليوم', 'الطلاب المستمرون، وحصص اليوم ومنها الجارية الآن، ونسبة الحضور في آخر 7 أيام، والمحصَّل هذا الشهر (وصافيه بعد الاسترداد إن وُجد)، والمتأخرات وعدد الطلاب المتأخرين في السداد.',
+        'Today’s figures', 'Active students, today’s sessions and how many are live now, the attendance rate over the last 7 days, what was collected this month (net of refunds when there are any), and the overdue amount with how many students are behind on fees.'],
+      ['حصص اليوم بحالاتها', 'كل حصة بموعدها ومادتها ومدرسها وقاعتها، وحالتها: قادمة، أو جارية الآن، أو انتهت، أو ملغاة، وعدد الحاضرين من المشتركين، ومعها زر «تسجيل الحضور». وتُنشأ حصص اليوم من مواعيد المجموعات تلقائيًا.',
+        'Today’s sessions and their status', 'Every session with its time, subject, teacher and room, its status — upcoming, live now, finished or cancelled — and how many of those enrolled are present, with a “Take attendance” button. Today’s sessions are created from the groups’ schedules automatically.'],
+      ['المتأخرون في السداد، والتحصيل بضغطة', 'أكثر الطلاب تأخرًا في السداد بالمبلغ المتأخر على كل طالب ورقم محموله وكوده، وبجوار كل طالب زر «تحصيل» يفتح التحصيل بالمبلغ المتأخر. وفي أسفل الصفحة رسم صافي التحصيل في آخر 6 أشهر.',
+        'Who is behind on fees, and collecting in one tap', 'The students most behind on fees, each with the overdue amount, mobile number and code, and a “Collect” button that opens the payment with the overdue amount filled in. Further down, a chart of net collections over the last 6 months.'],
+      ['لكل مستخدم ما يخصه', 'تظهر الاختصارات («تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور») حسب صلاحيات كل مستخدم. ويرى المدرس مؤشرات مجموعاته وحصصها فقط، ولا تظهر له أي مبالغ. ويختار كل مستخدم الصفحة التي تفتح بعد الدخول من «إعداداتي».',
+        'Each user sees their own', 'The shortcuts (“Collect”, “New student”, “Import students” and “Take attendance”) follow each user’s permissions. A teacher sees the figures and sessions of their own groups only, and no amounts. Each user picks the page that opens after signing in under “My settings”.'],
+      ['ابدأ مركزك في خمس خطوات', 'يجد مالك المركز الجديد على الصفحة الرئيسية قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». ولكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة.',
+        'Start your center in five steps', 'A new center’s owner finds a five-step list on the home page: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and the progress updates on its own as you complete each step.',
+        link('دليل إنشاء حسابك وتجهيز مركزك', 'Create your account and set up your center', '/help/getting-started/create-your-center')],
+      ['الإشعارات والإعلانات', 'يعرض جرس الإشعارات لحظة وقوعها التحصيل والاسترداد، وتغيّر الحصص، واكتمال المجموعات، وطلبات الالتحاق الجديدة، وانتهاء الاستيراد، مع تنبيهات سطح المكتب إن فعّلتها. وبعد كل حصة يصل ملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، وكل يوم ملخص المتأخرين في السداد. وترسل الإدارة إعلانًا إلى كل المستخدمين أو إلى أدوار محددة.',
+        'Notifications and announcements', 'The bell shows payments and refunds, session changes, full groups, new website inquiries and finished imports as they happen, with desktop alerts if you turn them on. After each session comes a summary of the absent students, or a reminder when attendance was not taken, and every day a summary of the students behind on fees. The administration sends announcements to every user or to chosen roles.',
+        link('دليل الإشعارات والإعلانات', 'Notifications and announcements', '/help/admin/notifications')],
+    ],
+    faq: [
+      ['هل يرى كل الموظفين المبالغ؟', 'لا. تظهر مؤشرات التحصيل والمتأخرات لمن تسمح له صلاحياته بالمالية فقط، ولا تظهر للمدرس أبدًا.',
+        'Do all staff see the amounts?', 'No. The collection and overdue figures show only to users whose permissions cover finance, and never to a teacher.'],
+      ['هل يمكن إيقاف بعض الإشعارات؟', 'نعم. يختار كل مستخدم من «إعداداتي» أنواع الإشعارات التي تصله: المالية، والحضور، والمجموعات والحصص، والنظام. وتصل إشعارات الحساب والإعلانات دائمًا.',
+        'Can I turn some notifications off?', 'Yes. Each user chooses under “My settings” which kinds reach them: money, attendance, groups and sessions, and system. Account notifications and announcements always arrive.'],
+      ['متى تختفي قائمة «ابدأ مركزك في خمس خطوات»؟', 'عند إكمال خطواتها الخمس، أو عند الضغط على «إخفاء القائمة»، ولا تعود بعد ذلك. وتبقى كل خطوة متاحة من القائمة الجانبية.',
+        'When does the five-step list go away?', 'Once its five steps are done, or when you press “Hide this list”; it does not come back. Every step stays in the side menu.'],
+    ],
+    tryName: ['لوحة المتابعة', 'the dashboard'],
+    seo: ['لوحة متابعة المركز التعليمي', 'مؤشرات المركز اليوم: الطلاب المستمرون وحصص اليوم ونسبة الحضور والمحصَّل والمتأخرات، وإشعارات فورية لفريقك، وقائمة «ابدأ مركزك في خمس خطوات».',
+      'Education center dashboard', 'Today’s figures at a glance: active students, today’s sessions, attendance rate, collections and overdue amounts, live team notifications and a five-step start.'],
+  },
+  {
+    slug: 'groups-schedules', key: 'groups', order: 17, mock: null,
+    title: ['المجموعات والمواعيد', 'Groups and schedules'],
+    lead: ['أنشئ المجموعة بمادتها ومدرسها وصفها ومواعيدها الأسبوعية وخطة دفعها، فتُنشأ حصصها تلقائيًا وتظهر في «تسجيل الحضور» يوم موعدها. وتبقى المواد والصفوف والمدرسون والقاعات في «البيانات الأساسية» تختار منها.',
+      'Create a group with its subject, teacher, grade, weekly schedule and payment plan, and its sessions are created automatically and show under “Take attendance” on their day. Subjects, grades, teachers and rooms stay in “Master data”, ready to pick from.'],
+    rows: [
+      ['المجموعة في نموذج واحد', 'اسم المجموعة ومادتها ومدرسها وصفها الدراسي وسعتها، والقاعة والفئة (مختلط أو بنين أو بنات) واللون إن أردت، وحالتها: قيد الإعداد أو نشطة أو منتهية، وخطة الدفع التي تُحسب منها مستحقات طلابها. ولكل مجموعة كود يضعه النظام تلقائيًا.',
+        'A group in one form', 'The group’s name, subject, teacher, grade and capacity, the room, the category (mixed, boys or girls) and a color if you like, its status — draft, running or closed — and the payment plan its students’ dues follow. Every group gets a code automatically.'],
+      ['مواعيد أسبوعية', 'أضف موعدًا لكل يوم تجتمع فيه المجموعة بوقت بدايته ونهايته، ثم تاريخ البداية، وتاريخ النهاية إن كان معروفًا. يتحقق النظام من أن وقت النهاية بعد وقت البداية، ولا يقبل موعدين متداخلين في اليوم نفسه.',
+        'A weekly schedule', 'Add a slot for each day the group meets with its start and end time, then the start date, and the end date if you know it. The system checks that each slot ends after it starts, and refuses two overlapping slots on the same day.'],
+      ['الحصص تُنشأ وحدها', 'عند حفظ مجموعة نشطة لها مواعيد تُنشأ حصصها للأيام القادمة التي تحددها في «إعدادات المركز» (28 يومًا افتراضيًا)، دون أن تتجاوز تاريخ النهاية، و«توليد الحصص» يمدّها متى أردت دون تكرار حصة. وإذا عدّلت المواعيد، تُعاد الحصص القادمة التي لم يُسجَّل حضورها، وتبقى الحصص المسجلة كما هي.',
+        'Sessions created on their own', 'When an active group with a schedule is saved, its sessions are created for the days ahead you set in “Center settings” (28 days by default), never past its end date, and “Generate sessions” extends them whenever you like without repeating a session. When you change the schedule, the coming sessions with no attendance are rebuilt, and the ones already taken stay as they are.'],
+      ['حصة واحدة تتغير', 'انقل حصة إلى يوم أو وقت آخر، أو ألغها، أو أضف حصة تعويضية أو مراجعة أو اختبار من «الحصص». وعند إلغاء حصة تُلغى رسومها إن كانت الخطة بالحصة، ويعود ما دُفع منها رصيدًا للطالب. ويمكن للإدارة تكليف مدرس بديل لحصة، ولكل حصة رقمها وعنوان درسها وعدد حاضريها وغائبيها.',
+        'One session changes', 'Move a session to another day or time, cancel it, or add a make-up, review or exam session under “Sessions”. When a session is cancelled, its fees are cancelled if the plan is per session, and anything paid for it returns to the student’s credit. The administration can give a session a substitute teacher, and every session keeps its lesson number, its title and its present and absent counts.'],
+      ['تسجيل الطلاب والسعة', 'من صفحة المجموعة «تسجيل طلاب»: ابحث بالاسم أو الكود أو رقم المحمول وأضف أكثر من طالب، بتاريخ بداية الاشتراك، وخطة دفع مختلفة أو خصم لمن تريد. وبجوار الزر عدد الأماكن المشغولة من السعة، وإذا اكتملت المجموعة يُرفض الزائدون أو يُضافون إلى قائمة الانتظار حسب اختيارك. ومن الصفحة نفسها تطبع بطاقات طلاب المجموعة.',
+        'Enrolling students, and the capacity', 'On the group page, “Enroll students”: search by name, code or mobile and add several students at once, with the enrollment start date and, for whoever needs it, a different payment plan or a discount. The seats taken out of the capacity show beside the button, and once the group is full the extra students are refused or put on the waitlist, as you choose. The same page prints the group’s student cards.'],
+      ['البيانات الأساسية', 'المدرسون بلقبهم ورقم محمولهم وواتساب، والمواد بلونها، والصفوف الدراسية بمراحلها من رياض الأطفال إلى الثانوية (يبدأ كل مركز جديد ومعه 14 صفًا جاهزًا)، والقاعات بسعتها. تستوردها من ملف إكسل، وتؤرشف ما لم تعد تستخدمه بدل حذفه، ويظهر المدرس في موقع المركز بملفه التعريفي إن أردت.',
+        'Master data', 'Teachers with their title, mobile and WhatsApp numbers, subjects with their color, grades in their stages from kindergarten to secondary (every new center starts with 14 grades ready), and rooms with their capacity. You can import them from Excel, archive what you no longer use instead of deleting it, and show a teacher on the center’s website with their profile if you want.',
+        link('دليل البيانات الأساسية', 'The master data guide', '/help/getting-started/master-data')],
+    ],
+    faq: [
+      ['هل ينبّهني النظام إذا تعارض موعدان؟', 'يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها.',
+        'Does the system warn me about clashing times?', 'The system refuses two overlapping slots in the same group, and the session register lists the sessions held at the same time with the same teacher or in the same room.'],
+      ['هل أستطيع استيراد المجموعات؟', 'نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.',
+        'Can I import groups?', 'Yes, from an Excel file with the same steps as the student import, and the imported groups get their sessions. Teachers, subjects, grades, rooms and payment plans import too.'],
+      ['ماذا يحدث عند إنهاء مجموعة؟', 'عند تغيير حالتها إلى «منتهية» تُحذف حصصها القادمة، وتتوقف مستحقاتها بعد آخر يوم لها، ويبقى حضور حصصها السابقة ودرجاتها كما هي.',
+        'What happens when a group ends?', 'When its status changes to “Closed”, its coming sessions are removed and its dues stop after its last day; the attendance and marks of its past sessions stay as they are.'],
+    ],
+    tryName: ['المجموعات والمواعيد', 'groups and schedules'],
+    seo: ['إدارة المجموعات ومواعيد الحصص', 'مجموعات بمادتها ومدرسها وصفها ومواعيدها الأسبوعية، وحصص تُنشأ تلقائيًا، وتسجيل الطلاب بالسعة وقائمة الانتظار، والمدرسون والمواد والصفوف والقاعات.',
+      'Groups, schedules and sessions', 'Groups with their subject, teacher, grade and weekly schedule, sessions created automatically, enrollments with capacity and a waitlist, and your master data.'],
+  },
+  {
+    slug: 'students', key: 'students', order: 18, mock: null,
+    title: ['الطلاب', 'Students'],
+    lead: ['صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تبدأ به بكل طلابك في دقائق.',
+      'A page for every student with their details, guardian, groups, attendance, marks and payments; a students list you search, filter and export; and an Excel import to bring all your students in within minutes.'],
+    rows: [
+      ['كل شيء عن الطالب في صفحة واحدة', 'في رأس الصفحة كود الطالب وحالته (مستمر، أو موقوف، أو متخرج، أو منسحب)، وعدد مجموعاته ونسبة حضوره والمستحق عليه، و«طباعة بطاقة الطالب»، و«محادثة واتساب» إن فعّلت محادثات واتساب. ثم التبويبات: البيانات الأساسية، وولي الأمر، والمجموعات، والحضور، والدرجات، وخطة الدفع والمدفوعات، والبوابة والتعلّم والمنصة التعليمية حين تكون مفعّلة.',
+        'Everything about a student on one page', 'At the top: the student’s code and status (active, suspended, graduated or withdrawn), their number of groups, attendance rate and amount due, “Print student card”, and “WhatsApp chat” when WhatsApp chats are on. Then the tabs: Basic info, Guardian, Groups, Attendance, Marks, Plan & payments, and the Portal, Learning and learning-platform tabs when they are turned on.',
+        link('دليل صفحة الطالب', 'The student page guide', '/help/getting-started/student-page')],
+      ['البيانات الأساسية وولي الأمر', 'الاسم بالعربية والإنجليزية، ورقم محمول الطالب وواتساب، والرقم القومي (ومنه يُملأ تاريخ الميلاد والنوع والمحافظة إن كانت فارغة)، والصف والشعبة والمدرسة والعنوان. وفي «ولي الأمر» اسمه ورقم محموله وصلة القرابة، وإلى رقمه تُرسل رسائل الغياب والمستحقات عبر واتساب.',
+        'Basic info and the guardian', 'Name in Arabic and English, the student’s mobile and WhatsApp numbers, the national ID (which fills in the birth date, gender and governorate when they are empty), grade, track, school and address. The Guardian tab holds the guardian’s name, mobile number and relation, and absence and dues messages go to that number on WhatsApp.'],
+      ['مجموعات الطالب', 'يعرض تبويب «المجموعات» اشتراكات الطالب بمجموعاتها ومدرسيها وحالتها وتاريخ بدايتها، و«إضافة إلى مجموعة» يسجّله في مجموعة أخرى بعد أن ترى الأماكن المتاحة فيها، أو يضيفه إلى قائمة انتظارها إن كانت مكتملة.',
+        'The student’s groups', 'The Groups tab lists the student’s enrollments with their group, teacher, status and start date, and “Add to a group” enrolls them in another group once you see its free seats, or puts them on its waitlist when it is full.'],
+      ['الحضور والدرجات', 'يعدّ تبويب «الحضور» كل حالة، ومنها «حضر في مجموعة أخرى» والزيارات لمجموعات أخرى، مع نسبة الحضور وسجل كل حصة. ويعرض تبويب «الدرجات» نتائج كل مادة والاختبارات، و«رابط النتائج» الذي يفتحه ولي الأمر دون تسجيل دخول.',
+        'Attendance and marks', 'The Attendance tab counts each status, including “Attended in another group” and visits to other groups, with the attendance rate and every session’s record. The Marks tab shows the results of each subject, the exams, and the results link the guardian opens without signing in.'],
+      ['المدفوعات من الصفحة نفسها', 'في «خطة الدفع والمدفوعات» المستحق حتى اليوم والمتأخرات والرصيد والاستحقاق القادم، ثم خطط الدفع والأقساط والمدفوعات وعمليات الاسترداد، مع «تعيين خطة» و«تحصيل دفعة» و«استرداد» لمن له صلاحيتها. ولا يظهر هذا التبويب للمدرس.',
+        'Payments on the same page', 'Plan & payments shows what is due until today, the overdue amount, the credit and the next due date, then the payment plans, installments, payments and refunds, with “Assign plan”, “Receive payment” and “Refund” for those allowed. Teachers never see this tab.',
+        link('تفاصيل المدفوعات والأقساط', 'More about payments and installments', '/features/payments')],
+      ['قائمة الطلاب واستيرادهم', 'ابحث في القائمة بالاسم أو المحمول أو الكود، ولو كُتب الاسم بهمزة مختلفة، وصفِّها بالحالة أو «لديه مستحقات» أو «متأخر في السداد» أو «غير مشترك في أي مجموعة»، وجمّعها واحفظ مفضلتك وصدّرها إلى إكسل. ولتبدأ، استورد طلابك من ملف إكسل، ومعهم مجموعاتهم ومتأخراتهم السابقة إن أردت.',
+        'The students list, and importing it', 'Search the list by name, mobile or code, even when a name is typed with a different hamza, filter it by status, “Has dues”, “Overdue” or “Not in any group”, group it, save your favorites and export it to Excel. To start, import your students from an Excel file, with their groups and earlier arrears if you want.',
+        link('دليل القوائم والتصفية والتصدير', 'The lists, filters and export guide', '/help/admin/lists-filters-export')],
+    ],
+    faq: [
+      ['هل يمكن إضافة رقم محمول لولي أمر آخر؟', 'نعم، إذا فعّلت بوابة الطلاب وأولياء الأمور: من تبويب «البوابة» في صفحة الطالب تضيف حتى 4 أرقام محمول إضافية بصلة القرابة (الأم، أو الأب، أو ولي أمر آخر)، فيتابع صاحب كل رقم الطالب في البوابة.',
+        'Can I add a mobile number for another guardian?', 'Yes, once the student and guardian portal is on: on the student page’s Portal tab you add up to 4 more mobile numbers with their relation (mother, father or another guardian), and each number’s owner follows the student in the portal.'],
+      ['ماذا أفعل بطالب ترك المركز؟', 'غيّر حالته إلى «منسحب» أو «متخرج»، أو أرشفه، فيبقى سجله كاملًا: حضوره ودرجاته ومدفوعاته. وتعرض القائمة الطلاب المستمرين افتراضيًا، وتجد غيرهم بتصفية الحالة أو «المؤرشف».',
+        'What do I do with a student who left?', 'Change their status to “Withdrawn” or “Graduated”, or archive them, and their whole record stays: attendance, marks and payments. The list shows active students by default, and you find the others by filtering on the status or “Archived”.'],
+      ['كيف أنقل طلابي من ملف إكسل؟', 'من «الطلاب» ← «استيراد من إكسل»: نزّل النموذج الجاهز أو ارفع ملفك، واربط أعمدته، وراجع الصفوف قبل الحفظ. الخطوات كاملة في [دليل استيراد الطلاب](/help/getting-started/import-students)، واستيراد المجموعات والبيانات الأساسية وخطط الدفع في [دليل استيراد البيانات الأخرى](/help/getting-started/import-other-data).',
+        'How do I bring my students over from Excel?', 'Under “Students” → “Import from Excel”: download the ready template or upload your own file, match its columns and review the rows before saving. Every step is in the [student import guide](/help/getting-started/import-students), and importing groups, master data and payment plans in the [guide to importing other data](/help/getting-started/import-other-data).'],
+    ],
+    tryName: ['إدارة الطلاب', 'student records'],
+    seo: ['إدارة بيانات الطلاب وأولياء الأمور', 'صفحة لكل طالب: بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب بالتصفية والتجميع والتصدير، واستيراد الطلاب من إكسل.',
+      'Student records and guardians', 'A page for every student: details, guardian, groups, attendance, marks and payments, a students list with filters, grouping and export, and Excel import.'],
   },
 ];
 
@@ -450,18 +590,20 @@ function stepLabel(label: string): [string, string] {
   return [m[1]!, m[2]!];
 }
 
-function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; how: SiteSection[] } {
+function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; tools: SiteSection[]; how: SiteSection[] } {
   const fs = FEATURE_SHOTS[f.slug];
-  if (!fs) return { shots: [], how: [] };
-  const shots = (['ar', 'en'] as const).flatMap((lang) => {
-    const items = fs.rows.flatMap((r) => {
+  if (!fs) return { shots: [], tools: [], how: [] };
+  // «من داخل النظام» (paper) and, for a page with more screens than a section holds (Phase 11: «التعلّم»'s staff tools),
+  // a second one of its own (white)
+  const rowSections = (id: string, rows: FeatureShots['rows'], title: L, subtitle: L, band: 'paper' | 'white') => (['ar', 'en'] as const).flatMap((lang) => {
+    const items = rows.flatMap((r) => {
       const shot = shotOf(m, r, lang);
       return shot ? [{ title: l(...r.title), text: l(...r.text), bullets: (r.bullets ?? []).map((b) => l(...b)), mock: null, link: null, before: noText(), ...shot }] : [];
     });
-    return items.length ? [section(`f${f.key}shots${lang}`, 'feature-rows', 'alternate', {
-      title: l('من داخل النظام', 'Inside the system'), subtitle: l(...fs.subtitle), items,
-    }, { band: 'paper', hidden: HIDDEN_IN[lang] })] : [];
+    return items.length ? [section(`f${f.key}${id}${lang}`, 'feature-rows', 'alternate', { title, subtitle, items }, { band, hidden: HIDDEN_IN[lang] })] : [];
   });
+  const shots = rowSections('shots', fs.rows, l('من داخل النظام', 'Inside the system'), l(...fs.subtitle), 'paper');
+  const tools = !fs.tools || !shots.length ? [] : rowSections('tools', fs.tools.rows, l(...fs.tools.title), l(...fs.tools.subtitle), 'white');
   const how = !fs.how ? [] : (['ar', 'en'] as const).flatMap((lang) => {
     const h = fs.how!;
     const tabs = h.steps.flatMap((st) => {
@@ -481,7 +623,7 @@ function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; how
       tabs,
     }, { band: 'ink', hidden: HIDDEN_IN[lang] })] : [];
   });
-  return { shots, how };
+  return { shots, tools, how };
 }
 
 function featurePage(f: FeatureCopy): SeedPage {
@@ -505,13 +647,13 @@ function featurePage(f: FeatureCopy): SeedPage {
       items: f.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)),
       jsonLd: true,
       more: null,
-    }, { band: extra.shots.length && !extra.how.length ? 'white' : 'paper' });
+    }, { band: extra.how.length || !extra.shots.length || extra.tools.length ? 'paper' : 'white' });
     const cta = section(id('cta'), 'cta-band', 'contrast', ctaBand(
       l(`جرّب ${f.tryName[0]} في مركزك`, `Try ${f.tryName[1]} at your center`),
       FEATURE_CTA_LEAD(),
     ));
     const og = m.optional(`og.feat.${f.slug}`);
-    return { sections: [hero, rows, ...extra.shots, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
+    return { sections: [hero, rows, ...extra.shots, ...extra.tools, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
   };
   return {
     slug: `features/${f.slug}`,
@@ -591,8 +733,9 @@ const overview: SeedPage = {
     sections: [
       section('featureshero', 'hero', 'centered', pageHero(
         l('كل مزايا ECMS Pro', 'Every ECMS Pro feature'),
-        l('كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في كلتا الباقتين ودون رسوم على عدد الطلاب.',
-          'Everything an education center needs, from attendance to the parent’s message and the center’s website, in both plans and with no per-student fees.'),
+        // Phase 11: «التعلّم» is listed here, so the lead names its plan instead of «في كلتا الباقتين» (docs/PHASE11-PLAN.md)
+        l('كل ما يحتاجه المركز التعليمي، من لوحة المتابعة والمجموعات والحضور حتى رسالة ولي الأمر وموقع المركز، دون رسوم على عدد الطلاب. و«التعلّم» في «باقة التعلّم».',
+          'Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
       group('featuresnew', l('الجديد', 'New'), [
@@ -606,11 +749,22 @@ const overview: SeedPage = {
           ['دخول برقم المحمول لمتابعة الحضور والدرجات.', 'Sign in with a mobile number to follow attendance and marks.'], true),
       ], 'white', 2),
       group('featuresdaily', l('العمل اليومي', 'Day to day'), [
+        card('layout-dashboard', 'dashboard', ['لوحة المتابعة', 'Dashboard'], ['مؤشرات اليوم وحصصه والمتأخرون، وإشعارات فورية.', 'Today’s figures, sessions and overdue students, with live notifications.']),
         card('clipboard-check', 'attendance', ['الحضور والحضور الذاتي', 'Attendance and self check-in'], ['كشف لكل حصة، ومسح البطاقة عند الباب.', 'A register for every session, and card scans at the door.']),
         card('scan-line', 'reception', ['شاشة الاستقبال والإيصالات', 'Reception screen and receipts'], ['بحث وتحصيل وطباعة إيصال حراري في ثوانٍ.', 'Find, collect and print a thermal receipt in seconds.']),
         card('banknote', 'payments', ['المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'],
           ['خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا.', 'Flexible plans, with credit and overdue amounts always up to date.']),
-      ], 'paper'),
+      ], 'paper', 2),
+      // Phase 11: the groups with their sessions and master data, the student record, and the imports and lists
+      group('featuresorg', l('المجموعات والطلاب', 'Groups and students'), [
+        card('calendar-days', 'groups-schedules', ['المجموعات والمواعيد', 'Groups and schedules'],
+          ['مواعيد أسبوعية وحصص تُنشأ وحدها، والمدرسون والمواد والصفوف والقاعات.', 'Weekly schedules and sessions created on their own, with teachers, subjects, grades and rooms.']),
+        card('users', 'students', ['الطلاب', 'Students'],
+          ['صفحة لكل طالب بولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته.', 'A page for every student with their guardian, groups, attendance, marks and payments.']),
+        card('file-spreadsheet', 'import-export', ['الاستيراد والتصدير', 'Import and export'],
+          ['انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة.',
+            'Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list.']),
+      ], 'white'),
       // Phase 10: «التعلّم» (the Learning plan only, as its card says) beside the tadreb.live connection, two by two
       group('featuresfamilies', l('الطلاب وأولياء الأمور', 'Students and parents'), [
         card('graduation-cap', 'marks', ['الدرجات ونتائج واتساب', 'Marks and WhatsApp results'], ['تسميع وواجب واختبارات، ورابط نتائج لكل طالب.', 'Recitation, homework and exams, with a results link for every student.']),
@@ -620,23 +774,25 @@ const overview: SeedPage = {
             'In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account.'], true),
         card('book-open', 'lms', ['المنصة التعليمية', 'Learning platform'],
           ['اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد.', 'Automatic enrollment in the month’s course on tadreb.live once it is paid.']),
-      ], 'white', 2),
+      ], 'paper', 2),
+      // Phase 11: the roles card carries the home bento's former roles tile text (the M1.1 mock's), the bento having
+      // given its place to the dashboard and the groups
       group('featuresadmin', l('الإدارة', 'Running the center'), [
-        card('shield-check', 'roles', ['الأدوار والصلاحيات', 'Roles and permissions'], ['لكل مستخدم ما يحتاجه فقط.', 'Every user gets exactly what they need.']),
-        card('file-spreadsheet', 'import-export', ['الاستيراد والتصدير', 'Import and export'], ['انقل بياناتك من إكسل، وصدّر أي قائمة.', 'Bring your data from Excel and export any list.']),
+        card('shield-check', 'roles', ['الأدوار والصلاحيات', 'Roles and permissions'],
+          ['لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ.', 'Every user gets a role. Teachers see their own groups and their students’ marks, never the money.']),
         card('globe', 'center-address', ['رابط خاص لكل مركز', 'An address for every center'],
           ['رابط وقاعدة بيانات مستقلة، ونطاق خاص إن أردت.', 'Its own address and database, and your own domain if you want one.']),
-      ], 'paper'),
+      ], 'white', 2),
       group('featuressoon', l('قريبًا', 'Coming soon'), [
         card('monitor', 'desktop', ['تطبيق سطح المكتب', 'Desktop app'], ['نافذة مستقلة لنظامك على الكمبيوتر.', 'Your system in its own window on a computer.']),
-      ], 'white'),
+      ], 'paper'),
       section('featurescta', 'cta-band', 'contrast', ctaBand(l('جرّب ECMS Pro في مركزك', 'Try ECMS Pro at your center'), FEATURE_CTA_LEAD())),
     ],
     seo: seo(
       'مزايا نظام إدارة المراكز التعليمية',
-      'حضور وغياب الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، في كلتا الباقتين.',
+      'المجموعات والحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، و«التعلّم» في باقة التعلّم.',
       'Features for running an education center',
-      'Card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website and a parent portal, in both plans.',
+      'Groups, card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website, a parent portal, and Learning in its plan.',
     ),
   },
 };

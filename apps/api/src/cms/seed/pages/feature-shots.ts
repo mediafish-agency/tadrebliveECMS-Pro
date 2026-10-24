@@ -43,6 +43,8 @@ export interface HowStep {
 export interface FeatureShots {
   subtitle: Pair;
   rows: ShotRow[];
+  /** Phase 11: a second section of screens after «من داخل النظام», for a page with more than its eight rows */
+  tools?: { title: Pair; subtitle: Pair; rows: ShotRow[] };
   how?: { guide: Pair; href: string; steps: HowStep[] };
 }
 
@@ -93,6 +95,12 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         text: ['عشر بطاقات على ورقة A4 بعلامات القص، أو بطاقة في كل صفحة لطابعة بطاقات PVC. على كل بطاقة شعار المركز واسم الطالب وكوده وصفه، ورمز QR ورمز شريطي.',
           'Ten cards on an A4 sheet with crop marks, or one card per page for a PVC card printer. Each card has the center’s logo, the student’s name, code and grade, a QR code and a barcode.'],
       },
+      {
+        shot: 'feat.attendance.log', device: 'desk', path: A('/m/attendance'),
+        title: ['سجل الحضور', 'The attendance log'],
+        text: ['كل تسجيل حضور بتاريخه ومجموعته وطالبه وحالته، هنا بتصفية «هذا الأسبوع»، مع التجميع والتصدير.',
+          'Every attendance record with its date, group, student and status, here filtered on “This week”, with grouping and export.'],
+      },
     ],
     how: {
       guide: ['تسجيل الحضور من كشف الحصة', 'Take attendance on the session register'], href: '/help/attendance/take-attendance',
@@ -139,6 +147,23 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         title: ['أو من صفحة الطالب', 'Or from the student’s page'],
         text: ['«تحصيل دفعة» من صفحة الطالب، ويعرض النظام كيف سيُوزَّع المبلغ على المستحقات قبل الحفظ، وتُسجَّل أي زيادة رصيدًا للطالب.',
           '“Receive payment” on the student’s page: before saving you see how the amount is applied to the dues, and anything extra becomes the student’s credit.'],
+      },
+      {
+        shot: 'feat.reception.attendance', device: 'desk', path: '/pos',
+        title: ['تبويب «الحضور»', 'The “Attendance” tab'],
+        text: ['حصة الطالب اليوم ووقت حضوره، و«تغيير إلى متأخر»، و«حصة مجموعة أخرى» لإضافته إلى حصة غير حصته.',
+          'The student’s session today and their check-in time, “Change to late”, and “Another group’s session” to add them to a session other than their own.'],
+      },
+      {
+        shot: 'feat.reception.marks', device: 'desk', path: '/pos',
+        title: ['تبويب «التسميع والواجب»', 'The “Recitation & homework” tab'],
+        text: ['درجتا التسميع والواجب من الدرجة العظمى لحصة اليوم، ثم «حفظ».', 'Today’s recitation and homework marks out of their maximum, then “Save”.'],
+      },
+      {
+        shot: 'feat.reception.exams', device: 'desk', path: '/pos',
+        title: ['تبويب «الاختبارات»', 'The “Exams” tab'],
+        text: ['اختبارات مجموعات الطالب الأخيرة بدرجته في كل منها، و«غائب» وملاحظة، و«النتائج منشورة» لما نُشرت نتيجته.',
+          'The recent exams of the student’s groups with their score in each, “Absent” and a note, and “Results published” where the results are out.'],
       },
     ],
     how: {
@@ -462,6 +487,12 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         text: ['من تبويب «البوابة» في صفحة الطالب ترى الأرقام المسموح لها، وترسل رابط دخول صالحًا 24 ساعة ولمرة واحدة.',
           'On the student page’s “Portal” tab you see the numbers allowed in, and send a sign-in link valid for 24 hours and one use.'],
       },
+      {
+        shot: 'feat.portal.learning-tab', device: 'phone',
+        title: ['«التعلّم» على هاتف ولي الأمر', '“Learning” on a parent’s phone'],
+        text: ['في «باقة التعلّم»: تقدّم الابن في كل مقرر بعدد الدروس المكتملة وآخر نشاط، ونتائج اختباراته الإلكترونية.',
+          'In the Learning plan: the child’s progress in each course, with the lessons completed and the last activity, and their online quiz results.'],
+      },
     ],
     how: {
       guide: ['تفعيل بوابة الطلاب وأولياء الأمور', 'Turn on the student and guardian portal'], href: '/help/portal/portal',
@@ -539,6 +570,12 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         text: ['حصصه وطلابه ونسبة حضورهم، وقائمة جانبية مختصرة، دون أي مبلغ.',
           'Their sessions, their students and the attendance rate, with a short side menu and no amounts.'],
       },
+      {
+        shot: 'feat.roles.special', device: 'desk', path: A('/settings/center/roles'),
+        title: ['الصلاحيات الخاصة', 'Special permissions'],
+        text: ['صلاحيات دور السكرتير الخاصة، ومنها الموقع الإلكتروني والبوابة وواتساب للأعمال ومحادثات واتساب والتعلّم.',
+          'The secretary role’s special permissions, among them the website, the portal, WhatsApp Business, WhatsApp chats and learning.'],
+      },
     ],
     how: {
       guide: ['المستخدمون والأدوار والصلاحيات', 'Users, roles and permissions'], href: '/help/admin/users-and-roles',
@@ -586,6 +623,18 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         title: ['القائمة على الهاتف', 'The list on a phone'],
         text: ['القائمة نفسها على الهاتف، مع البحث والتصفية.', 'The same list on a phone, with search and filters.'],
       },
+      {
+        shot: 'feat.import-export.filters', device: 'desk', path: A('/m/student'),
+        title: ['التصفية والتجميع والمفضلة', 'Filters, group by and favorites'],
+        text: ['تصفية جاهزة مثل «متأخر في السداد» أو مخصصة، والتجميع حسب الصف أو الحالة أو غيرهما، و«حفظ البحث الحالي» في المفضلة.',
+          'Ready-made filters such as “Overdue”, or custom ones, grouping by grade, status and more, and “Save current search” to your favorites.'],
+      },
+      {
+        shot: 'feat.import-export.groups', device: 'desk', path: A('/m/group/import'),
+        title: ['استيراد المجموعات أيضًا', 'Groups import too'],
+        text: ['الخطوات الأربع نفسها للمجموعات واشتراكات الطلاب فيها وخطط الدفع والمدرسين والمواد والصفوف والقاعات، ولكل منها نموذج إكسل جاهز.',
+          'The same four steps for groups, enrollments, payment plans, teachers, subjects, grades and rooms, each with its own ready Excel template.'],
+      },
     ],
     how: {
       guide: ['استيراد الطلاب من ملف إكسل', 'Import students from Excel'], href: '/help/getting-started/import-students',
@@ -608,7 +657,7 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
 
   // Phase 10: «التعلّم» (docs/LEARNING.md §8.3; the approved claims of docs/design/copy/learning/claims.md, the P2 lines
   // verbatim, backed by docs/LEARNING.md §6) — the showcase's course, quizzes and lectures (e2e/showcase/shots/learning.ts).
-  // No `how` tour: «التعلّم» has no numbered help steps with pictures.
+  // No `how` tour yet: «التعلّم»'s help articles get their numbered pictures in Phase 11 (W2).
   learning: {
     subtitle: ['المقرر بوحداته ودروسه، والدرس النصي بمعادلاته، والاختبارات، ودروس الفيديو المحمي، وما يراه الطالب في بوابة المركز، كما تظهر في ECMS Pro.',
       'A course with its units and lessons, a text lesson with its formulas, the quizzes, protected video lessons and what the student sees in the center’s portal, as they look in ECMS Pro.'],
@@ -666,6 +715,63 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
           `The learning storage used shows on the “Center subscription” page: ${LEARNING_COPY_FACTS.storage.en} in the Learning plan, raised by packs of “${LEARNING_COPY_FACTS.packName.en}”.`],
       },
     ],
+    // Phase 11 (W1): the staff tools — the question types and the bank, the quiz on paper, item analysis, attempts and
+    // grading, the PIN slips, the settings (e2e/showcase/shots/features-b.ts)
+    tools: {
+      title: ['أدوات المدرس', 'The teacher’s tools'],
+      subtitle: ['بنك الأسئلة بأنواعه، والاختبار على الورق، وتحليل الأسئلة، والمحاولات والتصحيح، وبطاقات الدخول، وإعدادات التعلّم، كما تظهر في ECMS Pro.',
+        'The question bank and its types, the quiz on paper, item analysis, attempts and grading, the sign-in slips and the learning settings, as they look in ECMS Pro.'],
+      rows: [
+        {
+          shot: 'feat.learning.question-types', device: 'desk', path: A('/learning/bank/questions/new'),
+          title: ['تسعة أنواع من الأسئلة', 'Nine question types'],
+          text: ['سؤال جديد في بنك الأسئلة: اختر نوعه، ولكل نوع وصف قصير، ثم اكتب نصه بالأدوات نفسها التي في الدروس: المعادلات والرموز والصور والرسوم.',
+            'A new question in the bank: pick its type, each with a short description, then write its text with the same tools as in lessons: equations, symbols, pictures and diagrams.'],
+        },
+        {
+          shot: 'feat.learning.bank', device: 'desk', path: A('/learning/bank'),
+          title: ['بنك الأسئلة', 'The question bank'],
+          text: ['كل سؤال بنوعه وصعوبته ونسخته وعدد الاختبارات التي يُستخدم فيها، مع البحث والتصفية، و«استيراد من Word» و«استيراد من Excel» و«تصدير إلى Excel».',
+            'Every question with its type, difficulty, version and the number of quizzes it is used in, with search and filters, “Import from Word”, “Import from Excel” and “Export to Excel”.'],
+        },
+        {
+          shot: 'feat.learning.print', device: 'desk', path: '/print/learning/quiz/2',
+          title: ['الاختبار على الورق', 'The quiz on paper'],
+          text: ['«نموذج A» أو «نموذج B» بشعار المركز وزمن الاختبار ودرجة كل سؤال، ومعه «مفتاح الإجابة» و«ورقة الإجابة» إن أردت.',
+            '“Form A” or “Form B” with the center’s logo, the quiz’s time and each question’s points, with the “Answer key” and the “Answer sheet” if you want them.'],
+        },
+        {
+          shot: 'feat.learning.answer-sheet', device: 'desk', path: '/print/learning/quiz/2',
+          title: ['ورقة الإجابة', 'The answer sheet'],
+          text: ['دائرة لكل اختيار يظللها الطالب، وخانتا اسمه وكوده، والأسئلة المكتوبة يُجاب عنها في ورقة الأسئلة.',
+            'A bubble for each choice for the student to fill in, boxes for their name and code, and the written questions answered on the question paper.'],
+        },
+        {
+          shot: 'feat.learning.analysis', device: 'desk', path: A('/learning/quizzes/1/analysis'),
+          title: ['تحليل الأسئلة', 'Item analysis'],
+          text: ['لكل سؤال نسبة الإجابة الصحيحة ومعامل التمييز وتوزيع الاختيارات، وتنبيهات مثل «صعب جدًا»، وتنبيه بأن النتائج تقريبية حين تقل المحاولات عن 30.',
+            'Each question’s share of correct answers, discrimination and how the choices were picked, flags such as “Too hard”, and a note that the results are approximate under 30 attempts.'],
+        },
+        {
+          shot: 'feat.learning.attempts', device: 'desk', path: A('/learning/quizzes/1/attempts'),
+          title: ['المحاولات والتصحيح', 'Attempts and grading'],
+          text: ['كل محاولة بدرجتها ومؤشراتها، وإجابات الطالب سؤالًا سؤالًا مع «تعديل الدرجة»، و«إعادة التصحيح» و«تصدير إلى Excel».',
+            'Every attempt with its score and signals, the student’s answers question by question with “Change the score”, and “Regrade” and “Export to Excel”.'],
+        },
+        {
+          shot: 'feat.learning.pin-slips', device: 'desk', path: '/print/learning/credentials',
+          title: ['بطاقات الدخول', 'Sign-in slips'],
+          text: ['لكل طالب بطاقة باسم المركز واسمه وكوده ورقمه السري، ورمز QR يفتح صفحة الدخول دون الرقم السري.',
+            'A slip for each student with the center’s name, their name, code and PIN, and a QR code that opens the sign-in page without the PIN.'],
+        },
+        {
+          shot: 'feat.learning.settings', device: 'desk', path: A('/learning/settings'),
+          title: ['إعدادات التعلّم', 'Learning settings'],
+          text: ['كيف يدخل الطالب بنفسه، وهل يفتح ولي الأمر الدروس، وحالات الطلاب التي تبقى لها الإتاحة، وتسجيل نتائج الاختبارات الإلكترونية في «الاختبارات».',
+            'How students sign in themselves, whether guardians open lessons, which student statuses keep access, and recording online quiz results in “Exams”.'],
+        },
+      ],
+    },
   },
 
   'center-address': {
@@ -677,6 +783,214 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         text: ['رابط المركز الخاص على ecms.tadreb.live، وإضافة نطاقك والتحقق منه بسجلَّي DNS اللذين يظهران لك.',
           'The center’s own address on ecms.tadreb.live, and adding your domain and verifying it with the two DNS records shown to you.'],
       },
+      {
+        shot: 'feat.center-address.dns', device: 'desk', path: A('/settings/center/domain'),
+        title: ['سجلات DNS جاهزة للنسخ', 'DNS records ready to copy'],
+        text: ['نطاق بانتظار التحقق: سجل TXT يثبت ملكيتك، وسجل CNAME يوجّه النطاق إلى رابط المركز، ولكل قيمة زر نسخ، ثم «تحقق».',
+          'A domain waiting to be verified: a TXT record that proves it is yours and a CNAME record that points it to the center address, each value with a copy button, then “Verify”.'],
+      },
     ],
+    // Phase 11: help 31 «center-domain» (W2's article; its pictures `help.center-domain.step<n>` come with it)
+    how: {
+      guide: ['رابط المركز والنطاق الخاص', 'The center address and a custom domain'], href: '/help/website/center-domain',
+      steps: [
+        { shot: 'help.center-domain.step1', path: A('/settings/center/domain'), label: ['1. أضف النطاق', '1. Add the domain'],
+          title: ['«إعدادات المركز» ← «النطاق»', '“Center settings” → “Domain”'],
+          text: ['رابط مركزك ثابت، وتضيف نطاقك الخاص تحته.', 'Your center address is fixed, and you add your own domain under it.'] },
+        { shot: 'help.center-domain.step2', path: A('/settings/center/domain'), label: ['2. سجلات DNS', '2. DNS records'],
+          title: ['سجل TXT وسجل CNAME', 'A TXT and a CNAME record'],
+          text: ['أنشئهما في لوحة تحكم النطاق كما يظهران لك.', 'Create them in your domain’s control panel as they are shown to you.'] },
+        { shot: 'help.center-domain.step3', path: A('/settings/center/domain'), label: ['3. التحقق', '3. Verify'],
+          title: ['«تحقق»', '“Verify”'],
+          text: ['بعد ضبط السجلات، وقد يستغرق ذلك حتى ساعة.', 'Once the records are set; it can take up to an hour.'] },
+      ],
+    },
+  },
+  // Phase 11 (W1): the new pages' screens (e2e/showcase/shots/features-b.ts) and their help guides' tours (17, 19, 02)
+  dashboard: {
+    subtitle: ['الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك في خمس خطوات»، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro.',
+      'The home page on a computer and a phone, the five-step start list, notifications and announcements, and what a teacher sees, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.dashboard.home', device: 'desk', path: A(''), clip: 'clip.dashboard',
+        title: ['صورة مركزك اليوم', 'Your center today'],
+        text: ['المؤشرات في أعلى الصفحة، ثم حصص اليوم بحالاتها وعدد الحاضرين في كل حصة، وأكثر الطلاب تأخرًا في السداد. ومن الحصة الجارية الآن إلى كشفها بضغطة.',
+          'The figures at the top, then today’s sessions with their status and how many are present in each, and the students most behind on fees. From the session running now to its register in one click.'],
+        bullets: [
+          ['«تسجيل الحضور» بجوار كل حصة.', '“Take attendance” beside every session.'],
+          ['«تحصيل» بجوار كل طالب متأخر في السداد.', '“Collect” beside every student behind on fees.'],
+        ],
+      },
+      {
+        shot: 'help.create-your-center.step4', device: 'desk', path: A(''),
+        title: ['ابدأ مركزك في خمس خطوات', 'Start your center in five steps'],
+        text: ['على الصفحة الرئيسية لمركز جديد: الشعار، والطلاب، والمجموعة وحصصها، والبطاقات، وأول حضور. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها.',
+          'On a new center’s home page: the logo, the students, a group and its sessions, the cards and the first attendance. Each step ticks itself once the system finds its data.'],
+      },
+      {
+        shot: 'feat.dashboard.bell', device: 'desk', path: A(''),
+        title: ['الإشعارات لحظة وقوعها', 'Notifications as they happen'],
+        text: ['جرس الإشعارات بعدد غير المقروءة: ملخص الغائبين بعد الحصة، وطلبات الالتحاق الجديدة، وما يخص اشتراك المركز، مع «تحديد الكل كمقروء» و«عرض كل الإشعارات».',
+          'The bell with the unread count: the absence summary after a session, new website inquiries and news about the center’s subscription, with “Mark all as read” and “View all notifications”.'],
+      },
+      {
+        shot: 'feat.dashboard.announcements', device: 'desk', path: A('/settings/center/announcements'),
+        title: ['إعلان إلى فريقك', 'An announcement to your team'],
+        text: ['عنوان ونص، ثم «كل المستخدمين» أو «أدوار محددة»، و«إرسال». وتحت النموذج الإعلانات السابقة بمرسلها وعدد من قرأها.',
+          'A title and a message, then “All users” or “Selected roles”, and “Send”. Under the form, the earlier announcements with their sender and how many read them.'],
+      },
+      {
+        shot: 'feat.roles.teacher-view', device: 'desk', path: A(''),
+        title: ['الصفحة الرئيسية للمدرس', 'A teacher’s home page'],
+        text: ['حصص مجموعاته ومؤشراتها فقط، وقائمة جانبية مختصرة، دون أي مبلغ.', 'Only their own groups’ sessions and figures, a short side menu, and no amounts.'],
+      },
+      {
+        shot: 'feat.dashboard.home', device: 'phone',
+        title: ['من الهاتف', 'On a phone'],
+        text: ['الصفحة الرئيسية نفسها على الهاتف، بمؤشراتها وحصص اليوم.', 'The same home page on a phone, with its figures and today’s sessions.'],
+      },
+    ],
+    how: {
+      guide: ['الصفحة الرئيسية ومؤشراتها', 'The home page and its figures'], href: '/help/getting-started/dashboard',
+      steps: [
+        { shot: 'help.dashboard.step1', path: A(''), label: ['1. المؤشرات', '1. The figures'],
+          title: ['الطلاب والحصص والحضور والتحصيل', 'Students, sessions, attendance, collections'],
+          text: ['الطلاب المستمرون، وحصص اليوم، ونسبة الحضور في آخر 7 أيام، وصافي المحصَّل هذا الشهر، والمتأخرات.',
+            'Active students, today’s sessions, the attendance rate over the last 7 days, net collected this month, and the overdue amount.'] },
+        { shot: 'help.dashboard.step2', path: A(''), label: ['2. حصص اليوم', '2. Today’s sessions'],
+          title: ['انتهت، جارية الآن، قادمة', 'Finished, live now, upcoming'],
+          text: ['لكل حصة عدد الحاضرين من المشتركين وزر «تسجيل الحضور».', 'Each session with how many of those enrolled are present, and a “Take attendance” button.'] },
+        { shot: 'help.dashboard.step3', path: A(''), label: ['3. المتأخرون', '3. Overdue students'],
+          title: ['أكثر الطلاب تأخرًا في السداد', 'The students most behind on fees'],
+          text: ['بالمبلغ المتأخر ورقم المحمول والكود، وزر «تحصيل» بجوار كل طالب.', 'With the overdue amount, mobile number and code, and a “Collect” button beside each.'] },
+        { shot: 'help.dashboard.step4', path: A(''), label: ['4. الاختصارات', '4. The shortcuts'],
+          title: ['أكثر الأعمال تكرارًا بضغطة', 'The most frequent tasks in one tap'],
+          text: ['«تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور».', '“Collect”, “New student”, “Import students” and “Take attendance”.'] },
+      ],
+    },
+  },
+
+  'groups-schedules': {
+    subtitle: ['قائمة المجموعات، وصفحة المجموعة ومواعيدها الأسبوعية، والحصص، والمدرسون والصفوف الدراسية، كما تظهر في ECMS Pro.',
+      'The groups list, a group’s page and weekly schedule, the sessions, the teachers and the grades, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.groups-schedules.list', device: 'desk', path: A('/m/group'),
+        title: ['كل المجموعات في قائمة', 'Every group in one list'],
+        text: ['كل مجموعة بكودها واسمها ومادتها ومدرسها وصفها وعدد المشتركين فيها وقيمتها وحالتها، مع البحث والتصفية، ومنها «بها أماكن متاحة» و«مجموعاتي».',
+          'Each group with its code, name, subject, teacher, grade, enrolled students, fee and status, with search and filters such as “Has seats” and “My groups”.'],
+      },
+      {
+        shot: 'feat.groups-schedules.group', device: 'desk', path: A('/m/group/3'),
+        title: ['صفحة المجموعة', 'A group’s page'],
+        text: ['الأماكن المشغولة من السعة، و«توليد الحصص» و«تسجيل طلاب» و«طباعة بطاقات الطلاب»، ثم بيانات المجموعة، وتحتها تبويبات الطلاب المشتركين والحصص القادمة والاختبارات.',
+          'The seats taken out of the capacity, “Generate sessions”, “Enroll students” and “Print student cards”, then the group’s details, with the enrolled students, upcoming sessions and exams tabs below.'],
+      },
+      {
+        shot: 'feat.groups-schedules.schedule', device: 'desk', path: A('/m/group/3'),
+        title: ['مواعيد المجموعة الأسبوعية', 'The group’s weekly schedule'],
+        text: ['لكل موعد يومه ووقت بدايته ونهايته ومدته، وفوقها المواعيد كلها في سطر واحد، ثم تاريخ البداية وخطة الدفع.',
+          'Each slot with its day, start and end time and length, all of them summed up in one line above, then the start date and the payment plan.'],
+      },
+      {
+        shot: 'feat.groups-schedules.sessions', device: 'desk', path: A('/m/session'),
+        title: ['الحصص', 'Sessions'],
+        text: ['كل حصة بمجموعتها وتاريخها ووقتها وحالتها ورقمها وعنوان درسها وعدد الحاضرين والغائبين، والحصة الملغاة ظاهرة بحالتها.',
+          'Every session with its group, date, time, status, lesson number and title and its present and absent counts; a cancelled session shows as such.'],
+      },
+      {
+        shot: 'feat.groups-schedules.teachers', device: 'desk', path: A('/m/teacher'),
+        title: ['المدرسون', 'Teachers'],
+        text: ['المدرسون بأكوادهم وألقابهم ورقم المحمول، وتستوردهم من إكسل أو تضيفهم من «جديد».',
+          'The teachers with their codes, titles and mobile numbers, imported from Excel or added with “New”.'],
+      },
+      {
+        shot: 'feat.groups-schedules.grades', device: 'desk', path: A('/m/grade'),
+        title: ['الصفوف الدراسية', 'Grades'],
+        text: ['الصفوف من رياض الأطفال إلى الثالث الثانوي، ولكل صف اسمه المختصر ومرحلته.',
+          'The grades from kindergarten to Secondary 3, each with its short name and stage.'],
+      },
+      {
+        shot: 'feat.groups-schedules.list', device: 'phone',
+        title: ['من الهاتف', 'On a phone'],
+        text: ['قائمة المجموعات على الهاتف، بقيمة كل مجموعة وحالتها.', 'The groups list on a phone, with each group’s fee and status.'],
+      },
+    ],
+    how: {
+      guide: ['إعداد المجموعات والمواعيد', 'Set up groups and schedules'], href: '/help/getting-started/groups-and-schedules',
+      steps: [
+        { shot: 'help.groups-and-schedules.step1', path: A('/m/group'), label: ['1. أنشئ المجموعة', '1. Create the group'],
+          title: ['«جديد» في قائمة المجموعات', '“New” on the groups list'],
+          text: ['ثم الاسم والمادة والمدرس والصف والسعة، والقاعة إن أردت.', 'Then its name, subject, teacher, grade and capacity, and the room if you like.'] },
+        { shot: 'help.groups-and-schedules.step2', path: A('/m/group/new'), label: ['2. المواعيد', '2. The schedule'],
+          title: ['يوم ووقت لكل موعد', 'A day and a time for every slot'],
+          text: ['ثم تاريخ البداية وخطة الدفع، واحفظ: تُنشأ حصص المجموعة النشطة تلقائيًا.', 'Then the start date and the payment plan, and save: an active group’s sessions are created automatically.'] },
+        { shot: 'help.groups-and-schedules.step3', path: A('/m/group/3'), label: ['3 و4. الطلاب والحصص', '3–4. Students and sessions'],
+          title: ['«تسجيل طلاب» و«توليد الحصص»', '“Enroll students” and “Generate sessions”'],
+          text: ['وبجوارهما الأماكن المشغولة من السعة.', 'Beside them, the seats taken out of the capacity.'] },
+        { shot: 'help.groups-and-schedules.step5', path: A('/m/group/3'), label: ['4. الحصص القادمة', '4. Upcoming sessions'],
+          title: ['حصص المجموعة بعد التوليد', 'The group’s sessions, once generated'],
+          text: ['كل حصة بتاريخها ووقتها وحالتها، وتظهر في «تسجيل الحضور» يوم موعدها.', 'Each with its date, time and status, and under “Take attendance” on its day.'] },
+      ],
+    },
+  },
+
+  students: {
+    subtitle: ['صفحة الطالب وتبويباتها على الكمبيوتر والهاتف، كما تظهر في ECMS Pro.', 'The student page and its tabs on a computer and a phone, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.students.profile', device: 'desk', path: A('/m/student/3'),
+        title: ['صفحة الطالب', 'The student page'],
+        text: ['الكود والحالة وعدد المجموعات ونسبة الحضور والمستحق في الرأس، ثم التبويبات، وأولها «البيانات الأساسية» بالاسم ورقم المحمول والصف والشعبة والمدرسة.',
+          'The code, status, number of groups, attendance rate and amount due at the top, then the tabs, starting with Basic info: name, mobile, grade, track and school.'],
+      },
+      {
+        shot: 'feat.students.guardian', device: 'desk', path: A('/m/student/3'),
+        title: ['ولي الأمر', 'The guardian'],
+        text: ['اسم ولي الأمر ورقم محموله وصلة القرابة، وإلى رقمه تُرسل رسائل الغياب والمستحقات.', 'The guardian’s name, mobile number and relation; absence and dues messages go to that number.'],
+      },
+      {
+        shot: 'feat.students.groups', device: 'desk', path: A('/m/student/3'),
+        title: ['مجموعات الطالب', 'The student’s groups'],
+        text: ['كل اشتراك بمجموعته ومدرسه وحالته وتاريخ بدايته، و«إضافة إلى مجموعة».', 'Each enrollment with its group, teacher, status and start date, and “Add to a group”.'],
+      },
+      {
+        shot: 'feat.students.attendance', device: 'desk', path: A('/m/student/3'),
+        title: ['حضور الطالب', 'The student’s attendance'],
+        text: ['عدد كل حالة ونسبة الحضور، ثم كل حصة بتاريخها ومجموعتها وحالتها.', 'Each status counted and the attendance rate, then every session with its date, group and status.'],
+      },
+      {
+        shot: 'feat.students.marks', device: 'desk', path: A('/m/student/3'),
+        title: ['درجات الطالب', 'The student’s marks'],
+        text: ['نتائج كل مادة والاختبارات، و«رابط النتائج» الخاص بالطالب.', 'The results of each subject, the exams, and the student’s own results link.'],
+      },
+      {
+        shot: 'feat.payments.student', device: 'desk', path: A('/m/student/3'),
+        title: ['خطة الدفع والمدفوعات', 'Plan & payments'],
+        text: ['المستحق حتى اليوم والمتأخرات والرصيد، وخطة الدفع والأقساط بحالاتها وسجل المدفوعات.', 'Due until today, overdue and credit, the payment plan, the installments with their status and the payment history.'],
+      },
+      {
+        shot: 'feat.students.profile', device: 'phone',
+        title: ['من الهاتف', 'On a phone'],
+        text: ['صفحة الطالب نفسها على الهاتف.', 'The same student page on a phone.'],
+      },
+    ],
+    how: {
+      guide: ['استيراد الطلاب من ملف إكسل', 'Import students from Excel'], href: '/help/getting-started/import-students',
+      steps: [
+        { shot: 'help.import-students.step1', path: A('/m/student/import'), label: ['1. رفع الملف', '1. Upload'],
+          title: ['اسحب الملف أو اختره', 'Drop the file or choose it'],
+          text: ['ملف إكسل أو CSV حتى 5 ميجابايت و10,000 صف، أو نزّل النموذج الجاهز أولًا.', 'An Excel or CSV file of up to 5 MB and 10,000 rows, or download the ready template first.'] },
+        { shot: 'help.import-students.step2', path: A('/m/student/import'), label: ['2. ربط الأعمدة', '2. Map columns'],
+          title: ['عمود في الملف ← حقل في النظام', 'A column in the file → a field in the app'],
+          text: ['يربط النظام الأعمدة المعروفة تلقائيًا، ويقترح ربطًا لغيرها.', 'Known columns are mapped automatically, and the others get a suggestion.'] },
+        { shot: 'help.import-students.step3', path: A('/m/student/import'), label: ['3. المراجعة', '3. Review'],
+          title: ['الصفوف السليمة والأخطاء', 'Valid rows and errors'],
+          text: ['ونزّل الأخطاء في ملف إكسل لتصحيحها.', 'Download the errors as an Excel file to fix them.'] },
+        { shot: 'help.import-students.step4', path: A('/m/student/import'), label: ['4. الانتهاء', '4. Done'],
+          title: ['تم الاستيراد', 'The import is done'],
+          text: ['ترى ما أُضيف وما حُدِّث وما تُخطّي.', 'You see what was added, updated and skipped.'] },
+      ],
+    },
   },
 };

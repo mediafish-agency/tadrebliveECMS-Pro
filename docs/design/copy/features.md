@@ -17,9 +17,10 @@ below are printed from the seed, so they stay in step).
 | Key | AR | EN |
 |---|---|---|
 | h1 | كل مزايا ECMS Pro | Every ECMS Pro feature |
-| lead | كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في كلتا الباقتين ودون رسوم على عدد الطلاب. | Everything an education center needs, from attendance to the parent’s message and the center’s website, in both plans and with no per-student fees. |
+| lead | كل ما يحتاجه المركز التعليمي، من لوحة المتابعة والمجموعات والحضور حتى رسالة ولي الأمر وموقع المركز، دون رسوم على عدد الطلاب. و«التعلّم» في «باقة التعلّم». | Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan. |
 | group.new | الجديد | New |
 | group.daily | العمل اليومي | Day to day |
+| group.org | المجموعات والطلاب | Groups and students |
 | group.families | الطلاب وأولياء الأمور | Students and parents |
 | group.admin | الإدارة | Running the center |
 | group.soon | قريبًا | Coming soon |
@@ -31,20 +32,27 @@ below are printed from the seed, so they stay in step).
 | new | `whatsapp-chat` | محادثات واتساب «جديد» — ردود أولياء الأمور في صندوق واحد لفريقك. | WhatsApp chats (new) — Parents’ replies in one inbox for your team. |
 | new | `center-website` | موقع المركز «جديد» — موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات ونموذج تسجيل. | Center website (new) — A public site you edit yourself, with group schedules and a sign-up form. |
 | new | `portal` | بوابة الطلاب وأولياء الأمور «جديد» — دخول برقم المحمول لمتابعة الحضور والدرجات. | Student and guardian portal (new) — Sign in with a mobile number to follow attendance and marks. |
+| daily | `dashboard` | لوحة المتابعة — مؤشرات اليوم وحصصه والمتأخرون، وإشعارات فورية. | Dashboard — Today’s figures, sessions and overdue students, with live notifications. |
 | daily | `attendance` | الحضور والحضور الذاتي — كشف لكل حصة، ومسح البطاقة عند الباب. | Attendance and self check-in — A register for every session, and card scans at the door. |
 | daily | `reception` | شاشة الاستقبال والإيصالات — بحث وتحصيل وطباعة إيصال حراري في ثوانٍ. | Reception screen and receipts — Find, collect and print a thermal receipt in seconds. |
 | daily | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
+| org | `groups-schedules` | المجموعات والمواعيد — مواعيد أسبوعية وحصص تُنشأ وحدها، والمدرسون والمواد والصفوف والقاعات. | Groups and schedules — Weekly schedules and sessions created on their own, with teachers, subjects, grades and rooms. |
+| org | `students` | الطلاب — صفحة لكل طالب بولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته. | Students — A page for every student with their guardian, groups, attendance, marks and payments. |
+| org | `import-export` | الاستيراد والتصدير — انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة. | Import and export — Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list. |
 | families | `marks` | الدرجات ونتائج واتساب — تسميع وواجب واختبارات، ورابط نتائج لكل طالب. | Marks and WhatsApp results — Recitation, homework and exams, with a results link for every student. |
 | families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك. | Reminders and notifications — Ready messages for parents, live alerts for your team. |
 | families | `learning` | التعلّم الإلكتروني «جديد» — في باقة التعلّم: مقررات ودروس واختبارات إلكترونية في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. | Online learning (new) — In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account. |
 | families | `lms` | المنصة التعليمية — اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد. | Learning platform — Automatic enrollment in the month’s course on tadreb.live once it is paid. |
-| admin | `roles` | الأدوار والصلاحيات — لكل مستخدم ما يحتاجه فقط. | Roles and permissions — Every user gets exactly what they need. |
-| admin | `import-export` | الاستيراد والتصدير — انقل بياناتك من إكسل، وصدّر أي قائمة. | Import and export — Bring your data from Excel and export any list. |
+| admin | `roles` | الأدوار والصلاحيات — لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Roles and permissions — Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
 | admin | `center-address` | رابط خاص لكل مركز — رابط وقاعدة بيانات مستقلة، ونطاق خاص إن أردت. | An address for every center — Its own address and database, and your own domain if you want one. |
 | soon | `desktop` | تطبيق سطح المكتب — نافذة مستقلة لنظامك على الكمبيوتر. | Desktop app — Your system in its own window on a computer. |
 
 Phase 10: the families group shows its four cards two by two, «التعلّم» (`learning`, «باقة التعلّم» only, as its card says)
 beside the tadreb.live connection (`lms`).
+Phase 11: the lead names «التعلّم»'s plan instead of «في كلتا الباقتين» (the overview lists it); the daily group gains the
+dashboard (two by two), a new group «المجموعات والطلاب» holds the groups and schedules, the students and the import and
+export (whose card takes the home bento's former import tile text, as the roles card takes the roles tile's: both tiles
+gave their place to the dashboard and the groups), and the admin group keeps the roles and the center address (two by two).
 
 ---
 
@@ -59,6 +67,7 @@ beside the tadreb.live connection (`lms`).
 - **الحضور الذاتي عند الباب** — جهاز الحضور الذاتي يعرض «امسح بطاقتك»، فيمسح الطالب بطاقته ويُسجَّل حضوره في حصته الحالية. يبدأ التسجيل قبل الحصة بالمدة التي تحددها (30 دقيقة افتراضيًا)، ويُحتسب الطالب متأخرًا بعد عدد الدقائق الذي تختاره. ولا يعرض الجهاز أي مبالغ أو درجات؛ وإن لم تكن للطالب حصة ظهرت له رسالة «راجع الاستقبال».
 - **طالب من مجموعة أخرى** — إن حضر طالب حصة غير حصة مجموعته، أضفه إلى الكشف بحضور مجاني. ينبّهك النظام قبل الإضافة إن كانت لديه حصة في الموعد نفسه، أو كان في صف أو مادة أخرى. وإن كان للحصتين رقم الدرس نفسه، في مجموعتين للمدرس نفسه والمادة نفسها والصف نفسه، لا يُحتسب غائبًا في مجموعته.
 - **بطاقة الطالب** — اطبع بطاقات بشعار المركز واسم الطالب وكوده وصفه، مع رمز QR ورمز شريطي، على ورق A4 (10 بطاقات) أو على طابعة بطاقات PVC.
+- **سجل الحضور** — كل تسجيل حضور في المركز في قائمة واحدة: التاريخ والمجموعة والطالب والحالة، ووقت الحضور ومن سجّله ودرجتا التسميع والواجب إن أردت. صفِّها باليوم أو الأسبوع أو الشهر، أو بالغياب أو التأخير أو «حضر في مجموعة أخرى»، وجمّعها حسب المجموعة أو الطالب أو المدرس، وصدّر النتيجة إلى إكسل.
 - **FAQ:** «هل أحتاج إلى قارئ رموز؟» — لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع. / «ماذا لو سجّل جهازان الحضور في الوقت نفسه؟» — يحفظ النظام كل تعديل على حدة، ولا يكتب كشف قديم فوق حضور سُجِّل عند الباب. / «هل يعمل الكشف على الهاتف؟» — نعم. يعمل النظام في المتصفح على الكمبيوتر والهاتف، والكشف نفسه بحالاته الأربع وخانة الكود على الهاتف.
 
 **EN**
@@ -70,6 +79,7 @@ beside the tadreb.live connection (`lms`).
 - **Self check-in at the door** — The self check-in device shows “Scan your card”; the student scans it and is checked in to their current session. Check-in opens before the session by the time you set (30 minutes by default), and students count as late after the number of minutes you choose. The device never shows amounts or marks; a student with no session now is told to see the front desk.
 - **A student from another group** — When a student attends another group’s session, add them to that register as a free make-up. Before adding them, the system warns you about a clash with their own session, or a different grade or subject. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group.
 - **Student cards** — Print cards with your logo and the student’s name, code and grade, plus a QR code and a barcode, on A4 paper (10 cards a sheet) or on a PVC card printer.
+- **The attendance log** — Every attendance record of the center in one list: date, group, student and status, plus the check-in time, who recorded it and the recitation and homework marks if you want them. Filter it by day, week or month, or by absences, lateness or “Attended in another group”, group it by group, student or teacher, and export the result to Excel.
 - **FAQ:** “Do I need a scanner?” — No. You can type the code or tap the status; a scanner just makes it faster. / “What if two devices take attendance at the same time?” — Every change is saved on its own, and an old register never overwrites a check-in made at the door. / “Does the register work on a phone?” — Yes. The system runs in the browser on a computer or a phone, and the same register, with its four statuses and the code box, works on a phone.
 
 ## 2. Reception screen and receipts (`/features/reception`)
@@ -82,8 +92,8 @@ beside the tadreb.live connection (`lms`).
 - **ابحث بأي طريقة** — امسح البطاقة، أو اكتب الكود أو الاسم أو رقم المحمول أو الرقم القومي. تعمل الشاشة حتى لو كانت لغة لوحة المفاتيح عربية.
 - **حصّل في ثوانٍ** — لوحة أرقام كبيرة، ومبالغ سريعة («المستحق» و«إجمالي المفتوح»)، وطرق الدفع التي يقبلها مركزك مثل النقد وفودافون كاش وإنستاباي. ترى قبل التحصيل «الباقي بعد الدفع»، وتذهب أي زيادة إلى رصيد الطالب.
 - **إيصال حراري يُطبع فورًا** — على طابعة 80 مم أو 58 مم أو على ورق A5، دون نافذة الطباعة عند تجهيز المتصفح بوضع الطباعة الصامتة. كل إيصال مرقّم، ويحمل رمز QR يفتح نسخة الإيصال على هاتف الطالب أو ولي الأمر.
-- **ملخص اليوم** — يرى كل موظف ما حصّله اليوم بطرق الدفع، ويطبعه عند الإغلاق.
-- **أعمال الاستقبال الأخرى** — من البطاقة نفسها: تسجيل الحضور في حصة اليوم، ودرجة التسميع والواجب، ودرجات الاختبارات.
+- **ملخص اليوم** — يرى كل موظف ما حصّله اليوم بطرق الدفع، والمسترد والصافي وأرقام الإيصالات، ويطبعه عند الإغلاق ليوقّع المستلم.
+- **تبويب لكل عمل** — بعد مسح البطاقة: «تحصيل»، و«الحضور» لتسجيل حضور الطالب في حصة اليوم أو تغييره إلى متأخر أو إضافته إلى حصة مجموعة أخرى، و«التسميع والواجب» بعد تسجيل حضوره، و«الاختبارات» لدرجته في اختبارات مجموعاته خلال آخر 21 يومًا، مع «غائب» وملاحظة. ويرى كل موظف التبويبات التي تسمح بها صلاحياته. [دليل تبويبات شاشة الاستقبال](/help/reception/reception-tabs)
 - **FAQ:** «ماذا لو انقطع الاتصال أثناء التحصيل؟» — تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. / «هل يمكن إعادة طباعة إيصال؟» — نعم، من الشاشة نفسها أو من صفحة الطالب. / «هل أحتاج إلى طابعة حرارية؟» — لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.
 
 **EN**
@@ -94,8 +104,8 @@ beside the tadreb.live connection (`lms`).
 - **Find a student any way** — Scan the card, or type the code, name, mobile number or national ID. It works even when the keyboard is set to Arabic.
 - **Collect in seconds** — A large keypad, quick amounts (“Due” and “Total open”) and the payment methods your center accepts, such as cash, Vodafone Cash and InstaPay. Before you collect you see what remains after the payment, and any extra goes to the student’s credit.
 - **A thermal receipt, printed at once** — On an 80 mm or 58 mm printer or on A5 paper, with no print dialog once the browser is set up for silent printing. Every receipt is numbered and carries a QR code that opens a copy on the student’s or parent’s phone.
-- **Today’s summary** — Each staff member sees what they collected today by payment method, and prints it at closing.
-- **More at the front desk** — From the same card: check the student in to today’s session, enter recitation and homework marks, and record exam scores.
+- **Today’s summary** — Each staff member sees what they collected today by payment method, with refunds, the net and the receipt numbers, and prints it at closing for the receiver to sign.
+- **A tab for every task** — After the scan: “Collect”, “Attendance” to check the student in to today’s session, change them to late or add them to another group’s session, “Recitation & homework” once they are checked in, and “Exams” for their score in their groups’ exams of the last 21 days, with “Absent” and a note. Each staff member sees the tabs their permissions allow. [The reception screen’s tabs](/help/reception/reception-tabs)
 - **FAQ:** “What if the connection drops while collecting?” — The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. / “Can I reprint a receipt?” — Yes, from the reception screen or the student’s page. / “Do I need a thermal printer?” — No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.
 
 ## 3. Payments, installments and refunds (`/features/payments`)
@@ -246,7 +256,7 @@ beside the tadreb.live connection (`lms`).
 - **مواعيد تتحدث وحدها** — المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام، وتتحدث تلقائيًا. وتختار إظهار الرسوم، وحالة الأماكن: متاح، أو أماكن محدودة، أو مكتمل، دون أعداد.
 - **طلبات الالتحاق تصل إليك** — كل طلب من نموذج الموقع يصل إلى «طلبات الالتحاق» بحالته، فتتواصل مع صاحبه عبر واتساب، وتسجّله بضغطة «تسجيل طالب جديد بهذه البيانات».
 - **خصوصية الطلاب** — لا تظهر أسماء الطلاب ولا القاعات ولا الأعداد. ولا تُنشر صورة طالب قبل تأكيد موافقة ولي الأمر، ولا صورة مدرس دون موافقته. ولا تُحمَّل الخريطة إلا عند الضغط عليها.
-- **FAQ:** «هل يعمل الموقع على نطاقي الخاص؟» — نعم. أضف نطاقك وتحقق منه من «إعدادات المركز» ← «النطاق»، ثم اجعله النطاق الأساسي للموقع. ويبقى رابط المركز يعمل دائمًا. / «كيف يدخل فريقي إلى النظام بعد نشر الموقع؟» — من /admin على رابط مركزك، وتبقى شاشة الاستقبال والحضور الذاتي والإيصالات على روابطها. / «هل للموقع رسوم إضافية؟» — لا، الموقع مشمول في الباقة.
+- **FAQ:** «هل يعمل الموقع على نطاقي الخاص؟» — نعم. أضف نطاقك وتحقق منه من «إعدادات المركز» ← «النطاق»، ثم اجعله النطاق الأساسي للموقع. ويبقى رابط المركز يعمل دائمًا. / «كيف يدخل فريقي إلى النظام بعد نشر الموقع؟» — من /admin على رابط مركزك، وتبقى شاشة الاستقبال والحضور الذاتي والإيصالات على روابطها. / «هل يعرض الموقع مقررات «التعلّم»؟» — نعم، في «باقة التعلّم». إذا جعلت مقررًا «عامًا»، تظهر صفحة «التعلّم الإلكتروني» في موقع مركزك ورابطها في رأسه تلقائيًا، بالمقررات العامة ووحداتها ودروسها وحتى معاينتين مجانيتين لكل مقرر، وزر «ابدأ التعلّم» يفتح الدخول إلى البوابة. ولا تظهر فيها ملفات PDF ولا الاختبارات ولا أسماء الطلاب. [تعرّف على التعلّم](/features/learning) / «هل للموقع رسوم إضافية؟» — لا، الموقع مشمول في الباقة.
 
 **EN**
 
@@ -260,7 +270,7 @@ beside the tadreb.live connection (`lms`).
 - **Schedules that update themselves** — Published groups take their schedule, teacher and grade from the system and update automatically. You choose whether to show fees, and the seat status — places available, limited places or full — without numbers.
 - **Inquiries reach you** — Every request from the site’s form reaches “Inquiries” with its status: you contact the sender on WhatsApp and register them with “Register a new student with these details”.
 - **Students’ privacy** — Students’ names, rooms and numbers never show. A student’s photo is never published before the guardian’s consent is confirmed, nor a teacher’s photo without their consent. The map loads only when clicked.
-- **FAQ:** “Can the site run on my own domain?” — Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working. / “How does my team sign in once the site is live?” — At /admin on your center’s address; the reception screen, self check-in and receipts keep their addresses. / “Is there an extra fee for the website?” — No, the website is included in the plan.
+- **FAQ:** “Can the site run on my own domain?” — Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working. / “How does my team sign in once the site is live?” — At /admin on your center’s address; the reception screen, self check-in and receipts keep their addresses. / “Does the website show the “Learning” courses?” — Yes, in the Learning plan. When you make a course “Public”, an “Online learning” page appears on your center’s site, with its link in the header, listing the public courses with their units and lessons and up to two free previews each, and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students’ names never show there. [More about Learning](/features/learning) / “Is there an extra fee for the website?” — No, the website is included in the plan.
 
 ## 9. Student and guardian portal (`/features/portal`) — «جديد»
 
@@ -275,6 +285,7 @@ beside the tadreb.live connection (`lms`).
 - **كل رقم يرى طلابه فقط** — يرى ولي الأمر أبناءه المرتبطين برقمه فقط، ولا تظهر أرقام المحمول ولا الرقم القومي ولا العنوان. وإذا صحّح المركز رقمًا، يفقد الرقم القديم الوصول فورًا.
 - **المركز يقرر** — اختر من يدخل (أولياء الأمور، والطلاب الأكبر سنًا إن أردت)، والأقسام التي تظهر، وحالات الطلاب المسموح بها. أضف رقمًا لولي أمر آخر، أو امنع رقمًا من عرض بيانات طالب، أو أوقف البوابة في أي وقت.
 - **على هاتف ولي الأمر** — تفتح على رابط مركزك، ويضيفها ولي الأمر إلى الشاشة الرئيسية كأي تطبيق، ويظهر رابطها في رأس موقع المركز إن أردت.
+- **«التعلّم» في البوابة** — مع «باقة التعلّم» يجد الطالب في البوابة «مقرراتي» بدروسها واختباراتها الإلكترونية، ويدخل برقم محموله أو بكود الطالب ورقمه السري. ويرى ولي الأمر في تبويب «التعلّم» تقدّم ابنه في كل مقرر ونتائج اختباراته الإلكترونية، ولا يفتح الدروس إلا إذا سمح المركز بذلك. [تعرّف على التعلّم](/features/learning)
 - **FAQ:** «هل يستطيع ولي الأمر تعديل أي بيانات؟» — لا. البوابة للاطلاع فقط: يوافق على إشعار الخصوصية ويدير أجهزته، ولا يغيّر أي بيانات. / «ماذا لو لم يصل رمز التحقق؟» — يصل الرمز فقط إلى رقم مسجّل لطالب في المركز. تأكد من الرقم في بيانات الطالب، أو أرسل رابط الدخول من تبويب «البوابة» في صفحة الطالب. / «هل للبوابة رسوم إضافية؟» — لا، البوابة مشمولة في الباقة.
 
 **EN**
@@ -288,6 +299,7 @@ beside the tadreb.live connection (`lms`).
 - **Every number sees its own students** — Parents see only the children linked to their number, and mobile numbers, national IDs and addresses never show. When the center corrects a number, the old one loses access at once.
 - **The center decides** — Choose who signs in (guardians, and older students if you wish), which sections show and which student statuses are allowed. Add a number for another guardian, block a number from a student’s data, or switch the portal off at any time.
 - **On the parent’s phone** — It opens on your center’s address, parents add it to their home screen like any app, and its link can show in your center website’s header.
+- **“Learning” in the portal** — With the Learning plan, the student finds “My courses” in the portal with its lessons and online quizzes, and signs in with their mobile number or with their student code and PIN. The guardian’s “Learning” tab shows their child’s progress in each course and online quiz results; guardians open the lessons only if the center allows it. [More about Learning](/features/learning)
 - **FAQ:** “Can parents change any data?” — No. The portal is read-only: they accept the privacy notice and manage their devices, and change no data. / “What if the code does not arrive?” — A code reaches only a number on a student’s record at the center. Check the number on the student’s record, or send a login link from the “Portal” tab of the student page. / “Is there an extra fee for the portal?” — No, the portal is included in the plan.
 
 ## 10. Learning platform (`/features/lms`)
@@ -296,20 +308,24 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** المنصة التعليمية
 - **lead:** إذا كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا بمجرد سداد ذلك الشهر، ويُلغى اشتراكه أو يُوقف إذا لم يعد الشهر مسددًا.
+- **mock:** — (a `centered` hero)
 - **ربط الدورات بالصفوف** — لكل صف دراسي دورة لكل شهر، ويمكنك تخصيص دورة لمادة بعينها.
 - **حساب الطالب على المنصة** — يتعرف النظام على حساب الطالب برقم محموله ثم برقم محمول ولي الأمر، ويمكنك إدخال رقم حساب المنصة يدويًا.
 - **متابعة كل اشتراك** — صفحة «اشتراكات المنصة» تعرض حالة كل طالب: مشترك، أو قيد المزامنة، أو يحتاج إلى متابعة، مع «إعادة المحاولة» عند الحاجة.
 - **مفاتيحك محمية** — يدخل كل مركز مفاتيح منصته بنفسه، ولا يظهر المفتاح السري بعد حفظه.
+- **غير «التعلّم»** — تربط هذه الميزة مركزك بموقعه التعليمي على tadreb.live. أما «التعلّم» فمقررات ودروس واختبارات إلكترونية داخل بوابة مركزك نفسها، في «باقة التعلّم». [تعرّف على التعلّم](/features/learning)
 - **FAQ:** «هل أحتاج إلى منصة على tadreb.live؟» — نعم، هذه الميزة تعمل مع المنصات التعليمية على tadreb.live فقط. / «ماذا يحدث إذا أُلغيت دفعة الشهر؟» — يُلغى اشتراك الطالب في دورة ذلك الشهر تلقائيًا، أو يُوقف إذا مضى على اشتراكه في الدورة أكثر من 7 أيام.
 
 **EN**
 
 - **h1:** Learning platform
 - **lead:** If your center has a learning site on tadreb.live, a student is enrolled in the month’s course as soon as that month is paid, and removed or suspended if it stops being paid.
+- **mock:** — (a `centered` hero)
 - **Courses mapped to grades** — Every grade has a course for each month, and you can set a course for a single subject.
 - **The student’s platform account** — The system finds the student’s account by their mobile number, then the guardian’s, and you can enter the platform account number by hand.
 - **Every enrollment tracked** — The “Platform subscriptions” page shows each student’s status: subscribed, syncing or needing attention, with a retry when needed.
 - **Your keys stay protected** — Each center enters its own platform keys, and the secret key is never shown after it is saved.
+- **Not the same as “Learning”** — This feature connects your center to its own learning site on tadreb.live. “Learning” is courses, lessons and online quizzes inside your center’s own portal, in the Learning plan. [More about Learning](/features/learning)
 - **FAQ:** “Do I need a site on tadreb.live?” — Yes. This feature works with learning sites on tadreb.live only. / “What if the month’s payment is voided?” — The student’s enrollment in that month’s course is removed automatically, or suspended once it is more than 7 days old.
 
 ## 11. Roles and permissions (`/features/roles`)
@@ -318,9 +334,11 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** الأدوار والصلاحيات
 - **lead:** لكل مستخدم في مركزك دوره، ولكل دور ما يحتاجه فقط، من المالك حتى جهاز الحضور الذاتي.
-- **أدوار جاهزة** — المالك، ومدير المركز، والسكرتير، والمحاسب، والمدرس، والمساعد، وجهاز الحضور الذاتي.
+- **mock:** — (a `centered` hero)
+- **أدوار جاهزة** — المالك، ومدير المركز، والسكرتير، والمحاسب، والمدرس، والمساعد، وجهاز الحضور الذاتي. ويجمع المستخدم أكثر من دور، فتجتمع صلاحياتها.
 - **صلاحيات لكل شاشة** — عرض، وإضافة، وتعديل، وحذف، واستيراد، وتصدير لكل شاشة، وصلاحيات خاصة مثل التحصيل والاسترداد وإرسال الرسائل. ويمكنك إنشاء أدوار جديدة.
-- **المدرس يرى مجموعاته فقط** — يسجّل المدرس الحضور والدرجات لمجموعاته، ولا تظهر له المستحقات ولا المدفوعات في أي شاشة.
+- **المدرس يرى مجموعاته فقط** — يسجّل المدرس الحضور والدرجات لمجموعاته، ويعدّ مقرراته واختباراته الإلكترونية ويصححها، ولا تظهر له المستحقات ولا المدفوعات في أي شاشة.
+- **صلاحيات المزايا الأحدث** — صلاحيات خاصة لتعديل الموقع الإلكتروني ونشره، ولإدارة بوابة الطلاب وأولياء الأمور وإدارة الدخول إليها، ولإدارة واتساب للأعمال، ولعرض محادثات واتساب والرد عليها، ولإدارة التعلّم وإعداد المقررات والاختبارات الإلكترونية وتصحيحها، ولإرسال الإعلانات. وتظهر صلاحيات البوابة وواتساب للأعمال والمحادثات والتعلّم بعد تفعيلها لمركزك.
 - **حساب لكل جهاز** — حساب مستقل لكل شاشة استقبال، وحساب لجهاز الحضور الذاتي لا يفتح إلا صفحة الحضور الذاتي.
 - **FAQ:** «كيف أضيف مستخدمًا؟» — من «إعدادات المركز» ← «المستخدمون»؛ تظهر كلمة المرور مرة واحدة لترسلها إليه. / «هل يمكن إيقاف حساب مؤقتًا؟» — نعم، بـ«إيقاف الحساب»، ثم «تفعيل الحساب» متى أردت.
 
@@ -328,9 +346,11 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** Roles and permissions
 - **lead:** Every user at your center gets a role, and every role gets only what it needs, from the owner to the self check-in device.
-- **Ready-made roles** — Owner, administrator, secretary, accountant, teacher, assistant and self check-in device.
+- **mock:** — (a `centered` hero)
+- **Ready-made roles** — Owner, administrator, secretary, accountant, teacher, assistant and self check-in device. A user can hold several roles, and gets the permissions of all of them.
 - **Permissions per screen** — View, add, edit, delete, import and export on every screen, plus special permissions such as collecting payments, refunds and sending messages. You can also create your own roles.
-- **Teachers see their own groups** — Teachers take attendance and enter marks for their groups, and never see dues or payments on any screen.
+- **Teachers see their own groups** — Teachers take attendance and enter marks for their groups, author and grade their own courses and online quizzes, and never see dues or payments on any screen.
+- **Permissions for the newer features** — Special permissions to edit and publish the website, to manage the student and guardian portal and who signs in to it, to manage WhatsApp Business, to read and reply to WhatsApp chats, to manage learning, author courses and online quizzes and grade them, and to send announcements. The portal, WhatsApp Business, chats and learning permissions show once those features are turned on for your center.
 - **An account per device** — A separate account for each reception screen, and a self check-in account that can open only the self check-in page.
 - **FAQ:** “How do I add a user?” — From “Center settings” → “Users”; the password is shown once for you to send them. / “Can I suspend an account?” — Yes, with “Disable account”, then “Enable account” whenever you like.
 
@@ -340,20 +360,24 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** الاستيراد والتصدير
 - **lead:** انقل بيانات مركزك من ملفات إكسل في دقائق، وصدّر أي قائمة بالتصفية التي تختارها.
+- **mock:** — (a `centered` hero)
 - **أربع خطوات واضحة** — رفع الملف، وربط الأعمدة، والمراجعة، والانتهاء. ملف إكسل (.xlsx) أو CSV حتى 5 ميجابايت و10,000 صف.
 - **نموذج جاهز بالعربية** — يتضمن الأعمدة بالعربية ومثالًا وقوائم اختيار جاهزة، ويربط النظام الأعمدة المعروفة تلقائيًا، ويمكنك حفظ الربط قالبًا لاستخدامه مرة أخرى.
 - **لا شيء يُحفظ قبل المراجعة** — ترى الصفوف السليمة والصفوف التي بها أخطاء قبل الاستيراد، وتختار تحديث السجلات الموجودة أو تركها، وتنزّل الأخطاء في ملف إكسل لتصحيحها.
-- **بحث وتصفية وتصدير في كل قائمة** — تصفية وتجميع ومفضلة محفوظة، ثم تصدير القائمة كما تراها.
+- **ليس الطلاب فقط** — تستورد بالخطوات نفسها المجموعات (وتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل. [دليل استيراد البيانات الأخرى](/help/getting-started/import-other-data)
+- **بحث وتصفية وتصدير في كل قائمة** — تصفية جاهزة أو مخصصة، وتجميع حتى مستويين بمجاميعه، ومفضلة تحفظ البحث والأعمدة وتشاركها مع المركز إن أردت، و«تثبيت في القائمة» يضع القائمة بتصفيتها في «المفضلة» بالقائمة الجانبية. ثم صدّر السجلات المختارة أو كل النتائج إلى إكسل أو CSV، للقراءة أو بصيغة تقبلها شاشة الاستيراد. [دليل القوائم والتصفية والتصدير](/help/admin/lists-filters-export)
 - **FAQ:** «ما صيغة التاريخ المقبولة؟» — يوم/شهر/سنة أو سنة-شهر-يوم أو شهر/يوم/سنة؛ تختارها قبل المراجعة. / «هل يمكن استيراد الصفوف السليمة فقط؟» — نعم، أو إلغاء الاستيراد كله إن وُجد خطأ، حسب اختيارك.
 
 **EN**
 
 - **h1:** Import and export
 - **lead:** Move your center’s data over from Excel files in minutes, and export any list with the filters you choose.
+- **mock:** — (a `centered` hero)
 - **Four clear steps** — Upload, match columns, review, done. An Excel (.xlsx) or CSV file of up to 5 MB and 10,000 rows.
 - **A ready-made Arabic template** — With Arabic column names, an example row and ready drop-down lists. Known columns are matched automatically, and you can save your matching as a template to reuse.
 - **Nothing is saved before you review it** — You see the valid rows and the rows with errors before importing, choose whether existing records are updated or left alone, and download the errors as an Excel file to fix them.
-- **Search, filter and export every list** — Filters, grouping and saved favorites, then export the list exactly as you see it.
+- **Not only students** — The same steps import groups (with their sessions), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before. [Importing other data](/help/getting-started/import-other-data)
+- **Search, filter and export every list** — Ready-made or custom filters, grouping up to two levels with totals, favorites that save the search and the columns and can be shared with the center, and “Pin to the menu”, which puts the list with its filters under “Favorites” in the side menu. Then export the selected records or all the results to Excel or CSV, readable or in the form the import accepts. [The lists, filters and export guide](/help/admin/lists-filters-export)
 - **FAQ:** “Which date formats work?” — Day/month/year, year-month-day or month/day/year; you pick it before the review. / “Can I import only the valid rows?” — Yes, or cancel the whole import when any row has an error, as you prefer.
 
 ## 13. An address for every center (`/features/center-address`)
@@ -362,9 +386,10 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** رابط خاص لكل مركز
 - **lead:** يعمل مركزك على رابطه الخاص، مثل alnour.ecms.tadreb.live، وبقاعدة بيانات مستقلة لا يصل إليها أي مركز آخر.
+- **mock:** — (a `centered` hero)
 - **رابط تختاره عند التسجيل** — بالأحرف الإنجليزية، ويعمل فورًا بشهادة أمان (https).
 - **قاعدة بيانات لكل مركز** — بيانات طلابك ومدفوعاتك في قاعدة بيانات خاصة بمركزك، منفصلة تمامًا عن غيرها.
-- **نطاقك الخاص** — أضف نطاقك (مثل example.com)، وأنشئ سجلَّي DNS اللذين يظهران لك، ثم اضغط «تحقق»؛ ويبقى رابط المركز الأصلي يعمل دائمًا.
+- **نطاقك الخاص** — أضف نطاقك (مثل example.com) من «إعدادات المركز» ← «النطاق»، فيظهر لك سجل TXT يثبت ملكيتك وسجل CNAME (أو سجل A للنطاق الرئيسي)، ثم اضغط «تحقق». تصدر شهادة الأمان (https) لنطاقك تلقائيًا بعد التحقق، ويمكنك جعله النطاق الأساسي لموقع مركزك، ويبقى رابط المركز الأصلي يعمل دائمًا.
 - **نسيت الرابط؟** — أدخل رقم محمولك في صفحة «نسيت رابط مركزك؟»، وبعد التحقق تظهر لك مراكزك.
 - **FAQ:** «هل يمكن تغيير رابط المركز لاحقًا؟» — رابط المركز ثابت، ويمكنك إضافة نطاق خاص في أي وقت. / «هل تُحفظ نسخ احتياطية؟» — نعم، نسخة احتياطية يومية لكل مركز.
 
@@ -372,9 +397,10 @@ beside the tadreb.live connection (`lms`).
 
 - **h1:** An address for every center
 - **lead:** Your center runs on its own address, such as alnour.ecms.tadreb.live, with its own database that no other center can reach.
+- **mock:** — (a `centered` hero)
 - **An address you choose at sign-up** — In English letters, working at once with a security certificate (https).
 - **A database per center** — Your students and payments live in a database of their own, completely separate from everyone else’s.
-- **Your own domain** — Add your domain (such as example.com), create the two DNS records shown to you and press “Verify”; your original center address keeps working.
+- **Your own domain** — Add your domain (such as example.com) under “Center settings” → “Domain”: a TXT record that proves it is yours and a CNAME record (or an A record for a root domain) show up, then press “Verify”. The security certificate (https) is issued for your domain automatically once verified, you can make it your center website’s main domain, and your original center address keeps working.
 - **Forgot the address?** — Enter your mobile number on the “Forgot your center’s address?” page; once verified, your centers are listed.
 - **FAQ:** “Can I change the center’s address later?” — The center address is fixed; you can add your own domain at any time. / “Are there backups?” — Yes, a daily backup of every center.
 
@@ -406,6 +432,11 @@ sentence is approved copy: the Learning plan's features (`cms/seed/plans.ts`), t
 21 and 23, /pricing's FAQ. The numbers (5 جيجابايت, 30 يومًا) are the seed's `LEARNING_COPY_FACTS` (the shared data).
 Its real screens and share image (`og.feat.learning`) are the showcase's (Phase 10 S6, «Phase 7: the real screens» below;
 no how-to tour: «التعلّم» has no numbered help steps with pictures). Editor order 15 (after the desktop app's 14).
+Phase 11: the rows name every staff tool and the learner's side (the nine question types, the lesson tools, the PIN slip,
+the rules by teacher, unit and dates; «أو لطالب بعينه» left the access row: the manual grant has no screen), and the FAQ
+answers the rest — Word and Excel import, forms A/B with the answer sheet, grading and regrading, item analysis, the
+cheating signals, the PIN, the public `/learn` catalog and free previews, «جودة 1080p» — linking help 21, 23, 24, 25 and
+33 at their `/help/learning/…` paths; the screens gain the «أدوات المدرس» section.
 
 **AR**
 
@@ -413,13 +444,13 @@ no how-to tour: «التعلّم» has no numbered help steps with pictures). Ed
 - **tag:** جديد
 - **lead:** مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.
 - **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
-- **مقررات بوحداتها ودروسها** — المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل.
-- **اختبارات إلكترونية بتصحيح تلقائي** — اكتب أسئلتك في بنك الأسئلة بأنواع منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي»، ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.
+- **مقررات بوحداتها ودروسها** — المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل. وفي الدرس النصي أيضًا إطارات «ملاحظة» و«نصيحة» و«تنبيه»، وجداول وصور، ورسوم توضيحية برموز الدوائر الكهربية، وصيغ بنائية للجزيئات.
+- **اختبارات إلكترونية بتصحيح تلقائي** — تسعة أنواع في بنك الأسئلة: اختيار من متعدد بإجابة واحدة أو أكثر، وصواب أو خطأ، وإجابة رقمية، وإجابة قصيرة، وأكمل الفراغات، وتوصيل، وترتيب، وسؤال مقالي. أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وعدد محاولاته. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.
 - **دروس الفيديو المحمي** — ارفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.
-- **يدخل الطالب بنفسه، ويتابع ولي الأمر** — يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز، ويدرس من البوابة على الهاتف أو الكمبيوتر. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.
-- **أنت تحدد من يدرس كل مقرر** — تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، أو لطالب بعينه. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.
+- **يدخل الطالب بنفسه، ويتابع ولي الأمر** — يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز في بطاقة مطبوعة برمز QR يفتح صفحة الدخول، ويدرس من البوابة على الهاتف أو الكمبيوتر، ويغيّر رقمه السري بنفسه. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.
+- **أنت تحدد من يدرس كل مقرر** — تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لكل مجموعات المدرس للمادة والصف، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، والمقرر كله أو وحدة منه، من تاريخ إلى تاريخ إن أردت. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.
 - **5 جيجابايت لملفات التعلّم** — تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى. ويزيد مالك المركز المساحة بحزم «مساحة تعلّم إضافية 5 جيجابايت»، وإذا امتلأت المساحة لا يُحذف شيء. [أسعار الباقتين والمساحة الإضافية](/pricing)
-- **FAQ:** «هل «التعلّم» مشمول في الباقتين؟» — لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing). / «هل يستطيع الطالب تسجيل الفيديو؟» — لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب. / «ماذا يحدث لمقرراتي إذا عدت إلى «الباقة الأساسية»؟» — يتوقف «التعلّم» لطلابك وفريقك من التجديد التالي دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية. / «من يرى بيانات الطالب في «التعلّم»؟» — المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط.
+- **FAQ:** «هل «التعلّم» مشمول في الباقتين؟» — لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing). / «هل يستطيع الطالب تسجيل الفيديو؟» — لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب. / «ماذا يحدث لمقرراتي إذا عدت إلى «الباقة الأساسية»؟» — يتوقف «التعلّم» لطلابك وفريقك من التجديد التالي دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية. / «من يرى بيانات الطالب في «التعلّم»؟» — المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط. / «ما الأدوات التي يجدها المدرس في الدرس النصي؟» — معادلات رياضية وفيزيائية بمحرر المعادلات أو بصيغة LaTeX، ومعادلات كيميائية، ورموز جاهزة، وإطارات «ملاحظة» و«نصيحة» و«تنبيه»، وجداول وصور، و«رسم توضيحي» بالخطوط والأسهم والأشكال ورموز الدوائر الكهربية، و«صيغة بنائية» ترسم بها الجزيء أو تكتبه بصيغة SMILES. والأدوات نفسها في نصوص الأسئلة وشرح إجاباتها. التفاصيل في [دليل أدوات محتوى الدروس](/help/learning/lesson-content-tools). / «هل أستورد أسئلتي من Word أو Excel؟» — نعم. من ملف Word تُقرأ أسئلة الاختيار من متعدد والصواب والخطأ بمفاتيح إجاباتها ومعادلاتها، ويُقرأ الملف على جهازك ولا يُرفع. ومن Excel تنزّل القالب وتملؤه ثم ترفعه. وفي الحالتين تراجع الأسئلة قبل حفظها، ولا تُحفظ الأسئلة المكررة. ويُصدَّر بنك الأسئلة إلى Excel أيضًا. / «هل أطبع الاختبار على ورق؟» — نعم. يُطبع الاختبار بشعار المركز وزمنه ودرجة كل سؤال في «نموذج A» و«نموذج B»، ويختلف ترتيب الأسئلة والاختيارات بين النموذجين إذا فعّلت الترتيب العشوائي، ومعه «مفتاح الإجابة» و«ورقة الإجابة» بدوائر يظللها الطالب. وتُصحَّح ورقة الإجابة يدويًا، فالنظام لا يقرؤها آليًا. التفاصيل في [دليل الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading). / «من يصحح الأسئلة المقالية، وماذا لو أخطأت في مفتاح الإجابة؟» — يصححها المدرس من صفحة «التصحيح» التي تجمع المحاولات المنتظرة، الأقدم أولًا، فيضع الدرجة وملاحظة للطالب إن أراد. وإذا عدّلت مفتاح سؤال بعد التصحيح، فاضغط «إعادة التصحيح»: تعرض «معاينة التغييرات» الدرجات قبل التعديل وبعده، ثم «تطبيق إعادة التصحيح». وتبقى الدرجات التي وضعها المصحح يدويًا كما هي. / «كيف أعرف جودة أسئلتي؟» — من «تحليل الأسئلة»: لكل سؤال نسبة الإجابة الصحيحة ومعامل التمييز والارتباط بالدرجة وتوزيع الاختيارات بين الطلاب الأعلى والأدنى درجة، وتنبيهات مثل «صعب جدًا» و«اختيار لم يختره أحد»، ومعامل الثبات (KR-20) للاختبار كله. / «هل يكشف النظام الغش؟» — يسجّل مؤشرات تستحق نظرة: الخروج من صفحة الاختبار، والانتقال إلى نافذة أخرى، ومحاولات النسخ واللصق، والإجابات السريعة جدًا، ونمط إجابات مطابق لمحاولة أخرى، وغيرها. والمؤشرات ليست دليلًا على الغش، ولا تغيّر الدرجة. / «كيف يحصل الطالب على كوده ورقمه السري؟» — من تبويب «التعلّم» في صفحة الطالب: «إصدار رقم سري» يظهر مرة واحدة مع بطاقة تطبعها، فيها كود الطالب والرقم السري ورمز QR يفتح صفحة الدخول. ويغيّر الطالب رقمه السري بنفسه، ويعيد المركز ضبطه إن نسيه. دليل الطالب وولي الأمر في [التعلّم للطلاب وأولياء الأمور](/help/learning/learning-for-students-and-guardians)، ودليل المركز في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning). / «هل يرى زوار موقع المركز المقررات؟» — إذا جعلت المقرر «عامًا» يظهر في صفحة «التعلّم الإلكتروني» على موقع مركزك بوحداته ودروسه، ومعه حتى معاينتين مجانيتين، وزر «ابدأ التعلّم» يفتح الدخول إلى البوابة. ولا تظهر ملفات PDF ولا الاختبارات ولا الطلاب. وتفتح دروس «معاينة مجانية» لطلاب المركز في البوابة قبل إتاحة المقرر لهم. / «ما «جودة 1080p»؟» — إعداد في «إعدادات التعلّم» لدروس الفيديو المحمي، لتوضيح الكتابة على السبورة. يضاعف مساحة التخزين ووقت المعالجة، ويُطبَّق على الفيديوهات التي تُرفع بعد تفعيله. التفاصيل في [دليل دروس الفيديو المحمي](/help/learning/protected-video).
 
 **EN**
 
@@ -427,14 +458,103 @@ no how-to tour: «التعلّم» has no numbered help steps with pictures). Ed
 - **tag:** New
 - **lead:** Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.
 - **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
-- **Courses with their units and lessons** — A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play.
-- **Online quizzes, graded automatically** — Write your questions in the question bank, in types such as “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”, then build a quiz from questions you pick or that are drawn at random from the bank, and set its duration and dates. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.
+- **Courses with their units and lessons** — A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play. A text lesson also takes “Note”, “Tip” and “Warning” boxes, tables and pictures, diagrams with electric circuit symbols, and structural formulas of molecules.
+- **Online quizzes, graded automatically** — Nine types in the question bank: multiple choice with one answer or several, true or false, numeric answer, short answer, fill in the blanks, matching, ordering and essay. Build a quiz from questions you pick or that are drawn at random from the bank, and set its duration, dates and attempts. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.
 - **Protected video lessons** — Upload a lesson video yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player, with encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.
-- **Students sign in themselves; guardians follow** — A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them, and studies in the portal on a phone or a computer. Guardians follow their children’s progress and results.
-- **You choose who studies each course** — Open a course to all the center’s students, a group’s students, a grade, those who paid the month or the full course, or one student. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.
+- **Students sign in themselves; guardians follow** — A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them on a printed slip with a QR code that opens the sign-in page, studies in the portal on a phone or a computer, and changes the PIN themselves. Guardians follow their children’s progress and results.
+- **You choose who studies each course** — Open a course to all the center’s students, a group’s students, all of a teacher’s groups of a subject and grade, a grade, or those who paid the month or the full course — the whole course or one unit, between two dates if you want. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.
 - **5 GB for learning files** — The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms. The center’s owner adds space with packs of “Extra learning storage 5 GB”, and if the space fills up, nothing is deleted. [Plan and extra storage prices](/pricing)
-- **FAQ:** “Is “Learning” in both plans?” — No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing). / “Can a student record a video?” — Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder. / “What happens to my courses if I go back to the Basic plan?” — “Learning” stops for your students and staff from the next renewal, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade. / “Who sees a student’s data in “Learning”?” — The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses.
+- **FAQ:** “Is “Learning” in both plans?” — No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing). / “Can a student record a video?” — Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder. / “What happens to my courses if I go back to the Basic plan?” — “Learning” stops for your students and staff from the next renewal, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade. / “Who sees a student’s data in “Learning”?” — The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses. / “Which tools does a teacher get in a text lesson?” — Math and physics equations in the equation editor or in LaTeX, chemical equations, ready-made symbols, “Note”, “Tip” and “Warning” boxes, tables and pictures, a “Diagram” of lines, arrows, shapes and electric circuit symbols, and a “Structural formula” to draw a molecule or type it in SMILES. The same tools work in question texts and their explanations. The details are in the [lesson content tools guide](/help/learning/lesson-content-tools). / “Can I import my questions from Word or Excel?” — Yes. From a Word file, multiple-choice and true-or-false questions are read with their answer keys and equations, and the file is read on your device, not uploaded. From Excel, you download the template, fill it in and upload it. Either way you review the questions before saving them, and duplicates are not saved. The question bank exports to Excel too. / “Can I print a quiz on paper?” — Yes. The quiz prints with the center’s logo, its time and each question’s points as “Form A” and “Form B”, whose order of questions and choices differs when random order is on, with the “Answer key” and an “Answer sheet” of bubbles for the student to fill in. The answer sheet is marked by hand: the system does not read it. The details are in the [questions and grading guide](/help/learning/quiz-questions-and-grading). / “Who grades essays, and what if an answer key was wrong?” — The teacher grades them on the “Grading” page, which gathers the waiting attempts, oldest first, and enters the score and a note for the student if they want. If you change a question’s key after grading, press “Regrade”: “Preview the changes” shows the scores before and after, then “Apply the regrade”. Scores set by hand stay as they are. / “How do I know if my questions are good?” — In “Item analysis”: each question’s share of correct answers, discrimination, correlation with the score and how the choices were picked by the top and bottom students, with flags such as “Too hard” and “A choice nobody picked”, and the reliability (KR-20) of the whole quiz. / “Does the system detect cheating?” — It records signals worth a look: leaving the quiz page, switching to another window, copy and paste attempts, very fast answers, an answer pattern matching another attempt, and more. The signals are not proof of cheating, and they never change the score. / “How does a student get their code and PIN?” — On the student page’s Learning tab: “Issue a PIN” shows it once, with a slip to print holding the student code, the PIN and a QR code that opens the sign-in page. The student changes the PIN themselves, and the center resets it if they forget it. The student’s and guardian’s guide is [Learning for students and guardians](/help/learning/learning-for-students-and-guardians), and the center’s is [Learning: courses and online quizzes](/help/learning/learning). / “Can visitors to the center’s website see the courses?” — When you make a course “Public”, it shows on the “Online learning” page of your center’s site with its units and lessons, up to two free previews and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students never show. “Free preview” lessons also open to the center’s students in the portal before the course is opened to them. / “What is “1080p quality”?” — A setting in “Learning settings” for protected video lessons, to keep writing on a board sharp. It doubles the storage and the processing time, and applies to the videos uploaded after it is turned on. The details are in the [protected video lessons guide](/help/learning/protected-video).
 
+## 16. Dashboard (`/features/dashboard`) (Phase 11)
+
+The staff app's home page («الرئيسية»): its figures, today's sessions, the students most behind on fees, the shortcuts, «ابدأ مركزك في خمس خطوات» (the owner of a new center) and the notifications and announcements. Checked against `features/dashboard`, `modules/dashboard`, `modules/onboarding`, `modules/notifications` and help 19, 01, 18 (the tour is help 19's). Editor order 16.
+
+**AR**
+
+- **h1:** لوحة المتابعة
+- **lead:** أول ما يراه فريقك بعد الدخول: مؤشرات المركز اليوم، وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد، واختصارات أكثر الأعمال تكرارًا، مع إشعارات فورية بما يحدث في المركز.
+- **mock:** `kpis`
+- **مؤشرات اليوم** — الطلاب المستمرون، وحصص اليوم ومنها الجارية الآن، ونسبة الحضور في آخر 7 أيام، والمحصَّل هذا الشهر (وصافيه بعد الاسترداد إن وُجد)، والمتأخرات وعدد الطلاب المتأخرين في السداد.
+- **حصص اليوم بحالاتها** — كل حصة بموعدها ومادتها ومدرسها وقاعتها، وحالتها: قادمة، أو جارية الآن، أو انتهت، أو ملغاة، وعدد الحاضرين من المشتركين، ومعها زر «تسجيل الحضور». وتُنشأ حصص اليوم من مواعيد المجموعات تلقائيًا.
+- **المتأخرون في السداد، والتحصيل بضغطة** — أكثر الطلاب تأخرًا في السداد بالمبلغ المتأخر على كل طالب ورقم محموله وكوده، وبجوار كل طالب زر «تحصيل» يفتح التحصيل بالمبلغ المتأخر. وفي أسفل الصفحة رسم صافي التحصيل في آخر 6 أشهر.
+- **لكل مستخدم ما يخصه** — تظهر الاختصارات («تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور») حسب صلاحيات كل مستخدم. ويرى المدرس مؤشرات مجموعاته وحصصها فقط، ولا تظهر له أي مبالغ. ويختار كل مستخدم الصفحة التي تفتح بعد الدخول من «إعداداتي».
+- **ابدأ مركزك في خمس خطوات** — يجد مالك المركز الجديد على الصفحة الرئيسية قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». ولكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة. [دليل إنشاء حسابك وتجهيز مركزك](/help/getting-started/create-your-center)
+- **الإشعارات والإعلانات** — يعرض جرس الإشعارات لحظة وقوعها التحصيل والاسترداد، وتغيّر الحصص، واكتمال المجموعات، وطلبات الالتحاق الجديدة، وانتهاء الاستيراد، مع تنبيهات سطح المكتب إن فعّلتها. وبعد كل حصة يصل ملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، وكل يوم ملخص المتأخرين في السداد. وترسل الإدارة إعلانًا إلى كل المستخدمين أو إلى أدوار محددة. [دليل الإشعارات والإعلانات](/help/admin/notifications)
+- **FAQ:** «هل يرى كل الموظفين المبالغ؟» — لا. تظهر مؤشرات التحصيل والمتأخرات لمن تسمح له صلاحياته بالمالية فقط، ولا تظهر للمدرس أبدًا. / «هل يمكن إيقاف بعض الإشعارات؟» — نعم. يختار كل مستخدم من «إعداداتي» أنواع الإشعارات التي تصله: المالية، والحضور، والمجموعات والحصص، والنظام. وتصل إشعارات الحساب والإعلانات دائمًا. / «متى تختفي قائمة «ابدأ مركزك في خمس خطوات»؟» — عند إكمال خطواتها الخمس، أو عند الضغط على «إخفاء القائمة»، ولا تعود بعد ذلك. وتبقى كل خطوة متاحة من القائمة الجانبية.
+
+**EN**
+
+- **h1:** Dashboard
+- **lead:** The first thing your team sees after signing in: today’s figures, the day’s sessions and their status, the students most behind on fees and shortcuts to the most frequent tasks, with live notifications of what happens at the center.
+- **mock:** `kpis`
+- **Today’s figures** — Active students, today’s sessions and how many are live now, the attendance rate over the last 7 days, what was collected this month (net of refunds when there are any), and the overdue amount with how many students are behind on fees.
+- **Today’s sessions and their status** — Every session with its time, subject, teacher and room, its status — upcoming, live now, finished or cancelled — and how many of those enrolled are present, with a “Take attendance” button. Today’s sessions are created from the groups’ schedules automatically.
+- **Who is behind on fees, and collecting in one tap** — The students most behind on fees, each with the overdue amount, mobile number and code, and a “Collect” button that opens the payment with the overdue amount filled in. Further down, a chart of net collections over the last 6 months.
+- **Each user sees their own** — The shortcuts (“Collect”, “New student”, “Import students” and “Take attendance”) follow each user’s permissions. A teacher sees the figures and sessions of their own groups only, and no amounts. Each user picks the page that opens after signing in under “My settings”.
+- **Start your center in five steps** — A new center’s owner finds a five-step list on the home page: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and the progress updates on its own as you complete each step. [Create your account and set up your center](/help/getting-started/create-your-center)
+- **Notifications and announcements** — The bell shows payments and refunds, session changes, full groups, new website inquiries and finished imports as they happen, with desktop alerts if you turn them on. After each session comes a summary of the absent students, or a reminder when attendance was not taken, and every day a summary of the students behind on fees. The administration sends announcements to every user or to chosen roles. [Notifications and announcements](/help/admin/notifications)
+- **FAQ:** “Do all staff see the amounts?” — No. The collection and overdue figures show only to users whose permissions cover finance, and never to a teacher. / “Can I turn some notifications off?” — Yes. Each user chooses under “My settings” which kinds reach them: money, attendance, groups and sessions, and system. Account notifications and announcements always arrive. / “When does the five-step list go away?” — Once its five steps are done, or when you press “Hide this list”; it does not come back. Every step stays in the side menu.
+
+## 17. Groups and schedules (`/features/groups-schedules`) (Phase 11)
+
+The groups, their weekly schedules and generated sessions, a single session's changes, enrolling and the capacity, and the master data (teachers, subjects, grades, rooms). Checked against `features/groups`, `modules/groups`, the registry (`group.ts`, `master-data.ts`) and help 17, 26 (the tour is help 17's). Editor order 17.
+
+**AR**
+
+- **h1:** المجموعات والمواعيد
+- **lead:** أنشئ المجموعة بمادتها ومدرسها وصفها ومواعيدها الأسبوعية وخطة دفعها، فتُنشأ حصصها تلقائيًا وتظهر في «تسجيل الحضور» يوم موعدها. وتبقى المواد والصفوف والمدرسون والقاعات في «البيانات الأساسية» تختار منها.
+- **mock:** — (a `centered` hero)
+- **المجموعة في نموذج واحد** — اسم المجموعة ومادتها ومدرسها وصفها الدراسي وسعتها، والقاعة والفئة (مختلط أو بنين أو بنات) واللون إن أردت، وحالتها: قيد الإعداد أو نشطة أو منتهية، وخطة الدفع التي تُحسب منها مستحقات طلابها. ولكل مجموعة كود يضعه النظام تلقائيًا.
+- **مواعيد أسبوعية** — أضف موعدًا لكل يوم تجتمع فيه المجموعة بوقت بدايته ونهايته، ثم تاريخ البداية، وتاريخ النهاية إن كان معروفًا. يتحقق النظام من أن وقت النهاية بعد وقت البداية، ولا يقبل موعدين متداخلين في اليوم نفسه.
+- **الحصص تُنشأ وحدها** — عند حفظ مجموعة نشطة لها مواعيد تُنشأ حصصها للأيام القادمة التي تحددها في «إعدادات المركز» (28 يومًا افتراضيًا)، دون أن تتجاوز تاريخ النهاية، و«توليد الحصص» يمدّها متى أردت دون تكرار حصة. وإذا عدّلت المواعيد، تُعاد الحصص القادمة التي لم يُسجَّل حضورها، وتبقى الحصص المسجلة كما هي.
+- **حصة واحدة تتغير** — انقل حصة إلى يوم أو وقت آخر، أو ألغها، أو أضف حصة تعويضية أو مراجعة أو اختبار من «الحصص». وعند إلغاء حصة تُلغى رسومها إن كانت الخطة بالحصة، ويعود ما دُفع منها رصيدًا للطالب. ويمكن للإدارة تكليف مدرس بديل لحصة، ولكل حصة رقمها وعنوان درسها وعدد حاضريها وغائبيها.
+- **تسجيل الطلاب والسعة** — من صفحة المجموعة «تسجيل طلاب»: ابحث بالاسم أو الكود أو رقم المحمول وأضف أكثر من طالب، بتاريخ بداية الاشتراك، وخطة دفع مختلفة أو خصم لمن تريد. وبجوار الزر عدد الأماكن المشغولة من السعة، وإذا اكتملت المجموعة يُرفض الزائدون أو يُضافون إلى قائمة الانتظار حسب اختيارك. ومن الصفحة نفسها تطبع بطاقات طلاب المجموعة.
+- **البيانات الأساسية** — المدرسون بلقبهم ورقم محمولهم وواتساب، والمواد بلونها، والصفوف الدراسية بمراحلها من رياض الأطفال إلى الثانوية (يبدأ كل مركز جديد ومعه 14 صفًا جاهزًا)، والقاعات بسعتها. تستوردها من ملف إكسل، وتؤرشف ما لم تعد تستخدمه بدل حذفه، ويظهر المدرس في موقع المركز بملفه التعريفي إن أردت. [دليل البيانات الأساسية](/help/getting-started/master-data)
+- **FAQ:** «هل ينبّهني النظام إذا تعارض موعدان؟» — يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها. / «هل أستطيع استيراد المجموعات؟» — نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع. / «ماذا يحدث عند إنهاء مجموعة؟» — عند تغيير حالتها إلى «منتهية» تُحذف حصصها القادمة، وتتوقف مستحقاتها بعد آخر يوم لها، ويبقى حضور حصصها السابقة ودرجاتها كما هي.
+
+**EN**
+
+- **h1:** Groups and schedules
+- **lead:** Create a group with its subject, teacher, grade, weekly schedule and payment plan, and its sessions are created automatically and show under “Take attendance” on their day. Subjects, grades, teachers and rooms stay in “Master data”, ready to pick from.
+- **mock:** — (a `centered` hero)
+- **A group in one form** — The group’s name, subject, teacher, grade and capacity, the room, the category (mixed, boys or girls) and a color if you like, its status — draft, running or closed — and the payment plan its students’ dues follow. Every group gets a code automatically.
+- **A weekly schedule** — Add a slot for each day the group meets with its start and end time, then the start date, and the end date if you know it. The system checks that each slot ends after it starts, and refuses two overlapping slots on the same day.
+- **Sessions created on their own** — When an active group with a schedule is saved, its sessions are created for the days ahead you set in “Center settings” (28 days by default), never past its end date, and “Generate sessions” extends them whenever you like without repeating a session. When you change the schedule, the coming sessions with no attendance are rebuilt, and the ones already taken stay as they are.
+- **One session changes** — Move a session to another day or time, cancel it, or add a make-up, review or exam session under “Sessions”. When a session is cancelled, its fees are cancelled if the plan is per session, and anything paid for it returns to the student’s credit. The administration can give a session a substitute teacher, and every session keeps its lesson number, its title and its present and absent counts.
+- **Enrolling students, and the capacity** — On the group page, “Enroll students”: search by name, code or mobile and add several students at once, with the enrollment start date and, for whoever needs it, a different payment plan or a discount. The seats taken out of the capacity show beside the button, and once the group is full the extra students are refused or put on the waitlist, as you choose. The same page prints the group’s student cards.
+- **Master data** — Teachers with their title, mobile and WhatsApp numbers, subjects with their color, grades in their stages from kindergarten to secondary (every new center starts with 14 grades ready), and rooms with their capacity. You can import them from Excel, archive what you no longer use instead of deleting it, and show a teacher on the center’s website with their profile if you want. [The master data guide](/help/getting-started/master-data)
+- **FAQ:** “Does the system warn me about clashing times?” — The system refuses two overlapping slots in the same group, and the session register lists the sessions held at the same time with the same teacher or in the same room. / “Can I import groups?” — Yes, from an Excel file with the same steps as the student import, and the imported groups get their sessions. Teachers, subjects, grades, rooms and payment plans import too. / “What happens when a group ends?” — When its status changes to “Closed”, its coming sessions are removed and its dues stop after its last day; the attendance and marks of its past sessions stay as they are.
+
+## 18. Students (`/features/students`) (Phase 11)
+
+The student record and its tabs, the guardian, enrollments, the list and the import. Checked against `features/students`, the registry (`student.ts`) and help 27, 02, 28, 29 (the tour is help 02's, as on `/features/import-export`). Editor order 18.
+
+**AR**
+
+- **h1:** الطلاب
+- **lead:** صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تبدأ به بكل طلابك في دقائق.
+- **mock:** — (a `centered` hero)
+- **كل شيء عن الطالب في صفحة واحدة** — في رأس الصفحة كود الطالب وحالته (مستمر، أو موقوف، أو متخرج، أو منسحب)، وعدد مجموعاته ونسبة حضوره والمستحق عليه، و«طباعة بطاقة الطالب»، و«محادثة واتساب» إن فعّلت محادثات واتساب. ثم التبويبات: البيانات الأساسية، وولي الأمر، والمجموعات، والحضور، والدرجات، وخطة الدفع والمدفوعات، والبوابة والتعلّم والمنصة التعليمية حين تكون مفعّلة. [دليل صفحة الطالب](/help/getting-started/student-page)
+- **البيانات الأساسية وولي الأمر** — الاسم بالعربية والإنجليزية، ورقم محمول الطالب وواتساب، والرقم القومي (ومنه يُملأ تاريخ الميلاد والنوع والمحافظة إن كانت فارغة)، والصف والشعبة والمدرسة والعنوان. وفي «ولي الأمر» اسمه ورقم محموله وصلة القرابة، وإلى رقمه تُرسل رسائل الغياب والمستحقات عبر واتساب.
+- **مجموعات الطالب** — يعرض تبويب «المجموعات» اشتراكات الطالب بمجموعاتها ومدرسيها وحالتها وتاريخ بدايتها، و«إضافة إلى مجموعة» يسجّله في مجموعة أخرى بعد أن ترى الأماكن المتاحة فيها، أو يضيفه إلى قائمة انتظارها إن كانت مكتملة.
+- **الحضور والدرجات** — يعدّ تبويب «الحضور» كل حالة، ومنها «حضر في مجموعة أخرى» والزيارات لمجموعات أخرى، مع نسبة الحضور وسجل كل حصة. ويعرض تبويب «الدرجات» نتائج كل مادة والاختبارات، و«رابط النتائج» الذي يفتحه ولي الأمر دون تسجيل دخول.
+- **المدفوعات من الصفحة نفسها** — في «خطة الدفع والمدفوعات» المستحق حتى اليوم والمتأخرات والرصيد والاستحقاق القادم، ثم خطط الدفع والأقساط والمدفوعات وعمليات الاسترداد، مع «تعيين خطة» و«تحصيل دفعة» و«استرداد» لمن له صلاحيتها. ولا يظهر هذا التبويب للمدرس. [تفاصيل المدفوعات والأقساط](/features/payments)
+- **قائمة الطلاب واستيرادهم** — ابحث في القائمة بالاسم أو المحمول أو الكود، ولو كُتب الاسم بهمزة مختلفة، وصفِّها بالحالة أو «لديه مستحقات» أو «متأخر في السداد» أو «غير مشترك في أي مجموعة»، وجمّعها واحفظ مفضلتك وصدّرها إلى إكسل. ولتبدأ، استورد طلابك من ملف إكسل، ومعهم مجموعاتهم ومتأخراتهم السابقة إن أردت. [دليل القوائم والتصفية والتصدير](/help/admin/lists-filters-export)
+- **FAQ:** «هل يمكن إضافة رقم محمول لولي أمر آخر؟» — نعم، إذا فعّلت بوابة الطلاب وأولياء الأمور: من تبويب «البوابة» في صفحة الطالب تضيف حتى 4 أرقام محمول إضافية بصلة القرابة (الأم، أو الأب، أو ولي أمر آخر)، فيتابع صاحب كل رقم الطالب في البوابة. / «ماذا أفعل بطالب ترك المركز؟» — غيّر حالته إلى «منسحب» أو «متخرج»، أو أرشفه، فيبقى سجله كاملًا: حضوره ودرجاته ومدفوعاته. وتعرض القائمة الطلاب المستمرين افتراضيًا، وتجد غيرهم بتصفية الحالة أو «المؤرشف». / «كيف أنقل طلابي من ملف إكسل؟» — من «الطلاب» ← «استيراد من إكسل»: نزّل النموذج الجاهز أو ارفع ملفك، واربط أعمدته، وراجع الصفوف قبل الحفظ. الخطوات كاملة في [دليل استيراد الطلاب](/help/getting-started/import-students)، واستيراد المجموعات والبيانات الأساسية وخطط الدفع في [دليل استيراد البيانات الأخرى](/help/getting-started/import-other-data).
+
+**EN**
+
+- **h1:** Students
+- **lead:** A page for every student with their details, guardian, groups, attendance, marks and payments; a students list you search, filter and export; and an Excel import to bring all your students in within minutes.
+- **mock:** — (a `centered` hero)
+- **Everything about a student on one page** — At the top: the student’s code and status (active, suspended, graduated or withdrawn), their number of groups, attendance rate and amount due, “Print student card”, and “WhatsApp chat” when WhatsApp chats are on. Then the tabs: Basic info, Guardian, Groups, Attendance, Marks, Plan & payments, and the Portal, Learning and learning-platform tabs when they are turned on. [The student page guide](/help/getting-started/student-page)
+- **Basic info and the guardian** — Name in Arabic and English, the student’s mobile and WhatsApp numbers, the national ID (which fills in the birth date, gender and governorate when they are empty), grade, track, school and address. The Guardian tab holds the guardian’s name, mobile number and relation, and absence and dues messages go to that number on WhatsApp.
+- **The student’s groups** — The Groups tab lists the student’s enrollments with their group, teacher, status and start date, and “Add to a group” enrolls them in another group once you see its free seats, or puts them on its waitlist when it is full.
+- **Attendance and marks** — The Attendance tab counts each status, including “Attended in another group” and visits to other groups, with the attendance rate and every session’s record. The Marks tab shows the results of each subject, the exams, and the results link the guardian opens without signing in.
+- **Payments on the same page** — Plan & payments shows what is due until today, the overdue amount, the credit and the next due date, then the payment plans, installments, payments and refunds, with “Assign plan”, “Receive payment” and “Refund” for those allowed. Teachers never see this tab. [More about payments and installments](/features/payments)
+- **The students list, and importing it** — Search the list by name, mobile or code, even when a name is typed with a different hamza, filter it by status, “Has dues”, “Overdue” or “Not in any group”, group it, save your favorites and export it to Excel. To start, import your students from an Excel file, with their groups and earlier arrears if you want. [The lists, filters and export guide](/help/admin/lists-filters-export)
+- **FAQ:** “Can I add a mobile number for another guardian?” — Yes, once the student and guardian portal is on: on the student page’s Portal tab you add up to 4 more mobile numbers with their relation (mother, father or another guardian), and each number’s owner follows the student in the portal. / “What do I do with a student who left?” — Change their status to “Withdrawn” or “Graduated”, or archive them, and their whole record stays: attendance, marks and payments. The list shows active students by default, and you find the others by filtering on the status or “Archived”. / “How do I bring my students over from Excel?” — Under “Students” → “Import from Excel”: download the ready template or upload your own file, match its columns and review the rows before saving. Every step is in the [student import guide](/help/getting-started/import-students), and importing groups, master data and payment plans in the [guide to importing other data](/help/getting-started/import-other-data).
 
 ---
 
@@ -467,6 +587,9 @@ no how-to tour: «التعلّم» has no numbered help steps with pictures). Ed
 | `lms` | ربط المنصة التعليمية | the learning platform |
 | `roles` | الأدوار والصلاحيات | roles and permissions |
 | `import-export` | الاستيراد والتصدير | import and export |
+| `dashboard` | لوحة المتابعة | the dashboard |
+| `groups-schedules` | المجموعات والمواعيد | groups and schedules |
+| `students` | إدارة الطلاب | student records |
 
 ---
 
@@ -478,6 +601,9 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
   right under the hero, as above, so the pictures sit beyond a phone's first screens and the hero's text stays the
   page's first paint): framed real screenshots —
   the Arabic page the Arabic shots and the Arabic loop clips, the English page the English shots —, each row its title, text and checks;
+- **Phase 11: a second screens section** (`feature-rows`, `alternate`, white) after «من داخل النظام» when a page has more
+  screens than one section holds (eight rows): `/features/learning`'s «أدوات المدرس» / “The teacher’s tools” (its title and
+  lead in the page's table below, `tools title` / `tools lead`);
 - **«كيف يعمل، خطوة بخطوة» / “How it works, step by step”** (`product-tour`, ink), after the screens: the first steps of
   the feature's help guide with the guide's numbered pictures; each tab links
   «الدليل الكامل خطوة بخطوة» / “The full step-by-step guide”. Its lead: «الخطوات الأولى من دليل «{{guide}}» في مركز المساعدة، بأرقامها في الصور.» /
@@ -499,6 +625,7 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.attendance.covered` (desk) | **من حضر الدرس مع مجموعة أخرى** — إذا غاب الطالب عن حصته وحضر الدرس نفسه مع مجموعة أخرى للمدرس نفسه، يظهر ذلك في صفه بكشف مجموعته، ولا يُحتسب غائبًا. | **Attended the lesson with another group** — When a student misses their session but attends the same lesson with another of the same teacher’s groups, their row on their own register says so, and they are not counted absent. |
 | `feat.attendance.sheet` (phone) | **من الهاتف أيضًا** — الكشف نفسه على هاتف المدرس أو المساعد، بالحالات الأربع وخانة الكود و«الكل حاضر». | **On a phone too** — The same register on the teacher’s or the assistant’s phone, with the four statuses, the code box and “All present”. |
 | `feat.attendance.cards` (desk) | **بطاقات جاهزة للطباعة** — عشر بطاقات على ورقة A4 بعلامات القص، أو بطاقة في كل صفحة لطابعة بطاقات PVC. على كل بطاقة شعار المركز واسم الطالب وكوده وصفه، ورمز QR ورمز شريطي. | **Cards ready to print** — Ten cards on an A4 sheet with crop marks, or one card per page for a PVC card printer. Each card has the center’s logo, the student’s name, code and grade, a QR code and a barcode. |
+| `feat.attendance.log` (desk) | **سجل الحضور** — كل تسجيل حضور بتاريخه ومجموعته وطالبه وحالته، هنا بتصفية «هذا الأسبوع»، مع التجميع والتصدير. | **The attendance log** — Every attendance record with its date, group, student and status, here filtered on “This week”, with grouping and export. |
 | guide | تسجيل الحضور من كشف الحصة | Take attendance on the session register |
 | guide lead | الخطوات الأولى من دليل «تسجيل الحضور من كشف الحصة» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Take attendance on the session register” guide in the help center, numbered as in the pictures. |
 | tab `help.take-attendance.step1` | افتح الحصة — **1. افتح حصة اليوم** — من «المجموعات والحضور» ← «تسجيل الحضور» تظهر حصص اليوم بحالاتها، فافتح الحصة الجارية الآن. | Open the session — **1. Open today’s session** — Under “Groups & attendance” → “Take attendance”, today’s sessions show with their state: open the one running now. |
@@ -516,6 +643,9 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | ✓ | الحضور والتسميع والواجب والاختبارات على الشاشة نفسها. | Attendance, recitation, homework and exams on the same screen. |
 | `feat.reception.summary` (desk) | **ملخص اليوم عند الإغلاق** — المحصَّل والمسترد والصافي حسب طريقة الدفع، وكل إيصال برقمه ووقته وطالبه ومبلغه، ثم «طباعة» ليوقّع المستلم. | **Today’s summary at closing** — Collected, refunded and net by payment method, every receipt with its number, time, student and amount, then “Print” for the receiver to sign. |
 | `help.collect-and-receipts.step7` (desk) | **أو من صفحة الطالب** — «تحصيل دفعة» من صفحة الطالب، ويعرض النظام كيف سيُوزَّع المبلغ على المستحقات قبل الحفظ، وتُسجَّل أي زيادة رصيدًا للطالب. | **Or from the student’s page** — “Receive payment” on the student’s page: before saving you see how the amount is applied to the dues, and anything extra becomes the student’s credit. |
+| `feat.reception.attendance` (desk) | **تبويب «الحضور»** — حصة الطالب اليوم ووقت حضوره، و«تغيير إلى متأخر»، و«حصة مجموعة أخرى» لإضافته إلى حصة غير حصته. | **The “Attendance” tab** — The student’s session today and their check-in time, “Change to late”, and “Another group’s session” to add them to a session other than their own. |
+| `feat.reception.marks` (desk) | **تبويب «التسميع والواجب»** — درجتا التسميع والواجب من الدرجة العظمى لحصة اليوم، ثم «حفظ». | **The “Recitation & homework” tab** — Today’s recitation and homework marks out of their maximum, then “Save”. |
+| `feat.reception.exams` (desk) | **تبويب «الاختبارات»** — اختبارات مجموعات الطالب الأخيرة بدرجته في كل منها، و«غائب» وملاحظة، و«النتائج منشورة» لما نُشرت نتيجته. | **The “Exams” tab** — The recent exams of the student’s groups with their score in each, “Absent” and a note, and “Results published” where the results are out. |
 | guide | التحصيل والإيصالات وملخص اليوم | Collecting payments, receipts and today’s summary |
 | guide lead | الخطوات الأولى من دليل «التحصيل والإيصالات وملخص اليوم» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Collecting payments, receipts and today’s summary” guide in the help center, numbered as in the pictures. |
 | tab `help.collect-and-receipts.step1` | امسح البطاقة — **1. بطاقة الطالب بعد المسح** — امسح بطاقة الطالب، أو اكتب الكود أو الاسم أو رقم المحمول. | Scan the card — **1. The student’s card after the scan** — Scan the student’s card, or type the code, name or mobile number. |
@@ -626,6 +756,7 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.portal.student-phone` (phone) | **صفحة الطالب في البوابة** — نسبة الحضور والحصة القادمة، ثم الحضور والتسميع والواجب والاختبارات المنشورة والمواعيد، والمستحقات إن فعّلها المركز. | **A student in the portal** — The attendance rate and the next session, then attendance, recitation, homework, published exams and the schedule, and dues if the center turns them on. |
 | `feat.portal.settings` (desk) | **المركز يقرر** — من يدخل، وما يظهر، وحالات الطلاب المسموح بها، ورمز التحقق وحده اليومي، في صفحة واحدة. | **The center decides** — Who signs in, what shows, the allowed student statuses, and the verification code with its daily limit, on one page. |
 | `feat.portal.student-tab` (desk) | **رابط دخول لكل رقم** — من تبويب «البوابة» في صفحة الطالب ترى الأرقام المسموح لها، وترسل رابط دخول صالحًا 24 ساعة ولمرة واحدة. | **A sign-in link for each number** — On the student page’s “Portal” tab you see the numbers allowed in, and send a sign-in link valid for 24 hours and one use. |
+| `feat.portal.learning-tab` (phone) | **«التعلّم» على هاتف ولي الأمر** — في «باقة التعلّم»: تقدّم الابن في كل مقرر بعدد الدروس المكتملة وآخر نشاط، ونتائج اختباراته الإلكترونية. | **“Learning” on a parent’s phone** — In the Learning plan: the child’s progress in each course, with the lessons completed and the last activity, and their online quiz results. |
 | guide | تفعيل بوابة الطلاب وأولياء الأمور | Turn on the student and guardian portal |
 | guide lead | الخطوات الأولى من دليل «تفعيل بوابة الطلاب وأولياء الأمور» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Turn on the student and guardian portal” guide in the help center, numbered as in the pictures. |
 | tab `help.portal.step1` | الإشعار — **1. يقبل مالك المركز الإشعار** — من «إعدادات المركز» ← «بوابة الطلاب وأولياء الأمور». | The notice — **1. The owner accepts the notice** — Under “Center settings” → “Student & guardian portal”. |
@@ -655,6 +786,7 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.roles.users` (desk) | **مستخدمو المركز** — كل مستخدم برقم محموله وآخر دخول له وحالة حسابه، وحساب مستقل لكل شاشة استقبال ولجهاز الحضور الذاتي. | **The center’s users** — Every user with their mobile number, last sign-in and account status, and an account of its own for each reception screen and the self check-in device. |
 | `feat.roles.roles` (desk) | **صلاحيات كل دور** — لكل دور: العرض والإضافة والتعديل والحذف والاستيراد والتصدير لكل شاشة، وصلاحيات خاصة مثل التحصيل والاسترداد. | **Each role’s permissions** — For every role: view, add, edit, delete, import and export on each screen, plus special permissions such as collecting payments and refunds. |
 | `feat.roles.teacher-view` (desk) | **ما يراه المدرس** — حصصه وطلابه ونسبة حضورهم، وقائمة جانبية مختصرة، دون أي مبلغ. | **What a teacher sees** — Their sessions, their students and the attendance rate, with a short side menu and no amounts. |
+| `feat.roles.special` (desk) | **الصلاحيات الخاصة** — صلاحيات دور السكرتير الخاصة، ومنها الموقع الإلكتروني والبوابة وواتساب للأعمال ومحادثات واتساب والتعلّم. | **Special permissions** — The secretary role’s special permissions, among them the website, the portal, WhatsApp Business, WhatsApp chats and learning. |
 | guide | المستخدمون والأدوار والصلاحيات | Users, roles and permissions |
 | guide lead | الخطوات الأولى من دليل «المستخدمون والأدوار والصلاحيات» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Users, roles and permissions” guide in the help center, numbered as in the pictures. |
 | tab `help.users-and-roles.step1` | المستخدمون — **1. «مستخدم جديد»** — من «إعدادات المركز» ← «المستخدمون». | Users — **1. “New user”** — Under “Center settings” → “Users”. |
@@ -671,6 +803,8 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.import-export.students` (desk) | **قائمة الطلاب** — الكود والصف ورقم المحمول والمستحق والحالة لكل طالب، مع البحث والتصفية والتجميع والمفضلة المحفوظة. | **The students list** — Each student’s code, grade, mobile number, amount due and status, with search, filters, grouping and saved favorites. |
 | `feat.import-export.export` (desk) | **تصدير أي قائمة** — صدّر القائمة إلى ملف إكسل بالأعمدة التي تختارها، كما تراها بعد التصفية. | **Export any list** — Export the list to an Excel file with the columns you choose, as you see it after filtering. |
 | `feat.import-export.students` (phone) | **القائمة على الهاتف** — القائمة نفسها على الهاتف، مع البحث والتصفية. | **The list on a phone** — The same list on a phone, with search and filters. |
+| `feat.import-export.filters` (desk) | **التصفية والتجميع والمفضلة** — تصفية جاهزة مثل «متأخر في السداد» أو مخصصة، والتجميع حسب الصف أو الحالة أو غيرهما، و«حفظ البحث الحالي» في المفضلة. | **Filters, group by and favorites** — Ready-made filters such as “Overdue”, or custom ones, grouping by grade, status and more, and “Save current search” to your favorites. |
+| `feat.import-export.groups` (desk) | **استيراد المجموعات أيضًا** — الخطوات الأربع نفسها للمجموعات واشتراكات الطلاب فيها وخطط الدفع والمدرسين والمواد والصفوف والقاعات، ولكل منها نموذج إكسل جاهز. | **Groups import too** — The same four steps for groups, enrollments, payment plans, teachers, subjects, grades and rooms, each with its own ready Excel template. |
 | guide | استيراد الطلاب من ملف إكسل | Import students from Excel |
 | guide lead | الخطوات الأولى من دليل «استيراد الطلاب من ملف إكسل» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Import students from Excel” guide in the help center, numbered as in the pictures. |
 | tab `help.import-students.step1` | رفع الملف — **1. اسحب الملف أو اختره** — ملف إكسل أو CSV حتى 5 ميجابايت و10,000 صف، أو نزّل النموذج الجاهز أولًا. | Upload — **1. Drop the file or choose it** — An Excel or CSV file of up to 5 MB and 10,000 rows, or download the ready template first. |
@@ -684,6 +818,12 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 |---|---|---|
 | lead | رابط المركز الخاص ونطاقه، كما يظهران في ECMS Pro. | The center’s own address and its domain, as they look in ECMS Pro. |
 | `feat.center-address.domain` (desk) | **رابطك ونطاقك** — رابط المركز الخاص على ecms.tadreb.live، وإضافة نطاقك والتحقق منه بسجلَّي DNS اللذين يظهران لك. | **Your address and your domain** — The center’s own address on ecms.tadreb.live, and adding your domain and verifying it with the two DNS records shown to you. |
+| `feat.center-address.dns` (desk) | **سجلات DNS جاهزة للنسخ** — نطاق بانتظار التحقق: سجل TXT يثبت ملكيتك، وسجل CNAME يوجّه النطاق إلى رابط المركز، ولكل قيمة زر نسخ، ثم «تحقق». | **DNS records ready to copy** — A domain waiting to be verified: a TXT record that proves it is yours and a CNAME record that points it to the center address, each value with a copy button, then “Verify”. |
+| guide | رابط المركز والنطاق الخاص | The center address and a custom domain |
+| guide lead | الخطوات الأولى من دليل «رابط المركز والنطاق الخاص» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “The center address and a custom domain” guide in the help center, numbered as in the pictures. |
+| tab `help.center-domain.step1` | أضف النطاق — **1. «إعدادات المركز» ← «النطاق»** — رابط مركزك ثابت، وتضيف نطاقك الخاص تحته. | Add the domain — **1. “Center settings” → “Domain”** — Your center address is fixed, and you add your own domain under it. |
+| tab `help.center-domain.step2` | سجلات DNS — **2. سجل TXT وسجل CNAME** — أنشئهما في لوحة تحكم النطاق كما يظهران لك. | DNS records — **2. A TXT and a CNAME record** — Create them in your domain’s control panel as they are shown to you. |
+| tab `help.center-domain.step3` | التحقق — **3. «تحقق»** — بعد ضبط السجلات، وقد يستغرق ذلك حتى ساعة. | Verify — **3. “Verify”** — Once the records are set; it can take up to an hour. |
 
 ### `/features/learning` (Phase 10, S6)
 
@@ -700,3 +840,71 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.learning.player` (phone, loop `clip.learn-player`) | **المشغّل المحمي** — يشاهد الطالب المحاضرة في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو. | **The protected player** — The student watches the lecture in the center’s portal in a protected player: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. |
 | `feat.learning.portal` (phone) | **«التعلّم» في بوابة الطالب** — يدخل الطالب برقم محموله أو بكود الطالب ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر، ويتابع من حيث توقف. | **“Learning” in the student’s portal** — The student signs in with their mobile number or with their student code and PIN, finds their courses and their progress in each, and continues where they stopped. |
 | `feat.learning.storage` (desk) | **مساحة التعلّم في «باقتك»** — المساحة المستخدمة من ملفات التعلّم أمامك في صفحة «اشتراك المركز»: 5 جيجابايت في «باقة التعلّم»، وتزيدها حزم «مساحة تعلّم إضافية 5 جيجابايت». | **The learning storage in “Your plan”** — The learning storage used shows on the “Center subscription” page: 5 GB in the Learning plan, raised by packs of “Extra learning storage 5 GB”. |
+| tools title | أدوات المدرس | The teacher’s tools |
+| tools lead | بنك الأسئلة بأنواعه، والاختبار على الورق، وتحليل الأسئلة، والمحاولات والتصحيح، وبطاقات الدخول، وإعدادات التعلّم، كما تظهر في ECMS Pro. | The question bank and its types, the quiz on paper, item analysis, attempts and grading, the sign-in slips and the learning settings, as they look in ECMS Pro. |
+| `feat.learning.question-types` (desk) | **تسعة أنواع من الأسئلة** — سؤال جديد في بنك الأسئلة: اختر نوعه، ولكل نوع وصف قصير، ثم اكتب نصه بالأدوات نفسها التي في الدروس: المعادلات والرموز والصور والرسوم. | **Nine question types** — A new question in the bank: pick its type, each with a short description, then write its text with the same tools as in lessons: equations, symbols, pictures and diagrams. |
+| `feat.learning.bank` (desk) | **بنك الأسئلة** — كل سؤال بنوعه وصعوبته ونسخته وعدد الاختبارات التي يُستخدم فيها، مع البحث والتصفية، و«استيراد من Word» و«استيراد من Excel» و«تصدير إلى Excel». | **The question bank** — Every question with its type, difficulty, version and the number of quizzes it is used in, with search and filters, “Import from Word”, “Import from Excel” and “Export to Excel”. |
+| `feat.learning.print` (desk) | **الاختبار على الورق** — «نموذج A» أو «نموذج B» بشعار المركز وزمن الاختبار ودرجة كل سؤال، ومعه «مفتاح الإجابة» و«ورقة الإجابة» إن أردت. | **The quiz on paper** — “Form A” or “Form B” with the center’s logo, the quiz’s time and each question’s points, with the “Answer key” and the “Answer sheet” if you want them. |
+| `feat.learning.answer-sheet` (desk) | **ورقة الإجابة** — دائرة لكل اختيار يظللها الطالب، وخانتا اسمه وكوده، والأسئلة المكتوبة يُجاب عنها في ورقة الأسئلة. | **The answer sheet** — A bubble for each choice for the student to fill in, boxes for their name and code, and the written questions answered on the question paper. |
+| `feat.learning.analysis` (desk) | **تحليل الأسئلة** — لكل سؤال نسبة الإجابة الصحيحة ومعامل التمييز وتوزيع الاختيارات، وتنبيهات مثل «صعب جدًا»، وتنبيه بأن النتائج تقريبية حين تقل المحاولات عن 30. | **Item analysis** — Each question’s share of correct answers, discrimination and how the choices were picked, flags such as “Too hard”, and a note that the results are approximate under 30 attempts. |
+| `feat.learning.attempts` (desk) | **المحاولات والتصحيح** — كل محاولة بدرجتها ومؤشراتها، وإجابات الطالب سؤالًا سؤالًا مع «تعديل الدرجة»، و«إعادة التصحيح» و«تصدير إلى Excel». | **Attempts and grading** — Every attempt with its score and signals, the student’s answers question by question with “Change the score”, and “Regrade” and “Export to Excel”. |
+| `feat.learning.pin-slips` (desk) | **بطاقات الدخول** — لكل طالب بطاقة باسم المركز واسمه وكوده ورقمه السري، ورمز QR يفتح صفحة الدخول دون الرقم السري. | **Sign-in slips** — A slip for each student with the center’s name, their name, code and PIN, and a QR code that opens the sign-in page without the PIN. |
+| `feat.learning.settings` (desk) | **إعدادات التعلّم** — كيف يدخل الطالب بنفسه، وهل يفتح ولي الأمر الدروس، وحالات الطلاب التي تبقى لها الإتاحة، وتسجيل نتائج الاختبارات الإلكترونية في «الاختبارات». | **Learning settings** — How students sign in themselves, whether guardians open lessons, which student statuses keep access, and recording online quiz results in “Exams”. |
+
+### `/features/dashboard` (Phase 11)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك في خمس خطوات»، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro. | The home page on a computer and a phone, the five-step start list, notifications and announcements, and what a teacher sees, as they look in ECMS Pro. |
+| `feat.dashboard.home` (desk, loop `clip.dashboard`) | **صورة مركزك اليوم** — المؤشرات في أعلى الصفحة، ثم حصص اليوم بحالاتها وعدد الحاضرين في كل حصة، وأكثر الطلاب تأخرًا في السداد. ومن الحصة الجارية الآن إلى كشفها بضغطة. | **Your center today** — The figures at the top, then today’s sessions with their status and how many are present in each, and the students most behind on fees. From the session running now to its register in one click. |
+| ✓ | «تسجيل الحضور» بجوار كل حصة. | “Take attendance” beside every session. |
+| ✓ | «تحصيل» بجوار كل طالب متأخر في السداد. | “Collect” beside every student behind on fees. |
+| `help.create-your-center.step4` (desk) | **ابدأ مركزك في خمس خطوات** — على الصفحة الرئيسية لمركز جديد: الشعار، والطلاب، والمجموعة وحصصها، والبطاقات، وأول حضور. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها. | **Start your center in five steps** — On a new center’s home page: the logo, the students, a group and its sessions, the cards and the first attendance. Each step ticks itself once the system finds its data. |
+| `feat.dashboard.bell` (desk) | **الإشعارات لحظة وقوعها** — جرس الإشعارات بعدد غير المقروءة: ملخص الغائبين بعد الحصة، وطلبات الالتحاق الجديدة، وما يخص اشتراك المركز، مع «تحديد الكل كمقروء» و«عرض كل الإشعارات». | **Notifications as they happen** — The bell with the unread count: the absence summary after a session, new website inquiries and news about the center’s subscription, with “Mark all as read” and “View all notifications”. |
+| `feat.dashboard.announcements` (desk) | **إعلان إلى فريقك** — عنوان ونص، ثم «كل المستخدمين» أو «أدوار محددة»، و«إرسال». وتحت النموذج الإعلانات السابقة بمرسلها وعدد من قرأها. | **An announcement to your team** — A title and a message, then “All users” or “Selected roles”, and “Send”. Under the form, the earlier announcements with their sender and how many read them. |
+| `feat.roles.teacher-view` (desk) | **الصفحة الرئيسية للمدرس** — حصص مجموعاته ومؤشراتها فقط، وقائمة جانبية مختصرة، دون أي مبلغ. | **A teacher’s home page** — Only their own groups’ sessions and figures, a short side menu, and no amounts. |
+| `feat.dashboard.home` (phone) | **من الهاتف** — الصفحة الرئيسية نفسها على الهاتف، بمؤشراتها وحصص اليوم. | **On a phone** — The same home page on a phone, with its figures and today’s sessions. |
+| guide | الصفحة الرئيسية ومؤشراتها | The home page and its figures |
+| guide lead | الخطوات الأولى من دليل «الصفحة الرئيسية ومؤشراتها» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “The home page and its figures” guide in the help center, numbered as in the pictures. |
+| tab `help.dashboard.step1` | المؤشرات — **1. الطلاب والحصص والحضور والتحصيل** — الطلاب المستمرون، وحصص اليوم، ونسبة الحضور في آخر 7 أيام، وصافي المحصَّل هذا الشهر، والمتأخرات. | The figures — **1. Students, sessions, attendance, collections** — Active students, today’s sessions, the attendance rate over the last 7 days, net collected this month, and the overdue amount. |
+| tab `help.dashboard.step2` | حصص اليوم — **2. انتهت، جارية الآن، قادمة** — لكل حصة عدد الحاضرين من المشتركين وزر «تسجيل الحضور». | Today’s sessions — **2. Finished, live now, upcoming** — Each session with how many of those enrolled are present, and a “Take attendance” button. |
+| tab `help.dashboard.step3` | المتأخرون — **3. أكثر الطلاب تأخرًا في السداد** — بالمبلغ المتأخر ورقم المحمول والكود، وزر «تحصيل» بجوار كل طالب. | Overdue students — **3. The students most behind on fees** — With the overdue amount, mobile number and code, and a “Collect” button beside each. |
+| tab `help.dashboard.step4` | الاختصارات — **4. أكثر الأعمال تكرارًا بضغطة** — «تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور». | The shortcuts — **4. The most frequent tasks in one tap** — “Collect”, “New student”, “Import students” and “Take attendance”. |
+
+### `/features/groups-schedules` (Phase 11)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | قائمة المجموعات، وصفحة المجموعة ومواعيدها الأسبوعية، والحصص، والمدرسون والصفوف الدراسية، كما تظهر في ECMS Pro. | The groups list, a group’s page and weekly schedule, the sessions, the teachers and the grades, as they look in ECMS Pro. |
+| `feat.groups-schedules.list` (desk) | **كل المجموعات في قائمة** — كل مجموعة بكودها واسمها ومادتها ومدرسها وصفها وعدد المشتركين فيها وقيمتها وحالتها، مع البحث والتصفية، ومنها «بها أماكن متاحة» و«مجموعاتي». | **Every group in one list** — Each group with its code, name, subject, teacher, grade, enrolled students, fee and status, with search and filters such as “Has seats” and “My groups”. |
+| `feat.groups-schedules.group` (desk) | **صفحة المجموعة** — الأماكن المشغولة من السعة، و«توليد الحصص» و«تسجيل طلاب» و«طباعة بطاقات الطلاب»، ثم بيانات المجموعة، وتحتها تبويبات الطلاب المشتركين والحصص القادمة والاختبارات. | **A group’s page** — The seats taken out of the capacity, “Generate sessions”, “Enroll students” and “Print student cards”, then the group’s details, with the enrolled students, upcoming sessions and exams tabs below. |
+| `feat.groups-schedules.schedule` (desk) | **مواعيد المجموعة الأسبوعية** — لكل موعد يومه ووقت بدايته ونهايته ومدته، وفوقها المواعيد كلها في سطر واحد، ثم تاريخ البداية وخطة الدفع. | **The group’s weekly schedule** — Each slot with its day, start and end time and length, all of them summed up in one line above, then the start date and the payment plan. |
+| `feat.groups-schedules.sessions` (desk) | **الحصص** — كل حصة بمجموعتها وتاريخها ووقتها وحالتها ورقمها وعنوان درسها وعدد الحاضرين والغائبين، والحصة الملغاة ظاهرة بحالتها. | **Sessions** — Every session with its group, date, time, status, lesson number and title and its present and absent counts; a cancelled session shows as such. |
+| `feat.groups-schedules.teachers` (desk) | **المدرسون** — المدرسون بأكوادهم وألقابهم ورقم المحمول، وتستوردهم من إكسل أو تضيفهم من «جديد». | **Teachers** — The teachers with their codes, titles and mobile numbers, imported from Excel or added with “New”. |
+| `feat.groups-schedules.grades` (desk) | **الصفوف الدراسية** — الصفوف من رياض الأطفال إلى الثالث الثانوي، ولكل صف اسمه المختصر ومرحلته. | **Grades** — The grades from kindergarten to Secondary 3, each with its short name and stage. |
+| `feat.groups-schedules.list` (phone) | **من الهاتف** — قائمة المجموعات على الهاتف، بقيمة كل مجموعة وحالتها. | **On a phone** — The groups list on a phone, with each group’s fee and status. |
+| guide | إعداد المجموعات والمواعيد | Set up groups and schedules |
+| guide lead | الخطوات الأولى من دليل «إعداد المجموعات والمواعيد» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Set up groups and schedules” guide in the help center, numbered as in the pictures. |
+| tab `help.groups-and-schedules.step1` | أنشئ المجموعة — **1. «جديد» في قائمة المجموعات** — ثم الاسم والمادة والمدرس والصف والسعة، والقاعة إن أردت. | Create the group — **1. “New” on the groups list** — Then its name, subject, teacher, grade and capacity, and the room if you like. |
+| tab `help.groups-and-schedules.step2` | المواعيد — **2. يوم ووقت لكل موعد** — ثم تاريخ البداية وخطة الدفع، واحفظ: تُنشأ حصص المجموعة النشطة تلقائيًا. | The schedule — **2. A day and a time for every slot** — Then the start date and the payment plan, and save: an active group’s sessions are created automatically. |
+| tab `help.groups-and-schedules.step3` | الطلاب والحصص — **3 و4. «تسجيل طلاب» و«توليد الحصص»** — وبجوارهما الأماكن المشغولة من السعة. | Students and sessions — **3–4. “Enroll students” and “Generate sessions”** — Beside them, the seats taken out of the capacity. |
+| tab `help.groups-and-schedules.step5` | الحصص القادمة — **4. حصص المجموعة بعد التوليد** — كل حصة بتاريخها ووقتها وحالتها، وتظهر في «تسجيل الحضور» يوم موعدها. | Upcoming sessions — **4. The group’s sessions, once generated** — Each with its date, time and status, and under “Take attendance” on its day. |
+
+### `/features/students` (Phase 11)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | صفحة الطالب وتبويباتها على الكمبيوتر والهاتف، كما تظهر في ECMS Pro. | The student page and its tabs on a computer and a phone, as they look in ECMS Pro. |
+| `feat.students.profile` (desk) | **صفحة الطالب** — الكود والحالة وعدد المجموعات ونسبة الحضور والمستحق في الرأس، ثم التبويبات، وأولها «البيانات الأساسية» بالاسم ورقم المحمول والصف والشعبة والمدرسة. | **The student page** — The code, status, number of groups, attendance rate and amount due at the top, then the tabs, starting with Basic info: name, mobile, grade, track and school. |
+| `feat.students.guardian` (desk) | **ولي الأمر** — اسم ولي الأمر ورقم محموله وصلة القرابة، وإلى رقمه تُرسل رسائل الغياب والمستحقات. | **The guardian** — The guardian’s name, mobile number and relation; absence and dues messages go to that number. |
+| `feat.students.groups` (desk) | **مجموعات الطالب** — كل اشتراك بمجموعته ومدرسه وحالته وتاريخ بدايته، و«إضافة إلى مجموعة». | **The student’s groups** — Each enrollment with its group, teacher, status and start date, and “Add to a group”. |
+| `feat.students.attendance` (desk) | **حضور الطالب** — عدد كل حالة ونسبة الحضور، ثم كل حصة بتاريخها ومجموعتها وحالتها. | **The student’s attendance** — Each status counted and the attendance rate, then every session with its date, group and status. |
+| `feat.students.marks` (desk) | **درجات الطالب** — نتائج كل مادة والاختبارات، و«رابط النتائج» الخاص بالطالب. | **The student’s marks** — The results of each subject, the exams, and the student’s own results link. |
+| `feat.payments.student` (desk) | **خطة الدفع والمدفوعات** — المستحق حتى اليوم والمتأخرات والرصيد، وخطة الدفع والأقساط بحالاتها وسجل المدفوعات. | **Plan & payments** — Due until today, overdue and credit, the payment plan, the installments with their status and the payment history. |
+| `feat.students.profile` (phone) | **من الهاتف** — صفحة الطالب نفسها على الهاتف. | **On a phone** — The same student page on a phone. |
+| guide | استيراد الطلاب من ملف إكسل | Import students from Excel |
+| guide lead | الخطوات الأولى من دليل «استيراد الطلاب من ملف إكسل» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Import students from Excel” guide in the help center, numbered as in the pictures. |
+| tab `help.import-students.step1` | رفع الملف — **1. اسحب الملف أو اختره** — ملف إكسل أو CSV حتى 5 ميجابايت و10,000 صف، أو نزّل النموذج الجاهز أولًا. | Upload — **1. Drop the file or choose it** — An Excel or CSV file of up to 5 MB and 10,000 rows, or download the ready template first. |
+| tab `help.import-students.step2` | ربط الأعمدة — **2. عمود في الملف ← حقل في النظام** — يربط النظام الأعمدة المعروفة تلقائيًا، ويقترح ربطًا لغيرها. | Map columns — **2. A column in the file → a field in the app** — Known columns are mapped automatically, and the others get a suggestion. |
+| tab `help.import-students.step3` | المراجعة — **3. الصفوف السليمة والأخطاء** — ونزّل الأخطاء في ملف إكسل لتصحيحها. | Review — **3. Valid rows and errors** — Download the errors as an Excel file to fix them. |
+| tab `help.import-students.step4` | الانتهاء — **4. تم الاستيراد** — ترى ما أُضيف وما حُدِّث وما تُخطّي. | Done — **4. The import is done** — You see what was added, updated and skipped. |
