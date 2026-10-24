@@ -62,7 +62,8 @@ export const FRAME_PATH_RE = /^(\/[A-Za-z0-9/_-]{0,79})?$/;
 export const VIDEO_SOURCES = ['youtube', 'file'] as const;
 export type VideoSource = (typeof VIDEO_SOURCES)[number];
 /**
- * How an uploaded video plays: `click` = the native player, nothing loads before the visitor presses play; `loop` = a
+ * How an uploaded video plays: `click` = the native player with its sound (Phase 11), no video bytes before the visitor
+ * presses play — its poster loads with the page, so keep it small and below the fold; `loop` = a
  * short silent clip (≤ MEDIA_LIMITS.video.loopMaxDurationMs, no audio track) that plays only while it is on screen
  * (never under reduced motion or Save-Data: a play button instead).
  */

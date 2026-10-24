@@ -218,6 +218,10 @@ the same pictures — with these exceptions:
    `~/ecms-wt/s-p7d/.tmp/showcase/out`), so a release ships and imports only the new items. The contact sheet then lists
    this run's items first, and the campaign kit reads each picture from this run's output first, then the base's
    (`scripts/campaign/kit.ts showcaseFile`).
+5. Phase 11: `prepare.ts --tour <dir>` (with or without `--merge`) adds the product tour: `tour-{ar,en}.mp4` and
+   `tour-{ar,en}-poster.jpg` from `<dir>` (the campaign kit writes them to `.tmp/campaign/tour/site/`) become the items
+   `tour.ar` / `tour.en` (video, `playback: 'click'`, one AAC track allowed, ≤ 240 s, ≤ 24 MiB, through
+   `checkMediaVideo`) with their posters `tour.ar.poster` / `tour.en.poster`. Clips keep their rules (≤ 20 s, silent).
 
 ## 6. Troubleshooting
 
