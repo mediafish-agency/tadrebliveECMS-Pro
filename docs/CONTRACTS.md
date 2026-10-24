@@ -8634,3 +8634,43 @@ the width is set before the page loads.
   again here.
 - From the groups: B2's dedicated quota failure label (the probe's refusal reuses `too_large`); C1's terms §5 clause
   (owner / lawyer); the campaign kit's re-render (old price sticker); new help screenshots.
+
+### Phase 10 — the second review, fix group F2 (entitlements, the «حسب الباقة» switch, learning storage; branch `p10-fix2-f2`)
+
+From production's code (origin/main). What changed for every reader (the rules above are amended by these):
+- **Standing** (`@ecms/shared` `saasPlanInStanding`, `SaasPlanStanding`, `SAAS_STANDING_STATES` / `_PAID_STATES`): a
+  plan's entitlements, a pending plan's and the packs apply only while the subscription is trialing / active, or
+  past_due / read_only WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
+  takes `standing` (required); `addonLimitValues(rows, pendingOn, inStanding)`; core/limits reads `paidPeriod`, its SQL
+  twin ANDs `STANDING_SQL` (learning/entitlements.int compares TS = SQL over every state); `learnQuotaUpsell` answers
+  `upgrade` out of standing. The grace and the setting's lists are unaffected (Rule 1 amended).
+- **The switch gives notice** (platform/settings/learning-flip.ts, `SAAS_LEARNING_FLIP_NOTICE_DAYS` 14): the save of
+  `learning` grants each center it takes «التعلّم» from only because of `byPlan` (not `ended`, with a subscription)
+  `learning_grace_until = max(grace, trial_ends_at for a trial, day + 14)` in the same transaction — a `note`
+  `learning_grace_by_plan` {until, before, day} (actor the admin), a `learning.grace.by_plan` console audit per center,
+  limits bumped after the commit. The T-14 / T-3 reminders run for a trialing center's grace too; the reminders' plan side
+  reads the standing. The console's confirmation counts the same set (learning-availability.ts `lossDomain`) and names
+  the first possible end.
+- **The owner's planState** (`SaasCenterPlanState.learningByPlan?`): byPlan ON — the grace as stored; OFF — the
+  entitlements leave the grace out, `learningGraceUntil` only while it runs (the page: «… حتى {{date}} على الأقل»). The
+  console's planState is unchanged (no `learningByPlan`).
+- **The console's `learning-grace` override**: at most `SAAS_LEARNING_GRACE_MAX_DAYS` (92) ahead — 422
+  `learning_grace_too_far` {max} (SAAS_PLAN_ERRORS).
+- **Storage accounting** (Rule 6 amended; `lrnCountedBytes` = `COUNTED_STORED_SQL` row for row, 24-hour days in both):
+  the original is free while `processing`, while `uploaded` / `queued` up to `LRN_SOURCE_WAIT_FREE_DAYS` (7) after
+  created_at, and while `ready` within 30 days of ready_at OR while its deletion is scheduled within
+  `LRN_SOURCE_SCHEDULED_WINDOW_DAYS` (31) of it and not `LRN_SOURCE_DELETE_OVERDUE_DAYS` (2) overdue.
+- **The reservation** (`lrnVideoEstimateBytes`, `LRN_LADDER_MEASURED_KBPS`, `LRN_VIDEO_ESTIMATE_SAFETY` 1.5,
+  `lrnVideoFit`; the API's `fitVideoReservation` / `retryVideoReservation` / `videoStartEstimate`): min(bound, room) when
+  room ≥ the estimate (capped by the bound), else refused — the start, a retry (staff and console: 409
+  `learn_quota_exceeded` with the upsell; the console's carries the center's upsell, `owner: false`) and the probe. Every
+  path to `failed` sets `reserved_bytes = 0`. The completion counts the real size; an overshoot raises the ops alert
+  `learning_storage_overshoot` (OPS_ALERT_KINDS, with its console words).
+- **`storage_full`** (`LRN_MEDIA_FAILURES` + its label; tenant migration **0020_learning_storage_full**, expand-only:
+  `lrn_media_failure_chk` widened, NOWAIT preamble, idempotent; the worker's mirror list): the probe's quota refusal
+  (422 reject `storage_full`) — the original kept 7 days, the probed duration stored for the retry.
+- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since} for sources never
+  probed 7 days after their upload; a ready video's older attempts purged again for 14 days.
+- **The web upsell**: `StorageUpsell` + `upgradeStorage` (`?change=upgrade-storage`: the upgrade dialog with one more pack,
+  `changeDraftOf(…, {morePacks})`); out of standing → `checkout`; a trial's toast / meter carry `learning.storage.trialPacksLater`.
+- **Help texts that state a changed rule** (owned elsewhere this week, not edited here): see the F2 report.

@@ -11,7 +11,7 @@
  */
 import {
   SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, addDays, fromPiastres,
-  saasLineAmount, saasRenewalAddonQuantities, toPiastres,
+  saasLineAmount, saasPlanInStanding, saasRenewalAddonQuantities, toPiastres,
   type CenterSubscriptionView, type L, type PlanEntitlementKey, type SaasCenterBillingView, type SaasCenterPlanState, type SaasChangeBlock, type SaasChangeQuote,
   type SaasChangeRequest, type SaasCheckoutAddonOption, type SaasCheckoutPlanOption, type SaasLineDto, type SaasPeriod, type SaasRenewalChoiceRequest,
 } from '@ecms/shared';
@@ -233,9 +233,17 @@ export function planNotes(v: CenterSubscriptionView, plans: readonly SaasCheckou
     }
   }
   const grace = ps.entitlements.source.learning === 'grace' ? ps.entitlements.graceUntil : null;
+  const chosen = ps.nextPlan?.code === SAAS_LEARNING_PLAN || pending?.code === SAAS_LEARNING_PLAN;
   if (grace) {
-    const chosen = ps.nextPlan?.code === SAAS_LEARNING_PLAN || pending?.code === SAAS_LEARNING_PLAN;
-    out.push({ key: chosen ? 'subscription.plans.notes.graceChosen' : 'subscription.plans.notes.grace', tone: chosen ? 'ok' : 'warn', icon: '@tui.graduation-cap', params: { date: grace } });
+    // a trial (the «حسب الباقة» switch's notice to a trial on the Basic plan): it chooses at the checkout, not «at the renewal»
+    const key = chosen ? 'subscription.plans.notes.graceChosen' : v.state === 'trialing' ? 'subscription.plans.notes.graceTrial' : 'subscription.plans.notes.grace';
+    out.push({ key, tone: chosen ? 'ok' : 'warn', icon: '@tui.graduation-cap', params: { date: grace } });
+  } else if (ps.learningByPlan === false) {
+    // the platform does not decide «التعلّم» by plan yet (F2): a running grace is the day it stays AT LEAST until — never
+    // announced as a stop; an ended one is not reported by the API
+    if (ps.learningGraceUntil && ps.learningGraceUntil >= today && !ps.entitlements.learning && !chosen) {
+      out.push({ key: 'subscription.plans.notes.graceAtLeast', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
+    }
   } else if (ps.learningGraceUntil && ps.learningGraceUntil < today && !ps.entitlements.learning) {
     out.push({ key: 'subscription.plans.notes.graceEnded', tone: 'info', icon: '@tui.graduation-cap', params: { date: ps.learningGraceUntil } });
   }
@@ -253,10 +261,15 @@ export interface ChangeDraft {
   packs: number;
 }
 
-/** The dialog's first choice: the upgrade keeps the packs (none on Basic); «زيادة المساحة» starts at one more pack. */
-export function changeDraftOf(v: CenterSubscriptionView, kind: ChangeKind, max: number): ChangeDraft {
+/**
+ * The dialog's first choice: the upgrade keeps the packs (none on Basic); «زيادة المساحة» starts at one more pack. The
+ * second review (F2 item 6): the upgrade asked from a storage refusal (`morePacks`: «ترقية إلى باقة التعلّم وزيادة
+ * المساحة») starts at one more pack too — the Learning plan's 5 GB alone are the Basic center's 5 GB: no room freed.
+ */
+export function changeDraftOf(v: CenterSubscriptionView, kind: ChangeKind, max: number, o: { morePacks?: boolean } = {}): ChangeDraft {
   const packs = packsInForce(v.planState);
-  return kind === 'upgrade' ? { planCode: SAAS_LEARNING_PLAN, packs } : { planCode: v.plan.code, packs: clampPacks(packs + 1, max, packs) };
+  if (kind === 'upgrade') return { planCode: SAAS_LEARNING_PLAN, packs: o.morePacks ? clampPacks(packs + 1, max, packs) : packs };
+  return { planCode: v.plan.code, packs: clampPacks(packs + 1, max, packs) };
 }
 
 /**
@@ -341,37 +354,47 @@ export function renewalTotal(d: RenewalDraft, plans: readonly SaasCheckoutPlanOp
 
 /**
  * Where «زيادة المساحة» leads (the learning overview, the media page, an upload refused with 409 learn_quota_exceeded):
- *  - storage  the change dialog with one more pack (`/subscription?change=storage`)
- *  - upgrade  the upgrade dialog (`?change=upgrade`): a Basic center in its grace
- *  - checkout the subscription page's checkout (a trial chooses the plan and packs there)
- *  - contact  founding (packs are not sold: the platform raises the limit) — text only
- *  - page     the subscription page (an API without Phase 10, or nothing more precise)
+ *  - storage         the change dialog with one more pack (`/subscription?change=storage`)
+ *  - upgrade         the upgrade dialog (`?change=upgrade`): a Basic center in its grace
+ *  - upgradeStorage  the upgrade dialog with one more pack (`?change=upgrade-storage`; the second review, F2 item 6): from
+ *                    a storage refusal or a full meter on Basic / in the grace — the upgrade alone frees no room
+ *  - checkout        the subscription page's checkout (a trial chooses the plan and packs there — packs bought during the
+ *                    trial apply from its end, D13 —; a center out of standing, e.g. a lapsed never-paid trial, too)
+ *  - contact         founding (packs are not sold: the platform raises the limit) — text only
+ *  - page            the subscription page (an API without Phase 10, or nothing more precise)
  */
-export type StorageUpsell = 'storage' | 'upgrade' | 'checkout' | 'contact' | 'page';
+export type StorageUpsell = 'storage' | 'upgrade' | 'upgradeStorage' | 'checkout' | 'contact' | 'page';
+
+/** The subscription is out of standing (saasPlanInStanding): its plan and packs do not apply — the checkout again. */
+const outOfStanding = (v: CenterSubscriptionView): boolean =>
+  !saasPlanInStanding({ state: v.state, billingMode: v.billingMode, paidPeriod: !!v.currentPeriodEnd });
 
 export function storageUpsell(v: CenterSubscriptionView | null): StorageUpsell {
   if (!v) return 'page';
   if (v.billingMode === 'free') return 'contact';
-  if (v.state === 'trialing') return 'checkout';
+  if (v.state === 'trialing' || outOfStanding(v)) return 'checkout';
   if (!v.planState) return 'page';
   return v.plan.code === SAAS_LEARNING_PLAN || v.planState.entitlements.source.learning === 'plan' ? 'storage' : 'upgrade';
 }
 
-/** The 409's `upsell` (B2) refined by the owner's view when it is loaded. */
+/** The 409's `upsell` (B2) refined by the owner's view when it is loaded — a refusal: the upgrade comes with a pack. */
 export function quotaUpsellTarget(upsell: unknown, v: CenterSubscriptionView | null): StorageUpsell {
   if (upsell === 'contact') return 'contact';
-  if (v?.state === 'trialing') return 'checkout';
+  if (v && (v.state === 'trialing' || outOfStanding(v))) return 'checkout';
   if (upsell === 'addon') return 'storage';
-  if (upsell === 'upgrade') return 'upgrade';
-  return storageUpsell(v);
+  if (upsell === 'upgrade') return 'upgradeStorage';
+  const t = storageUpsell(v);
+  return t === 'upgrade' ? 'upgradeStorage' : t;
 }
 
 /** The subscription page's query for an upsell target (`?change=`), null = the page itself. */
-export const upsellQuery = (t: StorageUpsell): { change: ChangeKind } | null => (t === 'storage' ? { change: 'storage' } : t === 'upgrade' ? { change: 'upgrade' } : null);
+export const upsellQuery = (t: StorageUpsell): { change: 'storage' | 'upgrade' | 'upgrade-storage' } | null =>
+  (t === 'storage' ? { change: 'storage' } : t === 'upgrade' ? { change: 'upgrade' } : t === 'upgradeStorage' ? { change: 'upgrade-storage' } : null);
 
 /** `?change=` of the subscription page (the learning pages' «زيادة المساحة», the grace banner's «اختيار الباقة»). */
-export type PageIntent = ChangeKind | 'renewal';
-export const pageIntent = (q: string | null): PageIntent | null => (q === 'storage' || q === 'upgrade' || q === 'renewal' ? q : null);
+export type PageIntent = ChangeKind | 'renewal' | 'upgradeStorage';
+export const pageIntent = (q: string | null): PageIntent | null =>
+  (q === 'storage' || q === 'upgrade' || q === 'renewal' ? q : q === 'upgrade-storage' ? 'upgradeStorage' : null);
 
 /* ------------------------------------------------------------------ refusals of the Phase 10 endpoints */
 

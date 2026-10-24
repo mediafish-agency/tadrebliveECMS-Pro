@@ -216,6 +216,11 @@ describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', (
     const past = await call<{ code: string }>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'خطأ', learningGraceUntil: addDays(today, -1) });
     expect(past.status).toBe(422);
     expect(past.body.code).toBe('learning_grace_invalid');
+    // the second review (security LOW 5, F2): at most 92 days from today — beyond is refused with its own error
+    const far = await call<{ code: string; details: { max: string } }>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'طويلة', learningGraceUntil: addDays(today, 93) });
+    expect(far.status).toBe(422);
+    expect(far.body).toMatchObject({ code: 'learning_grace_too_far', details: { max: addDays(today, 92) } });
+    expect((await call('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'حد أقصى', learningGraceUntil: addDays(today, 92) })).status).toBe(200);
     expect((await call('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { learningGraceUntil: null })).status).toBe(422); // a reason is required
     const ended = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'انتهت', learningGraceUntil: null });
     expect(ended.body.subscription.planState).toMatchObject({ learningGraceUntil: null, entitlements: { learning: false } });

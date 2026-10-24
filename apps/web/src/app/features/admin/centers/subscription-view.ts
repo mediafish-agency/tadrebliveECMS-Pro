@@ -143,7 +143,7 @@ export const EVENT_REASONS: Readonly<Record<string, readonly string[]>> = {
   period_extended: SAAS_INVOICE_KINDS,
   env_switch_cancel: ['env_switch'],
   note: [
-    ...SYSTEM_NOTE_REASONS, 'learning_grace_ended', 'pay_offer_forgotten', 'order_offered', 'payment_started', 'renewal_choice',
+    ...SYSTEM_NOTE_REASONS, 'learning_grace_ended', 'learning_grace_by_plan', 'pay_offer_forgotten', 'order_offered', 'payment_started', 'renewal_choice',
     'cancel_at_period_end', 'cancel_withdrawn',
   ],
 };

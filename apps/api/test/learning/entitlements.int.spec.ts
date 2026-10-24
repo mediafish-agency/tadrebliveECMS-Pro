@@ -46,15 +46,17 @@ let seq = 0;
 /** A center (platform row only) with an optional subscription. */
 async function center(o: {
   plan?: keyof typeof plans | null; state?: string; mode?: 'free' | 'invoice'; pending?: { plan: keyof typeof plans; from: string } | null;
-  grace?: string | null; packs?: number; pendingPacks?: number | null; limits?: Record<string, unknown>; status?: string;
+  grace?: string | null; packs?: number; pendingPacks?: number | null; limits?: Record<string, unknown>; status?: string; periodEnd?: string | null;
 } = {}): Promise<number> {
   seq++;
   const { id } = await one<{ id: number }>(sql`insert into tenants (slug, name_ar, status, db_name, limits)
     values (${`ent${seq}`}, ${`مركز ${seq}`}, ${o.status ?? 'active'}, ${`ecms_t_ent${seq}`}, ${JSON.stringify(o.limits ?? {})}::jsonb) returning id`);
   if (o.plan === null || o.plan === undefined) return Number(id);
-  const sub = await one<{ id: number }>(sql`insert into subscriptions (tenant_id, plan_id, billing_mode, state, learning_grace_until, pending_plan_id, pending_from)
+  const sub = await one<{ id: number }>(sql`insert into subscriptions (tenant_id, plan_id, billing_mode, state, learning_grace_until, pending_plan_id, pending_from,
+      current_period_start, current_period_end)
     values (${id}, ${plans[o.plan]}, ${o.mode ?? (o.plan === 'founding' ? 'free' : 'invoice')}, ${o.state ?? 'active'}, ${o.grace ?? null}::date,
-      ${o.pending ? plans[o.pending.plan] : null}, ${o.pending?.from ?? null}::date) returning id`);
+      ${o.pending ? plans[o.pending.plan] : null}, ${o.pending?.from ?? null}::date,
+      ${o.periodEnd ? '2026-01-01' : null}::date, ${o.periodEnd ?? null}::date) returning id`);
   if (o.packs !== undefined || o.pendingPacks !== undefined) {
     await platformDb().execute(sql`insert into subscription_addons (subscription_id, tenant_id, addon_id, quantity, pending_quantity)
       values (${sub.id}, ${id}, ${pack}, ${o.packs ?? 0}, ${o.pendingPacks ?? null})`);
@@ -140,6 +142,31 @@ describe.skipIf(!up)('the entitlements: plan, pending, grace', () => {
     expect(await tenantEntitlements(g, { today: '2026-11-30' })).toEqual({ learning: true, video: true, source: { learning: 'grace', video: 'grace' }, graceUntil: '2026-11-30' });
     expect(await tenantEntitlements(g, { today: '2026-12-01' })).toEqual({ learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null });
   });
+
+  it('second review P1: the plan and its packs apply only in standing — a lapsed never-paid trial is Basic-equivalent (no «التعلّم» by plan, no pack); the grace and founding keep working', async () => {
+    const none = { learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null };
+    const lapsed = await center({ plan: 'learning', state: 'past_due', packs: 3 });
+    expect(await tenantEntitlements(lapsed)).toEqual(none);
+    expect(await resolveTenantLimit(lapsed, 'learningStorageBytes')).toEqual({ value: 5 * GiB, source: 'plan' }); // the plan's base, no pack
+    for (const state of ['read_only', 'locked', 'cancelled', 'ended']) expect(await tenantEntitlements(await center({ plan: 'learning', state, packs: 1 }))).toEqual(none);
+    // after a paid period: the payment grace and the read-only days keep the plan and its packs
+    const paid = await center({ plan: 'learning', state: 'past_due', periodEnd: '2026-01-31', packs: 3 });
+    expect((await tenantEntitlements(paid)).learning).toBe(true);
+    expect((await resolveTenantLimit(paid, 'learningStorageBytes')).value).toBe(20 * GiB);
+    expect((await tenantEntitlements(await center({ plan: 'learning', state: 'read_only', periodEnd: '2026-01-31' }))).learning).toBe(true);
+    expect((await tenantEntitlements(await center({ plan: 'learning', state: 'locked', periodEnd: '2026-01-31' }))).learning).toBe(false);
+    // the trial itself, founding, and a grace whatever the state
+    expect((await tenantEntitlements(await center({ plan: 'learning', state: 'trialing', packs: 1 }))).learning).toBe(true);
+    expect((await tenantEntitlements(await center({ plan: 'founding' }))).learning).toBe(true);
+    expect(await tenantEntitlements(await center({ plan: 'learning', state: 'past_due', grace: '2099-01-01' }))).toMatchObject({ learning: true, source: { learning: 'grace' } });
+    // the console's and the reminders' view (commerce/subscriptions/plan-state.ts entitlementsOf) reads the same rule
+    const { entitlementsOf: commerceEntitlementsOf } = await import('../../src/commerce/subscriptions/plan-state.js');
+    const [row] = await q<{ plan_id: number }>(sql`select plan_id from subscriptions where tenant_id = ${lapsed}`);
+    const sub = { planId: Number(row!.plan_id), pendingPlanId: null, pendingFrom: null, learningGraceUntil: null, billingMode: 'invoice' as const, currentPeriodEnd: null };
+    expect((await commerceEntitlementsOf(platformDb(), { ...sub, state: 'past_due' })).learning).toBe(false);
+    expect((await commerceEntitlementsOf(platformDb(), { ...sub, state: 'trialing' })).learning).toBe(true);
+    expect((await commerceEntitlementsOf(platformDb(), { ...sub, state: 'past_due', currentPeriodEnd: '2026-01-31' })).learning).toBe(true);
+  });
 });
 
 describe.skipIf(!up)('THE availability rule (learning-state.ts)', () => {
@@ -211,6 +238,14 @@ describe.skipIf(!up)('the SQL twin = the TypeScript rule', () => {
       await center({ plan: 'standard', grace: '2099-01-01' }), await center({ plan: 'standard', grace: '2020-01-01' }),
       await center({ plan: 'standard', pending: { plan: 'learning', from: '2020-01-01' } }), await center({ plan: 'standard', pending: { plan: 'learning', from: '2099-01-01' } }),
       await center({ plan: 'learning', pending: { plan: 'standard', from: '2020-01-01' } }), await center({ plan: 'learning', pending: { plan: 'standard', from: '2099-01-01' } }),
+      // second review P1: the standing — a lapsed never-paid trial, the payment grace after a paid period, read_only with and
+      // without one, locked / cancelled / ended, founding, a lapsed center with packs and a grace, a pending plan out of standing
+      await center({ plan: 'learning', state: 'past_due', packs: 3 }), await center({ plan: 'learning', state: 'past_due', periodEnd: '2026-01-31', packs: 2 }),
+      await center({ plan: 'learning', state: 'read_only' }), await center({ plan: 'learning', state: 'read_only', periodEnd: '2026-01-31' }),
+      await center({ plan: 'learning', state: 'locked', periodEnd: '2026-01-31' }), await center({ plan: 'learning', state: 'cancelled', periodEnd: '2026-01-31' }),
+      await center({ plan: 'learning', state: 'ended' }), await center({ plan: 'learning', state: 'trialing' }), await center({ plan: 'founding', state: 'active' }),
+      await center({ plan: 'learning', state: 'past_due', grace: '2099-01-01', packs: 1 }),
+      await center({ plan: 'standard', state: 'locked', pending: { plan: 'learning', from: '2020-01-01' } }),
     ];
     const [a, b, c] = ids as [number, number, number];
     const settings: LearningPlatformSetting[] = [];
@@ -250,5 +285,9 @@ describe.skipIf(!up)('the quota refusal\'s upsell', () => {
     const p = await center({ plan: 'standard', pending: { plan: 'learning', from: '2026-11-01' } });
     expect(await up_(p, '2026-10-31')).toBe('upgrade');
     expect(await up_(p, '2026-11-01')).toBe('addon');
+    // out of standing (a lapsed never-paid trial, a locked center): its packs do not apply — the checkout again
+    expect(await up_(await center({ plan: 'learning', state: 'past_due', packs: 1 }))).toBe('upgrade');
+    expect(await up_(await center({ plan: 'learning', state: 'locked', periodEnd: '2026-01-31' }))).toBe('upgrade');
+    expect(await up_(await center({ plan: 'learning', state: 'past_due', periodEnd: '2026-01-31' }))).toBe('addon');
   });
 });

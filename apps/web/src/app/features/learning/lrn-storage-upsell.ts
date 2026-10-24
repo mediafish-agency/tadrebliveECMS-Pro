@@ -7,6 +7,7 @@ import { PolymorpheusComponent, injectContext } from '@taiga-ui/polymorpheus';
 import type { LrnUsageMeter } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { AppDatePipe } from '../../core/i18n/pipes';
 import { CenterSubscriptionStore } from '../subscription/subscription.store';
 import { quotaUpsellTarget, storageUpsell } from '../subscription/plans.view';
 import { quotaRefusal, upsellAction, type UpsellAction } from './lrn-quota';
@@ -18,9 +19,11 @@ import { storageText } from '../subscription/plan-format';
  *  - `quotaRefusal(err)`: an upload refused with 409 `learn_quota_exceeded` and its details (B2: `upsell` addon | upgrade
  *    | contact, `owner`).
  *  - `LrnQuotaToast.show(err)`: that refusal as «امتلأت مساحة التعلّم، فلم يُرفع الملف…» with the way out — the owner:
- *    «زيادة المساحة» (the change dialog, `/subscription?change=storage`), «ترقية إلى باقة التعلّم» (`?change=upgrade`),
- *    «اختيار الباقة والمساحة» (a trial: the checkout), founding: «تواصل مع فريق ECMS Pro»; everyone else: «اطلب من مالك
- *    المركز زيادة المساحة». Any other error is left to the caller (false).
+ *    «زيادة المساحة» (the change dialog, `/subscription?change=storage`), «ترقية إلى باقة التعلّم وزيادة المساحة»
+ *    (`?change=upgrade-storage`: the upgrade with one more pack — the second review, F2 item 6: the upgrade alone frees no
+ *    room), «اختيار الباقة والمساحة» (a trial: the checkout — and the sentence that packs bought now apply from the
+ *    trial's end, D13), founding: «تواصل مع فريق ECMS Pro»; everyone else: «اطلب من مالك المركز زيادة المساحة». Any other
+ *    error is left to the caller (false).
  *  - `<ecms-lrn-storage-upsell>`: under the storage meter (the overview, the media page) — the plan's part and the packs'
  *    (the owner's `planState`), «اقتربت مساحة التعلّم من الامتلاء» from 90 % / «امتلأت مساحة التعلّم» at 100 %, and the
  *    same way out.
@@ -68,13 +71,16 @@ export class LrnQuotaToast {
   private readonly i18n = inject(I18nService);
   private readonly auth = inject(AuthService);
   private readonly subscription = inject(CenterSubscriptionStore);
+  private readonly date = new AppDatePipe();
 
   show(err: unknown): boolean {
     const r = quotaRefusal(err);
     if (!r) return false;
     const owner = r.owner ?? !!this.auth.user()?.isOwner;
-    const action = upsellAction(quotaUpsellTarget(r.upsell, owner ? this.subscription.view() : null), owner);
-    const data: QuotaToastData = { body: this.i18n.t('learning.storage.refused'), action, text: this.i18n.t(action.label) };
+    const view = owner ? this.subscription.view() : null;
+    const action = upsellAction(quotaUpsellTarget(r.upsell, view), owner, view?.state === 'trialing' ? view.trialEndsAt : null);
+    const note = action.note ? ` ${this.i18n.t(action.note.key, { date: this.date.transform(action.note.date) })}` : '';
+    const data: QuotaToastData = { body: this.i18n.t('learning.storage.refused') + note, action, text: this.i18n.t(action.label) };
     this.notify
       .open(new PolymorpheusComponent(LrnQuotaToastBody), { label: this.i18n.t('learning.storage.fullTitle'), data, appearance: 'warning', icon: '@tui.hard-drive', autoClose: 12_000, closable: true } as never)
       .subscribe();
@@ -107,6 +113,7 @@ export class LrnQuotaToast {
         }
         @default { <p class="hint" data-testid="lrn-storage-more">{{ action().label | transloco }}</p> }
       }
+      @if (note(); as n) { <p class="hint" data-testid="lrn-storage-note">{{ n }}</p> }
     }
   `,
   styles: `
@@ -132,7 +139,18 @@ export class LrnStorageUpsell {
     if (!(m.limit > 0)) return 'ok';
     return used >= m.limit ? 'full' : used / m.limit >= 0.9 ? 'warn' : 'ok';
   });
-  protected readonly action = computed(() => upsellAction(storageUpsell(this.owner() ? this.subscription.view() : null), this.owner()));
+  private readonly date = new AppDatePipe();
+  /** a full or nearly full storage on Basic / in the grace: the upgrade comes with a pack (F2 item 6) */
+  protected readonly action = computed(() => {
+    const v = this.owner() ? this.subscription.view() : null;
+    const t = storageUpsell(v);
+    return upsellAction(t === 'upgrade' && this.level() !== 'ok' ? 'upgradeStorage' : t, this.owner(), v?.state === 'trialing' ? v.trialEndsAt : null);
+  });
+  /** a trial's packs apply from its end (D13) — said under the link */
+  protected readonly note = computed(() => {
+    const n = this.action().note;
+    return n ? this.i18n.t(n.key, { date: this.date.transform(n.date) }) : null;
+  });
   /** «5 جيجابايت من الباقة + 10 جيجابايت مساحة إضافية» — the owner's plan state knows the parts */
   protected readonly split = computed(() => {
     const s = this.owner() ? this.subscription.view()?.planState?.learningStorage : null;

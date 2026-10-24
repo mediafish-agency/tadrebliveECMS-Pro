@@ -74,7 +74,7 @@ import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../con
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
 import { shareContentWith } from './doc-media.js';
-import { learnQuotaExceeded, LearningStorageQuota, lockQuota, storageUsed, videoStartReservation } from './storage-quota.js';
+import { learnQuotaExceeded, LearningStorageQuota, lockQuota, retryVideoReservation, storageUsed, videoStartEstimate, videoStartReservation } from './storage-quota.js';
 // Phase 9b (L-V1's hunk): protected video — a completed source is queued for the worker (it waits `uploaded` without
 // the bucket + CDN: video-store.ts), a deleted video's job / keys / segments go, and the DTO carries the queue's stage,
 // progress, place and ETA
@@ -188,10 +188,10 @@ const reservationLive = (row: Pick<MediaRow, 'status' | 'uploadExpiresAt'>, now 
   row.status !== 'failed' && (row.status !== 'uploading' || !row.uploadExpiresAt || new Date(row.uploadExpiresAt).getTime() > now);
 
 /** What a file counts against learningStorageBytes now (THE accounting rule, @ecms/shared lrnCountedBytes). */
-export const countedBytesOf = (row: Pick<MediaRow, 'kind' | 'status' | 'storedBytes' | 'reservedBytes' | 'srcBytes' | 'srcKey' | 'uploadExpiresAt'> & Partial<Pick<MediaRow, 'readyAt' | 'createdAt'>>): number => lrnCountedBytes({
+export const countedBytesOf = (row: Pick<MediaRow, 'kind' | 'status' | 'storedBytes' | 'reservedBytes' | 'srcBytes' | 'srcKey' | 'uploadExpiresAt'> & Partial<Pick<MediaRow, 'readyAt' | 'createdAt' | 'srcDeleteAfter'>>): number => lrnCountedBytes({
   kind: row.kind, status: row.status, storedBytes: Number(row.storedBytes ?? 0), reservedBytes: Number(row.reservedBytes ?? 0),
   srcBytes: row.srcBytes === null || row.srcBytes === undefined ? null : Number(row.srcBytes), srcKept: !!row.srcKey, reservationLive: reservationLive(row),
-  readyAt: row.readyAt ?? row.createdAt ?? null,
+  readyAt: row.readyAt ?? row.createdAt ?? null, createdAt: row.createdAt ?? null, srcDeleteAfter: row.srcDeleteAfter ?? null,
 });
 
 /** The DTO of a file (never a key, a source URL or an upload id). */
@@ -309,6 +309,26 @@ export class LearningMediaService implements OnModuleDestroy {
     this.sweeps.clear();
   }
 
+  /**
+   * The second review (F2 item 4): a FAILED video back to `uploaded` (the staff's «إعادة المحاولة»; video-staff.controller
+   * checks the record rule and enqueues it after) — its original kept again and its reservation RE-MADE under the quota
+   * lock by the start's rule (retryVideoReservation): 409 learn_quota_exceeded (with the upsell) when its renditions do not
+   * fit, and then nothing changes (the row stays failed, its original's deletion day too). Phase 9b let a retry revive a
+   * stale reservation, or none, unchecked (the second review's P2 / R-E).
+   */
+  async retryFailedVideo(id: number, userId: number): Promise<void> {
+    const hd1080 = await this.video1080p();
+    const { value: limit } = await this.quota.limit();
+    await runInTx(async (tx) => {
+      await lockQuota(tx);
+      const r = await tx.execute(sql`update lrn_media set status = 'uploaded', failure = null, src_delete_after = null, updated_at = now(), updated_by = ${userId}
+        where id = ${id} and kind = 'video' and status = 'failed' and src_key is not null and deleted_at is null`);
+      if (!r.rowCount) throw learnError('learn_file_invalid');
+      const fit = await retryVideoReservation(tx, id, { limit, hd1080 });
+      if (!fit.ok) throw await learnQuotaExceeded(fit);
+    });
+  }
+
   /** POST LEARNING_PATHS.uploads */
   async start(b: UploadStartBody): Promise<LrnUploadStartResponse> {
     const s = authorScope();
@@ -325,9 +345,9 @@ export class LearningMediaService implements OnModuleDestroy {
     this.rate(t.id, s.userId);
     const mime = b.kind === 'pdf' ? LRN_PDF_MIME : b.mime;
     const owner = s.limited ? s.teacherId : null;
-    // Phase 10 (D14): a video reserves its renditions' upper bound (the source's size without a duration), a PDF its size
-    // review #2: the duration never below the file's floor (a high source bitrate) until the probe knows it
-    const reserve = b.kind === 'video' ? videoStartReservation(b.bytes, b.durationSec, await this.video1080p()) : b.bytes;
+    // Phase 10 (D14): a video reserves its renditions' space (review #2: the duration never below the file's floor until the
+    // probe knows it; F2 item 5: min(the bound, the room) when the room holds the calibrated estimate), a PDF its size
+    const hd1080 = b.kind === 'video' ? await this.video1080p() : false;
 
     const { mediaId, key } = await runInTx(async (tx) => {
       await lockQuota(tx);
@@ -341,7 +361,9 @@ export class LearningMediaService implements OnModuleDestroy {
       const id = row!.id;
       const k = b.kind === 'pdf' ? `doc/t${t.id}/${id}/${randomUUID()}.pdf` : `src/t${t.id}/${id}/${randomUUID()}`;
       await tx.update(lrnMedia).set({ srcKey: k }).where(eq(lrnMedia.id, id));
-      const r = await this.quota.reserve(tx, id, reserve);
+      const r = b.kind === 'video'
+        ? await this.quota.reserveVideo(tx, id, videoStartReservation(b.bytes, b.durationSec, hd1080), videoStartEstimate(b.bytes, b.durationSec, hd1080))
+        : await this.quota.reserve(tx, id, b.bytes);
       if (!r.ok) throw await learnQuotaExceeded(r);
       return { mediaId: id, key: k };
     });

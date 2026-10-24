@@ -463,6 +463,64 @@ test('G. «التعلّم»: the meter with the packs and «زيادة المس�
   await close();
 });
 
+test('G2. the second review (F2 item 6): a Basic center refused for storage gets «ترقية إلى باقة التعلّم وزيادة المساحة» (the upgrade with one pack); a trial is told its packs start with the paid period', async ({ browser }) => {
+  test.setTimeout(8 * 60_000);
+  /** A PDF lesson's upload refused for the storage (the files take `bytes`): the toast's text and its link. */
+  const refuse = async (page: Page, c: WorldCenter, auth: AuthResponse, upsell: string) => {
+    const api = ApiSession.fromLogin(page, c.url, auth);
+    const course = await api.post<LrnCourseDto>(LEARNING_PATHS.courses, { title: { ar: 'كيمياء الثالث الثانوي', en: 'Chemistry 3' } });
+    const unit = await api.post<LrnUnitDto>(LEARNING_PATHS.courseUnits(course.id), { title: { ar: 'الوحدة الأولى', en: '' } });
+    const lesson = await api.post<LrnLessonDto>(LEARNING_PATHS.unitLessons(unit.id), { kind: 'pdf', title: { ar: 'ملخص الوحدة', en: '' } });
+    fillLearningStorage(c.id, 5 * GiB);
+    await page.goto(`${c.url}/learning/lessons/${lesson.id}`);
+    await expect(page.getByTestId(LRN_TID.lesson.page)).toBeVisible();
+    const refused = page.waitForResponse((r) => r.request().method() === 'POST' && pathIs(r.url(), LEARNING_PATHS.uploads));
+    await page.getByTestId(LRN_TID.lesson.upload).setInputFiles({ name: 'ملخص.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+    const res = await refused;
+    expect(res.status()).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'learn_quota_exceeded', details: { upsell, owner: true } });
+  };
+
+  await test.step('Basic, paid mid-period («التعلّم» from the setting, byPlan OFF): the upgrade WITH one more pack', async () => {
+    const { c } = await paidCenter(platform, consoleCtx.request, `p10g2-${stamp}`, { planCode: 'standard', midPeriod: true });
+    const { page, auth, close } = await ownerPage(browser, c, { lang: 'ar', width: 1440 });
+    await refuse(page, c, auth, 'upgrade');
+    const upsell = page.getByTestId('lrn-quota-upsell');
+    await expect(upsell).toHaveText('ترقية إلى باقة التعلّم وزيادة المساحة');
+    await axeAll(page, 'Basic refused toast ar 1440');
+    const body = await bodyOf(page, 'POST', API.saas.subscriptionOrders.changeQuote, () => upsell.click());
+    expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 1 } });
+    await expect(page.getByTestId(PLAN_TID.changeDialog)).toHaveAttribute('data-kind', 'upgrade');
+    await expect(page.getByTestId(PLAN_TID.addonQty(SAAS_STORAGE_ADDON))).toHaveValue('1');
+    await expectText(page, PLAN_TID.quoteAfter, '10 جيجابايت');
+    await axeAll(page, 'upgrade + a pack ar 1440');
+    await page.keyboard.press('Escape');
+    // the overview's meter (full): the same way out
+    await page.goto(`${c.url}/learning`);
+    await expect(page.getByTestId('lrn-storage-level')).toHaveAttribute('data-level', 'full');
+    await expect(page.getByTestId('lrn-storage-more')).toHaveAttribute('href', /\/subscription\?change=upgrade-storage$/);
+    await close();
+  });
+
+  await test.step('a trial (the Learning plan): «اختيار الباقة والمساحة» and when the packs bought now start', async () => {
+    const c = await worldCenter(platform, `p10g3-${stamp}`);
+    const { page, auth, close } = await ownerPage(browser, c, { lang: 'ar', width: 390 });
+    const trialEnds = (await (await OwnerApi.login(consoleCtx.request, c)).view()).trialEndsAt!;
+    await refuse(page, c, auth, 'upgrade');
+    await expect(page.getByTestId('lrn-quota-upsell')).toHaveText('اختيار الباقة والمساحة');
+    const toast = page.locator('ecms-lrn-quota-toast');
+    await expect(toast).toContainText('تبدأ من');
+    await expect(toast).toContainText('مع أول فترة مدفوعة');
+    await axeAll(page, 'trial refused toast ar 390');
+    await switchLanguage(page, 'en');
+    await page.goto(`${c.url}/learning`);
+    await expect(page.getByTestId('lrn-storage-note')).toContainText('Extra storage bought during the trial starts on');
+    expect(trialEnds).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await axeAll(page, 'trial meter en 390');
+    await close();
+  });
+});
+
 test('H. /signup?plan=standard: the Basic plan summarized, the trial is the Learning plan', async ({ page }) => {
   test.setTimeout(4 * 60_000);
   watchErrors(page.context(), errors);

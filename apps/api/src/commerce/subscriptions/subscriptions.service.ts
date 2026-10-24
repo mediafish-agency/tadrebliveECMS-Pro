@@ -49,6 +49,7 @@ import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { TenantResolver } from '../../core/tenancy/tenant-resolver.service.js';
 import { saasPlanPrices, saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
 import { tableError } from '../../core/http/errors.js';
+import { SAAS_LEARNING_GRACE_MAX_DAYS } from '@ecms/shared';
 import { addonCatalog, addonQuantitiesOf, planAllowsAddon, storedLines } from '../billing/lines.js';
 import type { PlatformConn } from '../../db/types.js';
 import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../billing/contracts.js';
@@ -358,7 +359,7 @@ export class SubscriptionsService {
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
       mode: billing.mode, cartOrder,
       planState: {
-        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now), { hideGrace: !(await learningByPlan()) })),
+        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now), { byPlan: await learningByPlan() })),
         change: opts.change ? await opts.change(s) : { available: false, blockedBy: null },
       },
     };
@@ -492,6 +493,9 @@ export class SubscriptionsService {
           const until = body.learningGraceUntil;
           if (until === undefined) throw invalid('learningGraceUntil');
           if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < today)) throw tableError(SAAS_PLAN_ERRORS, 'learning_grace_invalid');
+          // the second review (security LOW 5, F2): at most SAAS_LEARNING_GRACE_MAX_DAYS (92) from today
+          const max = addDays(today, SAAS_LEARNING_GRACE_MAX_DAYS);
+          if (until !== null && until > max) throw tableError(SAAS_PLAN_ERRORS, 'learning_grace_too_far', { max });
           if (s.billingMode === 'free') throw invalid('free_plan');
           patch = { learningGraceUntil: until };
           Object.assign(details, { learningGraceUntil: until, before: s.learningGraceUntil ?? null });

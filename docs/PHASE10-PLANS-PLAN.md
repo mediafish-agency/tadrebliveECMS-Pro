@@ -99,7 +99,12 @@ What the code had and lacked (verified on p9b-int):
 
 `available = listed in learning.tenantIds OR (learning.allCenters AND (NOT learning.byPlan OR entitlements.learning))`;
 `video = available AND (listed in video.tenantIds OR (video.allCenters AND (NOT byPlan OR entitlements.video)))`.
-Entitlements = the plan in force (a pending paid plan from its first day) OR the grace.
+Entitlements = the plan in force (a pending paid plan from its first day) **while the subscription stands** OR the grace
+(the second review, F2: `saasPlanInStanding` — trialing / active, past_due / read_only after a paid period, founding;
+a lapsed never-paid trial, locked / cancelled / ended get nothing by plan, and their packs do not count).
+**The switch gives notice (F2):** saving «حسب الباقة» on gives every center it would take «التعلّم» from (not ended, with a
+subscription) `learning_grace_until = max(its grace, its trial's end, the day + 14)` in the same transaction — audited,
+on the timeline, the T-14 / T-3 reminders then go out (a trial's too); nobody is cut at the switch.
 
 | Center | byPlan off (deploy) | byPlan on |
 |---|---|---|
@@ -107,7 +112,9 @@ Entitlements = the plan in force (a pending paid plan from its first day) OR the
 | trial (Learning plan) | ✓ | ✓ |
 | paying Learning | ✓ | ✓ |
 | paying Basic within its grace | ✓ | ✓ until `learning_grace_until`, then ✗ |
-| paying Basic (new, or after the grace) | ✓ | ✗ (data kept; an upgrade restores it) |
+| paying Basic (new, or after the grace) | ✓ | ✗ after the switch's notice (≥ 14 days; data kept; an upgrade restores it) |
+| a trial kept on Basic (0018: a live order — production's aboelella), a Basic trial | ✓ | ✓ until max(trial end, switch + 14), then ✗ |
+| a trial that lapsed without paying (past_due / read_only, no paid period) | ✓ (no packs) | ✗ after the switch's notice (F2) |
 | listed in `tenantIds` | ✓ | ✓ whatever the plan |
 | `allCenters` off and the list empty | ✗ everywhere (the kill switch) | ✗ everywhere |
 
@@ -132,11 +139,12 @@ staff overview, the console's «استهلاك التعلّم», the daily snaps
 |---|---|---|
 | video uploading | 0 (reserved = the bound) | the reservation |
 | video uploaded / queued / processing | the source (reservation KEPT) | the reservation |
-| video ready, source kept, ≤ 30 days since `ready_at` | source + renditions | renditions |
+| video uploaded / queued more than 7 days after its upload (never probed; F2 L1, ops alerted) | the source | the source + the reservation |
+| video ready, source kept, ≤ 30 days since `ready_at` — or its deletion scheduled within 31 days of it and not 2 days overdue (F2 item 3) | source + renditions | renditions |
 | video ready, source kept, > 30 days since `ready_at` (keep_source_days > 30; review #3) | source + renditions | source + renditions |
 | video ready, source purged | renditions | renditions |
 | video failed, source kept (≤ 7 days: `src_delete_after`; review #2) | the source | the source (its reservation released) |
-| video failed, source purged (the sweep after 7 days; at once on a quota failure) | 0 | 0 |
+| video failed, source purged (the sweep after 7 days — a quota failure `storage_full` too since F2) | 0 | 0 |
 | PDF / image / diagram SVG / molecule SVG | the file | the file |
 
 Review #2 / #3 (integration): the original is free only while the video waits for / is in its transcode and for 30
@@ -154,6 +162,14 @@ optional; without it the source's size) and the worker's probe re-reserves with 
 that no longer fits is refused there with the quota message — B2 chooses the failure path without a tenant migration).
 Over the limit (packs removed at a renewal, a lower override) nothing is deleted: playback continues, uploads are refused
 (409 `learn_quota_exceeded` with `upsell`).
+
+**The second review (F2, item 5) — the bound no longer blocks a lecture that fits:** a video holds `lrnVideoFit` =
+min(the bound, the room left) as long as the room holds the calibrated estimate `lrnVideoEstimateBytes` (OPS §16.7's
+measured output per rendition — 720p 810, 480p 380, 360p 240, 1080p ≈ 1,550 kbit/s — × 1.5 ≈ 0.97 GB per lecture-hour
+without 1080p, 2.0 GB with it), and is refused only below it — at the start, a retry and the probe alike. At completion
+the real size counts; an output above the reservation completes (nothing deleted), raises `learning_storage_overshoot`
+and uploads wait for space. A probe that finds no room fails `storage_full` (tenant 0020) and keeps the original 7 days;
+every path to `failed` drops the reservation; a retry re-reserves under the lock (409 when it does not fit).
 
 ### 3.5 Orders, lines and mediafish v1.4 (D8, D9, D15)
 
@@ -194,7 +210,9 @@ its own (the hooks refuse a non-Basic plan price without one, and duplicates).
    banner; choosing the Learning plan for the renewal (PUT renewal) keeps it on without a gap.
 10. **Over the limit**: an upload is refused (409 `learn_quota_exceeded`, details `upsell: addon | upgrade | contact`,
     `owner`); the staff see «امتلأت مساحة التعلّم» with «زيادة المساحة» (the owner: the change dialog; others: «اطلب من
-    مالك المركز»).
+    مالك المركز»). F2 item 6: on Basic / in the grace the owner's way out is «ترقية إلى باقة التعلّم وزيادة المساحة» (the
+    upgrade with one pack: the Learning plan's 5 GB alone free nothing); a trial's says that packs bought now start with
+    its first paid period (D13).
 11. **Founding**: never invoiced; «التعلّم» included; packs not sold (an admin override in «الحدود» instead).
 12. **Console**: the plans page edits entitlements; «الإضافات» edits the catalog and its prices; the subscription panel
     shows the plan in force, pending / next plan, packs, grace (override `learning-grace`), lines of orders and invoices;
@@ -277,8 +295,11 @@ Production order (the lead, with the owner where marked):
    then shows `cart_lines` ✓ → packs and mid-period changes appear on the subscription page.
 5. **One real check (owner + lead):** the internal test center buys the Learning plan + a pack and upgrades mid-period
    with small real payments (as Phase 2's step 2c), and the accountant checks the invoice lines, the products and the VAT.
-6. **Switch «حسب الباقة» on (owner, console › الإعدادات › التعلّم):** `learning.byPlan = true`. Basic centers outside their
-   grace lose «التعلّم» (none at first: new Basic payers only); the grace list ends on its dates.
+6. **Switch «حسب الباقة» on (owner, console › الإعدادات › التعلّم):** `learning.byPlan = true`. Since the second review
+   (F2) no center loses «التعلّم» at the switch: each one that would (a Basic center outside its grace, a trial on the
+   Basic plan, a lapsed never-paid trial) gets a grace until the switch's day + 14 at least (a trial: its end when later),
+   with the T-14 / T-3 reminders; the grace list ends on its dates. Production on 2026-10-24: aboelella (a trial kept on
+   Basic, ending 2026-11-01) gets the switch's day + 14.
 7. **Protected video is offered** (since 2026-10-23: the console's «الفيديو المحمي» = every learning center; the P2
    copy approved as written on 2026-10-22; the evidence rows in docs/LEARNING.md §6): the Learning plan's P2 line is in
    0018's insert, so a database migrated by this release gets it; a database where 0018 already ran (none in

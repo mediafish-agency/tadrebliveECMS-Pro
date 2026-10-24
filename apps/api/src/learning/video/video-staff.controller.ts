@@ -1,8 +1,10 @@
 /**
  * Staff routes of protected video (L-V1; docs/PHASE9-LMS-PLAN.md §4.2, §4.3, §4.5, §9.1): @LearningStaff() (404
  * learn_disabled until the platform lists the center) + @Can; writes untagged (402 in read_only), GETs untagged.
- *   POST media/:id/retry              learning:teach   → LrnMediaDto: a FAILED video back to the queue (attempts reset);
- *                                                        the record rule is «ملفات التعلّم»'s (a teacher-limited user's own files)
+ *   POST media/:id/retry              learning:teach   → LrnMediaDto: a FAILED video back to the queue (attempts reset;
+ *                                                        its reservation re-made — 409 learn_quota_exceeded when it does
+ *                                                        not fit); the record rule is «ملفات التعلّم»'s (a teacher-limited
+ *                                                        user's own files)
  *   POST media/:id/play               learning:teach   → PlayStart: the STAFF PREVIEW (one per member, no device, the
  *                                                        member's name in the watermark; a teacher-limited member's own files)
  *   GET  play/:sid/master.m3u8?t=     learning:teach   the preview's playlists and keys — the same rules as a learner's
@@ -34,7 +36,7 @@ import { egressOf, groupCount, type PlaySession } from './play-sessions.js';
 import { PlayService, STAFF_PLAY_BASE } from './play.service.js';
 import { ticketOf } from './play-verifier.js';
 import { listSecurityEvents } from './security-events.js';
-import { all, exec, first } from './sql-util.js';
+import { all, first } from './sql-util.js';
 import { verifyPlayTicket } from './tickets.js';
 import { enqueueVideo } from './video-jobs.js';
 
@@ -70,8 +72,9 @@ export class VideoStaffController {
     if (!ctx().learning?.video) throw learnError('learn_video_off');
     const m = await first<{ srcKey: string | null }>(tdb(), sql`select src_key as "srcKey" from lrn_media where id = ${id}`);
     if (!m?.srcKey) throw learnError('learn_file_invalid');
-    // its original kept again (review #2: a failed video's is deleted after 7 days)
-    await exec(tdb(), sql`update lrn_media set status = 'uploaded', failure = null, src_delete_after = null, updated_at = now(), updated_by = ${s.userId} where id = ${id} and status = 'failed'`);
+    // its original kept again (review #2: a failed video's is deleted after 7 days) and its reservation re-made — 409
+    // learn_quota_exceeded when the renditions do not fit (the second review, F2 item 4)
+    await this.media.retryFailedVideo(id, s.userId);
     await enqueueVideo(tdb(), currentTenant(), id);
     return this.media.get(id);
   }

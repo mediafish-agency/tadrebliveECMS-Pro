@@ -22,6 +22,8 @@ export interface ChangeDialogData {
   view: CenterSubscriptionView;
   billing: SaasCenterBillingView;
   kind: ChangeKind;
+  /** the upgrade asked from a storage refusal: one more pack in the first choice (F2 item 6) */
+  morePacks?: boolean;
 }
 
 /** The `change` order to pay, `{applied}` when nothing had to be paid, `{renewal}` to open «تغيير الباقة عند التجديد» instead. */
@@ -144,7 +146,7 @@ export class ChangeDialog {
   protected readonly inForce = signal(packsInForce(this.ctx.data.view.planState));
   /** `renewal_paid`: the day changes become possible (the paid period's first day) */
   protected readonly paidFrom = signal(renewalPaidFrom(this.ctx.data.view, cairoToday()));
-  readonly draft = signal<ChangeDraft>(changeDraftOf(this.ctx.data.view, this.ctx.data.kind, this.addon()?.maxQuantity ?? 0));
+  readonly draft = signal<ChangeDraft>(changeDraftOf(this.ctx.data.view, this.ctx.data.kind, this.addon()?.maxQuantity ?? 0, { morePacks: this.ctx.data.morePacks === true }));
   readonly quote = signal<SaasChangeQuote | null>(null);
   protected readonly quoting = signal(false);
   protected readonly quoteFailed = signal(false);

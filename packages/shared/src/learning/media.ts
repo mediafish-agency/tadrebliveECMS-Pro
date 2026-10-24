@@ -25,9 +25,14 @@ export type LrnMediaKind = (typeof LRN_MEDIA_KINDS)[number];
 export const LRN_MEDIA_STATUSES = ['uploading', 'uploaded', 'queued', 'processing', 'ready', 'failed', 'deleted'] as const;
 export type LrnMediaStatus = (typeof LRN_MEDIA_STATUSES)[number];
 
-/** `lrn_media.failure` (§5.5; the worker's probe rejects too_long / no_video / unsupported / too_small permanently). */
+/**
+ * `lrn_media.failure` (§5.5; the worker's probe rejects too_long / no_video / unsupported / too_small permanently).
+ * `storage_full` (the second Phase 10 review, F2; tenant migration 0020): the center's learning storage cannot hold the
+ * renditions at the probe — its original is kept 7 days for a retry once there is room (`too_large` is the source's size).
+ */
 export const LRN_MEDIA_FAILURES = [
   'not_video', 'no_video', 'unsupported', 'too_small', 'too_long', 'too_large', 'encode', 'resources', 'disk', 'upload', 'timeout', 'key_store',
+  'storage_full',
 ] as const;
 export type LrnMediaFailure = (typeof LRN_MEDIA_FAILURES)[number];
 
@@ -45,6 +50,10 @@ export const LRN_MEDIA_FAILURE_LABELS: Readonly<Record<LrnMediaFailure, L>> = {
   upload: { ar: 'تعذّر حفظ الفيديو بعد المعالجة، وستُعاد المحاولة', en: 'The processed video could not be saved; it will be retried' },
   timeout: { ar: 'استغرقت المعالجة وقتًا أطول من المتوقع، وستُعاد المحاولة', en: 'Processing took too long; it will be retried' },
   key_store: { ar: 'تعذّر حفظ مفاتيح الحماية، وستُعاد المحاولة', en: 'The protection keys could not be stored; it will be retried' },
+  storage_full: {
+    ar: 'امتلأت مساحة التعلّم، فلم تكتمل معالجة الفيديو. زِد المساحة أو احذف ملفات غير مستخدمة، ثم أعد المحاولة خلال 7 أيام',
+    en: 'Learning storage is full, so the video was not processed. Add storage or delete unused files, then retry within 7 days',
+  },
 };
 
 /** Upload limits (§4.3, §11.4). Byte sizes are binary (MiB). */

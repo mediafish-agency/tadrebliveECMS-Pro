@@ -5,9 +5,10 @@
  *          (stage, rendition, progress, paused and why, active seconds), the queue in the worker's order with each ETA,
  *          the last 50 finished (with the reason of a failure), the throughput (source hours encoded a day over 7 days),
  *          the queue's wait (> 24 h → «قائمة المعالجة طويلة»: time for a droplet), the API's p95 and memory;
- *   actions retry (a failed / cancelled job back to the queue, its attempts reset, the media `queued`), cancel (a queued or
- *          leased job: the worker's next call is 409 lease_lost and it cleans up; the media `failed`), prioritize (first
- *          in the queue) — audited (`learning.job.*`);
+ *   actions retry (a failed / cancelled job back to the queue, its attempts reset, the media `queued` with its storage
+ *          reservation re-made — 409 learn_quota_exceeded when it does not fit: F2), cancel (a queued or leased job: the
+ *          worker's next call is 409 lease_lost and it cleans up; the media `failed`, its reservation dropped), prioritize
+ *          (first in the queue) — audited (`learning.job.*`);
  *   usage  per center and Cairo month: storage (the month's last daily snapshot), the ESTIMATED egress, play hours,
  *          sessions, uploads, transcode minutes (source minutes processed) — each against the center's limit (its own,
  *          its plan's, the default); a CSV of the same rows (UTF-8 with a BOM: Excel opens Arabic names).
@@ -20,16 +21,16 @@ import {
   type LrnRendition,
 } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
-import { resolveTenantLimits } from '../../core/limits/limits.js';
+import { resolveTenantLimit, resolveTenantLimits } from '../../core/limits/limits.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
-import type { PlatformConn } from '../../db/types.js';
+import type { PlatformConn, TenantConn } from '../../db/types.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
 import { apiHealth } from '../../learning/video/api-health.js';
 import { centerRecord, onCenter } from '../../learning/video/centers.js';
 import { JOB_COLUMNS, queueView, type JobRow } from '../../learning/video/jobs.js';
 import { all, exec, first } from '../../learning/video/sql-util.js';
-import { FAILED_SRC_DELETE_AFTER_SQL } from '../../learning/media/storage-quota.js';
+import { FAILED_SRC_DELETE_AFTER_SQL, learnQuotaExceeded, retryVideoReservation } from '../../learning/media/storage-quota.js';
 import { WorkerService } from '../../learning/video/worker.service.js';
 
 const notFound = () => apiError(404, 'not_found', { ar: 'هذه المهمة غير موجودة.', en: 'This job does not exist.' });
@@ -114,19 +115,28 @@ export class LearningConsoleService {
       if (job.status !== 'queued' && job.status !== 'leased') throw conflict();
       await this.worker.cancelJob(job, tenant, 'console');
       if (tenant) {
-        await onCenter(tenant, (db) => exec(db, sql`update lrn_media set status = 'failed', failure = 'encode', src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now()
+        // F2 item 4: every path to `failed` drops the reservation (a retry re-makes it under the quota lock)
+        await onCenter(tenant, (db) => exec(db, sql`update lrn_media set status = 'failed', failure = 'encode', reserved_bytes = 0,
+            src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now()
           where id = ${job.mediaId} and status in ('uploaded','queued','processing')`));
       }
       await runInPlatformTx((tx) => consoleAudit(tx, 'learning.job.cancel', { jobId: id, mediaId: job.mediaId }, job.tenantId));
     } else {
       if (job.status !== 'failed' && job.status !== 'cancelled') throw conflict();
       if (!tenant) throw conflict();
-      const ok = await onCenter(tenant, async (db) => {
-        const m = await first<{ status: string; srcKey: string | null }>(db, sql`select status, src_key as "srcKey" from lrn_media where id = ${job.mediaId} and deleted_at is null`);
+      // F2 item 4: the media back to `queued` with its reservation re-made under the quota lock (the start's rule) — 409
+      // learn_quota_exceeded (with the center's upsell) when its renditions do not fit; nothing changes then
+      const limit = (await resolveTenantLimit(tenant.id, 'learningStorageBytes', tenant)).value;
+      const ok = await onCenter(tenant, (db) => db.transaction(async (raw) => {
+        const tx = raw as unknown as TenantConn;
+        const m = await first<{ status: string; srcKey: string | null }>(tx, sql`select status, src_key as "srcKey" from lrn_media where id = ${job.mediaId} and deleted_at is null for update`);
         if (!m || !m.srcKey || !['failed', 'uploaded', 'queued'].includes(m.status)) return false;
-        await exec(db, sql`update lrn_media set status = 'queued', failure = null, src_delete_after = null, updated_at = now() where id = ${job.mediaId}`);
+        const hd = await first<{ v: boolean }>(tx, sql`select video_1080p as v from lrn_settings where id = 1`);
+        await exec(tx, sql`update lrn_media set status = 'queued', failure = null, src_delete_after = null, updated_at = now() where id = ${job.mediaId}`);
+        const fit = await retryVideoReservation(tx, job.mediaId, { limit, hd1080: hd?.v === true });
+        if (!fit.ok) throw await learnQuotaExceeded(fit, { tenantId: tenant.id });
         return true;
-      });
+      }));
       if (!ok) throw conflict();
       await runInPlatformTx(async (tx: PlatformConn) => {
         const n = await exec(tx, sql`update learning_jobs set status = 'queued', attempt = 0, not_before = now(), lease_token = null, lease_until = null, worker_id = null,
