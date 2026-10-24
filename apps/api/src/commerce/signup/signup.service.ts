@@ -16,6 +16,8 @@
  * Rules: start answers the same for any phone (nothing says whether it owns a center: that is shown only after the
  * phone is proven, at verify); one trial per verified phone; the slug is held 30 minutes by the slug check (a race →
  * 409 slug_taken through the partial unique index on open signups); public ids only (signups.id is the engine's).
+ * A signup that reaches `done` (markDone) queues the new-trial alert to the sales phone (sales-alert.ts; platform setting
+ * `sales.trialAlert`, off by default) after that update, in its own transaction: it never fails the signup.
  */
 import { randomUUID } from 'node:crypto';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
@@ -27,6 +29,7 @@ import {
 import { and, count, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { hashPassword } from '../../auth/password.js';
 import { env, isProd } from '../../config/env.js';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { findPgError } from '../../core/http/error-mapping.js';
 import { primaryDomainFor, publicUrl } from '../../core/tenancy/host.js';
 import { maybeCtx, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
@@ -41,9 +44,11 @@ import { limitAddress, limitIpHash, phoneHash } from '../common/keys.js';
 import { saasError, TRIAL_USED_MESSAGE } from '../common/messages.js';
 import { visitorAudit } from '../common/request.js';
 import { insertLead } from '../leads/leads.service.js';
+import { InvoiceIssuerRef } from '../lifecycle/subscription-billing.js';
 import { OtpService } from '../otp/otp.service.js';
 import { planByCode } from '../plans/plans.service.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
+import { queueSalesTrialAlert } from './sales-alert.js';
 import { sha256Hex, signHandoffToken, signSignupToken, verifySignupToken } from './signup-tokens.js';
 import { slugCandidates } from './slug.js';
 
@@ -101,6 +106,7 @@ export class SignupService {
     private readonly otp: OtpService,
     private readonly tenantsService: TenantsService,
     private readonly events: ServerEvents,
+    private readonly issuer: InvoiceIssuerRef,
   ) {}
 
   /* ------------------------------------------------------------------ step 1 «بياناتك» */
@@ -540,7 +546,10 @@ export class SignupService {
     return false;
   }
 
-  /** provisioning / failed → done (once): password hash gone, the lead linked, the server-side trial_start event. */
+  /**
+   * provisioning / failed → done (once): password hash gone, the lead linked, the server-side trial_start event, then
+   * the new-trial alert to the sales phone.
+   */
   private async markDone(id: number, t: TenantRecord): Promise<boolean> {
     const [s] = await platformConn().update(signups).set({ status: 'done', ownerPasswordHash: null, slugReservedUntil: null, error: null, tenantId: t.id, updatedAt: new Date() })
       .where(and(eq(signups.id, id), inArray(signups.status, ['provisioning', 'failed']))).returning();
@@ -549,7 +558,19 @@ export class SignupService {
     this.events.trialStart(s);
     await visitorAudit('signup.done', t.id, { signupId: s.id });
     this.log.log({ msg: 'signup done', signupId: s.id, tenantId: t.id });
+    await this.salesAlert(s, t);
     return true;
+  }
+
+  /** The new-trial alert (sales-alert.ts): logged, never thrown — the signup is done whatever happens here. */
+  private async salesAlert(s: SignupRow, t: TenantRecord): Promise<void> {
+    try {
+      const outcome = await queueSalesTrialAlert(this.issuer.get(), s, t);
+      if (outcome === 'queued') this.log.log({ msg: 'sales alert queued', signupId: s.id, tenantId: t.id });
+      else this.log.debug({ msg: 'sales alert not queued', signupId: s.id, tenantId: t.id, reason: outcome });
+    } catch (e) {
+      this.log.warn({ msg: 'sales alert failed', signupId: s.id, tenantId: t.id, err: e instanceof Error ? loggableError(e).msg : String(e) });
+    }
   }
 
   /** provisioning → failed: the error kept; the password hash goes (a retried center uses the copy its own row holds). */
