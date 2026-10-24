@@ -14,7 +14,9 @@ import { addOpeningBalance, closeBillingAfter } from '../billing/plans.js';
 import { one } from '../billing/sql.js';
 import { attendanceHooks } from '../attendance/attendance.hooks.js';
 import { noteEnrollmentCapacity } from '../notifications/events.js';
-import { MSG, assertGroupOpen, defaultStartDate, enrollStudents, ensureEnrollmentPlan, lockGroup, syncEnrollmentBilling } from './enrollment.js';
+import {
+  MSG, assertGroupOpen, checkEnrollmentDates, defaultStartDate, enrollStudents, ensureEnrollmentPlan, lockGroup, syncEnrollmentBilling,
+} from './enrollment.js';
 import { SCHEDULE_MESSAGES, validateSchedule } from './schedule.js';
 import { reassignFutureSessions, sessionHooks } from './session-hooks.js';
 import { generateSessions, loadGroupSchedule, pruneFutureSessions } from './sessions.js';
@@ -138,6 +140,7 @@ async function enrollmentAfterCreate(row: { id: number }, tx: TenantConn): Promi
 }
 
 async function enrollmentBeforeUpdate(id: number, values: Values, tx: TenantConn): Promise<Values> {
+  await checkEnrollmentDates(tx, id, values);
   if (values['state'] !== 'active') return values;
   const cur = await one<{ groupId: number; state: string }>(tx, sql`select group_id as "groupId", state from enrollments where id = ${id}`);
   if (!cur || cur.state === 'active') return values;
@@ -148,7 +151,8 @@ async function enrollmentBeforeUpdate(id: number, values: Values, tx: TenantConn
 }
 
 async function enrollmentAfterUpdate(row: { id: number }, changed: Values, tx: TenantConn): Promise<void> {
-  // active → plan created from the activation day; any other state → plan closed, prepaid charges to credit
+  // active → plan created from the activation day; any other state → plan closed, prepaid charges to credit;
+  // a new start date of an active enrollment → its dues re-planned from it
   await syncEnrollmentBilling(tx, row.id, changed, uid());
   if (changed['state'] === 'active') await noteEnrollmentCapacity(tx, row.id, 'activated');
 }
