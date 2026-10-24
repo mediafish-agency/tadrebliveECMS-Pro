@@ -9,7 +9,7 @@ import { billingErrorText } from './billing.view';
 import { countedKey, storageText } from './plan-format';
 import {
   changeDraftOf, changeRequest, changedQuote, checkoutPlans, checkoutSummary, clampPacks, initialPlan, orderPacks, packsOffered, pageIntent, planActions, planErrorKey,
-  planNotes, quotaUpsellTarget, renewalDraftOf, renewalPaidFrom, renewalRequest, renewalTotal, renewalWarnings, sameRenewal, storageFacts, storageUpsell, upsellQuery,
+  planNotes, quotaUpsellTarget, renewalDraftForPlan, renewalDraftOf, renewalPaidFrom, renewalRequest, renewalTotal, renewalWarnings, sameRenewal, storageFacts, storageUpsell, upsellQuery,
   zeroTotalChange,
 } from './plans.view';
 import { subscriptionBanner } from './subscription.view';
@@ -243,6 +243,29 @@ describe('the change dialog (prorated, now) and the renewal choice', () => {
     expect(renewalRequest({ planCode: 'standard', period: 'year', packs: 3 }, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'standard', period: 'year', addons: { [SAAS_STORAGE_ADDON]: 0 } });
     expect(renewalRequest({ planCode: 'learning', period: 'month', packs: 3 }, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'learning', period: 'month', addons: { [SAAS_STORAGE_ADDON]: 3 } });
     expect(sameRenewal({ planCode: 'learning', period: 'month', packs: 1 }, renewalDraftOf(learning))).toBe(true);
+  });
+
+  it('re-review N1: back to a plan that holds the packs, the dialog proposes the packs held (the 0 was the earlier plan\'s), never an explicit 0', () => {
+    // Learning + 3 packs whose renewal was set to Basic (next_quantity forced to 0): the dialog opens on Basic, 0 packs
+    const downgraded = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      nextPlan: { code: 'standard', name: BASIC.name }, addons: [row(3, { nextQuantity: 0 })],
+    }) });
+    const d = renewalDraftOf(downgraded);
+    expect(d).toEqual({ planCode: 'standard', period: 'month', packs: 0 });
+    const back = renewalDraftForPlan(downgraded, d, 'learning', [BASIC, LEARNING], PACK);
+    expect(back).toEqual({ planCode: 'learning', period: 'month', packs: 3 });
+    expect(renewalRequest(back, [BASIC, LEARNING], PACK)).toEqual({ planCode: 'learning', period: 'month', addons: { [SAAS_STORAGE_ADDON]: 3 } });
+    // the packs paid ahead (pending) are the ones held
+    const prepaid = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      nextPlan: { code: 'standard', name: BASIC.name }, addons: [row(1, { nextQuantity: 0, pendingQuantity: 4, pendingFrom: '2026-12-01' })],
+    }) });
+    expect(renewalDraftForPlan(prepaid, renewalDraftOf(prepaid), 'learning', [BASIC, LEARNING], PACK).packs).toBe(4);
+    // a choice the owner made on a plan that holds the packs stays as it is; to a plan without them: kept in the draft (sent as 0)
+    expect(renewalDraftForPlan(downgraded, { planCode: 'learning', period: 'month', packs: 1 }, 'learning', [BASIC, LEARNING], PACK).packs).toBe(1);
+    expect(renewalDraftForPlan(downgraded, { planCode: 'learning', period: 'month', packs: 2 }, 'standard', [BASIC, LEARNING], PACK)).toEqual({ planCode: 'standard', period: 'month', packs: 2 });
+    // nothing held: 0 stays 0
+    const none = view({ plan: { code: 'standard', name: BASIC.name }, planState: planState({ addons: [] }) });
+    expect(renewalDraftForPlan(none, renewalDraftOf(none), 'learning', [BASIC, LEARNING], PACK).packs).toBe(0);
   });
 
   it('review 2: during a period paid ahead the renewal draft is the pending plan (what the renewal after it bills), not the trial\'s', () => {

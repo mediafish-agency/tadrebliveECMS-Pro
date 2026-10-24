@@ -59,7 +59,7 @@ import { writeEvent } from '../subscriptions/subscriptions.service.js';
 import { applyVoided, invoiceById, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { cancelPendingReference } from './center-billing.service.js';
-import { ConsoleOrdersService, consoleIssueChoice, consoleIssueFits } from './console-orders.service.js';
+import { ConsoleOrdersService, consoleBlock, consoleIssueChoice, consoleIssueFits } from './console-orders.service.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
 import { documentLines, invoiceLineDoc } from './lines.js';
@@ -334,7 +334,8 @@ export class ConsoleBillingService {
     }, platformDb());
     if (!r.ok) {
       if (r.reason === 'exists') throw billingError('checkout_blocked', { blockedBy: 'invoice_open', invoiceId: r.invoiceId ?? null });
-      throw billingError('checkout_blocked', { blockedBy: r.reason === 'free_plan' ? 'founding' : r.reason === 'not_test_tenant' ? 'test_tenant_only' : r.reason });
+      // re-review N4: the issuer's reasons in the console's words (SAAS_CHECKOUT_BLOCKS; `addon_refused` has its own label)
+      throw billingError('checkout_blocked', { blockedBy: consoleBlock(r.reason) });
     }
     const ids = await opIds(sql`state in ('pending', 'in_doubt') and ((kind = 'upsert_customer' and tenant_id = ${tenantId})
       or (kind = 'upsert_product' and subject_ref = ${productCodeOf(price)}) or (kind = 'create_invoice' and invoice_id = ${r.invoiceId}))`);

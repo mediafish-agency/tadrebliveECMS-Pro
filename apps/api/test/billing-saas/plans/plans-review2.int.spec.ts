@@ -25,7 +25,9 @@ import {
   API, addDays, cairoToday,
   type SaasAdminOrderActionResponse, type SaasBillingReadiness, type SaasCenterBillingView, type SaasSubscriptionDetail,
 } from '@ecms/shared';
+import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../../../src/auth/password.js';
+import { setBillingDeploymentForTests } from '../../../src/commerce/billing/deployment.js';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
 import { applyOrderPulled, applyOrderVoided } from '../../../src/commerce/billing/orders/order-apply.js';
@@ -529,6 +531,138 @@ describe.skipIf(!h.up)('Phase 10 review 2 (F1): money and billing security', () 
     const q = await t.pay.quote(b.tenantId, { planCode: 'learning', addons: { [PACK]: 1 } });
     expect(q).toMatchObject({ available: false, blockedBy: 'addon_max' });
     expect((await t.pay.quote(b.tenantId, { planCode: 'learning' })).available).toBe(true);
+  });
+
+  /* ------------------------------------------------------------------ the re-review (N1, N3, N4, N6, N7) */
+
+  /** The owner's renewal dialog (web plans.view.ts, pure: imported at run time — the API's tsconfig keeps to its own tree). */
+  type RenewalDraft = { planCode: string; period: 'month' | 'year'; packs: number };
+  const dialog = async () => (await import(fileURLToPath(new URL('../../../../web/src/app/features/subscription/plans.view.ts', import.meta.url)))) as {
+    renewalDraftOf(v: unknown): RenewalDraft;
+    renewalDraftForPlan(v: unknown, d: RenewalDraft, planCode: string, plans: unknown, addon: unknown): RenewalDraft;
+    renewalRequest(d: RenewalDraft, plans: unknown, addon: unknown): { planCode?: string; period?: 'month' | 'year'; addons?: Record<string, number> };
+  };
+
+  it('N1 #5 through the owner\'s dialog: Learning + 3 → Basic at the renewal → back to Learning sends the 3 packs held; the renewal bills them', async () => {
+    const ui = await dialog();
+    const start = addDays(today, -10);
+    const c = await center({ plan: 'learning', state: 'active', start, end: monthEnd(start), packs: 3 });
+    const billing = (await t.billing.view(c.tenantId)) as SaasCenterBillingView;
+    const plansOpt = billing.checkout.plans;
+    const addon = billing.checkout.addons?.find((a) => a.code === PACK) ?? null;
+    const d0 = ui.renewalDraftOf(await subs().centerView(c.tenantId));
+    expect(d0).toMatchObject({ planCode: 'learning', packs: 3 });
+    await subs().renewalChoice(c.tenantId, 1, ui.renewalRequest(ui.renewalDraftForPlan(await subs().centerView(c.tenantId), d0, 'standard', plansOpt, addon), plansOpt, addon), await lb().renewalHooks());
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 3, next: 0, pending: null });
+    // reopened: the draft is Basic with 0 packs; the owner picks Learning again
+    const v1 = await subs().centerView(c.tenantId);
+    const d1 = ui.renewalDraftOf(v1);
+    expect(d1).toMatchObject({ planCode: 'standard', packs: 0 });
+    const body = ui.renewalRequest(ui.renewalDraftForPlan(v1, d1, 'learning', plansOpt, addon), plansOpt, addon);
+    expect(body.addons).toEqual({ [PACK]: 3 });
+    await subs().renewalChoice(c.tenantId, 1, body, await lb().renewalHooks());
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 3, next: null, pending: null });
+    const lc = { ...(await getSetting('lifecycle', platformDb())), renewalLeadDaysMonthly: 40 };
+    const r = await lb().renew(c.subscriptionId, new Date(), lc);
+    if (r.kind !== 'offered') throw new Error(`renewal ${JSON.stringify(r)}`);
+    expect(await linesOf(r.orderId)).toEqual([['learning', 1, 1640], [PACK, 3, 450]]);
+  });
+
+  it('N1 the console\'s set-plan «at the renewal» back to a plan that holds the packs restores them (a forced 0 → null); an owner\'s own 0 on Learning stays', async () => {
+    const start = addDays(today, -10);
+    const c = await center({ plan: 'learning', state: 'active', start, end: monthEnd(start), packs: 2 });
+    expect((await override(c.tenantId, 'set-plan', { planCode: 'standard', period: 'month', when: 'renewal' })).status).toBe(200);
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 2, next: 0, pending: null });
+    const r = await override(c.tenantId, 'set-plan', { planCode: 'learning', period: 'month', when: 'renewal' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 2, next: null, pending: null });
+    // the owner chose 0 packs while staying on Learning: not the plan's doing — kept
+    const d = await center({ plan: 'learning', state: 'active', start, end: monthEnd(start), packs: 2 });
+    await subs().renewalChoice(d.tenantId, 1, { addons: { [PACK]: 0 } }, await lb().renewalHooks());
+    expect((await override(d.tenantId, 'set-plan', { planCode: 'learning', period: 'year', when: 'renewal' })).status).toBe(200);
+    expect(await packs(d.subscriptionId)).toEqual({ quantity: 2, next: 0, pending: null });
+  });
+
+  it('N3 a renewal refused for a center outside the test allowlist is a skip (no alert); `details_required` alerts once per subscription, as a warning', async () => {
+    const start = addDays(today, -25);
+    const c = await center({ plan: 'learning', state: 'active', start, end: monthEnd(start) });
+    const lc = { ...(await getSetting('lifecycle', platformDb())), renewalLeadDaysMonthly: 40 };
+    setBillingDeploymentForTests('production');
+    try {
+      expect(await lb().renew(c.subscriptionId, new Date(), lc)).toEqual({ kind: 'skip', why: 'not_test_tenant' });
+    } finally {
+      setBillingDeploymentForTests(null);
+    }
+    const alerts = async (tenantId: number) => (await platformDb().execute(sql`select severity, count, details from ops_alerts
+      where kind = 'billing_renewal_refused' and subject = ${`t:${tenantId}`}`)).rows as { severity: string; count: number; details: Record<string, unknown> }[];
+    expect(await alerts(c.tenantId)).toEqual([]);
+    // no billing details (a center never asked for them; or an environment switch): warned once, never again
+    const n = await h.center({ state: 'active', currentPeriodEnd: monthEnd(start) });
+    // the issuer builds the customer from the center's owner when it has none: an owner phone it cannot read leaves none
+    await platformDb().execute(sql`update tenants set owner_phone = '000' where id = ${n.tenantId}`);
+    await platformDb().execute(sql`update subscriptions set plan_id = ${plans.learning}, price_id = ${prices.lrn.month}, period = 'month',
+      current_period_start = ${start}::date where id = ${n.subscriptionId}`);
+    for (const day of [0, 1, 2]) {
+      expect(await lb().renew(n.subscriptionId, new Date(Date.now() + day * 86_400_000), lc)).toEqual({ kind: 'refused', why: 'details_required' });
+    }
+    expect(await alerts(n.tenantId)).toEqual([expect.objectContaining({ severity: 'warning', count: 1, details: { why: 'details_required' } })]);
+    await platformDb().execute(sql`update ops_alerts set acked_at = now() where kind = 'billing_renewal_refused' and subject = ${`t:${n.tenantId}`}`);
+    expect(await lb().renew(n.subscriptionId, new Date(Date.now() + 3 * 86_400_000), lc)).toEqual({ kind: 'refused', why: 'details_required' });
+    expect(await alerts(n.tenantId)).toHaveLength(1);
+  });
+
+  it('N4 the console\'s issue names its refusals in words: a held pack without a price for the period → price_not_set', async () => {
+    const ended = addDays(today, -60);
+    const c = await center({ plan: 'learning', state: 'locked', trialEndsAt: null, start: addDays(ended, -30), end: ended, packs: 2 });
+    const yearly = (await platformDb().execute(sql`select id from addon_prices where addon_id = ${packId} and period = 'year' and active`)).rows as { id: number }[];
+    await platformDb().execute(sql`update addon_prices set active = false where addon_id = ${packId} and period = 'year'`);
+    try {
+      const r = await issue(c.tenantId, { kind: 'reactivation', period: 'year' });
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({ code: 'checkout_blocked', details: { blockedBy: 'price_not_set' } });
+    } finally {
+      for (const y of yearly) await platformDb().execute(sql`update addon_prices set active = true where id = ${y.id}`);
+    }
+  });
+
+  it('N6 a forced past_due or read_only voids a live change order too (its prorated period is no longer running)', async () => {
+    const start = addDays(today, -10);
+    for (const state of ['past_due', 'read_only'] as const) {
+      const c = await center({ plan: 'standard', state: 'active', start, end: monthEnd(start) });
+      const q = await t.pay.quote(c.tenantId, { planCode: 'learning' });
+      const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', expectedGross: q.totalGross });
+      const r = await override(c.tenantId, 'force-state', { state });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      await t.settle();
+      expect(await orderState(view.order.ref)).toBe('cancelled');
+    }
+  });
+
+  it('N7 a lifecycle move (a trial\'s end), a forced state and a reactivation by payment mark the center\'s site for a refresh', async () => {
+    const dirty = async (tenantId: number) => (await platformDb().execute(sql`select reason from site_refresh_queue where tenant_id = ${tenantId}`)).rows as { reason: string }[];
+    const published = async (tenantId: number) => platformDb().execute(sql`insert into site_publications (tenant_id, published, payload) values (${tenantId}, true, '{}'::jsonb)`);
+    // a trial that ended yesterday: the tick moves it (trialing → past_due)
+    const a = await center({ plan: 'learning', trialEndsAt: addDays(today, -1) });
+    await published(a.tenantId);
+    const ctx = await h.app.get(LifecycleService).context(new Date());
+    const moved = await subs().applyDueEvent(a.subscriptionId, { ...ctx, enforcement: 'off' }, new Date());
+    expect(moved).toMatchObject({ kind: 'move', from: 'trialing', to: 'past_due' });
+    // the mark is written after the commit (markSiteDirtyAfterCommit): polled
+    await expect.poll(() => dirty(a.tenantId)).toEqual([{ reason: 'learning' }]);
+    // a forced state (active → past_due)
+    const start = addDays(today, -10);
+    const b = await center({ plan: 'standard', state: 'active', start, end: monthEnd(start) });
+    await published(b.tenantId);
+    expect((await override(b.tenantId, 'force-state', { state: 'past_due' })).status).toBe(200);
+    await expect.poll(() => dirty(b.tenantId)).toHaveLength(1);
+    // a locked center reactivated by its payment
+    const ended = addDays(today, -60);
+    const c = await center({ plan: 'learning', state: 'locked', trialEndsAt: null, start: addDays(ended, -30), end: ended });
+    await published(c.tenantId);
+    const v = await t.pay.create(c.tenantId, 1, 'month', new Date(), { planCode: 'learning' });
+    await payCard(c.tenantId, v.order.ref);
+    expect(await sub(c.subscriptionId)).toMatchObject({ state: 'active' });
+    await expect.poll(() => dirty(c.tenantId)).toHaveLength(1);
   });
 
   /* ------------------------------------------------------------------ #3b */

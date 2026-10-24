@@ -8783,3 +8783,24 @@ the specs' own throw-away ones.
 **For the integrator:** F2 shares `subscriptions.service.ts` (the hunks named above; the file header's comment gained
 one bullet) and possibly `lifecycle.service.ts` (one SQL line here: the rollover skips free subscriptions). No migration;
 the readiness list and the ops-alert kinds grew by one each (labels in both languages).
+
+**The re-review round (2026-10-24; on 212e76c5; each finding a spec that failed there first — 6 more tests in
+`plans-review2.int.spec.ts`, 25 in all, + the web units):**
+- **N1** (rule 5 through the UI): the owner's renewal dialog always names the pack, so its 0 was an explicit 0 —
+  `renewalDraftForPlan()` (web plans.view.ts): back from a plan that cannot hold the packs to one that can, a draft of 0
+  packs proposes the packs held (`pending ?? quantity`, within the max; read from `planState.addons`, no API change);
+  the console's set-plan «at the renewal» back to such a plan sets a forced 0 to null (`details.packsRenewedAgain`), an
+  owner's own 0 on a plan holding the pack stays.
+- **N3** (rule 1's alert): `not_test_tenant` is a renew() skip (no alert); `details_required` alerts once per
+  subscription as a warning (never while another alert of the center is open, never again once acknowledged).
+- **N4** (the console's words): `consoleBlock()` answers `price_not_set` for the issuer's `no_price` (both modes); new
+  labels `platform.billing.errors.blocked.addon_refused` / `.period_start`; `billingAdminErrorKey` shows a block only
+  when the console has its words (CONSOLE_CHECKOUT_BLOCKS), else the generic refusal.
+- **N6** (rule 6): a forced past_due / read_only voids a live `change` order too.
+- **N7** (from F2): every state move — applyDueEvent's, an override's (force-state, a revived trial, founding),
+  applyPaid's (a trial or a lapsed center paying) — calls `afterPlanChange` as an edge: the limits cache dropped and the
+  site marked dirty (`reason: learning`), since the center's standing may change with its state.
+Gates of the round: billing-saas + commerce + fakes + the web subscription / console billing, centers, alerts,
+dashboard specs + Arabic lint / no-Odoo — 77 files, 883 tests passed; typechecks (API with specs, web app, e2e) clean
+(the re-reviewer's untracked `apps/api/test/_rerev_f1/` imports web code across the API's rootDir and fails the API
+typecheck while it is there — not committed); e2e Chromium `plans-flows` 11 / 11 + `subscription-plans` 8 / 8.
