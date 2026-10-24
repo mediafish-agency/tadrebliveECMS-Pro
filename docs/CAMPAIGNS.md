@@ -39,11 +39,11 @@ Output (never committed; `.tmp/` is ignored):
 | `.tmp/campaign/work/` | clip frames, the music beds (`beds/`), per-video sample frames (`samples/`) for review |
 | `.tmp/music/` | the licensed tracks (never in git; `music.ts fetch`) |
 
-**The current kit (Phase 11, K, 2026-10-24):** `ECMS-Pro-campaign-kit-2026-10-24.zip` (354 entries, 740.7 MB: 120
-pictures, 2 logos and 96 videos — twelve concepts, Arabic and English — by platform, the copy CSVs and `music/`;
-rendered in the `s-p11-k` worktree from `SHOWCASE_DIR=~/ecms-wt/s-p10-sm/.tmp/showcase`, then `s-p7d`'s): every video
-with its licensed music bed (§3.1), −14 LUFS ± 0.5 and ≤ −1.6 dBTP measured in each file (`manifest.csv`). The tour
-(§3.4) of the same day: `.tmp/campaign/tour/`. Both rendered after W1's and W2's merge with their new shots (§3.3). It
+**The current kit (Phase 11, K, 2026-10-24, after W1's and W2's merge):** `ECMS-Pro-campaign-kit-2026-10-24.zip` (354
+entries, 746.2 MB: 120 pictures, 2 logos and 96 videos — twelve concepts, Arabic and English — by platform, the copy
+CSVs and `music/`; rendered in the `s-p11-k` worktree from `SHOWCASE_DIR=~/ecms-wt/s-p11-int/.tmp/showcase-kit`, then
+`s-p7d`'s; handed to the owner in the project root): every video with its licensed music bed (§3.1), −14.4…−13.7 LUFS
+and ≤ −1.6 dBTP measured in each file (`manifest.csv`). The tour (§3.4) of the same render: `.tmp/campaign/tour/`. It
 replaces `ECMS-Pro-campaign-kit-2026-10-23.zip` (S7: the Phase 10 prices and the «التعلّم» concept; silent videos).
 
 ## 2. Rules every word and picture follows
@@ -217,9 +217,10 @@ contact sheet (a frame per chapter); `ECMS-Pro-tour-<date>.zip`. Checked: 175–
 ±1 LU of the target, ≤ −1.5 dBTP, and the site files through the API's `checkMediaVideo` with M1's limits (240 s,
 24 MB).
 
-**The current tour (2026-10-24):** 182 s in both languages; the 1080p masters 42.5 MB (AR) and 46.8 MB (EN) at −14.0
-LUFS, −3.3 dBTP; the site's copies 16.1 MB (AR) and 16.8 MB (EN), `avc1.640029` (High 4.1), −16.0 LUFS, −5.4 dBTP,
-accepted by `checkMediaVideo`; the posters 31 KB and 37 KB; `ECMS-Pro-tour-2026-10-24.zip` 89.4 MB (9 files).
+**The current tour (2026-10-24, with W1's and W2's shots):** 182 s in both languages; the 1080p masters 43.6 MB (AR)
+and 47.9 MB (EN) at −14.0 LUFS, −3.3 dBTP; the site's copies 16.2 MB (AR) and 16.9 MB (EN), `avc1.640029` (High 4.1),
+−16.0 LUFS, −5.4 dBTP, accepted by `checkMediaVideo` with M1's limits; the posters 31 KB and 37 KB;
+`ECMS-Pro-tour-2026-10-24.zip` 91.6 MB (9 files).
 
 <!-- gen:storyboards -->
 | Concept | Lang | Cut | Scenes (seconds: what shows · caption) |
