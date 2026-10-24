@@ -11,8 +11,12 @@
  * video after checkMediaVideo) — the library's own key, so the public paths of its files are known without a database:
  * `/files/p/<aa>/<sha256>-<w>.<ext>` (core/media/storage.ts). Seed pages reference items by KEY (`m.ref(key)`, a
  * Markdown `![alt](media:<key> "caption")`); the sync resolves the keys (cms/seed/media/resolve.ts).
+ *
+ * Videos are of two kinds: the product CLIPS (`clip.<name>.<device>.<lang>`, silent loops ≤
+ * MEDIA_LIMITS.video.loopMaxDurationMs) and, since Phase 11, the product TOUR (`tour.ar` / `tour.en`, `playback:
+ * 'click'`: up to MEDIA_LIMITS.video.maxDurationMs with its one AAC music track; posters `tour.<lang>.poster`).
  */
-import type { L, SiteMediaRef, SitePageDoc } from '@ecms/shared';
+import { MEDIA_LIMITS, type L, type SiteMediaRef, type SitePageDoc } from '@ecms/shared';
 
 /** An item's key: lowercase words joined by dots / dashes, e.g. `feat.attendance.sheet.desk.ar`. */
 export const SEED_MEDIA_KEY_RE = /^[a-z0-9][a-z0-9.-]{2,80}$/;
@@ -54,6 +58,13 @@ export interface SeedMediaItem {
   durationMs?: number;
   /** a video's poster: the key of an IMAGE item of the same manifest */
   posterKey?: string;
+  /**
+   * Phase 11: how a video is meant to play — absent: a loop (a clip: ≤ MEDIA_LIMITS.video.loopMaxDurationMs, no audio
+   * track); `click`: click-to-play (the tour: ≤ MEDIA_LIMITS.video.maxDurationMs, its sound plays once pressed)
+   */
+  playback?: 'click';
+  /** Phase 11: the video has its one audio track (checkMediaVideo's `mp4a`): a click video only; absent = silent */
+  audio?: true;
   /** the library's alt text (a video: what it shows), both languages, never empty */
   alt: { ar: string; en: string };
   files: SeedMediaFile[];
@@ -107,10 +118,20 @@ export function seedManifestProblems(items: readonly SeedMediaItem[]): string[] 
     if (it.kind === 'image') {
       if (!fields.includes('original') || fields.includes('video')) out.push(`${at}: an image has an original and no video file`);
       if (it.durationMs !== undefined || it.posterKey !== undefined) out.push(`${at}: an image has no duration or poster`);
+      if (it.playback !== undefined || it.audio !== undefined) out.push(`${at}: an image has no playback or audio`);
     } else if (it.kind === 'video') {
       if (fields.length !== 1 || fields[0] !== 'video') out.push(`${at}: a video has exactly one video file`);
       if (!Number.isInteger(it.durationMs) || (it.durationMs ?? 0) < 1) out.push(`${at}: a video has a duration`);
       if (!it.posterKey) out.push(`${at}: a video has a poster`);
+      if (it.playback !== undefined && it.playback !== 'click') out.push(`${at}: bad playback`);
+      if (it.audio !== undefined && it.audio !== true) out.push(`${at}: bad audio`);
+      // the API's limits (core/media/video.ts) and, for a loop clip, the publish checks' (silent, short)
+      const click = it.playback === 'click';
+      if ((it.durationMs ?? 0) > (click ? MEDIA_LIMITS.video.maxDurationMs : MEDIA_LIMITS.video.loopMaxDurationMs)) {
+        out.push(`${at}: ${click ? 'a video' : 'a loop clip'} runs ${(click ? MEDIA_LIMITS.video.maxDurationMs : MEDIA_LIMITS.video.loopMaxDurationMs) / 1000} s at most`);
+      }
+      if (it.audio && !click) out.push(`${at}: a loop clip has no audio track`);
+      if (it.files.some((f) => f.field === 'video' && f.bytes > MEDIA_LIMITS.video.maxBytes)) out.push(`${at}: a video file is ${MEDIA_LIMITS.video.maxBytes / 1048576} MiB at most`);
     } else out.push(`${at}: bad kind`);
   }
   for (const it of items) {
