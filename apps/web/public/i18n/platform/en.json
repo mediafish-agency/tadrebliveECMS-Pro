@@ -413,6 +413,7 @@
       "graceUntil": "Learning kept until",
       "graceHint": "The whole day counts, Cairo time.",
       "gracePast": "Choose today or a later date",
+      "graceTooFar": "Choose a date at most 92 days from today",
       "graceClearWarning": "If the center’s plan does not include Learning, Learning stops there as soon as you save (once “By plan” is on). Courses and files are not deleted.",
       "renewalOtherPlan": "The subscription renews on the chosen plan. If it does not include Learning, the extra packs stop at the renewal; nothing is deleted.",
       "nowNoProration": "Applied at once, with no invoice and no charge for the remaining days. For a paid upgrade the owner uses “Upgrade the plan” on the subscription page."
@@ -482,7 +483,8 @@
       "payment_pending": "A payment is pending on the center's invoice (a Fawry reference, for instance), so the invoice cannot be cancelled now. Wait for it to end, or cancel the reference on the invoice page first.",
       "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”.",
       "period_at_renewal": "During a running paid period the billing period (monthly or yearly) changes at the renewal only. Choose “At the next renewal”, or keep the current period to change the plan now.",
-      "learning_grace_invalid": "The date is not valid: choose today or a later date."
+      "learning_grace_invalid": "The date is not valid: choose today or a later date.",
+      "learning_grace_too_far": "Learning can be kept for at most 92 days from today."
     },
     "detail": {
       "days": "Days added: {{n}}",

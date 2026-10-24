@@ -370,8 +370,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
     const sub = [
       ...[...literal].filter((k) => !k.endsWith('.')),
       ...SAAS_CHANGE_BLOCKS.map((b) => `plans.blocked.${b}`), ...SAAS_RENEWAL_BLOCKS.map((b) => `plans.renewalBlocked.${b}`),
-      // learning_grace_invalid is the console's (W2, platform scope)
-      ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
+      // learning_grace_invalid / learning_grace_too_far are the console's (W2, platform scope)
+      ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid' && c !== 'learning_grace_too_far').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
       'kinds.change', 'banner.learningGraceUntil', 'banner.plan',
     ];
     const lrnFiles = readdirSync(new URL('../learning/', dir)).filter((f: string) => /^lrn-(quota|storage-upsell)\.ts$/.test(f));

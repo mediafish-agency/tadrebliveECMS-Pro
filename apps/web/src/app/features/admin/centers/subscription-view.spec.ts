@@ -358,7 +358,8 @@ describe('Phase 10: the plan state of the panel', () => {
     for (const k of ['plan', 'pending', 'grace', 'none']) keys.add(`subscription.planState.source.${k}`);
     for (const k of ['learning', 'video']) keys.add(`subscription.planState.ent.${k}`);
     for (const r of SYSTEM_NOTE_REASONS) keys.add(`subscription.reasons.${r}`);
-    keys.add('subscription.actions.learning-grace').add('subscription.actions.learning-graceHint').add('subscription.refused.learning_grace_invalid');
+    keys.add('subscription.actions.learning-grace').add('subscription.actions.learning-graceHint').add('subscription.refused.learning_grace_invalid')
+      .add('subscription.refused.learning_grace_too_far').add('subscription.fields.graceTooFar');
     expect(keys.size).toBeGreaterThan(30);
     for (const lang of ['ar', 'en']) {
       const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8')) as unknown;

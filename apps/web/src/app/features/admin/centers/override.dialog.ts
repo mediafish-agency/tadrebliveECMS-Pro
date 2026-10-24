@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiInputNumber, TuiSegmente
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
-  API, SAAS_PERIOD_OPTIONS, SUBSCRIPTION_STATE_OPTIONS, cairoToday,
+  API, SAAS_LEARNING_GRACE_MAX_DAYS, SAAS_PERIOD_OPTIONS, SUBSCRIPTION_STATE_OPTIONS, addDays, cairoToday,
   type ApiError, type L, type SaasPeriod, type SaasSubscriptionDto, type SubscriptionOverrideRequest, type SubscriptionState,
 } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -35,6 +35,9 @@ export const GRACE_TID = { mode: (m: 'set' | 'clear') => `grace-mode-${m}`, date
 
 /** A Cairo date today or later (the grace's last day: B1 answers 422 learning_grace_invalid otherwise). */
 const notPast = (c: AbstractControl): ValidationErrors | null => (typeof c.value === 'string' && c.value && c.value < cairoToday() ? { past: true } : null);
+/** … and at most SAAS_LEARNING_GRACE_MAX_DAYS (92) from today (the second review, F2: 422 learning_grace_too_far otherwise). */
+const notTooFar = (c: AbstractControl): ValidationErrors | null =>
+  (typeof c.value === 'string' && c.value && c.value > addDays(cairoToday(), SAAS_LEARNING_GRACE_MAX_DAYS) ? { tooFar: true } : null);
 
 /**
  * One subscription override (POST API.platform.subscriptions.action, SubscriptionOverrideRequest): the fields of that
@@ -135,7 +138,7 @@ const notPast = (c: AbstractControl): ValidationErrors | null => (typeof c.value
                 <tui-calendar *tuiDropdown />
               </tui-textfield>
               @if (form.controls.graceUntil.touched && form.controls.graceUntil.invalid) {
-                <tui-error [error]="(form.controls.graceUntil.hasError('past') ? 'platform.subscription.fields.gracePast' : 'errors.required') | transloco" />
+                <tui-error [error]="(form.controls.graceUntil.hasError('past') ? 'platform.subscription.fields.gracePast' : form.controls.graceUntil.hasError('tooFar') ? 'platform.subscription.fields.graceTooFar' : 'errors.required') | transloco" />
               } @else {
                 <small class="field-hint">{{ 'platform.subscription.fields.graceHint' | transloco }}</small>
               }
@@ -202,7 +205,7 @@ export class OverrideDialog {
   protected readonly founding = this.d.subscription.billingMode !== 'free';
   protected readonly busy = signal(false);
   /** A1's explained refusal of the last attempt (shown in the dialog; cleared on the next attempt) */
-  protected readonly refused = signal<OverrideRefusal | 'learning_grace_invalid' | null>(null);
+  protected readonly refused = signal<OverrideRefusal | 'learning_grace_invalid' | 'learning_grace_too_far' | null>(null);
   /** «استمرار التعلّم»: the grace now, and whether the plan in force already includes «التعلّم» (the date then only matters after a move to Basic) */
   private readonly ps = this.d.subscription.planState ?? null;
   protected readonly hasGrace = !!this.ps?.learningGraceUntil;
@@ -219,7 +222,7 @@ export class OverrideDialog {
     when: [(this.d.subscription.state === 'trialing' || this.d.subscription.billingMode === 'free' ? 'now' : 'renewal') as 'now' | 'renewal'],
     state: [null as SubscriptionState | null, this.d.action === 'force-state' ? [Validators.required] : []],
     graceMode: ['set' as 'set' | 'clear'],
-    graceUntil: [(this.ps?.learningGraceUntil ?? this.d.subscription.currentPeriodEnd ?? null) as string | null, this.d.action === 'learning-grace' ? [Validators.required, notPast] : []],
+    graceUntil: [(this.ps?.learningGraceUntil ?? this.d.subscription.currentPeriodEnd ?? null) as string | null, this.d.action === 'learning-grace' ? [Validators.required, notPast, notTooFar] : []],
   });
 
   protected readonly planLabel = (code: unknown): string => this.i18n.l(this.d.plans.find((p) => p.code === code)?.name) || String(code ?? '');
@@ -261,7 +264,7 @@ export class OverrideDialog {
       const why = overrideRefusal(e);
       const code = (e as { error?: Partial<ApiError> } | null)?.error?.code;
       if (why) this.refused.set(why);
-      else if (code === 'learning_grace_invalid') this.refused.set('learning_grace_invalid');
+      else if (code === 'learning_grace_invalid' || code === 'learning_grace_too_far') this.refused.set(code);
       else if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
       else this.toast.error(e);
     } finally {

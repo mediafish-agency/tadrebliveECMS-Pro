@@ -682,6 +682,11 @@ export type SaasConsolePlanState = Omit<SaasCenterPlanState, 'change'>;
  * `subscriptions.learning_grace_until` (a reason required; audited).
  */
 export const SAAS_SUBSCRIPTION_OVERRIDES_P10 = ['learning-grace'] as const;
+/**
+ * The latest grace the console's `learning-grace` override sets: today + this many days (the second review's security
+ * LOW 5, F2 — a grace is a free «التعلّم»: about a quarter, renewed by hand if ever needed; 422 learning_grace_too_far).
+ */
+export const SAAS_LEARNING_GRACE_MAX_DAYS = 92;
 
 /* ================================================================== 7. errors and the storage accounting rule */
 
@@ -716,6 +721,11 @@ export const SAAS_PLAN_ERRORS = {
   lines_unsupported: { status: 409, message: { ar: 'هذه العملية غير متاحة حاليًا. حاول لاحقًا أو تواصل معنا.', en: 'This is not available right now. Try again later or contact us.' } },
   /** the console's learning-grace override: not a date, or before today */
   learning_grace_invalid: { status: 422, message: { ar: 'التاريخ غير صالح.', en: 'The date is not valid.' } },
+  /** the console's learning-grace override: later than today + SAAS_LEARNING_GRACE_MAX_DAYS (the second review, F2); details {max} */
+  learning_grace_too_far: {
+    status: 422,
+    message: { ar: 'لا يمكن أن يتجاوز تاريخ استمرار التعلّم 92 يومًا من اليوم.', en: 'Learning can be kept for at most 92 days from today.' },
+  },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type SaasPlanErrorCode = keyof typeof SAAS_PLAN_ERRORS;
 
