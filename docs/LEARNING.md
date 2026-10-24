@@ -15,10 +15,11 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 
 | Phase | What a center gets | Status |
 |---|---|---|
-| **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
+| **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant — through the API only: no screen creates one, so the help and the site don't offer it); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
 | **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2); the owner approved the protection copy as written on 2026-10-22 (§3). **Offered since 2026-10-23 ~16:00**: the console's «الفيديو المحمي» = «جميع مراكز التعلّم» (`learning.video`), so help article 23 is live and the approved P2 lines may be said (§8.3). §6's table is still empty: [owner] record the protection tests there |
-| **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
+| **Phase 9b: the lesson tools and the P3 question types** | In the editor (`apps/web/src/app/shared/learning-editor/`): note boxes «إطار ملاحظة» (ملاحظة / نصيحة / تنبيه), diagrams «رسم توضيحي» (`diagram/`: lines, arrows, rectangles, ellipses, labels, freehand, circuit symbols, a background picture), structural formulas «صيغة بنائية» (`molecule/`: OpenChemLib's editor or SMILES, drawn on the server, 250 atoms at most and a daily limit per center), math and chemical equations; the question types of `QUESTION_TYPES_P3` (`packages/shared/src/learning/quiz.ts`): numeric «إجابة رقمية», short answer «إجابة قصيرة», fill-in-the-blank «أكمل الفراغات» (`cloze`, the toolbar's «فراغ»), matching «توصيل», ordering «ترتيب» and essay «سؤال مقالي» (graded by the teacher in «التصحيح»), with Word / Excel import, regrading, item analysis and the print forms (help 24, 25) | **Shipped** (Phase 9b), with «التعلّم» |
+| **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps (paused by the owner, 2026-10-22) | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
 1. The platform lists the center in the console's setting «التعلّم» (the default lists none), or gives it to every
@@ -282,7 +283,7 @@ This chapter is what the site, the help center and support **say**; the code's r
   /pricing's «ما الفرق بين الباقتين؟» names «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»; and what counts in the storage
   is said **with the videos** — «ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها»,
   never the original (kept 30 days for reprocessing); YouTube and other platforms' lessons do not count. Help article 23
-  «دروس الفيديو المحمي» (the seed gate `video`, open) says the reservation. Nothing else about protection: §3's
+  «دروس الفيديو المحمي» (the seed gate `video`, open: the article is live) says the reservation. Nothing else about protection: §3's
   forbidden list stands (no «لا يمكن تسجيل الفيديو», no DRM, nothing about filming or iPhone).
 - **The site's «التعلّم» pages (Phase 10, 2026-10-23):** `/features/learning` (linked from the footer, the `/features`
   overview and the home bento, where it took the tadreb.live connection's tile), the ad landing page `/p/learning-video`
@@ -290,8 +291,16 @@ This chapter is what the site, the help center and support **say**; the code's r
   the P2 lines verbatim (backed by §6's rows), help 21 / 23 and /pricing's FAQ; the recording question is answered with
   help 23's approved limit («لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح…», §2 items 1 and 3), never a promise.
   Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
-  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). They link no help article 23 (its
-  gate). Not said there: anything of §2 items 2 and 4, the device limit's number, the 720p / 1080p qualities, P3.
+  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). `/features/learning` links no help
+  article 23: a page is published whatever the gates, so its links must resolve with the gate `video` closed (the fresh
+  seed; `seed-publishable-media.int.spec.ts`); help 21 / 24 / 25 / 33 are linked instead. It states the «جودة 1080p»
+  setting in a FAQ with the app's own hint (`learning.video` settings: for writing on the board; it doubles the storage
+  and the processing time, and applies to the videos uploaded after it is turned on). Not said there: anything of §2
+  items 2 and 4, the device limit's number, P3 (the apps' lessons).
+- **The help center (Phase 11, 2026-10-24):** «التعلّم»'s articles have their own category `learning` «التعلّم»:
+  21, 23, 24 and 25 moved there from `portal` (their old `/help/portal/<slug>` answer 301 to `/help/learning/<slug>`,
+  written by cms-sync), and 33 «التعلّم للطلاب وأولياء الأمور», the learners' and guardians' guide (its protection
+  sentence is §3's learner notice, word for word).
 - **Their pictures (Phase 10 S6, 2026-10-23)** are real screens of the showcase's fictitious «مركز النور التعليمي»
   (`docs/SHOWCASE.md` §7): the course, a text lesson, the quiz builder and a quiz on a phone, a video lesson being
   processed, the student's protected player with its moving watermark (a fictitious student's first name and code), the

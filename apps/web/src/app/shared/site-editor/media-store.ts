@@ -107,8 +107,9 @@ export class MediaStore {
   }
 
   /**
-   * Phase 7: an MP4 — checked (type, 10 MB), its poster captured from a frame (video-prepare.ts), prepared and uploaded
-   * as an image with the same alt text and focal point, then the video with that poster. Both rows join the store.
+   * Phase 7: an MP4 — checked (type, MEDIA_LIMITS.video.maxBytes), its poster captured from a frame (video-prepare.ts),
+   * prepared and uploaded as an image with the same alt text and focal point, then the video with that poster. Both rows
+   * join the store.
    */
   async uploadVideo(file: Blob & { name?: string }, meta: CmsMediaUploadMeta, frame?: Blob): Promise<CmsMediaDto> {
     if (!this.api.uploadVideo) throw new Error('this library takes no video');

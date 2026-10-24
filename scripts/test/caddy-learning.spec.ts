@@ -18,7 +18,9 @@
  *  - files.caddy: a center's learning image (`t<id>/lrn/<aa>/<sha256>-<w>.<ext>`) missing from disk falls through to the
  *    media CDN like the site's; a PDF or a source is never a file there.
  *  - api.caddy: request bodies stay capped at 12 MB, but the local learning store's PUTs (L-A3's
- *    `/api/public/learn-files/<token>`, a pilot without the bucket) take up to the largest PDF (LRN_UPLOAD_LIMITS).
+ *    `/api/public/learn-files/<token>`, a pilot without the bucket) take up to the largest PDF (LRN_UPLOAD_LIMITS), and
+ *    (Phase 11) the platform library's video upload (API.platform.cms.mediaVideo) up to MEDIA_LIMITS.video.maxBytes plus
+ *    its multipart (26 MB) — on the hosts that import (api); the marketing host never routes it.
  *  - Protected playback's session paths (`/api/portal/learn/play/<sid>/…?t=<ticket>`, the staff preview's
  *    `/api/learning/play/…`) never reach the access log on any host that logs (Phase 9b security review #7), in both
  *    ECMS_LEARNING states; `caddy validate` passes in both.
@@ -31,7 +33,7 @@ import { createServer, request, type Server } from 'node:http';
 import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LEARN_SITE_PATHS, LRN_UPLOAD_LIMITS, SITE_PATHS } from '@ecms/shared';
+import { API, LEARN_SITE_PATHS, LRN_UPLOAD_LIMITS, MEDIA_LIMITS, SITE_PATHS } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CADDY, CADDYFILE, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, adapt, caddyEnv, cspOf, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
@@ -187,18 +189,29 @@ describe('the snippets', () => {
     expect(media.test(`/t7/lrn/ab/${sha}-640.webp`)).toBe(true);
   });
 
-  it('api.caddy: request bodies 12 MB, but the local learning store\'s PUTs up to the largest PDF (and a multipart part fits)', () => {
+  it('api.caddy: request bodies 12 MB, but the local learning store\'s PUTs up to the largest PDF (and a multipart part fits) and the platform\'s video upload up to its limit', () => {
     const api = snippet('api');
     const bodies = [...api.matchAll(/request_body (@\w+) \{\n\t\t\tmax_size (\d+)MB\n\t\t\}/g)].map((m) => [m[1], Number(m[2]) * 1_000_000]);
-    expect(bodies).toEqual([['@learnFiles', LRN_UPLOAD_LIMITS.pdfMaxBytes], ['@apiBody', 12_000_000]]);
-    expect(api.match(/request_body/g)).toHaveLength(2);
+    expect(bodies).toEqual([['@learnFiles', LRN_UPLOAD_LIMITS.pdfMaxBytes], ['@cmsVideo', 26_000_000], ['@apiBody', 12_000_000]]);
+    expect(api.match(/request_body/g)).toHaveLength(3);
     expect(api).toContain('\t\t@learnFiles path /api/public/learn-files/*\n');
     // the file tokens are credentials: never in the access log (p9-int)
     expect(api).toContain('\t\tlog_skip @learnFiles\n');
-    expect(api).toContain('\t\t@apiBody not path /api/public/learn-files/*\n');
+    // Phase 11: the one path of the platform library's video upload — exclusive with the 12 MB of every other body
+    expect(matcherPaths(api, 'cmsVideo')).toEqual([API.platform.cms.mediaVideo]);
+    expect(matcherPaths(api, 'learnFiles')).toEqual(['/api/public/learn-files/*']);
+    expect(api).toContain(`\t\t@apiBody not path /api/public/learn-files/* ${API.platform.cms.mediaVideo}\n`);
     expect(LRN_UPLOAD_LIMITS.partBytes).toBeLessThanOrEqual(LRN_UPLOAD_LIMITS.pdfMaxBytes);
+    // the largest video the API takes, with room for its multipart (the `meta` field, the boundaries): ~800 KB to spare
+    expect(MEDIA_LIMITS.video.maxBytes + 64 * 1024).toBeLessThan(26_000_000);
+    expect(26_000_000 - MEDIA_LIMITS.video.maxBytes).toBeLessThan(1_000_000);
     // inside the /api/* handle: no new top-level route (their order keeps /__site first)
-    expect(api.split('handle /api/* {')[1]!.split('\n\t}')[0]).toContain('@learnFiles');
+    const inner = api.split('handle /api/* {')[1]!.split('\n\t}')[0]!;
+    expect(inner).toContain('@learnFiles');
+    expect(inner).toContain('@cmsVideo');
+    // never in the marketing host's API block (it routes /api/public/* and /api/boot only: the console API is a 404 there)
+    expect(snippet('platform_marketing')).not.toContain('cmsVideo');
+    expect(snippet('platform_marketing')).not.toContain('26MB');
   });
 
   it('protected playback\'s session paths and tickets never in the access log: (api) on every host that imports it, the marketing API block too (security review #7)', () => {
@@ -291,7 +304,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
       req.on('end', () => {
         if (req.url === '/api/own-csp') res.setHeader('Content-Security-Policy', "default-src 'none'");
         res.setHeader('Content-Type', 'application/json');
-        res.end(req.url === '/api/public/health' ? '{"ok":true}' : req.method === 'PUT' ? `{"bytes":${bytes}}` : `{"path":"${req.url}"}`);
+        res.end(req.url === '/api/public/health' ? '{"ok":true}' : req.method === 'PUT' || req.method === 'POST' ? `{"bytes":${bytes}}` : `{"path":"${req.url}"}`);
       });
     });
     // ecms-site: a published center's page with its own CSP; any other center its fallback (the SPA's index.html, no CSP)
@@ -463,24 +476,47 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
     }
   });
 
-  it('request bodies: 12 MB on /api/*; the local learning store\'s PUTs up to the largest PDF (50 MB), not a byte more', async () => {
-    /** a PUT of `size` bytes: the status and the API's answer */
-    const put = (path: string, size: number) => new Promise<{ status: number; body: string }>((done, fail) => {
-      const req = request({ host: '127.0.0.1', port: port.plain, path, method: 'PUT', agent: false, headers: { Host: CENTER, 'Content-Type': 'application/pdf', 'Content-Length': String(size) } }, (res) => {
-        let body = '';
-        res.on('data', (c: Buffer) => { body += c.toString(); });
-        res.on('end', () => done({ status: res.statusCode ?? 0, body }));
-      });
-      // Caddy may answer (413) and close before the whole body is sent
-      req.on('error', (e: NodeJS.ErrnoException) => (e.code === 'EPIPE' || e.code === 'ECONNRESET' ? done({ status: -1, body: '' }) : fail(e)));
-      req.end(Buffer.alloc(size, 0x25));
+  /** a PUT (or POST) of `size` bytes (to a center host by default): the status and the API's answer */
+  const send = (path: string, size: number, o: { host?: string; method?: 'PUT' | 'POST'; contentType?: string } = {}) => new Promise<{ status: number; body: string }>((done, fail) => {
+    const headers = { Host: o.host ?? CENTER, 'Content-Type': o.contentType ?? 'multipart/form-data; boundary=x', 'Content-Length': String(size) };
+    const req = request({ host: '127.0.0.1', port: port.plain, path, method: o.method ?? 'PUT', agent: false, headers }, (res) => {
+      let body = '';
+      res.on('data', (c: Buffer) => { body += c.toString(); });
+      res.on('end', () => done({ status: res.statusCode ?? 0, body }));
     });
+    // Caddy may answer (413) and close before the whole body is sent
+    req.on('error', (e: NodeJS.ErrnoException) => (e.code === 'EPIPE' || e.code === 'ECONNRESET' ? done({ status: -1, body: '' }) : fail(e)));
+    req.end(Buffer.alloc(size, 0x25));
+  });
+
+  it('request bodies: 12 MB on /api/*; the local learning store\'s PUTs up to the largest PDF (50 MB), not a byte more', async () => {
+    const put = (path: string, size: number) => send(path, size, { contentType: 'application/pdf' });
     const max = LRN_UPLOAD_LIMITS.pdfMaxBytes;
     expect(await put('/api/public/learn-files/tok', 13_000_000)).toEqual({ status: 200, body: '{"bytes":13000000}' });
     expect(await put('/api/public/learn-files/tok', max)).toEqual({ status: 200, body: `{"bytes":${max}}` });
     expect([413, -1]).toContain((await put('/api/public/learn-files/tok', max + 1)).status);
     expect(await put('/api/learning/uploads', 12_000_000)).toEqual({ status: 200, body: '{"bytes":12000000}' });
     for (const path of ['/api/learning/uploads', '/api/public/learn-filesX/tok', '/api/public/site/inquiries']) expect([413, -1], path).toContain((await put(path, 12_000_001)).status);
+  }, 60_000);
+
+  it('Phase 11: the platform library\'s video upload takes MEDIA_LIMITS.video.maxBytes and its multipart (26 MB) on the console\'s host; every other body 12 MB; the marketing host never routes it', async () => {
+    const video = API.platform.cms.mediaVideo;
+    const CONSOLE = 'admin.ecms.localhost';
+    const big = MEDIA_LIMITS.video.maxBytes + 64 * 1024;
+    expect(await send(video, big, { host: CONSOLE, method: 'POST' })).toEqual({ status: 200, body: `{"bytes":${big}}` });
+    expect(await send(video, 26_000_000, { host: CONSOLE, method: 'POST' })).toEqual({ status: 200, body: '{"bytes":26000000}' });
+    expect([413, -1]).toContain((await send(video, 26_000_001, { host: CONSOLE, method: 'POST' })).status);
+    // the image upload, a neighbour path, a sub-path: the 12 MB of every other body
+    for (const path of [API.platform.cms.media, `${video}X`, `${video}/x`, '/api/platform/cms/media/youtube-poster']) {
+      expect([413, -1], path).toContain((await send(path, 12_000_001, { host: CONSOLE, method: 'POST' })).status);
+    }
+    expect(await send(API.platform.cms.media, 12_000_000, { host: CONSOLE, method: 'POST' })).toEqual({ status: 200, body: '{"bytes":12000000}' });
+    // a center host imports (api) too: Caddy lets it through, and the API's RouteKindGuard answers 404 before multer reads it
+    expect(await send(video, big, { host: CENTER, method: 'POST' })).toEqual({ status: 200, body: `{"bytes":${big}}` });
+    // the marketing host: no console API at all — Caddy's own 404, the API never asked
+    const marketing = await send(video, 1024, { host: 'ecms.localhost', method: 'POST' });
+    expect(marketing.status).toBe(404);
+    expect(marketing.body).not.toContain('bytes');
   }, 60_000);
 
   it('run.sh: ECMS_LEARNING is `on` or empty; the origins bare http(s) origins, both or neither, and only with the switch; --print-env shows them', () => {

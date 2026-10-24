@@ -142,6 +142,8 @@ const NOT_SEEDED: Record<string, string[]> = {
     'إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
     'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.',
   ],
+  // Phase 11 (docs/PHASE11-PLAN.md «W1»): the announcement bar announces «التعلّم» (one feature) with «تعرّف على التعلّم»
+  phase11: ['تعرّف عليها', 'See them'],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());
 
@@ -180,8 +182,9 @@ describe('the seed reproduces the approved M1.1 mock', () => {
       'hero:centered', 'pricing:cards', 'feature-grid:cards', 'steps:row', 'pricing:payments', 'mock-screen:default', 'faq:two-columns', 'cta-band:contrast',
     ]);
     const pricing = SEED_PAGES.find((p) => p.slug === 'pricing')!.doc.sections;
-    // the mock's six groups of four checks, with Phase 6's WhatsApp Business, center website and portal groups after «التواصل»
-    expect((pricing.find((s) => s.type === 'feature-grid') as SiteSection<'feature-grid'>).data.items.map((i) => i.bullets.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4, 4]);
+    // the mock's six groups of four checks, with Phase 6's WhatsApp Business, center website and portal groups after «التواصل»,
+    // and Phase 11's dashboard, groups and schedules, and students groups before «الحضور»
+    expect((pricing.find((s) => s.type === 'feature-grid') as SiteSection<'feature-grid'>).data.items.map((i) => i.bullets.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
     expect((pricing.find((s) => s.type === 'pricing' && s.variant === 'cards') as SiteSection<'pricing'>).data).toMatchObject({ showToggle: true, defaultPeriod: 'month', planCodes: [] });
   });
 });

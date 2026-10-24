@@ -58,6 +58,25 @@ export const PRICING_PAGE: SeedPage = {
           'Everything here is in both the Basic and the Learning plan, yours from the first day of the trial, with no per-student fees.'),
         columns: 3,
         items: [
+          // Phase 11: the dashboard, the groups and their schedules, the student record — twelve groups, four rows of three
+          group('layout-dashboard', 'لوحة المتابعة', 'Dashboard', [
+            ['مؤشرات المركز اليوم في صفحة واحدة', 'Today’s figures on one page'],
+            ['حصص اليوم بحالاتها', 'Today’s sessions and their status'],
+            ['أكثر الطلاب تأخرًا في السداد', 'The students most behind on fees'],
+            ['قائمة «ابدأ مركزك في خمس خطوات»', 'The five-step start list'],
+          ]),
+          group('calendar-days', 'المجموعات والمواعيد', 'Groups and schedules', [
+            ['مواعيد أسبوعية لكل مجموعة', 'A weekly schedule for every group'],
+            ['حصص تُنشأ تلقائيًا من المواعيد', 'Sessions created from the schedule'],
+            ['السعة وقائمة الانتظار', 'Capacity and a waitlist'],
+            ['المدرسون والمواد والصفوف والقاعات', 'Teachers, subjects, grades and rooms'],
+          ]),
+          group('users', 'الطلاب', 'Students', [
+            ['صفحة لكل طالب بتبويباتها', 'A page for every student, with its tabs'],
+            ['ولي الأمر ورقم محموله', 'The guardian and their mobile number'],
+            ['الحضور والدرجات والمدفوعات في الصفحة نفسها', 'Attendance, marks and payments on the same page'],
+            ['قائمة بالتصفية والتجميع والمفضلة', 'A list with filters, grouping and favorites'],
+          ]),
           group('clipboard-check', 'الحضور', 'Attendance', [
             ['كشف حضور لكل حصة بأربع حالات', 'A register for every session with four statuses'],
             ['مسح بطاقة الطالب واختصارات لوحة المفاتيح', 'Card scanning and keyboard shortcuts'],

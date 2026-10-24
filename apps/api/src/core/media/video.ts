@@ -84,7 +84,7 @@ interface Box {
 const u8 = (b: Buffer, at: number): number => (at < b.length ? b[at]! : refuse('malformed'));
 const u16 = (b: Buffer, at: number): number => (at + 2 <= b.length ? b.readUInt16BE(at) : refuse('malformed'));
 const u32 = (b: Buffer, at: number): number => (at + 4 <= b.length ? b.readUInt32BE(at) : refuse('malformed'));
-/** A 64-bit value that must fit a JS number exactly (sizes and offsets of a ≤ 10 MB file always do). */
+/** A 64-bit value that must fit a JS number exactly (sizes and offsets of a ≤ 24 MiB file always do). */
 function u64(b: Buffer, at: number): number {
   const hi = u32(b, at);
   const lo = u32(b, at + 4);

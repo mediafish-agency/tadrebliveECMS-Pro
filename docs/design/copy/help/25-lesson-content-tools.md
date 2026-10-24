@@ -1,6 +1,6 @@
 ---
 slug: lesson-content-tools
-category: portal
+category: learning
 title_ar: أدوات كتابة الدروس: الإطارات والرسوم والصيغ
 title_en: Lesson tools: boxes, diagrams and formulas
 excerpt_ar: أضف إلى الدروس والأسئلة إطارات ملاحظة، ورسومًا توضيحية بأسهم ورموز كهربية، وصيغًا بنائية للمركبات، ومعادلات رياضية وكيميائية.
@@ -21,6 +21,8 @@ excerpt_en: Add note boxes, diagrams with arrows and circuit symbols, structural
 
 لا يوضع إطار داخل إطار آخر.
 
+![محرر الدرس: إطار «ملاحظة» في النص، وزر «إطار ملاحظة»، وأنواع الإطار و«إزالة الإطار»](media:help.lesson-content-tools.step1.desk.ar "browser: الخطوة 1: «إطار ملاحظة»")
+
 ### 2. ارسم رسمًا توضيحيًا
 
 1. اضغط «رسم توضيحي».
@@ -34,6 +36,8 @@ excerpt_en: Add note boxes, diagrams with arrows and circuit symbols, structural
 
 في الرسم الواحد 300 عنصر على الأكثر. ولتعديل رسم أدرجته، اضغط عليه في النص.
 
+![نافذة «رسم توضيحي جديد»: الأدوات واللون وسُمك الخط، ومستطيل وسهم وشكل بيضاوي على اللوحة، و«النص البديل»](media:help.lesson-content-tools.step2.desk.ar "browser: الخطوة 2: أدوات الرسم")
+
 ### 3. أضف صيغة بنائية
 
 1. اضغط «صيغة بنائية».
@@ -46,10 +50,14 @@ excerpt_en: Add note boxes, diagrams with arrows and circuit symbols, structural
 - لكل مركز حد يومي لعدد الصيغ التي تُرسم. إذا بلغه المركز، فحاول مرة أخرى في اليوم التالي.
 - إذا تعذّر تحميل محرر الصيغ، فاكتب الصيغة بنظام SMILES.
 
+![نافذة «صيغة بنائية جديدة»: محرر الصيغ، وCCO في «الصيغة بنظام SMILES»، و«عرض الصيغة» ومعاينة الإيثانول](media:help.lesson-content-tools.step3.desk.ar "browser: الخطوة 3: «عرض الصيغة»")
+
 ### 4. أضف معادلة
 
 - **معادلة رياضية أو فيزيائية:** اضغط «معادلة»، واكتبها في «محرر المعادلات» أو في تبويب «LaTeX»، ثم اضغط «إدراج». اختر «في سطر مستقل» لتظهر المعادلة وحدها في سطر.
 - **معادلة كيميائية:** اضغط «معادلة كيميائية»، واكتب الصيغة بالرموز اللاتينية، مثل 2H2 + O2 -> 2H2O، ثم اضغط «إدراج».
+
+![نافذة «إدراج معادلة» على تبويب «كيمياء»: المعادلة 2H2 + O2 -> 2H2O ومعاينتها، وزر «إدراج»](media:help.lesson-content-tools.step4.desk.ar "browser: الخطوة 4: المعادلة الكيميائية، ثم «إدراج»")
 
 ## English
 
@@ -65,6 +73,8 @@ Diagrams and structural formulas count as images, and one text holds 20 images a
 
 A box cannot go inside another box.
 
+![The lesson editor: a Note box in the text, the Callout box button, the box kinds and Remove the box](media:help.lesson-content-tools.step1.desk.en "browser: Step 1: “Callout box”")
+
 ### 2. Draw a diagram
 
 1. Press “Diagram”.
@@ -78,6 +88,8 @@ A box cannot go inside another box.
 
 A diagram holds 300 shapes at most. To change a diagram you inserted, click it in the text.
 
+![The New diagram window: the tools, the color and line width, a rectangle, an arrow and an ellipse on the canvas, and the alt text](media:help.lesson-content-tools.step2.desk.en "browser: Step 2: the drawing tools")
+
 ### 3. Add a structural formula
 
 1. Press “Structural formula”.
@@ -90,7 +102,11 @@ The limits of structural formulas:
 - Each center has a daily limit on the formulas drawn. Once the center reaches it, try again the next day.
 - If the formula editor cannot be loaded, type the formula as SMILES.
 
+![The New structural formula window: the formula editor, CCO under SMILES, Show the formula and the preview of ethanol](media:help.lesson-content-tools.step3.desk.en "browser: Step 3: “Show the formula”")
+
 ### 4. Add an equation
 
 - **A math or physics equation:** press “Equation”, write it in the “Equation editor” or in the “LaTeX” tab, then press “Insert”. Choose “On its own line” to show the equation alone on a line.
 - **A chemical equation:** press “Chemical equation”, type the formula in Latin symbols, such as 2H2 + O2 -> 2H2O, then press “Insert”.
+
+![The Insert equation window on the Chemistry tab: the equation 2H2 + O2 -> 2H2O with its preview, and Insert](media:help.lesson-content-tools.step4.desk.en "browser: Step 4: the chemical equation, then “Insert”")

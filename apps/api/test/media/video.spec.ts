@@ -118,6 +118,15 @@ describe('checkMediaVideo: what is accepted', () => {
     const zero = patched(LOOP, (b) => b.writeUInt32BE(0, find(b, 'mdat').start));
     expect(ok(checkMediaVideo(zero)).video.width).toBe(64);
   });
+
+  it('Phase 11: exactly MEDIA_LIMITS.video.maxBytes (over Phase 7\'s 10 MiB) is accepted, the same size out', () => {
+    const pad = Buffer.alloc(MEDIA_LIMITS.video.maxBytes - LOOP.length);
+    pad.writeUInt32BE(pad.length);
+    pad.write('free', 4, 'latin1');
+    const r = ok(checkMediaVideo(Buffer.concat([LOOP, pad])));
+    expect(r.bytes.length).toBe(MEDIA_LIMITS.video.maxBytes);
+    expect(r.video.durationMs).toBe(1000);
+  });
 });
 
 describe('checkMediaVideo: metadata', () => {
@@ -171,6 +180,8 @@ describe('checkMediaVideo: what is refused', () => {
   });
 
   it('too large (before anything is parsed)', () => {
+    // Phase 11: 24 MiB (the tour's 720p file with its music), where Phase 7 had 10 MiB
+    expect(MEDIA_LIMITS.video.maxBytes).toBe(24 * 1024 * 1024);
     expect(reason(Buffer.concat([LOOP, Buffer.alloc(MEDIA_LIMITS.video.maxBytes)]))).toBe('too_large');
   });
 
@@ -231,8 +242,12 @@ describe('checkMediaVideo: what is refused', () => {
     expect(reason(patched(LOOP, (b) => b.writeUInt16BE(0, avc1.body + 26)))).toBe('dimensions');
     const mvhd = find(LOOP, 'mvhd');
     const scale = LOOP.readUInt32BE(mvhd.body + 12);
-    expect(reason(patched(LOOP, (b) => b.writeUInt32BE(scale * 121, mvhd.body + 16)))).toBe('duration');
-    expect(reason(patched(LOOP, (b) => b.writeUInt32BE(scale * 120, mvhd.body + 16)))).toBe('ok');
+    // Phase 11: 4 minutes (the ~3-minute tour fits), where Phase 7 had 2
+    const maxS = MEDIA_LIMITS.video.maxDurationMs / 1000;
+    expect(maxS).toBe(240);
+    expect(reason(patched(LOOP, (b) => b.writeUInt32BE(scale * (maxS + 1), mvhd.body + 16)))).toBe('duration');
+    expect(reason(patched(LOOP, (b) => b.writeUInt32BE(scale * maxS, mvhd.body + 16)))).toBe('ok');
+    expect(reason(patched(LOOP, (b) => b.writeUInt32BE(scale * 170, mvhd.body + 16)))).toBe('ok');
     const mdhd = find(LOOP, 'mdhd');
     expect(reason(patched(LOOP, (b) => b.writeUInt32BE(0, mdhd.body + 12)))).toBe('malformed'); // no timescale
   });

@@ -1,9 +1,18 @@
 /**
  * The seed's media manifest (cms/seed/media/{types,manifest}.ts, docs/PHASE7-PLAN.md §C.5): the committed manifest is
  * well-formed, and seedManifestProblems() names every kind of mistake the showcase pipeline could write; the references'
- * resolution (resolve.ts): deterministic Markdown paths, dropped lines, m.ref / optional, withMedia.
+ * resolution (resolve.ts): deterministic Markdown paths, dropped lines, m.ref / optional, withMedia. Phase 11: the tour's
+ * click-to-play videos (`tour.<lang>`, `playback: 'click'`, one AAC track, ≤ MEDIA_LIMITS.video) next to the silent loop
+ * clips, and a tour file of the largest size read from disk by cms-sync's media step (load.ts) through the server's checks.
  */
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MEDIA_LIMITS } from '@ecms/shared';
+import { checkMediaVideo } from '../../src/core/media/video.js';
+import { loadSeedMedia } from '../../src/cms/seed/media/load.js';
 import { SEED_MEDIA } from '../../src/cms/seed/media/manifest.js';
 import { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, seedMediaOf, seedMediaSrc, withMedia } from '../../src/cms/seed/media/resolve.js';
 import { seedManifestProblems, type SeedMediaItem } from '../../src/cms/seed/media/types.js';
@@ -52,6 +61,85 @@ describe('the seed media manifest', () => {
     has("'vid.no.poster': a video has a poster");
     has("'vid.poster.video': poster 'vid.no.poster' is not an image of the manifest");
     has("'vid.no.duration': a video has a duration");
+  });
+
+  it('Phase 11: the tour — click-to-play, its one AAC track, up to MEDIA_LIMITS.video (240 s, 24 MiB) — next to the clips', () => {
+    const tour = (lang: string, c: string, extra: Partial<SeedMediaItem> = {}) => video(`tour.${lang}`, c, {
+      durationMs: 172_000, playback: 'click', audio: true, posterKey: `tour.${lang}.poster`, width: 1280, height: 720,
+      files: [{ field: 'video', file: `${sha(c)}.mp4`, sha256: sha(c), bytes: 23_500_000 }], ...extra,
+    });
+    const good = [image('tour.ar.poster', '5'), tour('ar', '6'), image('tour.en.poster', '7'), tour('en', '8'), image('shot.poster', 'a'), video('clip.scan', 'b')];
+    expect(seedManifestProblems(good)).toEqual([]);
+    // the longest and the largest the API takes; silent is fine too
+    expect(seedManifestProblems([image('tour.ar.poster', '5'), tour('ar', '6', { durationMs: MEDIA_LIMITS.video.maxDurationMs, files: [{ field: 'video', file: `${sha('6')}.mp4`, sha256: sha('6'), bytes: MEDIA_LIMITS.video.maxBytes }] })])).toEqual([]);
+    expect(seedManifestProblems([image('tour.ar.poster', '5'), tour('ar', '6', { audio: undefined })])).toEqual([]);
+
+    const problems = seedManifestProblems([
+      image('shot.poster', 'a'),
+      image('tour.ar.poster', '5'),
+      tour('ar', '6', { durationMs: MEDIA_LIMITS.video.maxDurationMs + 1 }),
+      tour('en', '7', { posterKey: 'tour.ar.poster', files: [{ field: 'video', file: `${sha('7')}.mp4`, sha256: sha('7'), bytes: MEDIA_LIMITS.video.maxBytes + 1 }] }),
+      video('clip.loud', '8', { audio: true }),
+      video('clip.long', '9', { durationMs: MEDIA_LIMITS.video.loopMaxDurationMs + 1 }),
+      video('clip.odd', '0', { playback: 'loop' as 'click' }),
+      image('img.playback', '1', { playback: 'click' }),
+      image('img.audio', '2', { audio: true }),
+    ]);
+    const has = (s: string) => expect(problems.some((p) => p.includes(s)), s).toBe(true);
+    has("'tour.ar': a video runs 240 s at most");
+    has("'tour.en': a video file is 24 MiB at most");
+    has("'clip.loud': a loop clip has no audio track");
+    has("'clip.long': a loop clip runs 20 s at most");
+    has("'clip.odd': bad playback");
+    has("'img.playback': an image has no playback or audio");
+    has("'img.audio': an image has no playback or audio");
+    expect(problems).toHaveLength(7);
+    // every clip of the committed manifest is a silent loop; a click video, if any, is a tour
+    for (const it of SEED_MEDIA.filter((i) => i.kind === 'video')) {
+      if (it.playback === 'click') expect(it.key, it.key).toMatch(/^tour\.(ar|en)$/);
+      else expect(it.audio, it.key).toBeUndefined();
+    }
+  });
+});
+
+describe('a tour file read from disk by cms-sync\'s media step (load.ts), through the server\'s own checks', () => {
+  const av = readFileSync(new URL('../media/fixtures/video-av.mp4', import.meta.url));
+  /** the AV fixture (H.264 + AAC) grown to `size` bytes by a trailing `free` box (blanked by checkMediaVideo) */
+  const padded = (size: number) => {
+    const pad = Buffer.alloc(size - av.length);
+    pad.writeUInt32BE(pad.length);
+    pad.write('free', 4, 'latin1');
+    return Buffer.concat([av, pad]);
+  };
+  const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  const itemOf = (bytes: Buffer): SeedMediaItem => {
+    const check = checkMediaVideo(bytes);
+    const address = check.ok ? hash(check.bytes) : sha('f');
+    return video('tour.ar', 'f', {
+      sha256: address, width: 64, height: 36, durationMs: check.ok ? check.video.durationMs : 1000, playback: 'click', audio: true, posterKey: 'tour.ar.poster',
+      files: [{ field: 'video', file: `${hash(bytes)}.mp4`, sha256: hash(bytes), bytes: bytes.length }],
+    });
+  };
+
+  it('MEDIA_LIMITS.video.maxBytes with its AAC track: prepared as the console upload would be; one byte more is refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-seed-tour-'));
+    try {
+      const max = padded(MEDIA_LIMITS.video.maxBytes);
+      writeFileSync(join(dir, `${hash(max)}.mp4`), max);
+      const item = itemOf(max);
+      const r = await loadSeedMedia(item, dir);
+      if (!r.ok) throw new Error(r.problem);
+      expect(r.prepared).toMatchObject({ kind: 'video', sha256: item.sha256, bytes: MEDIA_LIMITS.video.maxBytes, durationMs: item.durationMs });
+      expect(r.prepared.variants[0]).toMatchObject({ mime: 'video/mp4', audio: true });
+
+      const over = padded(MEDIA_LIMITS.video.maxBytes + 1);
+      writeFileSync(join(dir, `${hash(over)}.mp4`), over);
+      const refused = await loadSeedMedia(itemOf(over), dir);
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.problem).toContain('cms_media_too_large');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
