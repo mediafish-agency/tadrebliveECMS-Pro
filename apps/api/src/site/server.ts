@@ -185,9 +185,18 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     }
   };
 
-  /** Resolve a platform path (already normalized, no trailing slash) to what it renders. */
+  /**
+   * Resolve a platform path (already normalized, no trailing slash) to what it renders. A path no content answers goes
+   * to its cms_redirect, if there is one — also under /blog/ and /help/, where a moved post or help category leaves its
+   * automatic 301s (cms/links.ts movePost, redirectMovedPath) behind (Phase 11: help articles moved to a new category).
+   */
   const plan = async (snap: Snapshot, req: IncomingMessage, fullPath: string, query: Record<string, string>, search: string): Promise<Planned> => {
     const { lang, path } = splitLang(fullPath);
+    const missing = (): Planned => {
+      const from = cmsRedirectFrom(fullPath);
+      const redirect = from ? snap.redirects.get(from) : undefined;
+      return redirect ? { type: 'redirect', status: redirect.code, location: redirect.to } : { type: 'not-found', lang, path: fullPath };
+    };
     const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => Object.hasOwn(query, k)).map((k) => [k, query[k]!]));
 
     if (path === '/blog') {
@@ -203,7 +212,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     }
     if (path.startsWith('/blog/')) {
       const post = snap.blogBySlug.get(path.slice('/blog/'.length));
-      if (!post || !post.langs.includes(lang) || !post.title[lang] || !post.body[lang]) return { type: 'not-found', lang, path: fullPath };
+      if (!post || !post.langs.includes(lang) || !post.title[lang] || !post.body[lang]) return missing();
       return { type: 'view', view: { kind: 'blog-post', post }, lang, path: fullPath, query: {}, cache: true };
     }
     if (path === '/help') {
@@ -225,14 +234,14 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       const rest = path.slice('/help/'.length);
       const [cat, slug, extra] = rest.split('/');
       const category = cat ? snap.categoriesBySlug.get(cat) : undefined;
-      if (!category || extra !== undefined) return { type: 'not-found', lang, path: fullPath };
+      if (!category || extra !== undefined) return missing();
       if (!slug) {
         // a category without a name in this language has no page there (the sitemap leaves it out too)
         if (!category.name[lang]?.trim()) return { type: 'not-found', lang, path: fullPath };
         return { type: 'view', view: { kind: 'help-category', category }, lang, path: fullPath, query: {}, cache: true };
       }
       const hit = snap.helpByPath.get(`${cat}/${slug}`);
-      if (!hit || !hit.post.langs.includes(lang) || !hit.post.title[lang] || !hit.post.body[lang]) return { type: 'not-found', lang, path: fullPath };
+      if (!hit || !hit.post.langs.includes(lang) || !hit.post.title[lang] || !hit.post.body[lang]) return missing();
       return { type: 'view', view: { kind: 'help-article', category: hit.category, post: hit.post }, lang, path: fullPath, query: {}, cache: true };
     }
     if (path === '/signin') {
@@ -266,10 +275,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       const tracking = page.doc.sections.some((s) => s.type === 'lead-form') ? trackingQuery(search) : {};
       return { type: 'page', page, lang, path: fullPath, query: q, tracking, cache: Object.keys(q).length === 0 && Object.keys(tracking).length === 0 };
     }
-    const from = cmsRedirectFrom(fullPath);
-    const redirect = from ? snap.redirects.get(from) : undefined;
-    if (redirect) return { type: 'redirect', status: redirect.code, location: redirect.to };
-    return { type: 'not-found', lang, path: fullPath };
+    return missing();
   };
 
   const internal = async (req: IncomingMessage, res: ServerResponse, path: string) => {

@@ -87,7 +87,7 @@ excerpt_en: From choosing a plan to the invoice: the two plans, the billing peri
 
 ### مساحة ملفات التعلّم
 
-تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).
+تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).
 
 ![«باقتك»: ما تشمله باقة التعلّم، و«مساحة التعلّم» المستخدمة من 5 جيجابايت في الباقة و5 جيجابايت إضافية، وزرا «زيادة المساحة» و«تغيير الباقة عند التجديد»](media:feat.learning.storage.desk.ar "browser: مساحة التعلّم في «باقتك»")
 
@@ -183,7 +183,7 @@ After moving to the Basic plan, “Learning” stops for your staff and students
 
 ### Learning storage
 
-The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/portal/learning).
+The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/learning/learning).
 
 ![Your plan: what the Learning plan includes, the learning storage used of 5 GB in the plan and 5 GB extra, and the Add storage and Change at the renewal buttons](media:feat.learning.storage.desk.en "browser: the learning storage in Your plan")
 
