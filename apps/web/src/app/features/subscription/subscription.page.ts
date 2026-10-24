@@ -425,6 +425,8 @@ export class SubscriptionPage {
         if (want === 'renewal' && can.renewal) void this.actions.openRenewal(v, b);
         else if (want === 'storage' && can.storage) void this.actions.openChange('storage', v, b);
         else if (want === 'upgrade' && can.upgrade) void this.actions.openChange('upgrade', v, b);
+        // F2 item 6: from a storage refusal — the upgrade with one more pack
+        else if (want === 'upgradeStorage' && can.upgrade) void this.actions.openChange('upgrade', v, b, { morePacks: true });
       });
     });
     // the return page: Odoo sent the payer back to ?inv=<ref>

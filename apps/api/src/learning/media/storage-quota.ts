@@ -21,22 +21,28 @@
  * planState):
  *   used      Σ max(0, stored − (a video whose original is still kept and free ? src_bytes : 0)) — `stored_bytes` keeps
  *             its Phase 9 meaning (what the bucket holds), so rows of every release count right and no tenant migration
- *             is needed: a video's ORIGINAL upload is free while `uploaded` / `queued` / `processing` and for 30 days
- *             after it is `ready` (review #3: kept longer, it counts); a `failed` video's original counts while it is
- *             stored (review #2: the sweep deletes it 7 days later — the row stays `failed` —, a quota failure at once);
+ *             is needed: a video's ORIGINAL upload is free while `processing`, while `uploaded` / `queued` up to 7 days
+ *             after its upload (the second review, F2 L1: never probed then, it counts in full), and for 30 days after it
+ *             is `ready` — or while its deletion is scheduled inside that window and not 2 days overdue (F2 item 3: the
+ *             daily pass deletes it after Cairo midnight); kept longer (keep_source_days > 30), it counts from the 31st
+ *             day (review #3); a `failed` video's original counts while it is stored (review #2: the sweep deletes it
+ *             7 days later — the row stays `failed`; a quota failure at the probe too since F2, so a retry works);
  *   reserved  Σ reserved_bytes of the LIVE reservations: an upload still `uploading` past its expiry (24 h) and a `failed`
- *             file hold none.
- * A video reserves its renditions' UPPER BOUND (lrnVideoReserveBytes: the ladder's maxrate + audio × the duration the
- * browser read, else the source's size) at the start; its settle KEEPS the reservation (`settleKeep`: the stored bytes
- * are the source, not counted); the worker's probe re-reserves with ffprobe's duration (`rereserve`, a re-check — a video
- * that no longer fits fails there); the completion stores source + renditions and drops the reservation — so a
- * completed transcode never passes the limit (the Phase 9b overshoot). Over the limit nothing is deleted: playback goes
- * on, new files are refused (409 learn_quota_exceeded {used, reserved, limit, upsell, owner} — learnQuotaExceeded).
+ *             file hold none (every path to `failed` also sets it to 0: F2 item 4).
+ * A video holds a reservation for its renditions from the upload's start until the transcode completes — F2 item 5:
+ * min(the renditions' upper bound lrnVideoReserveBytes, the room left), refused only when the room is below the
+ * calibrated estimate lrnVideoEstimateBytes (fitVideoReservation; the start, a retry — retryVideoReservation — and the
+ * probe with ffprobe's duration, a video that no longer fits failing there `storage_full`); its settle KEEPS the
+ * reservation (`settleKeep`: the stored bytes are the source, not counted); the completion stores source + renditions
+ * and drops the reservation — the real size counts: an overshoot completes, nothing is deleted, the ops alert
+ * `learning_storage_overshoot` is raised and uploads are refused until space frees. Over the limit nothing is deleted:
+ * playback goes on, new files are refused (409 learn_quota_exceeded {used, reserved, limit, upsell, owner}).
  */
 import { Inject, Injectable, Optional, type HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_UNCOUNTED_DAYS, cairoToday, lrnVideoDurationFloorSec, lrnVideoReserveBytes, resolveLimitValue,
+  LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_DELETE_OVERDUE_DAYS, LRN_SOURCE_SCHEDULED_WINDOW_DAYS, LRN_SOURCE_UNCOUNTED_DAYS, LRN_SOURCE_WAIT_FREE_DAYS,
+  cairoToday, lrnVideoDurationFloorSec, lrnVideoEstimateBytes, lrnVideoFit, lrnVideoReserveBytes, resolveLimitValue,
   type LearnQuotaExceededDetails, type LearnQuotaUpsell, type ResolvedLimit,
 } from '@ecms/shared';
 import { learnQuotaUpsell, resolveStoredLimit, storedLimits } from '../../core/limits/limits.js';
@@ -56,13 +62,19 @@ export interface StorageUsage {
 }
 
 /**
- * SQL: the bytes a live row counts besides its reservation (@ecms/shared lrnCountedBytes): a video's original excluded
- * while it waits for / is in its transcode, and for LRN_SOURCE_UNCOUNTED_DAYS after it is ready (ready_at; a row
- * without it: its creation); a failed video's original counts.
+ * SQL: the bytes a live row counts besides its reservation (@ecms/shared lrnCountedBytes, row for row): a video's original
+ * excluded while `processing`, while `uploaded` / `queued` up to LRN_SOURCE_WAIT_FREE_DAYS after its upload (F2 L1), and
+ * while `ready` for LRN_SOURCE_UNCOUNTED_DAYS after ready_at (a row without it: its creation) or while its deletion is
+ * scheduled inside the free window and not overdue (F2 item 3); a failed video's original counts. Days are written as
+ * hours (24-hour days, as the TypeScript rule: the same answer in any session time zone — L7).
  */
+const H = (days: number) => `interval '${days * 24} hours'`;
 export const COUNTED_STORED_SQL = sql.raw(
-  `greatest(0, stored_bytes - case when kind = 'video' and src_key is not null and (status in ('uploaded', 'queued', 'processing')
-    or (status = 'ready' and coalesce(ready_at, created_at) > now() - interval '${LRN_SOURCE_UNCOUNTED_DAYS} days')) then coalesce(src_bytes, 0) else 0 end)`,
+  `greatest(0, stored_bytes - case when kind = 'video' and src_key is not null and (status = 'processing'
+    or (status in ('uploaded', 'queued') and created_at > now() - ${H(LRN_SOURCE_WAIT_FREE_DAYS)})
+    or (status = 'ready' and (coalesce(ready_at, created_at) > now() - ${H(LRN_SOURCE_UNCOUNTED_DAYS)}
+      or (src_delete_after <= coalesce(ready_at, created_at) + ${H(LRN_SOURCE_SCHEDULED_WINDOW_DAYS)} and src_delete_after > now() - ${H(LRN_SOURCE_DELETE_OVERDUE_DAYS)}))))
+    then coalesce(src_bytes, 0) else 0 end)`,
 );
 /** SQL: when a video that just FAILED loses its kept original (the retention sweep; null without one). */
 export const FAILED_SRC_DELETE_AFTER_SQL = sql.raw(`case when src_key is not null then now() + interval '${LRN_FAILED_SOURCE_KEEP_DAYS} days' else null end`);
@@ -88,36 +100,94 @@ export async function lockQuota(tx: TenantConn): Promise<void> {
 }
 
 /**
- * The 409 learn_quota_exceeded of the current center (Phase 10: + `upsell` and `owner`, LearnQuotaExceededDetails): what
- * the page offers — a pack (the Learning plan), the upgrade (a trial, a plan without «التعلّم»), or «تواصل معنا» (founding,
- * the packs at their maximum) — and whether the requester is the owner (who alone can buy). Never throws itself: a
- * failed read offers `contact`.
+ * The 409 learn_quota_exceeded of a center (Phase 10: + `upsell` and `owner`, LearnQuotaExceededDetails): what the page
+ * offers — a pack (the Learning plan), the upgrade (a trial, a plan without «التعلّم», a center out of standing), or
+ * «تواصل معنا» (founding, the packs at their maximum) — and whether the requester is the owner (who alone can buy).
+ * The current request's center, or `o.tenantId` (the console's retry: a platform request, never the owner). Never throws
+ * itself: a failed read offers `contact`.
  */
-export async function learnQuotaExceeded(d: { used: number; reserved: number; limit: number }): Promise<HttpException> {
+export async function learnQuotaExceeded(d: { used: number; reserved: number; limit: number }, o: { tenantId?: number } = {}): Promise<HttpException> {
   let upsell: LearnQuotaUpsell = 'contact';
-  const tenant = maybeCtx()?.tenant;
-  if (tenant) {
+  const tenantId = o.tenantId ?? maybeCtx()?.tenant?.id;
+  if (tenantId) {
     try {
-      upsell = learnQuotaUpsell(await storedLimits(tenant.id), cairoToday());
+      upsell = learnQuotaUpsell(await storedLimits(tenantId), cairoToday());
     } catch {
       upsell = 'contact';
     }
   }
-  const details: LearnQuotaExceededDetails = { used: d.used, reserved: d.reserved, limit: d.limit, upsell, owner: maybeCtx()?.user?.isOwner === true };
+  const owner = o.tenantId === undefined && maybeCtx()?.user?.isOwner === true;
+  const details: LearnQuotaExceededDetails = { used: d.used, reserved: d.reserved, limit: d.limit, upsell, owner };
   return learnError('learn_quota_exceeded', details as unknown as Record<string, unknown>);
 }
 
-/** A video's reservation (its renditions' upper bound; the source's size without a duration). */
+/** A video's renditions' upper bound (the source's size without a duration). */
 export function videoReservation(srcBytes: number, durationSec: number | null | undefined, hd1080: boolean): number {
   return lrnVideoReserveBytes({ srcBytes, durationSec: durationSec ?? null, hd1080 });
 }
 
+/** The duration a video's reservation assumes before its probe (review #2): the browser's, never below the file's floor. */
+const startDuration = (srcBytes: number, durationSec: number | null | undefined): number | null =>
+  (durationSec ? Math.max(durationSec, lrnVideoDurationFloorSec(srcBytes)) : null);
+
 /**
- * The reservation a video upload STARTS with (review #2): the duration the browser read, never below the file's size
- * read at a high source bitrate (lrnVideoDurationFloorSec) — the probe's duration replaces it (`rereserveVideo`).
+ * The bound a video upload STARTS with (review #2): the duration the browser read, never below the file's size read at a
+ * high source bitrate (lrnVideoDurationFloorSec) — the probe's duration replaces it.
  */
 export function videoStartReservation(srcBytes: number, durationSec: number | null | undefined, hd1080: boolean): number {
-  return videoReservation(srcBytes, durationSec ? Math.max(durationSec, lrnVideoDurationFloorSec(srcBytes)) : null, hd1080);
+  return videoReservation(srcBytes, startDuration(srcBytes, durationSec), hd1080);
+}
+
+/** The calibrated size a video upload starts with (F2 item 5: lrnVideoEstimateBytes; without a duration, the file's floor). */
+export function videoStartEstimate(srcBytes: number, durationSec: number | null | undefined, hd1080: boolean): number {
+  return lrnVideoEstimateBytes({ durationSec: startDuration(srcBytes, durationSec) ?? lrnVideoDurationFloorSec(srcBytes), hd1080 });
+}
+
+export interface VideoFit {
+  ok: boolean;
+  /** the center's counted bytes and live reservations (the row's reservation excluded) — the 409's details */
+  used: number;
+  reserved: number;
+  limit: number;
+  /** what the row now holds (unchanged when refused) */
+  bytes: number;
+}
+
+/**
+ * F2 item 5 — THE reservation of a video (the upload's start, a retry, the worker's probe), under the quota lock, in the
+ * caller's transaction of the center: a bound no larger than what it holds is simply set (it shrinks); else the row
+ * holds lrnVideoFit({bound, estimate, room}) — min(bound, room) when the room holds the calibrated estimate — where the
+ * room is the limit less everything else counted and reserved and the row's own counted bytes, never below what the row
+ * already holds. Refused (ok false): nothing changes.
+ */
+export async function fitVideoReservation(conn: TenantConn, mediaId: number, o: { bound: number; estimate: number; limit: number }): Promise<VideoFit> {
+  await lockQuota(conn);
+  const cur = await conn.execute(sql`select reserved_bytes::float8 as r, ${COUNTED_STORED_SQL}::float8 as c from lrn_media where id = ${mediaId}`);
+  const row = cur.rows[0] as { r: number; c: number } | undefined;
+  const held = Number(row?.r ?? 0);
+  const others = await storageUsed(conn, mediaId);
+  const used = others.used + Number(row?.c ?? 0);
+  const bound = Math.max(0, Math.ceil(o.bound));
+  const bytes = bound <= held ? bound : lrnVideoFit({ bound, estimate: o.estimate, room: Math.max(held, o.limit - used - others.reserved) });
+  if (bytes === null) return { ok: false, used, reserved: others.reserved, limit: o.limit, bytes: held };
+  if (bytes !== held) await conn.execute(sql`update lrn_media set reserved_bytes = ${bytes}, updated_at = now() where id = ${mediaId}`);
+  return { ok: true, used, reserved: others.reserved + bytes, limit: o.limit, bytes };
+}
+
+/**
+ * F2 item 4 — a FAILED video sent back to the queue (the staff's «إعادة المحاولة», the console's retry), in the caller's
+ * transaction of the center, AFTER the caller set its new status (its source counts by that status): the reservation
+ * re-made from nothing — the start's bound and estimate of its source and the duration a probe measured, if any —
+ * by fitVideoReservation. Refused (ok false): the caller rolls back and answers 409 learn_quota_exceeded.
+ */
+export async function retryVideoReservation(tx: TenantConn, mediaId: number, o: { limit: number; hd1080: boolean }): Promise<VideoFit> {
+  await lockQuota(tx);
+  const r = await tx.execute(sql`select src_bytes::float8 as s, duration_ms as d from lrn_media where id = ${mediaId}`);
+  const m = r.rows[0] as { s: number | null; d: number | null } | undefined;
+  const src = Number(m?.s ?? 0);
+  const dur = m?.d ? Number(m.d) / 1000 : null;
+  await tx.execute(sql`update lrn_media set reserved_bytes = 0 where id = ${mediaId}`);
+  return fitVideoReservation(tx, mediaId, { bound: videoStartReservation(src, dur, o.hd1080), estimate: videoStartEstimate(src, dur, o.hd1080), limit: o.limit });
 }
 
 @Injectable()
@@ -146,9 +216,10 @@ export class LearningStorageQuota implements StorageQuota {
     return { ok: true, used, reserved: reserved + bytes, limit };
   }
 
-  /** Phase 10: a video's reservation re-made with a better bound (rereserveVideo). */
-  rereserve(conn: TenantConn, mediaId: number, bytes: number, limit: number): Promise<{ ok: boolean; used: number; reserved: number; limit: number }> {
-    return rereserveVideo(conn, mediaId, bytes, limit);
+  /** F2 item 5: a video upload's start — its reservation by THE rule (fitVideoReservation). */
+  async reserveVideo(conn: TenantConn, mediaId: number, bound: number, estimate: number): Promise<VideoFit> {
+    const { value: limit } = await this.limit();
+    return fitVideoReservation(conn, mediaId, { bound, estimate, limit });
   }
 
   async settle(conn: TenantConn, mediaId: number, storedBytes: number): Promise<void> {
@@ -163,24 +234,6 @@ export class LearningStorageQuota implements StorageQuota {
   async release(conn: TenantConn, mediaId: number): Promise<void> {
     await conn.execute(sql`update lrn_media set reserved_bytes = 0, updated_at = now() where id = ${mediaId}`);
   }
-}
-
-/**
- * Phase 10: a video's reservation set to `bytes` (the worker's probe: the bound with ffprobe's duration) — always when it
- * does not grow, else only while everything else + the row's counted bytes + `bytes` fits `limit` (the center's
- * learningStorageBytes, resolved by the caller: the worker runs outside a request). Under the quota lock: `conn` must be
- * a transaction of the center.
- */
-export async function rereserveVideo(conn: TenantConn, mediaId: number, bytes: number, limit: number): Promise<{ ok: boolean; used: number; reserved: number; limit: number }> {
-  await lockQuota(conn);
-  const cur = await conn.execute(sql`select reserved_bytes::float8 as r, ${COUNTED_STORED_SQL}::float8 as c from lrn_media where id = ${mediaId}`);
-  const row = cur.rows[0] as { r: number; c: number } | undefined;
-  const others = await storageUsed(conn, mediaId);
-  const want = Math.max(0, Math.ceil(bytes));
-  const counted = Number(row?.c ?? 0);
-  if (want > Number(row?.r ?? 0) && others.used + others.reserved + counted + want > limit) return { ok: false, used: others.used + counted, reserved: others.reserved, limit };
-  await conn.execute(sql`update lrn_media set reserved_bytes = ${want}, updated_at = now() where id = ${mediaId}`);
-  return { ok: true, used: others.used + counted, reserved: others.reserved + want, limit };
 }
 
 /**

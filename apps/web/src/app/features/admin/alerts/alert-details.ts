@@ -21,6 +21,7 @@ export const ALERT_DETAIL_KEYS: readonly string[] = [
   'exhausted', 'alertAtPct', 'failed', 'total', 'window', 'lastHour', 'cancelledInvoices', 'cancelledOrders', 'failedOps', 'odooState',
   'odooPaymentState', 'expectedGross', 'priceGross', 'amountTotal', 'ecms', 'odoo', 'overpaid', 'fixed', 'why', 'received', 'credited', 'at',
   'dryRun', 'paymentState', 'booked', 'cancelReason', 'invoice', 'paidAfterCancel', 'declines', 'forged', 'kind', 'periodStart', 'periodEnd',
+  'mediaId', 'bytes', 'reserved', 'limit', 'since',
 ];
 const KNOWN = new Set(ALERT_DETAIL_KEYS);
 /** the label's key name of a detail key */

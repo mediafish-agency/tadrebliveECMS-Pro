@@ -119,7 +119,9 @@ export class LifecycleService {
       return n;
     };
     try {
-      const due = await platformDb().execute(sql`select id from subscriptions where pending_from is not null and pending_from <= ${today}::date order by id limit 1000`);
+      // review 2: never a free (founding) subscription's — it is never invoiced, so a pending period left on it never starts
+      const due = await platformDb().execute(sql`select id from subscriptions where pending_from is not null and pending_from <= ${today}::date
+        and billing_mode <> 'free' order by id limit 1000`);
       out.rollovers += await eachRow('rollover', (due.rows as { id: number }[]).map((r) => Number(r.id)), (id) => this.subscriptions.rolloverDue(id, now));
       const ended = await platformDb().execute(sql`select s.id from subscriptions s where s.learning_grace_until < ${today}::date
           and not exists (select 1 from subscription_events e where e.subscription_id = s.id and e.kind = 'note' and e.reason = 'learning_grace_ended'

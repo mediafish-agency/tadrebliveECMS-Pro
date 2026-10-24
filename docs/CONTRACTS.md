@@ -8634,3 +8634,152 @@ the width is set before the page loads.
   again here.
 - From the groups: B2's dedicated quota failure label (the probe's refusal reuses `too_large`); C1's terms §5 clause
   (owner / lawyer); the campaign kit's re-render (old price sticker); new help screenshots.
+
+### Phase 10 — the second review, fix group F2 (entitlements, the «حسب الباقة» switch, learning storage; branch `p10-fix2-f2`)
+
+From production's code (origin/main). What changed for every reader (the rules above are amended by these):
+- **Standing** (`@ecms/shared` `saasPlanInStanding`, `SaasPlanStanding`, `SAAS_STANDING_STATES` / `_PAID_STATES`): a
+  plan's entitlements, a pending plan's and the packs apply only while the subscription is trialing / active, or
+  past_due / read_only WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
+  takes `standing` (required); `addonLimitValues(rows, pendingOn, inStanding)`; core/limits reads `paidPeriod`, its SQL
+  twin ANDs `STANDING_SQL` (learning/entitlements.int compares TS = SQL over every state); `learnQuotaUpsell` answers
+  `upgrade` out of standing. The grace and the setting's lists are unaffected (Rule 1 amended).
+- **The switch gives notice** (platform/settings/learning-flip.ts, `SAAS_LEARNING_FLIP_NOTICE_DAYS` 14): the save of
+  `learning` grants each center it takes «التعلّم» from only because of `byPlan` (not `ended`, with a subscription)
+  `learning_grace_until = max(grace, trial_ends_at for a trial, day + 14)` in the same transaction — a `note`
+  `learning_grace_by_plan` {until, before, day} (actor the admin), a `learning.grace.by_plan` console audit per center,
+  limits bumped after the commit. The T-14 / T-3 reminders run for a trialing center's grace too; the reminders' plan side
+  reads the standing. The console's confirmation counts the same set (learning-availability.ts `lossDomain`) and names
+  the first possible end.
+- **The owner's planState** (`SaasCenterPlanState.learningByPlan?`): byPlan ON — the grace as stored; OFF — the
+  entitlements leave the grace out, `learningGraceUntil` only while it runs (the page: «… حتى {{date}} على الأقل»). The
+  console's planState is unchanged (no `learningByPlan`).
+- **The console's `learning-grace` override**: at most `SAAS_LEARNING_GRACE_MAX_DAYS` (92) ahead — 422
+  `learning_grace_too_far` {max} (SAAS_PLAN_ERRORS).
+- **Storage accounting** (Rule 6 amended; `lrnCountedBytes` = `COUNTED_STORED_SQL` row for row, 24-hour days in both):
+  the original is free while `processing`, while `uploaded` / `queued` up to `LRN_SOURCE_WAIT_FREE_DAYS` (7) after
+  created_at, and while `ready` within 30 days of ready_at OR while its deletion is scheduled within
+  `LRN_SOURCE_SCHEDULED_WINDOW_DAYS` (31) of it and not `LRN_SOURCE_DELETE_OVERDUE_DAYS` (2) overdue.
+- **The reservation** (`lrnVideoEstimateBytes`, `LRN_LADDER_MEASURED_KBPS`, `LRN_VIDEO_ESTIMATE_SAFETY` 1.5,
+  `lrnVideoFit`; the API's `fitVideoReservation` / `retryVideoReservation` / `videoStartEstimate`): min(bound, room) when
+  room ≥ the estimate (capped by the bound), else refused — the start, a retry (staff and console: 409
+  `learn_quota_exceeded` with the upsell; the console's carries the center's upsell, `owner: false`) and the probe. Every
+  path to `failed` sets `reserved_bytes = 0`. The completion counts the real size; an overshoot raises the ops alert
+  `learning_storage_overshoot` (OPS_ALERT_KINDS, with its console words).
+- **`storage_full`** (`LRN_MEDIA_FAILURES` + its label; tenant migration **0020_learning_storage_full**, expand-only:
+  `lrn_media_failure_chk` widened, NOWAIT preamble, idempotent; the worker's mirror list): the probe's quota refusal
+  (422 reject `storage_full`) — the original kept 7 days, the probed duration stored for the retry.
+- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since} for sources never
+  probed 7 days after their upload; a ready video's older attempts purged again for 14 days.
+- **The web upsell**: `StorageUpsell` + `upgradeStorage` (`?change=upgrade-storage`: the upgrade dialog with one more pack,
+  `changeDraftOf(…, {morePacks})`); out of standing → `checkout`; a trial's toast / meter carry `learning.storage.trialPacksLater`.
+- **Help texts that state a changed rule** (owned elsewhere this week, not edited here): see the F2 report.
+
+## Phase 10 — review 2, F1 (`p10-fix2-f1`: money and billing security; from origin/main 2061e864 = production; worktree `~/ecms-wt/s-p10-fix2-f1`)
+
+The second review's ECMS money and billing-security findings (proofs: `s-p10-rev2` `_rev2_money/`, `_rev2_sec/` P3 / P4)
+and the mediafish review's ECMS side. Each has a spec that failed on production's code first —
+`apps/api/test/billing-saas/plans/plans-review2.int.spec.ts` (19, the fake mediafish v1.4 in cart mode),
+`apps/api/test/billing-saas/pci/no-store.spec.ts` (3), and web units in `subscription/plans.view.spec.ts` /
+`admin/centers/subscription-view.spec.ts`. No migration. A parallel group F2 (entitlements + learning storage) shares
+`subscriptions.service.ts`: F1's hunks there are `applyPaid` (one line), `override`, `renewalChoice`, `rolloverDue`
+(one guard), `changeMisfit`, the `PaidOutcome` / `OverrideOptions` types, `SUPPORT_TRIAL_MAX_DAYS` and `trialStartOf`.
+
+**Rules (binding from this round):**
+1. **The catalog.** An add-on, or the last active price of an add-on for a period, is never archived (nor moved to
+   another add-on / period) while any `subscription_addons` row of it has `quantity`, `pending_quantity` or
+   `next_quantity` > 0 — `saas-addon` / `saas-addon-price` beforeUpdate (the engine's archive and bulk archive go through
+   it): 409 `price_immutable` {field: `active`, why: `addon_held`}. A refused renewal (`renew()` → `refused`: no price,
+   an add-on refused, an IssueError…) raises the ops alert **`billing_renewal_refused`** (critical, subject `t:<tenant
+   id>`, details {why}) once per subscription and Cairo day, besides the tick's log line.
+2. **A paid period document consumes the renewal choice.** applyPaid of an applied initial / renewal / reactivation /
+   manual sets `next_price_id = null` (whatever plan it paid), as `setPeriodPacks` clears the packs' `next_quantity`.
+3. **The owner's defaults.** The renewal dialog's draft = `nextPlan ?? pendingPlan ?? plan`; the checkout's `preferred`
+   = the signup's plan only while `current_period_end` is null (never a paid period), else the renewal's plan (the next
+   price's, else the price in force's, else the pending plan), else the plan in force.
+4. **Overrides vs a period paid ahead.** `override()` rolls a due pending period over first (non-free). set-founding
+   (true) and set-plan «now» (to founding, or a billable plan on an invoiced subscription) are refused while
+   `pending_from` is set: 409 `subscription_override_invalid` {why: `renewal_paid`} (the console explains it); set-plan
+   «at the renewal» still works. A «now» move (set-founding either way, set-plan «now») takes every pack the plan put in
+   force cannot hold (`planAllowsAddon`: the entitlement; founding is not billable) to quantity 0 / next null / pending
+   null and names them on the event (`details.packsRemoved`: code → the quantity in force; a refund is by hand); the
+   free / trial patches clear `pending_plan_id` / `pending_from`. The tick's rollover skips `billing_mode = 'free'`
+   (SQL and `rolloverDue`). The console's issue (cart `issueOrder`, invoice mode `issue`) refuses a period whose end is
+   on or after `pending_from` (overlapping or following the pending one): 409 `checkout_blocked` {blockedBy:
+   `renewal_paid`}.
+5. **Undoing a downgrade at the renewal.** renewalChoice: a pack whose `next_quantity` is 0 while the renewal's base plan
+   cannot hold it (forced by the earlier plan choice) renews the packs held again (`pending ?? quantity`, stored as
+   `next_quantity` null) when the plan chosen now holds it and the request does not name it.
+6. **Live change orders.** The overrides' voids (`ALL`: founding, a plan / price change «now»), a forced lock / end
+   (`lock`) and a forced cancellation (`admin`), the lifecycle's lock / end / cancellation (afterMove) and the hourly void
+   sweep include `change` orders. applyChange's `changeMisfit` answers `change_not_active` when the subscription is not
+   `active` (PaidOutcome `not_applied`, the sink's `billing_refund_manual`; a free subscription is `free_plan` before it).
+7. **Late payments.** «تطبيق دفعة متأخرة» reads the order from mediafish now (`get_order`, outside the transaction; 503
+   `billing_unavailable` when it cannot) and refuses (409 `order_state_conflict` {why: `amount_mismatch`, lines?}) unless
+   its invoice is EGP, totals `expected_gross` and passes the per-product check (`invoiceLinesMismatch`, shared with the
+   pull).
+8. **Console issue kinds.** Every console period (initial, reactivation, manual; both modes) bills the renewal's plan
+   (`consoleIssueChoice`: the next price's plan, else the price in force's, else the pending plan, else the plan in
+   force) at its active price for the period (else `price_not_set`), and — cart mode — the packs held for the renewal
+   (`saasRenewalAddonQuantities`) that plan allows; a pack without an active price for the period is refused by the
+   issuer (`no_price`), never dropped.
+9. **Non-public add-ons.** Never sold by code to an owner: computeQuote (an increase over the packs in force), the
+   checkout's `selection()` and renewalChoice (an increase over the packs held: `pending ?? quantity`) answer 404
+   `addon_not_found`; the issuer's owner path (`actor` `owner:*`) passes the packs held to `periodLines({held})`, which
+   refuses more (`addon_refused` `addon_not_found`). The lifecycle's renewal and the console keep renewing what is held.
+10. **No-store.** `CART_PATH_RE` takes `change` (and `change/quote`); `cartNoStore` sets `Cache-Control: no-store` +
+    `Pragma: no-cache` on every `/api/subscription*` answer (`SUBSCRIPTION_PATH_RE`: the view, billing, renewal, cancel…).
+11. **Support's trial extensions.** The console controller passes `trialCap` for a member without a TOTP role
+    (TOTP_REQUIRED_ROLES: owner, accounting): extend-trial then extends a RUNNING trial only (`trialing`, its end after
+    today) and only while the new end ≤ the trial's start + `SUPPORT_TRIAL_MAX_DAYS` (44 = 14 + 30; the start =
+    `trial_started` or the override that started a trial, else the row's creation day; a revival is not a new start) —
+    else 409 {why: `trial_cap`}. Audited as before (`details.trialCap` on the event and platform_audit).
+12. **Invoices without lines.** An order whose create_order went out with `lines[]` (its op's params) and whose paid
+    invoice comes back without `lines` is never applied: `billing_amount_mismatch` {at: `lines`, missing: true}.
+13. **mediafish's side.** (a) EGP: a live order's paid answer whose order or invoice currency ≠ `EGP` → mismatch `at:
+    currency` (never applied); a draft's create answer in another currency → marked mismatch (never payable); readiness
+    **`currency_egp`** (required, after `billing_addon`; the detail names the currency). (b) The create answer's echoed
+    `order.lines` (per product: quantity × unit price) must equal ECMS's (stored, else the legacy line); a drift — or no
+    lines for an order sent with lines — marks the order `mismatch` (never payable: `order_not_payable`) and alerts
+    `billing_amount_mismatch` {at: `create`, lines}. (c) `OdooService.maxLines()` = min(`get_config.cart.max_lines`, 10):
+    the checkout refuses more lines (409 `lines_unsupported`), a quote is `addon_max`, the issuer refuses (`addon_refused`
+    `addon_max`) and ensureCreateOp a new create (IssueError `lines_unsupported`).
+
+**Shared / web / fake.** `SAAS_READINESS_KEYS` + `currency_egp` (after `billing_addon`); the API's `OPS_ALERT_KINDS` and
+the dashboard's `KNOWN_ALERT_KINDS` + `billing_renewal_refused`; the console's `OVERRIDE_REFUSALS` + `renewal_paid`,
+`trial_cap`, and the timeline's line for `packsRemoved` (`packsRemovedOf`); i18n (platform AR / EN): the readiness item,
+the alert kind, the two refusals, `subscription.detail.packsRemoved`; `billing.errors.blocked.renewal_paid` now says
+«تتداخل معها أو تليها». The fake mediafish (`apps/api/test/fakes/fake-odoo-server.ts`, its spec
+`fake-odoo-cart.spec.ts`): `/__env {currency, linesEchoDrift}`, and the mediafish fix branch `ecms-p10-fix2` mirrored —
+cart 19.0.1.2.1: a v1.3 `create_order` repeat compares its one line `[(product_code, 1, price_gross)]` with the order's
+lines (another product / a several-line order → 409 `order_ref_conflict`; a single-line order with the same line →
+`created: false`; a v1.3 fake, `lines: false`, never compared); api 19.0.1.5.1: a company not in EGP is not configured
+(`upsert_product` / `create_invoice` / `create_order` → 503 `environment_not_configured`) and `get_config.cart.available`
+is false — ECMS then shows `currency_egp` ✗ AND `cart_api` ✗ (both required in cart mode), the cart-mode ping is not
+ready and the checkout is not offered (`billing_not_ready`); ECMS's own currency checks (rule 13a) stay as the second
+line (a reference taken in EGP and paid after the company's currency changed is never applied).
+
+**Gates (2026-10-24):** ports 3471 / 3571 / 4471, DBs `ecms_platform_f1e2e` + `ecms_t_f1e_*` (dropped at the end) and
+the specs' own throw-away ones.
+- **Typechecks:** `@ecms/shared` build; API with specs (`apps/api/tsconfig.json`), API site, web app (`ngc -p
+  tsconfig.app.json`), e2e — 0 errors.
+- **Specs first:** the 19 int tests and the web units failed on production's code (2061e864) and pass now; the
+  hook test was also run against the original `plans.hooks.ts` (the bulk archive went through: `{affected: 1}`).
+- **Vitest, the billing / plans / orders / lifecycle / commerce / fakes folders:** 60 files, 626 tests passed (baseline on
+  2061e864: 54 files, 521 tests — the same suites; `faults/transport.int` met one flake once in a parallel run, 47 / 47
+  twice alone). Web units (plans.view, the console's subscription view, billing view, dashboard, alerts) and the shared
+  specs green; Arabic lint + no-Odoo 6 / 6; `fakes/*` 4 files / 83 tests.
+- **Full vitest** (`--maxWorkers=3`, CADDY_BIN): 649 files — 631 passed, 2 skipped, 16 failed; 6,837 tests passed,
+  27 skipped, 15 failed. The known local ones (users-settings 1, notifications recipients 2 / stream 2, owner-sessions 8:
+  local tenant test DBs behind migrations); `admin/alerts/ops-alert-format.spec` 1 — the new alert's `subscriptionId`
+  detail had no label: fixed (7caf45d0, the alert carries `why` only; 26 / 26 after); 11 files under load (10 a 10 s
+  hook timeout creating / dropping their DB, `portal/auth/limits` a timing equality) — 11 / 11 files, 83 tests alone.
+- **e2e, Chromium** (`e2e/helpers/billing-stack.sh`, the fake mediafish v1.4): `subscription-billing` 1 / 1 (invoice
+  mode); `plans-flows` 11 / 11 and `subscription-plans` 8 / 8 (cart mode; the first run of subscription-plans met one
+  axe `label-content-name-mismatch` on the invoices list's PDF link — unchanged code — and passed 8 / 8 on the rerun).
+  A fresh worktree's `ng serve` needs `scripts/sync-taiga-icons.mjs` first (the web's prestart), else the icons 404.
+- **Production `ng build`:** initial 1.01 MB raw / 247.34 kB transfer (p10-int: 1,013.44 kB / 247.30 kB).
+
+**For the integrator:** F2 shares `subscriptions.service.ts` (the hunks named above; the file header's comment gained
+one bullet) and possibly `lifecycle.service.ts` (one SQL line here: the rollover skips free subscriptions). No migration;
+the readiness list and the ops-alert kinds grew by one each (labels in both languages).

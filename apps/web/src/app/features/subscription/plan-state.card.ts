@@ -138,6 +138,6 @@ export class PlanStateCard {
   /** the grace's notes are `subscription-learning-grace` (T1's flows); the others `subscription-plan-note-<key>` */
   protected noteTid(key: string): string {
     const k = key.split('.').pop()!;
-    return k === 'grace' || k === 'graceChosen' ? PLAN_TID.learningGrace : PLAN_TID.note(k);
+    return k === 'grace' || k === 'graceChosen' || k === 'graceTrial' || k === 'graceAtLeast' ? PLAN_TID.learningGrace : PLAN_TID.note(k);
   }
 }

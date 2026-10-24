@@ -20,7 +20,7 @@ import { CenterInvoices } from '../billing/center-invoices';
 import { OverrideDialog, type OverrideDialogData } from './override.dialog';
 import { PlanStatePanel } from './plan-state';
 import {
-  KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, overrideActions, overrideOfEvent, type OverrideAction,
+  KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, overrideActions, overrideOfEvent, packsRemovedOf, type OverrideAction,
 } from './subscription-view';
 
 type Load = 'loading' | 'ready' | 'none' | 'error';
@@ -171,6 +171,7 @@ interface SubscriptionRecord {
                                 @else { {{ 'platform.subscription.detail.graceCleared' | transloco }} }</p>
                             }
                           }
+                          @if (packsRemoved(det); as n) { <p class="ev-detail">{{ 'platform.subscription.detail.packsRemoved' | transloco: { n: (n | num) } }}</p> }
                         }
                         @if (reasonKey(e); as rk) { <p class="ev-detail">{{ rk | transloco: reasonParams(e) }}</p> }
                         @else if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
@@ -351,6 +352,11 @@ export class SubscriptionPanel {
   }
   protected override(e: SaasSubscriptionEventDto) {
     return overrideOfEvent(e);
+  }
+
+  /** The packs an override took to 0 (review 2: a «now» move to a plan that cannot hold them), or 0. */
+  protected packsRemoved(details: Readonly<Record<string, unknown>>): number {
+    return packsRemovedOf(details);
   }
   protected reasonKey(e: SaasSubscriptionEventDto): string | null {
     return eventReasonKey(e);

@@ -11,7 +11,9 @@
  *     live job whose media was deleted is cancelled. The tenant row is the truth for deletions, the job for progress.
  *   - R44's video step (registerLearningRetentionStep, the daily center pass): a ready video's SOURCE goes
  *     `keep_source_days` after ready (lrn_media.src_delete_after; its bytes leave the quota), a deleted video's segments
- *     go (the whole `lrn/v/<hex>/` prefix) and its keys — L-A3's step deletes the row 7 days after the deletion.
+ *     go (the whole `lrn/v/<hex>/` prefix) and its keys — L-A3's step deletes the row 7 days after the deletion; the
+ *     daily upkeep (LRN_VIDEO_UPKEEP_STEP, the second review F2): a source never probed 7 days after its upload alerts ops
+ *     (it counts in full from then), a ready video's older attempts are purged again.
  * The timers run in the API process only (never under the test runner: specs call the ticks).
  * Phase 10 (B2): «protected video is on for the center» is THE availability rule (learning-state.ts availabilityOf; with
  * the setting's `byPlan` on, the center's entitlements), and the repair sweep's list of centers is its SQL twin
@@ -20,9 +22,10 @@
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { LRN_FAILED_SOURCE_KEEP_DAYS, cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
+import { LRN_FAILED_SOURCE_KEEP_DAYS, LRN_MEDIA_FAILURES, LRN_SOURCE_WAIT_FREE_DAYS, cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
 import { ENTITLEMENT_JOINS, resolveTenantLimit, videoOnSql } from '../../core/limits/limits.js';
 import { platformDb } from '../../db/platform-db.js';
+import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled } from '../../modules/billing/monthly-billing.job.js';
 import { pgArray } from '../../modules/billing/sql.js';
@@ -136,6 +139,49 @@ export const LRN_VIDEO_RETENTION_STEP: LearningRetentionStep = {
   },
 };
 
+/** How long the daily upkeep keeps purging a ready video's older attempts (days after it was ready). */
+export const LRN_VIDEO_UPKEEP = { olderAttemptsDays: 14, batchSize: 50 } as const;
+
+/**
+ * The daily upkeep of a center's videos (the second review, F2 item 7), with R44's steps (the daily center pass; deletes
+ * nothing of the center's files, returns 0):
+ *   L1  a video still `uploaded` / `queued` LRN_SOURCE_WAIT_FREE_DAYS (7) after its upload — never probed (the worker
+ *       off, protected video turned off for the center, the month's transcode budget spent) — counts its original in
+ *       full from then (storage-quota.ts); ops are told: `learning_video_stuck` (subject `t:<id>`, {total, since}),
+ *       one open alert per center, bumped each day it lasts;
+ *   L3  the older attempts' segments of a video ready in the last LRN_VIDEO_UPKEEP.olderAttemptsDays (a retry writes
+ *       under a new prefix; the completion's purge is best effort — a failed one left them in the bucket for good):
+ *       purged again (the counted bytes never included them).
+ */
+export const LRN_VIDEO_UPKEEP_STEP: LearningRetentionStep = {
+  name: 'lrnVideoUpkeep',
+  batchSize: LRN_VIDEO_UPKEEP.batchSize,
+  async batch(conn, tenant, now, batchSize) {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const stuck = await first<{ n: number; since: string | null }>(conn, sql`
+      select count(*)::int as n, min(created_at)::text as since from lrn_media
+       where kind = 'video' and deleted_at is null and status in ('uploaded', 'queued') and src_key is not null
+         and created_at <= ${at} - make_interval(hours => ${LRN_SOURCE_WAIT_FREE_DAYS * 24})`);
+    if (Number(stuck?.n ?? 0) > 0) {
+      await raiseOpsAlert({ kind: 'learning_video_stuck', severity: 'warning', subject: `t:${tenant.id}`, details: { total: Number(stuck!.n), since: stuck!.since } });
+    }
+    const store = videoStore();
+    if (store) {
+      const ready = await all<{ cdnPrefix: string }>(conn, sql`
+        select cdn_prefix as "cdnPrefix" from lrn_media
+         where kind = 'video' and status = 'ready' and attempt > 1 and cdn_prefix is not null
+           and ready_at > ${at} - make_interval(days => ${LRN_VIDEO_UPKEEP.olderAttemptsDays})
+         order by id limit ${batchSize}`);
+      for (const r of ready) {
+        const m = VIDEO_PREFIX_RE.exec(r.cdnPrefix);
+        if (!m) continue;
+        for (let a = 1; a < Number(m[2]); a++) await store.deletePrefix(`lrn/v/${m[1]}/a${a}/`).catch(() => undefined);
+      }
+    }
+    return 0;
+  },
+};
+
 @Injectable()
 export class VideoJobs implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('LearningVideoJobs');
@@ -147,6 +193,7 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     registerLearningRetentionStep(LRN_VIDEO_RETENTION_STEP);
+    registerLearningRetentionStep(LRN_VIDEO_UPKEEP_STEP);
     if (!monthlyBillingJobEnabled()) return;
     this.leaseTimer = setInterval(() => void this.leaseSweep().catch((e: unknown) => this.log.warn(`lease sweep: ${String(e)}`)), 60_000);
     this.leaseTimer.unref();
@@ -233,8 +280,9 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
       }
       if (m.status !== 'uploaded' && j?.status === 'failed') {
         const code = (j.lastError ?? '').split(':')[0] || 'encode';
-        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now() where id = ${m.id} and status in ('queued','processing')
-          and ${code} in ('not_video','no_video','unsupported','too_small','too_long','too_large','encode','resources','disk','upload','timeout','key_store')`);
+        // F2 item 4: every path to `failed` drops the reservation (a retry re-makes it under the quota lock)
+        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, reserved_bytes = 0, src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now()
+          where id = ${m.id} and status in ('queued','processing') and ${code} = any(${pgArray([...LRN_MEDIA_FAILURES])}::text[])`);
         r.repaired++;
         continue;
       }

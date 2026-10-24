@@ -250,6 +250,18 @@ This chapter is what the site, the help center and support **say**; the code's r
 - **The grace** «يستمر التعلّم في باقتك حتى {{date}}»: a paying Basic center that had «التعلّم» on 2026-10-23 keeps it
   until the end of the paid period it was in (inclusive); reminders at 14 and 3 days before; choosing the Learning plan
   for the renewal keeps it without a gap. Never call it «فترة السماح» (that is the payment grace, «مهلة السداد»).
+- **Switching «حسب الباقة» on never cuts a center at once** (the second review, F2): every center that would lose
+  «التعلّم» at the switch — a Basic center without a running grace, a trial kept on the Basic plan, a Basic trial, a trial
+  that lapsed without paying — gets a grace in the same save: until the switch's day + 14 at least, a trial until its end
+  when later (a subscription that has `ended`, or a center without one, gets none). Its owner is reminded at 14 and 3
+  days, its page shows the grace, the timeline says «يستمر التعلّم في هذا المركز حتى … (مهلة عند تفعيل «حسب الباقة»)»;
+  the console's confirmation names the count and the first day it may stop. While the switch is OFF the owner's page
+  announces no stop: a running grace reads «لا تشمل باقتك التعلّم، لكنه يستمر في مركزك حتى {{date}} على الأقل» (true
+  whatever happens next), an ended one nothing. The console's `learning-grace` override sets at most 92 days ahead.
+- **A plan counts only while its subscription stands** (F2): the plan's «التعلّم» and its storage packs apply to a
+  trial, a running paid period, and the payment grace / read-only days AFTER a paid period — a trial that lapsed without
+  paying is Basic-equivalent (no «التعلّم» by plan with «حسب الباقة» on, no pack); locked, cancelled and ended centers
+  likewise. Founding centers, the grace and the console's named list are unaffected.
 - **Turning it off never deletes** (decision 7): after a downgrade, a grace's end or the kill switch, «التعلّم» leaves the
   staff menu, the settings and the portal (Phase 9's «platform off»), the `/learn` catalog leaves the center's site at
   its next refresh, and every course, lesson, file, quiz, attempt and result is kept: an upgrade restores it as it was.
@@ -262,15 +274,22 @@ This chapter is what the site, the help center and support **say**; the code's r
   pack) and applies as soon as it is paid; removing packs applies from the next renewal.
 - **What counts** (D14; `lrnCountedBytes`, the same figure everywhere: the upload check, «ملفات التعلّم», «نظرة عامة»,
   the console's usage): every file of «التعلّم» — lesson PDFs, pictures, diagram and molecule SVGs, and (protected video)
-  each converted video in every quality. **Not counted:** a video's original upload during its conversion and for 30
-  days after it (a center that keeps originals longer — «مدة الاحتفاظ بالملف الأصلي» above 30 — counts them from the
-  31st day; a video whose processing failed counts its original until it is deleted 7 days later, at once when the
-  storage was full), the center website's media, anything outside «التعلّم». A video being uploaded or processed holds a
-  reservation of its converted size's upper bound (the quality ladder × its duration), released when the conversion
-  completes — so a finished conversion never passes the limit.
+  each converted video in every quality. **Not counted:** a video's original upload while it is being converted, while
+  it waits for its conversion up to 7 days after the upload (never started by then — the converter off, the month's
+  conversion budget spent — it counts, and ops are alerted), and for 30 days after the video is ready — until it is
+  actually deleted the night after its 30th day (a center that keeps originals longer — «مدة الاحتفاظ بالملف الأصلي»
+  above 30 — counts them from the 31st day); a video whose processing failed counts its original until it is deleted 7
+  days later (also when the storage was full: «امتلأت مساحة التعلّم…», so «إعادة المحاولة» works once there is room);
+  the center website's media; anything outside «التعلّم». A video being uploaded or processed holds a reservation for its
+  converted size: the quality ladder's upper bound × its duration, or the room left when that is smaller — refused only
+  when the room is below the measured size of such a video × 1.5 (docs/OPS.md §16.7). At the end the real size counts;
+  a conversion larger than its reservation still completes (nothing is deleted), ops are alerted, and uploads wait for
+  space. A retry reserves again (refused with «امتلأت مساحة التعلّم» when it does not fit).
 - **Over the limit** (packs removed, a lower override): nothing is deleted and playback continues; a new upload is
   refused (409 `learn_quota_exceeded`, «امتلأت مساحة التعلّم»), with «زيادة المساحة» for the owner and «اطلب من مالك
-  المركز» for the staff.
+  المركز» for the staff. On the Basic plan (or its grace) the owner is offered «ترقية إلى باقة التعلّم وزيادة المساحة»
+  (the upgrade starts with one pack: the Learning plan's own 5 GB free no room); a trial «اختيار الباقة والمساحة», with
+  the sentence that packs bought during the trial start with the first paid period (D13).
 
 ### 8.3 What the public texts may say (the claims rule, §3, D16)
 
@@ -324,10 +343,13 @@ This chapter is what the site, the help center and support **say**; the code's r
   renewal is already paid, the upgrade is possible from the new period's first day (the page names it).
 - **«Will I lose my courses if I go back to Basic?»** No. «التعلّم» stops at the renewal; everything is kept and comes
   back with the Learning plan.
-- **«My storage jumped when I uploaded a video.»** The video holds a reservation of its converted size's upper bound
-  until its conversion completes; then only the converted video counts (its original does not for 30 days; a center
-  keeping originals longer counts them after that). A video that failed counts its original until it is deleted, 7
-  days later.
+- **«My storage jumped when I uploaded a video.»** The video holds a reservation for its converted size (its upper
+  bound, or the room left) until its conversion completes; then only the converted video counts (its original does not
+  for 30 days; a center keeping originals longer counts them after that). A video that failed counts its original until
+  it is deleted, 7 days later; one still waiting 7 days after its upload counts it too.
+- **«Learning was switched by plan: why do I still have it?»** A center that loses «التعلّم» when the platform starts
+  deciding by plan keeps it at least 14 days (a trial until its end), with reminders at 14 and 3 days; the date is on
+  «اشتراك المركز».
 - **«Uploads are refused after I removed packs.»** The files are over the new limit: nothing is deleted; add a pack
   again, or delete files you no longer need.
 

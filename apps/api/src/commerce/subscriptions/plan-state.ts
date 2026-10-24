@@ -83,13 +83,20 @@ export async function upsertAddonRow(
 
 /* ------------------------------------------------------------------ entitlements and their edges */
 
-/** The center's entitlements on `today` (the plan in force, a pending plan from its first day, the grace). */
-export async function entitlementsOf(conn: PlatformConn, s: Pick<SubscriptionRow, 'planId' | 'pendingPlanId' | 'pendingFrom' | 'learningGraceUntil'>, today: string = cairoToday()): Promise<CenterEntitlements> {
+/**
+ * The center's entitlements on `today` (the plan in force, a pending plan from its first day — while the subscription is
+ * in standing: saasPlanInStanding —, the grace). A state move is an entitlement edge too (a trial that lapses unpaid).
+ */
+export async function entitlementsOf(
+  conn: PlatformConn, s: Pick<SubscriptionRow, 'planId' | 'pendingPlanId' | 'pendingFrom' | 'learningGraceUntil' | 'state' | 'billingMode' | 'currentPeriodEnd'>,
+  today: string = cairoToday(),
+): Promise<CenterEntitlements> {
   const ids = [s.planId, ...(s.pendingPlanId ? [s.pendingPlanId] : [])];
   const r = await conn.select({ id: saasPlans.id, entitlements: saasPlans.entitlements }).from(saasPlans).where(sql`${saasPlans.id} = any(${sql.param(ids)}::int[])`);
   const of = (id: number | null) => r.find((x) => x.id === id)?.entitlements ?? {};
   return centerEntitlements({
-    plan: of(s.planId), pending: s.pendingPlanId && s.pendingFrom ? { from: s.pendingFrom, entitlements: of(s.pendingPlanId) } : null,
+    plan: of(s.planId), standing: { state: s.state, billingMode: s.billingMode, paidPeriod: !!s.currentPeriodEnd },
+    pending: s.pendingPlanId && s.pendingFrom ? { from: s.pendingFrom, entitlements: of(s.pendingPlanId) } : null,
     learningGraceUntil: s.learningGraceUntil, today,
   });
 }
@@ -183,16 +190,23 @@ async function mayHaveLearningFiles(conn: PlatformConn, tenantId: number): Promi
 
 /**
  * The plan state of a subscription (SaasConsolePlanState; the owner's page adds `change`): the entitlements and the
- * learning storage from B2's resolver (core/limits: one fresh read — the plan in force or the pending one from its day,
- * the grace, the packs), the grace, the pending / next plan, the packs. `hideGrace` (the owner's view while
- * learning.byPlan is OFF — the lead's decision): the grace is not reported. learningStorage is null while the center
- * has no «التعلّم» entitlement, no pack and no learning files (with files it is shown: a downgraded center sees its usage).
+ * learning storage from B2's resolver (core/limits: one fresh read — the plan in force or the pending one from its day
+ * while the subscription is in standing, the grace, the packs), the grace, the pending / next plan, the packs.
+ * `byPlan` (the owner's view; learning.byPlan): ON — the grace is reported as it is (its date is when «التعلّم» stops).
+ * OFF (the second review, F2) — every center has «التعلّم» whatever its plan, so the grace stops nothing yet: the
+ * entitlements leave it out (no «يستمر التعلّم في باقتك حتى» banner, no renewal warning that «التعلّم» stops) and
+ * `learningGraceUntil` is reported only while it runs, with `learningByPlan: false` — the page then says «التعلّم» stays
+ * at least until that day (true whatever the platform does: the switch gives a center without a running grace 14 days at
+ * least), never that it stops then; a grace that ended while OFF is not reported (nothing stopped). The console (no
+ * `byPlan`) always gets the stored facts. learningStorage is null while the center has no «التعلّم» entitlement, no pack
+ * and no learning files (with files it is shown: a downgraded center sees its usage).
  */
 export async function planStateOf(
-  conn: PlatformConn, s: SubscriptionRow, _tenantLimits: unknown, today: string = cairoToday(), opts: { hideGrace?: boolean } = {},
+  conn: PlatformConn, s: SubscriptionRow, _tenantLimits: unknown, today: string = cairoToday(), opts: { byPlan?: boolean } = {},
 ): Promise<SaasConsolePlanState> {
   const stored = await readStoredLimits(s.tenantId, conn);
-  const entitlements = limitsEntitlementsOf(opts.hideGrace && stored.subscription ? { ...stored, subscription: { ...stored.subscription, learningGraceUntil: null } } : stored, today);
+  const off = opts.byPlan === false;
+  const entitlements = limitsEntitlementsOf(off && stored.subscription ? { ...stored, subscription: { ...stored.subscription, learningGraceUntil: null } } : stored, today);
   const rows = await addonStates(conn, s.id);
   const pendingOn = !!s.pendingFrom && s.pendingFrom <= today;
   const pendingPlan = s.pendingPlanId && s.pendingFrom ? await planById(s.pendingPlanId, conn) : null;
@@ -219,7 +233,8 @@ export async function planStateOf(
   }
   return {
     entitlements,
-    learningGraceUntil: opts.hideGrace ? null : (s.learningGraceUntil ?? null),
+    learningGraceUntil: off ? (s.learningGraceUntil && s.learningGraceUntil >= today ? s.learningGraceUntil : null) : (s.learningGraceUntil ?? null),
+    ...(opts.byPlan === undefined ? {} : { learningByPlan: opts.byPlan }),
     pendingPlan: pendingPlan && s.pendingFrom && !pendingOn ? { code: pendingPlan.code, name: pendingPlan.name, from: s.pendingFrom } : null,
     nextPlan: nextPlan ? { code: nextPlan.code, name: nextPlan.name } : null,
     addons,

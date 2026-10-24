@@ -24,7 +24,7 @@ import { platformDb } from '../../db/platform-db.js';
 import { saasPlanPrices, saasSubscriptions, tenants } from '../../db/platform.schema.js';
 import { planById } from '../plans/plans.service.js';
 import { learningByPlan } from '../subscriptions/plan-state.js';
-import { readPlanEntitlements, addDays, type L } from '@ecms/shared';
+import { readPlanEntitlements, addDays, saasPlanInStanding, type L } from '@ecms/shared';
 import type { PlatformConn } from '../../db/types.js';
 import { activePending } from '../billing/dto.js';
 import { customerOf } from '../billing/customers.js';
@@ -145,8 +145,12 @@ export class SubscriptionReminders {
         if (grown.length) changes.push({ key, plan: null, addonsAfter: grown.reduce((n, x) => n + x[1], 0) });
       }
     }
+    // F2: out of standing (a lapsed never-paid trial…) the plan in force gives nothing, and nothing is chosen for a next
+    // period but a paid pending plan — its grace (the «حسب الباقة» switch's notice) is announced like a Basic center's
+    const standing = saasPlanInStanding({ state: s.state, billingMode: s.billingMode, paidPeriod: !!s.currentPeriodEnd });
     return {
-      planLearning: readPlanEntitlements(inForce?.entitlements).learning, renewalLearning: readPlanEntitlements(renewal?.entitlements).learning,
+      planLearning: standing && readPlanEntitlements(inForce?.entitlements).learning,
+      renewalLearning: (standing || !!s.pendingPlanId) && readPlanEntitlements(renewal?.entitlements).learning,
       renewalPlan: renewal?.code ?? null, renewalStart: s.pendingFrom ?? (s.currentPeriodEnd ? addDays(s.currentPeriodEnd, 1) : null),
       graceUntil: s.learningGraceUntil ?? null, changes, byPlan: await learningByPlan(),
     };

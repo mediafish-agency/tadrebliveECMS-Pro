@@ -28,7 +28,8 @@
  * cartContext() is what the order endpoints (orders/order-payment.service.ts) check against.
  *
  * Phase 10: the view adds the plans the owner may choose (`checkout.plans`: public, active, billable, priced — the plan in
- * force `current`, the signup's choice `preferred`), the add-ons for sale (`checkout.addons`, with the quantity in force)
+ * force `current`, `preferred`: the signup's choice while the center never had a paid period, else the renewal's plan),
+ * the add-ons for sale (`checkout.addons`, with the quantity in force)
  * and `checkout.linesSupported` (cart mode and mediafish takes lines: packs and changes are offered only then); every
  * invoice / order DTO carries its lines (lines.ts; a document of an earlier release: its one plan line). The invoice-mode
  * checkout takes `planCode` (packs are cart mode only).
@@ -170,8 +171,19 @@ export class CenterBillingService {
     const rows = await conn.select().from(saasPlans).where(sql`${saasPlans.active} and ${saasPlans.billable} and (${saasPlans.isPublic} or ${saasPlans.id} = ${c.sub.planId})`)
       .orderBy(saasPlans.sort, saasPlans.id);
     const prices = await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.active, true));
-    const [pref] = await conn.select({ code: signups.planCode }).from(tenants).innerJoin(signups, eq(signups.id, tenants.signupId)).where(eq(tenants.id, c.sub.tenantId)).limit(1);
-    const preferred = pref?.code && rows.some((p) => p.code === pref.code && p.isPublic) ? pref.code : c.plan.code;
+    // review 2: the signup's choice only while the center never had a paid period; afterwards the renewal's plan (the next
+    // price's, else the price in force's, else the pending one — what renew() and the owner's renewal bill), else the plan
+    // in force
+    let preferred = c.plan.code;
+    if (!c.sub.currentPeriodEnd) {
+      const [pref] = await conn.select({ code: signups.planCode }).from(tenants).innerJoin(signups, eq(signups.id, tenants.signupId)).where(eq(tenants.id, c.sub.tenantId)).limit(1);
+      if (pref?.code && rows.some((p) => p.code === pref.code && p.isPublic)) preferred = pref.code;
+    } else {
+      const pid = c.sub.nextPriceId ?? c.sub.priceId;
+      const [rp] = pid ? await conn.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, pid)).limit(1) : [];
+      const renewalPlan = rows.find((p) => p.id === (rp?.planId ?? c.sub.pendingPlanId ?? c.sub.planId));
+      if (renewalPlan) preferred = renewalPlan.code;
+    }
     const order = { month: 0, year: 1 } as const;
     const plans: SaasCheckoutPlanOption[] = rows.map((p) => ({
       code: p.code, name: p.name, tagline: p.tagline, entitlements: readPlanEntitlements(p.entitlements), includedStorageBytes: includedStorageBytes(p),

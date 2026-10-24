@@ -185,6 +185,17 @@ describe('«باقتك»: the statements', () => {
     expect(keys(view({ planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }) })))
       .toEqual(['nextPlan', 'graceChosen']);
     expect(keys(view({ planState: planState({ learningGraceUntil: '2026-11-10' }) }))).toEqual(['graceEnded']);
+    // F2: a trial's grace (the «حسب الباقة» switch's notice to a trial on the Basic plan) is chosen at the checkout
+    expect(keys(view({ state: 'trialing', currentPeriodEnd: null, planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceTrial']);
+    // F2: «حسب الباقة» OFF — every center has «التعلّم»: a running grace is a minimum («على الأقل»), never a stop; an
+    // ended one is not announced; the Learning plan chosen for the renewal: nothing to say
+    const off = (patch: Partial<SaasCenterPlanState>) => view({ planState: planState({ learningByPlan: false, ...patch }) });
+    expect(keys(off({ learningGraceUntil: '2026-11-30' }))).toEqual(['graceAtLeast']);
+    expect(planNotes(off({ learningGraceUntil: '2026-11-30' }), [BASIC, LEARNING], TODAY)[0]).toMatchObject({ tone: 'info', params: { date: '2026-11-30' } });
+    expect(keys(off({ learningGraceUntil: TODAY }))).toEqual(['graceAtLeast']);
+    expect(keys(off({ learningGraceUntil: '2026-11-10' }))).toEqual([]);
+    expect(keys(off({ learningGraceUntil: null }))).toEqual([]);
+    expect(keys(off({ learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }))).toEqual(['nextPlan']);
   });
 
   it('a full storage: nothing deleted, uploads refused until it fits', () => {
@@ -234,6 +245,19 @@ describe('the change dialog (prorated, now) and the renewal choice', () => {
     expect(sameRenewal({ planCode: 'learning', period: 'month', packs: 1 }, renewalDraftOf(learning))).toBe(true);
   });
 
+  it('review 2: during a period paid ahead the renewal draft is the pending plan (what the renewal after it bills), not the trial\'s', () => {
+    // a Learning trial that prepaid Basic: the period starting at the trial's end is Basic
+    const prepaid = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      pendingPlan: { code: 'standard', name: BASIC.name, from: '2026-11-24' }, addons: [row(0, { pendingQuantity: 0, pendingFrom: '2026-11-24' })],
+    }) });
+    expect(renewalDraftOf(prepaid)).toEqual({ planCode: 'standard', period: 'month', packs: 0 });
+    // a renewal chosen after it still wins
+    const chosen = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      pendingPlan: { code: 'standard', name: BASIC.name, from: '2026-11-24' }, nextPlan: { code: 'learning', name: LEARNING.name },
+    }) });
+    expect(renewalDraftOf(chosen).planCode).toBe('learning');
+  });
+
   it('the warnings: Basic stops «التعلّم»; fewer packs than the files need (the base kept when the plan stays)', () => {
     const used = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
       entitlements: ON, addons: [row(2)], learningStorage: { usedBytes: 12 * GiB, limitBytes: 15 * GiB, baseBytes: 5 * GiB, addonBytes: 10 * GiB },
@@ -267,7 +291,20 @@ describe('the learning pages\' upsell target and the page intent', () => {
     expect(storageUpsell(view({ planState: undefined }))).toBe('page');
     expect(storageUpsell(null)).toBe('page');
     expect(quotaUpsellTarget('addon', null)).toBe('storage');
-    expect(quotaUpsellTarget('upgrade', null)).toBe('upgrade');
+    // the second review (F2 item 6): from a refusal, the upgrade alone frees nothing (Basic's 5 GB = the Learning plan's)
+    expect(quotaUpsellTarget('upgrade', null)).toBe('upgradeStorage');
+    expect(quotaUpsellTarget('upgrade', view())).toBe('upgradeStorage');
+    expect(quotaUpsellTarget(undefined, view())).toBe('upgradeStorage');
+    expect(upsellQuery('upgradeStorage')).toEqual({ change: 'upgrade-storage' });
+    expect(pageIntent('upgrade-storage')).toBe('upgradeStorage');
+    expect(changeDraftOf(view(), 'upgrade', 20, { morePacks: true })).toEqual({ planCode: 'learning', packs: 1 });
+    expect(changeDraftOf(view(), 'upgrade', 0, { morePacks: true })).toEqual({ planCode: 'learning', packs: 0 }); // no pack sold
+    // out of standing (a lapsed never-paid trial, locked…): the checkout chooses the plan and the packs again
+    const lapsed = view({ state: 'past_due', currentPeriodEnd: null, currentPeriodStart: null, plan: { code: 'learning', name: LEARNING.name } });
+    expect(storageUpsell(lapsed)).toBe('checkout');
+    expect(quotaUpsellTarget('upgrade', lapsed)).toBe('checkout');
+    expect(storageUpsell(view({ state: 'locked' }))).toBe('checkout');
+    expect(storageUpsell(view({ state: 'past_due' }))).toBe('upgrade'); // the payment grace after a paid period
     expect(quotaUpsellTarget('contact', learning)).toBe('contact');
     expect(quotaUpsellTarget('addon', view({ state: 'trialing' }))).toBe('checkout');
     expect(quotaUpsellTarget(undefined, learning)).toBe('storage');
@@ -359,8 +396,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
     const sub = [
       ...[...literal].filter((k) => !k.endsWith('.')),
       ...SAAS_CHANGE_BLOCKS.map((b) => `plans.blocked.${b}`), ...SAAS_RENEWAL_BLOCKS.map((b) => `plans.renewalBlocked.${b}`),
-      // learning_grace_invalid is the console's (W2, platform scope)
-      ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
+      // learning_grace_invalid / learning_grace_too_far are the console's (W2, platform scope)
+      ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid' && c !== 'learning_grace_too_far').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
       'kinds.change', 'banner.learningGraceUntil', 'banner.plan',
     ];
     const lrnFiles = readdirSync(new URL('../learning/', dir)).filter((f: string) => /^lrn-(quota|storage-upsell)\.ts$/.test(f));

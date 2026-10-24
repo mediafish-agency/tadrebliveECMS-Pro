@@ -770,7 +770,11 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     const learningOn = async () => (await o.boot()).learning?.available === true;
     await setLearning(true);
     try {
-      // by plan ON, a Basic center without a grace: no «التعلّم» (the setting is read live; the limits cache ≤ 60 s)
+      // the switch never cuts a center at once (the second review, F2): the Basic center keeps «التعلّم» 14 days at least
+      expect((await o.view()).planState).toMatchObject({ learningGraceUntil: cairoDay(14), entitlements: { learning: true, source: { learning: 'grace' } } });
+      expect(await learningOn()).toBe(true);
+      // the console ends that grace: a Basic center without a grace has no «التعلّم» (the limits cache ≤ 60 s)
+      await platform.call('POST', API.platform.subscriptions.action(basic.id, 'learning-grace'), { learningGraceUntil: null, reason: 'e2e: بلا مهلة' });
       await expect.poll(learningOn, { timeout: 90_000, intervals: [3_000] }).toBe(false);
       expect((await o.call<{ code: string }>('GET', LEARNING_PATHS.courses)).body).toMatchObject({ code: 'learn_disabled' });
       // the console grants a grace until today + 3 (the migration's grace for an existing payer)

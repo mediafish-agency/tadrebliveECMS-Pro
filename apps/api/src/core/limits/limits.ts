@@ -15,8 +15,10 @@
  * paid for). A center without a subscription has no plan values and no add-ons.
  *
  * The center's entitlements (centerEntitlements of @ecms/shared saas-plans.ts): the plan in force's `plans.entitlements`
- * (the pending plan's from its day), OR the grace `learning_grace_until` (inclusive). They are read in the SAME query as
- * the limits (one platform query per center), from the same cache.
+ * (the pending plan's from its day) while the subscription is in standing (saasPlanInStanding — the second Phase 10
+ * review's P1: trialing / active, or past_due / read_only after a paid period; a lapsed never-paid trial gets nothing by
+ * plan and no pack), OR the grace `learning_grace_until` (inclusive). They are read in the SAME query as the limits (one
+ * platform query per center), from the same cache.
  *
  * Reads: ONE platform query (tenants ⟕ subscriptions ⟕ plans ⟕ the pending plan, + the add-on rows) per center, cached
  * for LIMITS_CACHE_TTL_MS (60 s). What is cached is what is STORED; the day-dependent parts (the pending plan's day, the
@@ -36,8 +38,9 @@
  * as LIMITS_RESOLVER (limits.service.ts).
  */
 import {
-  addonLimitValues, cairoToday, centerEntitlements, readPlanEntitlements, resolveAllLimits, resolveLimitValue, SAAS_ADDON_LIMITS,
-  type CenterEntitlements, type LearningPlatformSetting, type LearnQuotaUpsell, type LimitKey, type LimitSource, type ResolvedLimit,
+  addonLimitValues, cairoToday, centerEntitlements, readPlanEntitlements, resolveAllLimits, resolveLimitValue, saasPlanInStanding, SAAS_ADDON_LIMITS,
+  SAAS_STANDING_PAID_STATES, SAAS_STANDING_STATES, type CenterEntitlements, type LearningPlatformSetting, type LearnQuotaUpsell, type LimitKey,
+  type LimitSource, type ResolvedLimit, type SaasPlanStanding,
 } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { LRUCache } from 'lru-cache';
@@ -63,6 +66,8 @@ export interface StoredAddon {
 export interface StoredSubscription {
   state: string;
   billingMode: string;
+  /** a period bought by a paid document (current_period_end set): with past_due / read_only the plan still applies */
+  paidPeriod: boolean;
   planCode: string;
   planBillable: boolean;
   /** the plan in force's `plans.entitlements` as stored */
@@ -97,6 +102,7 @@ export async function readStoredLimits(tenantId: number, conn: PlatformConn = pl
   const r = await conn.execute(sql`
     select t.limits as tenant, p.limits as plan,
       s.id as "subscriptionId", s.state, s.billing_mode as "billingMode", s.learning_grace_until::text as "graceUntil", s.pending_from::text as "pendingFrom",
+      (s.current_period_end is not null) as "paidPeriod",
       p.code as "planCode", p.billable as "planBillable", p.entitlements as "planEntitlements",
       pp.code as "pendingCode", pp.billable as "pendingBillable", pp.limits as "pendingLimits", pp.entitlements as "pendingEntitlements",
       case when s.id is null then '[]'::json else coalesce((
@@ -111,6 +117,7 @@ export async function readStoredLimits(tenantId: number, conn: PlatformConn = pl
   const subscription: StoredSubscription | null = row['subscriptionId'] === null || row['subscriptionId'] === undefined ? null : {
     state: String(row['state']),
     billingMode: String(row['billingMode']),
+    paidPeriod: row['paidPeriod'] === true,
     planCode: String(row['planCode'] ?? ''),
     planBillable: row['planBillable'] === true,
     planEntitlements: row['planEntitlements'] ?? null,
@@ -143,15 +150,23 @@ export const pendingInForce = (s: StoredLimits, today: string = cairoToday()): b
 /** The plan in force's stored limits: the pending plan's from its first day, else plan_id's. */
 export const planLimitsInForce = (s: StoredLimits, today: string = cairoToday()): unknown => (pendingInForce(s, today) ? s.subscription!.pending!.limits : s.plan);
 
-/** What the add-ons in force add per key (Σ quantity × unit; the pending quantities from the pending plan's day). */
-export const addonValuesInForce = (s: StoredLimits, today: string = cairoToday()): Partial<Record<LimitKey, number>> =>
-  addonLimitValues(s.subscription?.addons ?? [], pendingInForce(s, today));
+/** The subscription's standing (saasPlanInStanding's input; null without a subscription). */
+export const standingOf = (s: StoredLimits): SaasPlanStanding | null =>
+  (s.subscription ? { state: s.subscription.state, billingMode: s.subscription.billingMode, paidPeriod: s.subscription.paidPeriod } : null);
 
-/** The center's entitlements from its stored values (pure: no subscription → nothing). */
+/**
+ * What the add-ons in force add per key (Σ quantity × unit; the pending quantities from the pending plan's day) — none
+ * out of standing (saasPlanInStanding: a lapsed never-paid trial, a locked / cancelled / ended center).
+ */
+export const addonValuesInForce = (s: StoredLimits, today: string = cairoToday()): Partial<Record<LimitKey, number>> =>
+  addonLimitValues(s.subscription?.addons ?? [], pendingInForce(s, today), saasPlanInStanding(standingOf(s)));
+
+/** The center's entitlements from its stored values (pure: no subscription → nothing; out of standing → the grace only). */
 export function entitlementsOf(s: StoredLimits, today: string = cairoToday()): CenterEntitlements {
   const sub = s.subscription;
   return centerEntitlements({
     plan: sub ? sub.planEntitlements : null,
+    standing: standingOf(s),
     pending: sub?.pending ? { from: sub.pending.from, entitlements: sub.pending.entitlements } : null,
     learningGraceUntil: sub?.learningGraceUntil ?? null,
     today,
@@ -212,6 +227,9 @@ export function learnQuotaUpsell(s: StoredLimits, today: string = cairoToday()):
   const billable = pendingOn ? sub.pending!.planBillable : sub.planBillable;
   if (!billable || sub.billingMode === 'free') return 'contact';
   if (sub.state === 'trialing') return 'upgrade';
+  // out of standing (a lapsed never-paid trial, a locked / cancelled / ended center): its plan and packs do not apply —
+  // the checkout chooses the plan and the packs again (a new period from the payment)
+  if (!saasPlanInStanding(standingOf(s))) return 'upgrade';
   if (!readPlanEntitlements(pendingOn ? sub.pending!.entitlements : sub.planEntitlements).learning) return 'upgrade';
   const packs = sub.addons.filter((a) => a.limitKey === 'learningStorageBytes');
   if (packs.length && packs.every((a) => (pendingOn && a.pendingQuantity !== null ? a.pendingQuantity : a.quantity) >= a.maxQuantity)) return 'contact';
@@ -231,14 +249,22 @@ export function bumpAllTenantLimits(): void {
 /* ------------------------------------------------------------------ the SQL twin (lists of centers) */
 
 /**
+ * SQL over the alias `s` (subscriptions): is the subscription in standing (saasPlanInStanding)? Founding (`free`),
+ * trialing / active, or past_due / read_only with a paid period (current_period_end set).
+ */
+export const STANDING_SQL: SQL = sql.raw(`(s.billing_mode = 'free' or s.state in (${SAAS_STANDING_STATES.map((x) => `'${x}'`).join(', ')})
+  or (s.state in (${SAAS_STANDING_PAID_STATES.map((x) => `'${x}'`).join(', ')}) and s.current_period_end is not null))`);
+
+/**
  * SQL: does the center of the row include `key` today? Over the aliases `s` (subscriptions), `p` (plans of plan_id) and
- * `pp` (plans of pending_plan_id) — centerEntitlements() in SQL: the pending plan's entitlements from `pending_from`, else
- * the plan's; `video` only with `learning` (readPlanEntitlements); OR the grace through its last day.
+ * `pp` (plans of pending_plan_id) — centerEntitlements() in SQL: in standing (STANDING_SQL), the pending plan's
+ * entitlements from `pending_from`, else the plan's; `video` only with `learning` (readPlanEntitlements); OR the grace
+ * through its last day.
  */
 export function entitledSql(key: 'learning' | 'video', today: string): SQL {
   const ent = sql`(case when s.pending_from is not null and s.pending_from <= ${today}::date then pp.entitlements else p.entitlements end)`;
   const want = key === 'learning' ? sql`'{"learning": true}'::jsonb` : sql`'{"learning": true, "video": true}'::jsonb`;
-  return sql`(coalesce(${ent} @> ${want}, false) or coalesce(s.learning_grace_until >= ${today}::date, false))`;
+  return sql`((coalesce(${ent} @> ${want}, false) and coalesce(${STANDING_SQL}, false)) or coalesce(s.learning_grace_until >= ${today}::date, false))`;
 }
 
 /** The joins entitledSql needs, from `tenants t`. */

@@ -225,7 +225,7 @@ describe.skipIf(!world.up)('the video worker and the jobs: by entitlement in SQL
 });
 
 describe.skipIf(!world.up)('the console\'s save of `learning`: the published sites whose availability changes', () => {
-  it('switching «حسب الباقة» on marks a Basic center\'s site (its catalog goes); a Learning center\'s is left alone; off again marks it back', async (t) => {
+  it('switching «حسب الباقة» on marks the site of a center it takes «التعلّم» from (its catalog goes); a Learning center\'s — and, since the second review (F2), a Basic center\'s, which gets a notice period instead — is left alone; off again marks it back', async (t) => {
     need(t);
     await platformDb().execute(sql`insert into site_publications (tenant_id, published, payload) values (1, true, '{}'::jsonb), (2, true, '{}'::jsonb)`);
     await subscribe('standard');
@@ -242,7 +242,13 @@ describe.skipIf(!world.up)('the console\'s save of `learning`: the published sit
       await platformDb().execute(sql`delete from site_refresh_queue`);
       return rows.map((r) => Number(r.tenant_id));
     };
-    // center 2 has no subscription: it loses «التعلّم» too
+    // center 2 has no subscription: it loses «التعلّم» at once; center 1 (Basic) keeps it until its notice period ends
+    // (F2: platform/settings/learning-flip.ts — its site is marked by the tick's grace edge then)
+    expect(await save(setting({ byPlan: true }))).toEqual([2]);
+    expect(Number((await pq<{ n: number }>(sql`select count(*)::int as n from subscriptions where tenant_id = 1 and learning_grace_until is not null`))[0]!.n)).toBe(1);
+    expect(await save(setting({ byPlan: false }))).toEqual([2]);
+    // an ended Basic center has no access left: no notice period, its site is marked
+    await subscribe('standard', { state: 'ended' });
     expect(await save(setting({ byPlan: true }))).toEqual([1, 2]);
     expect(await save(setting({ byPlan: false }))).toEqual([1, 2]);
     await subscribe('learning');
