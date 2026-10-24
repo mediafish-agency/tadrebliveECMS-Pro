@@ -178,8 +178,10 @@ describe.skipIf(!migrated)('session marks on the attendance sheet', () => {
     await save([{ studentId: st[4]!, status: 'present', recitation: 4 }]);
     await withTenant(db, () => engine.update('attendance', id, { status: 'late' }));
     expect(await stored(st[4]!)).toMatchObject({ status: 'late', recitationScore: 4 });
-    // bulk edit too
-    await withTenant(db, () => engine.bulk('attendance', { ids: [id], action: 'update', values: { status: 'absent' } }));
+    // a bulk edit of the status is refused (not a `bulkEdit` field) and changes nothing; the PATCH clears them
+    await expect(withTenant(db, () => engine.bulk('attendance', { ids: [id], action: 'update', values: { status: 'absent' } }))).rejects.toMatchObject({ response: { code: 'bulk_field_not_allowed' } });
+    expect(await stored(st[4]!)).toMatchObject({ status: 'late', recitationScore: 4 });
+    await withTenant(db, () => engine.update('attendance', id, { status: 'absent' }));
     expect(await stored(st[4]!)).toMatchObject({ status: 'absent', recitationScore: null });
   });
 

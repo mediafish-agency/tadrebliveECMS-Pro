@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  escapeLike, normalizeArabic,
+  bulkEditFields, escapeLike, normalizeArabic,
   type BulkRequest, type BulkResponse, type M2O, type NameSearchRequest, type ReadGroupRequest, type ReadGroupResponse, type RecordData, type SearchRequest, type SearchResponse,
 } from '@ecms/shared';
 import { apiError } from '../core/http/errors.js';
@@ -39,6 +39,21 @@ async function visibleOr403(w: EngineScope, id: number): Promise<RecordData> {
 }
 
 const BULK_ACTION_PERM: Record<BulkRequest['action'], EngineAction> = { archive: 'update', unarchive: 'update', update: 'update', delete: 'delete' };
+
+/**
+ * A bulk 'update' («تعديل جماعي») may set only the fields flagged `bulkEdit` in the registry (opt-in: their hooks make a
+ * per-record change safe in bulk): any other key — unknown, read-only or simply not flagged — is 422
+ * bulk_field_not_allowed, before anything is read or locked.
+ */
+function assertBulkEditable(b: EngineScope['binding'], values: Record<string, unknown> | undefined): void {
+  const allowed = new Set(bulkEditFields(b.meta));
+  const refused = Object.keys(values ?? {}).filter((k) => !allowed.has(k));
+  if (!refused.length) return;
+  throw apiError(422, 'bulk_field_not_allowed', {
+    ar: 'لا يمكن تعديل هذا الحقل تعديلًا جماعيًا',
+    en: 'This field cannot be changed for many records at once',
+  }, { fields: refused, allowed: [...allowed] });
+}
 
 /**
  * Generic, registry-driven model engine (Odoo-like): search, read_group, name_search, CRUD and bulk on
@@ -127,6 +142,7 @@ export class EngineService {
     if ((req.action === 'archive' || req.action === 'unarchive') && !archivable) {
       throw apiError(400, 'not_archivable', { ar: 'الأرشفة غير متاحة في هذه الشاشة', en: 'This model cannot be archived' });
     }
+    if (req.action === 'update') assertBulkEditable(b, req.values);
     const values = req.action === 'update' ? validateWrite(b, req.values ?? {}, 'update') : {};
     if (req.action === 'update' && !Object.keys(values).length) {
       throw apiError(422, 'validation', { ar: 'لا توجد تعديلات لحفظها', en: 'Nothing to update' }, { issues: [] });
