@@ -200,6 +200,7 @@
     "pay": "Pay now",
     "refresh": "Refresh payment status",
     "pdf": "Invoice (PDF)",
+    "pdfOf": "of invoice {{number}}",
     "issuing": "The invoice was issued; payment will be available in a moment.",
     "issuingNote": "The accounting system is issuing the invoice; payment will be available in a moment.",
     "notYet": "The payment is not confirmed yet. If you completed it, it will show within minutes.",
