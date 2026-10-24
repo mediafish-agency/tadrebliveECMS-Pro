@@ -174,6 +174,17 @@ export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'deta
 }
 
 /**
+ * Review 2: the packs an override took to 0 — `details.packsRemoved` (add-on code → the quantity in force) of a «now»
+ * move to a plan that cannot hold them (Basic, founding): their sum, 0 when none (the timeline says how many, so the
+ * team can refund their unused days by hand).
+ */
+export function packsRemovedOf(details: Readonly<Record<string, unknown>> | null | undefined): number {
+  const r = details?.['packsRemoved'];
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return 0;
+  return Object.values(r as Record<string, unknown>).reduce<number>((n, q) => n + (typeof q === 'number' && Number.isInteger(q) && q > 0 ? q : 0), 0);
+}
+
+/**
  * Why A1 refused an override (409 `subscription_override_invalid`, `details.why`) — the reasons the console explains
  * in its own words (platform.subscription.refused.*). `billing_off`: while billing is off nothing may reduce a center's
  * access (§4.2 rule 6), not even a forced state.
@@ -185,6 +196,9 @@ export const OVERRIDE_REFUSALS = [
   'payment_pending', 'renewal_same_plan',
   // review #4: set-plan «now» with another period while a paid period runs (the period type changes at the renewal)
   'period_at_renewal',
+  // Phase 10 review 2: set-founding / set-plan «now» while the next period is already paid (pending); support extending a
+  // trial past 44 days in all, or reviving a lapsed one (accounting / the owner may)
+  'renewal_paid', 'trial_cap',
 ] as const;
 export type OverrideRefusal = (typeof OVERRIDE_REFUSALS)[number];
 

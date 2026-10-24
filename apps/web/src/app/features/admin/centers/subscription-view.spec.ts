@@ -8,7 +8,7 @@ import {
 } from '@ecms/shared';
 import {
   EVENT_REASONS, EVENT_REASON_KEYS, KNOWN_EVENT_KINDS, SYSTEM_NOTE_REASONS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, forceStateTargets, graceStatus, overrideActions, overrideOfEvent, overridePerm,
-  overrideRefusal, packRows, storageMeter,
+  overrideRefusal, packRows, packsRemovedOf, storageMeter,
 } from './subscription-view';
 
 const sub = (over: Partial<SaasSubscriptionDto> = {}): SaasSubscriptionDto => ({
@@ -123,6 +123,23 @@ describe('overrideRefusal', () => {
     expect(overrideRefusal(refusal('payment_pending'))).toBe('payment_pending');
     expect(overrideRefusal(refusal('renewal_same_plan'))).toBe('renewal_same_plan');
     expect(overrideRefusal(refusal('period_at_renewal'))).toBe('period_at_renewal');
+  });
+
+  it('Phase 10 review 2: a «now» move while the next period is paid; support past its trial cap', () => {
+    expect(overrideRefusal(refusal('renewal_paid'))).toBe('renewal_paid');
+    expect(overrideRefusal(refusal('trial_cap'))).toBe('trial_cap');
+  });
+
+  it('Phase 10 review 2: the packs a «now» move took to 0 (the timeline names how many; their words in both languages)', async () => {
+    expect(packsRemovedOf({ action: 'set-plan', packsRemoved: { learning_storage_5gb: 2, promo: 1 } })).toBe(3);
+    expect(packsRemovedOf({ action: 'set-plan' })).toBe(0);
+    expect(packsRemovedOf({ packsRemoved: { a: 0, b: 'x', c: -1 } })).toBe(0);
+    expect(packsRemovedOf(null)).toBe(0);
+    const { readFileSync } = await import('node:fs');
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8')) as { subscription: { detail: Record<string, string> } };
+      expect(texts.subscription.detail['packsRemoved'], lang).toContain('{{n}}');
+    }
   });
 
   it('every explained refusal has its words in both languages (platform.subscription.refused.*)', async () => {

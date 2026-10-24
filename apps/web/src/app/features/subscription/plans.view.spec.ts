@@ -234,6 +234,19 @@ describe('the change dialog (prorated, now) and the renewal choice', () => {
     expect(sameRenewal({ planCode: 'learning', period: 'month', packs: 1 }, renewalDraftOf(learning))).toBe(true);
   });
 
+  it('review 2: during a period paid ahead the renewal draft is the pending plan (what the renewal after it bills), not the trial\'s', () => {
+    // a Learning trial that prepaid Basic: the period starting at the trial's end is Basic
+    const prepaid = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      pendingPlan: { code: 'standard', name: BASIC.name, from: '2026-11-24' }, addons: [row(0, { pendingQuantity: 0, pendingFrom: '2026-11-24' })],
+    }) });
+    expect(renewalDraftOf(prepaid)).toEqual({ planCode: 'standard', period: 'month', packs: 0 });
+    // a renewal chosen after it still wins
+    const chosen = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
+      pendingPlan: { code: 'standard', name: BASIC.name, from: '2026-11-24' }, nextPlan: { code: 'learning', name: LEARNING.name },
+    }) });
+    expect(renewalDraftOf(chosen).planCode).toBe('learning');
+  });
+
   it('the warnings: Basic stops «التعلّم»; fewer packs than the files need (the base kept when the plan stays)', () => {
     const used = view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({
       entitlements: ON, addons: [row(2)], learningStorage: { usedBytes: 12 * GiB, limitBytes: 15 * GiB, baseBytes: 5 * GiB, addonBytes: 10 * GiB },
