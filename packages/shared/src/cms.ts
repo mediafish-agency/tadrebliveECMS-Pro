@@ -204,7 +204,7 @@ export interface SignupTextsGlobal {
   assistedSuccessText: L;
 }
 
-/** `consent_texts`: the cookie banner (site.js). Three equal buttons: «قبول الكل», «رفض الكل», «تخصيص». */
+/** `consent_texts`: the cookie banner (site.js). Three same-size buttons: «قبول الكل» (the primary, 2026-10-25), «رفض الكل», «تخصيص». */
 export interface ConsentTextsGlobal {
   /** bumping it asks every visitor again */
   version: number;

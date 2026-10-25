@@ -129,7 +129,8 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
       startsAt: null,
       endsAt: null,
     },
-    // three buttons of equal weight; bump `version` when the categories or purposes change (asks everyone again).
+    // three same-size buttons («قبول الكل» the primary since 2026-10-25: site-kit layout.ts consent()); bump `version`
+    // when the categories or purposes change (asks everyone again).
     // Version 2 (Phase 7 R5, the lawyer's approval of 2026-10-22; docs/design/copy/consent.md): the texts name every
     // vendor, so the browser tags may load after consent (TAGS_MIN_CONSENT_VERSION) and the server relay sends TikTok and
     // the hashed identifiers; site.js asks every visitor again (a choice stored for version 1 is not this version's)

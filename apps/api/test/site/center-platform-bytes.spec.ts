@@ -22,46 +22,48 @@ import { platformFingerprints } from './center-platform-renders.js';
  * (the 404 / 500 views never moved; the fixtures hold no seed content); then P7-Q's integration of the two (B's consent
  * defaults put back to version 1 AND C's two additions stripped reproduce all 34 P7-A hashes); then Phase 10 (C1): the
  * «اشتراك المركز» mock screen names the Basic plan («الباقة الأساسية» / "Basic plan", site-kit/mocks/screens-p6.ts) —
- * page 2 and its preview only (with the mock's old name these renders give the previous hashes). Re-record with
+ * page 2 and its preview only (with the mock's old name these renders give the previous hashes); then the owner's consent
+ * decision of 2026-10-25: «قبول الكل» the primary button, the banner's hidden asking line and its tabindex — every live
+ * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': '1ffb02e2ad103dde',
+  'page-0-ar': 'bed33c3646d72a27',
   'preview-0-ar': 'c5adf2604de8554b',
-  'page-0-en': 'ff4016443768446c',
+  'page-0-en': 'ffc7f8e6536fcfce',
   'preview-0-en': '7913cd5b6c143ca8',
-  'page-1-ar': '65064a95cf0b79c1',
+  'page-1-ar': '0429d4cb058733ea',
   'preview-1-ar': '5da988ae0742aa31',
-  'page-1-en': '65c7ed3ae8d02bb9',
+  'page-1-en': 'aae9f94ebce31a85',
   'preview-1-en': 'df0f8a57aaa0ce09',
-  'page-2-ar': 'e5073a28a97e2f05',
+  'page-2-ar': '7e8f5109c40586ec',
   'preview-2-ar': '62e0d299eaa34299',
-  'page-2-en': '470f9195aa917841',
+  'page-2-en': '18a36cfe8310fd50',
   'preview-2-en': '5f49b94c4f29cf0e',
-  'view-blog-index-ar': 'ad8709376c6268d3',
-  'view-blog-index-en': 'b778eaf7f2e1752a',
-  'view-blog-tag-ar': 'd1ade2b741d3445a',
-  'view-blog-tag-en': '376bfc687ff7b1c8',
-  'view-blog-post-ar': 'fa74faacc378424a',
-  'view-blog-post-en': 'c903dcbd8568142d',
-  'view-help-hub-ar': 'aadd3d075dde9e47',
-  'view-help-hub-en': 'edc59546af785b7a',
-  'view-help-category-ar': 'd3d84e4bf854829f',
-  'view-help-category-en': 'a903536ea1d57ce9',
-  'view-help-article-ar': '6da09579f0c3c7f4',
-  'view-help-article-en': '454a057c406fb49b',
-  'view-help-search-ar': '7814cb3675ca02c0',
-  'view-help-search-en': '941f9155db8886dd',
+  'view-blog-index-ar': '5ef03ae2da6c974b',
+  'view-blog-index-en': '34ced13b92b7bfa2',
+  'view-blog-tag-ar': '867c948cdb00d46c',
+  'view-blog-tag-en': '4a5024a4eb353248',
+  'view-blog-post-ar': '9beda06c66fb5d22',
+  'view-blog-post-en': 'b691f954c37e54ca',
+  'view-help-hub-ar': '4f3b552e97dcaf3f',
+  'view-help-hub-en': '51dc25bef8c49f6a',
+  'view-help-category-ar': '2bc65eb769e1aa51',
+  'view-help-category-en': '6a67cd7227330bb0',
+  'view-help-article-ar': 'dad23b53645fb159',
+  'view-help-article-en': '9d0c6069598e425d',
+  'view-help-search-ar': '8ae9a094a7ad33a2',
+  'view-help-search-en': 'abc5c648ffdbdce8',
   // Phase 7 (P7-A): /signin no longer links the platform team's sign-in (the console moved to its own host)
-  'view-signin-ar': '13e20caf7aeb7528',
-  'view-signin-en': '5cde929ff06c8dbd',
-  'view-signin-find-ar': '9701833ee270cacb',
-  'view-signin-find-en': '1fef46c6ff2c7335',
-  'view-not-found-ar': '7b8260f127a917c4',
-  'view-not-found-en': '79277d887e8d0819',
-  'view-error-ar': '159df072fdbbd3b9',
-  'view-error-en': 'e92b5994caa842af',
+  'view-signin-ar': '7b656b9a2bd16b21',
+  'view-signin-en': 'c32c7d76dc4ec11b',
+  'view-signin-find-ar': 'de448dc3330623c1',
+  'view-signin-find-en': '8e3e8964530484b5',
+  'view-not-found-ar': '8a79697f4de9cb8b',
+  'view-not-found-en': '57f43663bbb98dd6',
+  'view-error-ar': 'ff12bc5af773727f',
+  'view-error-en': '9a588acec67444b2',
 };
 
 describe('the platform marketing renders are byte-identical to the base of S2', () => {

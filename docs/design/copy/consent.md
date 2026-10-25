@@ -1,8 +1,9 @@
 # Cookie consent (banner, settings dialog, footer link)
 
-`docs/SAAS-DESIGN.md` §1.6, `docs/PHASE7-PLAN.md` §B.5. Editable in `cms_globals.consent_texts`. Three buttons of **equal
-weight** (same size and style; none is red). Stored in `ecms_consent=v<ver>.<a><m>.<ts>` for 180 days; withdrawn from
-the footer link. No analytics or marketing event is sent, and no vendor script loads, before consent.
+`docs/SAAS-DESIGN.md` §1.6, `docs/PHASE7-PLAN.md` §B.5. Editable in `cms_globals.consent_texts`. Three buttons of the
+**same size**, all visible; since 2026-10-25 (the owner's decision) «قبول الكل» is the primary (filled in ink; none is
+red) and the other two are secondary; nothing is pre-ticked. Stored in `ecms_consent=v<ver>.<a><m>.<ts>` for 180 days;
+withdrawn from the footer link. No analytics or marketing event is sent, and no vendor script loads, before consent.
 
 **Version 2 (Phase 7; published 2026-10-22 at R5, approved by the lawyer).** The texts name every vendor: Google
 Analytics (analytics), Google Ads, Meta (Facebook / Instagram) and TikTok (marketing). After consent, on the marketing
@@ -25,6 +26,14 @@ for the published version (`ecms_consent=v1.…` no longer counts). This deck is
 | reject | رفض الكل | Reject all |
 | customize | تخصيص | Customize |
 | region (aria) | موافقة ملفات تعريف الارتباط | Cookie consent |
+
+### Asking before signup (2026-10-25; a UI prompt in site-kit's chrome texts, not part of the approved texts)
+
+Shown above the banner's title while site.js holds a `/signup` link for a visitor who has not answered.
+
+| Key | AR | EN |
+|---|---|---|
+| consentAsk | قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط. | Before you continue to sign up, choose your cookie settings. |
 
 ## Settings dialog
 
