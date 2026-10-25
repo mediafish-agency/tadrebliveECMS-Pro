@@ -77,6 +77,10 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
   suggestion in a new ad set «M-L1_eg_lookalike_signups» (Advantage+ audience stays on), same settings, the best 4–6
   ads by cost per `done` signup. Publish it.
 - The whole campaign's spend stays within its lifetime budget, so new ad sets never add spend; they only split it.
+- **Attribution:** the main ad set counts 7-day clicks only (`attribution_setting` 7d_click; Meta does not let a
+  published ad set change it). Ads Manager therefore credits fewer signups than happen. On 2026-10-25 the database had
+  5 centers, Meta received 4 (consented), and Ads Manager credited 2. For every new ad set, omit `attribution_spec` so
+  it gets Meta's default: 7-day click or 1-day view.
 
 ## The daily check (job «7 10 * * *», 10:07 Cairo; the server's clock is Africa/Cairo)
 
