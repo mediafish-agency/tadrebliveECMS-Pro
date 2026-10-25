@@ -53,13 +53,14 @@ interface FactsRow {
 const date = (v: Date | string | null): Date | null => (v === null ? null : v instanceof Date ? v : new Date(v));
 
 /**
- * The counts and the first timestamps of a center, in one read-only transaction. The first attendance is the earliest
+ * The counts and the first timestamps of a center, in one READ ONLY transaction (set first: it never writes there). The first attendance is the earliest
  * moment attendance was recorded: a sheet saved (class_sessions.attendance_taken_at), a mark written or a check-in
  * (attendance.updated_at / check_in_at) — each is at or after the first mark, so the earliest of them is the closest the
  * data keeps (and the stored value never moves later).
  */
 export async function readActivity(db: TenantConn): Promise<ActivityFacts> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql.raw('set transaction read only'));
     await tx.execute(sql.raw(`set local statement_timeout = ${ACTIVITY_STATEMENT_TIMEOUT_MS}`));
     const r = await tx.execute(sql`
       select
