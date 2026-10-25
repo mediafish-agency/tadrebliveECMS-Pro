@@ -345,7 +345,15 @@ Contract tests:
 ### 1.6 Analytics, consent and CSP
 
 - **Consent banner** (in `site.js`; texts editable and bilingual):
-  - three buttons of equal weight: «قبول الكل», «رفض الكل», «تخصيص»;
+  - three buttons: «قبول الكل», «رفض الكل», «تخصيص». **Owner's decision, 2026-10-25:** «قبول الكل» is the primary
+    button (filled; ink, not the signal red); «رفض الكل» and «تخصيص» stay secondary. All three keep the same size and
+    stay fully visible, rejecting stays one click, and nothing is pre-ticked. Consent is never on by default (the owner
+    rejected that after legal advice);
+  - **asking before signup:** a visitor with no answer for the current version who follows a same-origin `/signup` link
+    (any language prefix or query) on the platform host is held on the page; the banner shows the line «قبل المتابعة إلى
+    التسجيل، اختر إعدادات ملفات تعريف الارتباط.» and takes the focus. Any choice (accept, reject, or save in the dialog)
+    is stored as usual and then follows the link with the session's tags; closing the dialog without saving returns to
+    the banner. Without JS the link works as before. The line is a UI prompt (site-kit chrome), not a consent text;
   - categories: necessary, analytics, marketing;
   - stored in the cookie `ecms_consent=v<ver>.<a><m>.<ts>` for 180 days;
   - withdrawn through the footer link «إعدادات ملفات تعريف الارتباط».

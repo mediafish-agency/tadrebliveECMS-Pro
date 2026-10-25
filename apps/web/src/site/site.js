@@ -8,8 +8,9 @@
  * (the copy-deck texts it shows) and `#ecms-site-api` (the endpoints).
  *
  * Every page works without it (radios for tabs and the period toggle, <details> menus and FAQ, plain form posts). It adds:
- *  - the consent banner «قبول الكل / رفض الكل / تخصيص» (equal weight) and its dialog, the `ecms_consent` cookie (180 days),
- *    re-opened from the footer link «إعدادات ملفات تعريف الارتباط»;
+ *  - the consent banner «قبول الكل / رفض الكل / تخصيص» (accept the primary, all three the same size; owner, 2026-10-25)
+ *    and its dialog, the `ecms_consent` cookie (180 days), re-opened from the footer link «إعدادات ملفات تعريف الارتباط»;
+ *    a visitor who has not answered and follows a /signup link is asked first: the banner asks, any choice follows the link;
  *  - `_ecms_cid` only with analytics consent (deleted when withdrawn), `_fbp` / `_fbc` only with marketing consent;
  *  - first-party analytics: `page_view` / `view_content` / `contact` (a wa.me click) to /api/public/collect, only after
  *    consent, each with its event id (`pv|vc|ct.<16 hex>`); the server sends `generate_lead` itself and answers its id;
@@ -169,6 +170,9 @@
   const dialog = /** @type {HTMLDialogElement | null} */ (d.querySelector('[data-consent-dialog]'));
   /** @type {HTMLElement | null} */
   let dialogOpener = null;
+  const askLine = /** @type {HTMLElement | null} */ (banner && banner.querySelector('[data-consent-ask]'));
+  /** the /signup link held until the visitor answers (the banner asks first; any choice then follows it) @type {string | null} */
+  let heldSignup = null;
 
   /** Keep the first touch (`ecms_ft`) once analytics is accepted: this session's landing, if none is kept yet. */
   function keepFirstTouch() {
@@ -211,6 +215,23 @@
     }
     tagsConsent();
     pageView();
+    // the signup the banner asked for: followed now, its cookie carrying this choice (the beacons above are already queued)
+    if (heldSignup) {
+      const href = heldSignup;
+      heldSignup = null;
+      location.assign(href);
+    }
+  }
+
+  /** The banner asks before the signup: shown in its asking state, focused, its line announced. @param {string} href */
+  function askFirst(href) {
+    if (!banner) return;
+    heldSignup = href;
+    banner.hidden = false;
+    banner.classList.add('is-asking');
+    if (askLine) askLine.hidden = false;
+    banner.focus({ preventScroll: true });
+    announce(askLine ? askLine.textContent || '' : '');
   }
 
   function openDialog() {
@@ -222,7 +243,13 @@
     }
     dialog.showModal();
   }
-  if (dialog) dialog.addEventListener('close', () => { if (dialogOpener && d.contains(dialogOpener)) dialogOpener.focus(); });
+  if (dialog) {
+    dialog.addEventListener('close', () => {
+      // closed without saving while the banner asks: back to the banner, the signup still held (never followed silently)
+      const back = heldSignup && banner && !banner.hidden && !(dialogOpener && banner.contains(dialogOpener)) ? banner : dialogOpener;
+      if (back && d.contains(back)) back.focus();
+    });
+  }
 
   d.addEventListener('click', (e) => {
     const target = /** @type {Element} */ (e.target);
@@ -497,6 +524,20 @@
     for (const [param, key] of UTM) if (tags[key] && !url.searchParams.has(param)) url.searchParams.set(param, tags[key]);
     a.setAttribute('href', url.pathname + url.search + url.hash);
   }, true);
+
+  // the signup asks first (owner, 2026-10-25; docs/SAAS-DESIGN.md §1.6): a visitor with no answer for this version who
+  // follows a same-origin /signup link (/en/signup, any query) stays here while the banner asks; any choice then follows
+  // the link as the listener above wrote it (the session's tags). Without JS the link just works. Only on the platform
+  // host's pages with the banner (never the preview or a center host); a click for a new tab or window is left alone
+  if (banner && !cfg.preview && cfg.hostKind === 'platform') {
+    d.addEventListener('click', (e) => {
+      if (consent || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = /** @type {Element} */ (e.target).closest && /** @type {HTMLAnchorElement | null} */ (/** @type {Element} */ (e.target).closest('a[href]'));
+      if (!a || a.origin !== location.origin || !/^\/(?:en\/)?signup(?:\/|$)/.test(a.pathname) || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      e.preventDefault();
+      askFirst(a.href);
+    });
+  }
 
   /* ---------------------------------------------------------------- Core Web Vitals (a sample, no identifier) */
 

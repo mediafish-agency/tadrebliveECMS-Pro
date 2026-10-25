@@ -151,8 +151,12 @@ renderer resolves those paths when it writes them out, through `mediaBase` — a
   options: `html: false`, linkify with `fuzzyLink: false` — only `https://` URLs, never a bare `www.` or host —,
   `validateLink` = `isSafeHref`, images `isAllowedImageSrc`, no typographer); swapping in markdown-it changes that file
   only. JSON data blocks (config, texts, JSON-LD) escape `<`, `>`, `&`, U+2028 / U+2029, so no `</script>` can end them.
-- **Consent** (site.js): «قبول الكل / رفض الكل / تخصيص», equal weight; `ecms_consent=v<ver>.<a><m>.<ts>`, 180 days;
+- **Consent** (site.js): «قبول الكل / رفض الكل / تخصيص», accept the primary and all three the same size (owner,
+  2026-10-25; SAAS-DESIGN §1.6); `ecms_consent=v<ver>.<a><m>.<ts>`, 180 days;
   bumping `consent_texts.version` asks again; the footer link «إعدادات ملفات تعريف الارتباط» reopens the dialog.
+  A visitor with no answer for this version who follows a same-origin `/signup` link is asked first: the link is held,
+  the banner shows its asking line «قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط.» and takes the focus,
+  and any choice follows the link (with the session's tags); without JS the link just works.
   `_ecms_cid` (random, 180 days) only with analytics consent; `_fbp` / `_fbc` (from `fbclid`) only with marketing
   consent; all three deleted on withdrawal. `page_view` / `generate_lead` go to `/api/public/collect` only after
   analytics consent and only when the platform has analytics configured (`collect` in the config); the landing utm and
