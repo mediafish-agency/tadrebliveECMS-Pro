@@ -2210,3 +2210,58 @@ the signal for a CPU-optimized droplet running the same release (§5.8 «Moving 
   video-core's API on :3462 with the fake bucket on :3562 / CDN :3662, a 2-minute 1080p sample uploaded by the owner,
   the worker under the unit's limits with `systemd-run --user`, then test/e2e/verify.mjs: the manifest, the sealed keys,
   every object, every rendition decrypted from the CDN and read by ffprobe). Specs: `npx vitest run --config apps/transcode/vitest.config.ts`.
+
+## 17. Sales: the new-trial alert and the centers' activation
+
+Two owner decisions (2026-10-24; docs/CONTRACTS.md «Sales — the new-trial alert and activation tracking»). Both ship OFF
+or read-only: the release changes nothing anyone sees until the owner switches the alert on.
+- **The new-trial alert:** when a self-serve signup creates a center (its signup reaches `done`), ONE WhatsApp-or-SMS
+  message to the sales phone through mediafish (template `sales_new_trial`): the center and its governorate, the owner's
+  name and mobile, the plan, the campaign source — so sales can call within 24 h. Console «إعدادات المنصة» › «التسجيل
+  الذاتي» › «تنبيه المبيعات»: the switch «تنبيه المبيعات بكل مركز جديد» (off) and «رقم محمول المبيعات» (prefilled
+  01125353363). Owner only.
+- **Activation:** every hour (job `tenant-activity` in /admin/health) the API reads each ACTIVE center's own database —
+  counts and first dates only — into `tenant_activity` (platform migration 0019, expand-only). A center is «بدأ العمل
+  خلال 3 أيام» when its first attendance came within 72 h of its creation. Shown in the centers list (columns «النشاط»
+  and «بدء العمل», with filters), on the center's page (card «النشاط») and on the dashboard (under «مسار التسجيل»); the
+  media buyer's funnel counts `activated` and `with_students` per ad.
+
+### 17.1 The owner's runbook, in order
+
+1. **Deploy** this release as usual (`scripts/deploy.sh`; `migrate` applies platform 0019: one new table, NOWAIT on
+   `tenants`, no data change). The first activity read runs 30 s after the API starts, then hourly.
+2. **Upgrade mediafish's OTP module** on https://api.tadreb.live (the live Odoo, with the owner; §13's care: back up
+   the database and the filestore first): `-u mf_ecms_billing_otp` alone (19.0.1.6.0: no schema change; the api and
+   cart modules are unchanged), then restart every worker. Check «ECMS Pro › Configuration › Notification Templates»:
+   `sales_new_trial` «المبيعات — مركز جديد في الفترة التجريبية» is there (an install or upgrade never changes an
+   existing template). A WhatsApp utility template may be attached to it later (mediafish `doc/API.md`); until then the
+   alert goes by SMS.
+3. **Switch the alert on** in the console (§17 above), check the phone, «حفظ».
+4. **The first alert arrives with the next signup** that reaches `done` (instant, or an assisted one once approved). No
+   test message is sent at switch-on.
+
+Order matters: switched on BEFORE step 2, the first alert fails `template_not_found` and the next ones are not even
+queued for a day (queueNotification's rule for a template mediafish said it lacks).
+
+### 17.2 When an alert did not arrive
+
+- The setting: on, with a phone (`GET /api/platform/settings/sales`).
+- The op: `select state, last_error, attempts, updated_at from billing_ops where kind = 'send_notification' and
+  subject_ref = '<tenantId>.sales_new_trial'` (read-only). No row: the switch was off at that moment, mediafish was not
+  ready (no healthy ping with the OTP bridge), or the template had failed within the last day; the API logs
+  `sales alert queued` (info) or `sales alert not queued` with the reason (debug) for the signup. `failed` with
+  `template_not_found`: step 2. A finished op loses its phone and params after 30 days (billing retention).
+- mediafish: «ECMS Pro › OTP Deliveries» (kind notification, the masked phone, the channel and the reason).
+- One alert per center, ever (dedupe `<tenantId>.sales_new_trial`): a retried signup or a repeated provisioning callback
+  never sends a second one.
+
+### 17.3 Activation: reading it, and when a center is not read
+
+- `tenant-activity` failed in /admin/health = some centers could not be read this hour (`activity not read for N of M
+  centers`; the log line `center activity not read` names each one): a center's database down or a read held past the
+  5 s statement timeout. The others are read; the failing one keeps its last row and is tried the next hour.
+- A suspended, archived or failed center is never read: its last row stays (without one, its card says it was not read yet).
+- First dates never move later: a student deleted or a sheet saved again keeps the earliest moment ever seen.
+- Rollback: the previous release ignores `tenant_activity`; the table stays (expand-only).
+- **The media buyer's funnel** (`scripts/campaign/media-buyer/funnel.mjs`) reads `tenant_activity`: install the new script
+  on the server only after this release's migration ran (the lead does it after the deploy).

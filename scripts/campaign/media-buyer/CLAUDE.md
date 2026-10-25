@@ -53,6 +53,8 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
   landing_page_view, omni_complete_registration, ctr, cpm (date_preset maximum and last_3d); the campaign —
   lifetime_budget, amount_spent, budget_remaining; the ad set — learning_stage_info.
 - Cost per signup = Meta spend ÷ `done` (overall and per ad).
+- **Quality: `activated`** (the new center took attendance within 72 h of its creation; `with_students`: it added
+  students). Cost per activated center = spend ÷ `activated` is the best quality signal: prefer the ads with the lowest.
 
 ## Rules (your judgement inside them; write down the reason for every change)
 

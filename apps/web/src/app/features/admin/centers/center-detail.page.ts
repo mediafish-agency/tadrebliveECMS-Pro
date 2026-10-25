@@ -22,6 +22,7 @@ import { ProvisionChecklist } from '../../../shared/ui/provision-checklist';
 import { PlatformAccess } from '../platform-access';
 import { SubscriptionPanel } from './subscription-panel';
 import { LimitsPanel } from '../limits/limits-panel';
+import { ActivityPanel } from './activity-panel';
 import { LabelFor } from '../../../engine/form/label-for';
 
 const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
@@ -43,7 +44,7 @@ const ACTIONS: readonly ActionDef[] = [
 
 /**
  * OWNER: W1. Platform: one center (status, actions suspend/activate/retry/migrate, «اشتراك المركز» panel, domains,
- * provisioning log). Rendered for /centers/:id AND as FORM_OVERRIDES.tenant for /m/tenant/:id. recordId 'new' →
+ * provisioning log, and — sales.ts — its «النشاط» card: did it start using ECMS Pro in its first days). Rendered for /centers/:id AND as FORM_OVERRIDES.tenant for /m/tenant/:id. recordId 'new' →
  * redirect to /centers/new. The actions need `tenant:provision`, editing the names `tenant:update` (platform-perms.ts).
  */
 @Component({
@@ -51,7 +52,7 @@ const ACTIONS: readonly ActionDef[] = [
   imports: [
     ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield,
     TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
-    SubscriptionPanel, LimitsPanel,
+    SubscriptionPanel, LimitsPanel, ActivityPanel,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',

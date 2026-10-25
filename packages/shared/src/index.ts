@@ -36,6 +36,7 @@ export * from './whatsapp-schemas.js';
 export * from './whatsapp-notices.js';
 export * from './chat.js';
 export * from './tracking.js';
+export * from './sales.js';
 export * from './limits.js';
 export * from './learning-notices.js';
 export * from './learning/index.js';

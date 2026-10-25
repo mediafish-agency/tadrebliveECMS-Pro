@@ -73,6 +73,24 @@
           </ol>
           <p class="caption">{{ 'platform.dashboard.funnel.note' | transloco }}</p>
         }
+        @if (activation(); as a) {
+          <div class="activation" [attr.data-testid]="TID.activation">
+            @if (a.centers) {
+              <div class="act-head">
+                <span class="act-title">{{ 'platform.dashboard.activation.title' | transloco }}</span>
+                <span class="bar-value">
+                  <strong>{{ 'platform.dashboard.activation.value' | transloco: { activated: (a.activated | num), centers: (a.centers | num) } }}</strong>
+                  @if (a.rate !== null) { <small>{{ a.rate | num: 1 : 'percent' }}</small> }
+                </span>
+              </div>
+              <span class="act-track" aria-hidden="true"><span class="bar" [style.inline-size.%]="a.pct"></span></span>
+              <p class="caption">{{ 'platform.dashboard.activation.caption' | transloco: { days: a.days } }}</p>
+            } @else {
+              <p class="caption">{{ 'platform.dashboard.activation.empty' | transloco }}</p>
+            }
+            @if (a.waiting) { <p class="caption">{{ 'platform.dashboard.activation.waiting' | transloco: { n: (a.waiting | num) } }}</p> }
+          </div>
+        }
       </section>
       }
     </div>

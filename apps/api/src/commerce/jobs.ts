@@ -7,12 +7,15 @@
  *  - signup sweep           every 15 min (SignupService.sweep: provisioning follow-up, expiry, abandoned leads)
  *  - Web Vitals flush       every 5 min, and at shutdown (RumService)
  *  - metrics rollup         every hour (MetricsService)
+ *  - tenant activity        every hour: each active center's counts and first dates (platform/activity/center-activity.ts;
+ *                           sales.ts — a center that cannot be read is logged and the others go on)
  *  - retention purge        once per Cairo day, checked hourly (RetentionService)
  * A failed run is logged and retried at the next interval. Each run is reported to /admin/health (platform/job-status.ts).
  */
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
 import { loggableError } from '../core/http/all-exceptions.filter.js';
+import { refreshAllActivity } from '../platform/activity/center-activity.js';
 import { declareJob, recordJobRun } from '../platform/job-status.js';
 import { RumService } from './analytics/rum.js';
 import { LifecycleKicks } from './lifecycle/kicks.js';
@@ -48,6 +51,10 @@ export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
     this.every('signup-sweep', 15 * MIN, () => this.signups.sweep());
     this.every('web-vitals', 5 * MIN, () => this.rum.flush());
     this.every('metrics', 60 * MIN, () => this.metrics.rollup());
+    this.every('tenant-activity', 60 * MIN, async () => {
+      const r = await refreshAllActivity();
+      if (r.failed) throw new Error(`activity not read for ${r.failed} of ${r.checked} centers`);
+    });
     this.every('retention', 60 * MIN, async () => {
       const today = cairoToday();
       if (this.retentionDay === today) return;
