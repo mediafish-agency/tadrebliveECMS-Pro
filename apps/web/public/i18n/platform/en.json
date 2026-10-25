@@ -330,6 +330,13 @@
       "paying": "Paid",
       "empty": "No leads or signups in this period",
       "note": "The source comes from the visit link's campaign tags (utm) and click ids. «Centers created» and «Paid» count those signups."
+    },
+    "activation": {
+      "title": "Started within 3 days",
+      "value": "{{activated}} of {{centers}}",
+      "caption": "Of the centers created in the last {{days}} days whose first 72 hours are over: those that took their first attendance within them.",
+      "waiting": "Centers in their first days: {{n}}",
+      "empty": "No center past its first 3 days in this period"
     }
   },
   "subscription": {
@@ -681,7 +688,7 @@
       "apps": "Apps"
     },
     "hints": {
-      "signup": "Signup mode and caps",
+      "signup": "Signup mode and caps, the sales alert",
       "lifecycle": "Periods and grace",
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
@@ -1076,6 +1083,20 @@
         "minAboveSoft": "The minimum is above the update suggestion.",
         "softAboveLatest": "The update suggestion is above the latest version.",
         "tooLong": "The text is longer than 500 characters."
+      }
+    },
+    "salesAlert": {
+      "title": "Sales alert",
+      "hint": "A message to sales about every new self-serve center",
+      "enabled": "Alert sales about every new center",
+      "on": "When a self-serve signup creates a center, the sales phone gets one WhatsApp or SMS message: the center and its governorate, the owner's name and mobile, the plan and the signup's source, to call the owner within 24 hours.",
+      "off": "Off: no message is sent.",
+      "phone": "Sales mobile",
+      "phoneHint": "An Egyptian mobile (01xxxxxxxxx) or an international number starting with +.",
+      "mediafish": "Sent through mediafish; the notification template “sales_new_trial” must be installed there.",
+      "errors": {
+        "required": "Enter the mobile to turn the alert on",
+        "invalid": "The mobile number is not valid"
       }
     }
   },
@@ -1772,5 +1793,28 @@
       "learning": "Learning",
       "video": "Protected video"
     }
+  },
+  "activity": {
+    "title": "Activity",
+    "hint": "From the center's database, updated every hour",
+    "cell": "Students: {{students}} · Groups: {{groups}} · Attendance: {{sessions}}",
+    "counts": {
+      "students": "Students",
+      "groups": "Groups",
+      "sessionsTaken": "Sessions with attendance",
+      "attendanceMarks": "Attendance marks",
+      "payments": "Payments"
+    },
+    "firstsTitle": "First time",
+    "firsts": {
+      "firstStudentAt": "First student",
+      "firstGroupAt": "First group",
+      "firstAttendanceAt": "First attendance",
+      "firstPaymentAt": "First payment"
+    },
+    "notYet": "Not yet",
+    "window": "A center has started when it takes its first attendance within {{hours}} hours of its creation.",
+    "computedAt": "Updated {{at}}",
+    "notComputed": "This center has not been read yet. Active centers are read every hour."
   }
 }

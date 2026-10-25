@@ -262,6 +262,8 @@ export const API = {
     tenantStatus: (id: number) => `/api/platform/tenants/${id}/status`,
     tenantAction: (id: number, action: 'suspend' | 'activate' | 'retry' | 'migrate') => `/api/platform/tenants/${id}/${action}`,
     tenantDomains: (id: number) => `/api/platform/tenants/${id}/domains`,
+    /** GET TenantActivityDto (sales.ts; `tenant:read`): the center's «النشاط» card */
+    tenantActivity: (id: number) => `/api/platform/tenants/${id}/activity`,
     verifyDomain: (domainId: number) => `/api/platform/domains/${domainId}/verify`,
     domain: (domainId: number) => `/api/platform/domains/${domainId}`,
     /*

@@ -1,12 +1,12 @@
 /**
- * Pure figures of the /admin dashboard (no Angular): KPI meta and trends, the 90-day series, the signup funnel, the
- * Web Vitals ratings and the fallback built from engine read_group answers while GET API.platform.dashboard is not
+ * Pure figures of the /admin dashboard (no Angular): KPI meta and trends, the 90-day series, the signup funnel and the
+ * activation under it, the Web Vitals ratings and the fallback built from engine read_group answers while GET API.platform.dashboard is not
  * served yet. Unit-tested in dashboard-figures.spec.ts.
  */
 import {
   LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, SAAS_BILLING_OP_KINDS, SAAS_ORDER_NUMBER_RE, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_RECONCILE_MISMATCHES,
   type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformDashboardDto, type PlatformFunnelStep,
-  type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
+  type PlatformActivationSummary, type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
 } from '@ecms/shared';
 import type { DisplayText } from '../../../engine/display/display-text';
 import { encodeJson } from '../../../engine/domain/url-state';
@@ -172,6 +172,23 @@ export function funnelRows(funnel: PlatformDashboardDto['funnel'] | null | undef
       fromPrevious: prev ? Math.round((c.count / prev) * 1000) / 10 : null,
     };
   });
+}
+
+/* ------------------------------------------------------------------ activation (sales.ts) */
+
+export interface ActivationFigure extends PlatformActivationSummary {
+  /** the bar's length (0–100) */
+  pct: number;
+}
+
+/**
+ * «بدء العمل خلال 3 أيام» under the funnel: the centers created in the last 30 days whose 72 hours are over and how
+ * many took their first attendance within them; null when the API sends none (an older API, or a role that does not
+ * read the centers).
+ */
+export function activationFigure(a: PlatformActivationSummary | null | undefined): ActivationFigure | null {
+  if (!a) return null;
+  return { ...a, pct: a.rate === null ? 0 : Math.min(100, Math.max(a.rate > 0 ? 1 : 0, a.rate)) };
 }
 
 /* ------------------------------------------------------------------ leads by status */

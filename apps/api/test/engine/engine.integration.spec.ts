@@ -237,7 +237,7 @@ describe(`generic engine on ecms_t_${DB_NAME}`, () => {
 
   it('works on the platform host with the platform registry', async (t) => {
     need(t);
-    const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: 'ecms_platform', max: 1 });
+    const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: process.env['PLATFORM_DB'] ?? 'ecms_platform', max: 1 });
     try {
       const admin: AuthUser = { ...testOwner, kind: 'platform', roles: [], perms: new Set() };
       const ctx = {

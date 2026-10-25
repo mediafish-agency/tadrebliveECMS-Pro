@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { DEFAULT_LIFECYCLE, ENFORCEMENT_MODES, OTP_CHANNELS, SIGNUP_LIMITS, SIGNUP_MODES } from './commerce.js';
 import { SAAS_BILLING_MODES } from './saas-orders.js';
 import { MOBILE_PLATFORMS, SEMVER_RE, compareSemver, isStoreUrl, type AppReleaseSetting, type AppsPlatformSetting, type MobilePlatform } from './mobile.js';
+import { SALES_ALERT_DEFAULT_PHONE, isSalesPhone } from './sales.js';
 
 const lText = (max: number) => z.object({ ar: z.string().max(max), en: z.string().max(max) });
 const days = (max: number) => z.number().int().min(0).max(max);
@@ -184,6 +185,19 @@ export const AppReleaseSettingsSchema = z.object({
 /** The app platforms the release setting covers (one entry each). */
 export const APP_RELEASE_PLATFORMS = MOBILE_PLATFORMS;
 
+/**
+ * «تنبيه المبيعات» (sales.ts; owner decision 2026-10-24): `trialAlert` — when a self-serve signup reaches `done`, ONE
+ * WhatsApp-or-SMS message through mediafish (template `sales_new_trial`) to `phone`, so sales can call the new center
+ * within 24 h. Off by default. The phone is E.164 (an Egyptian one a mobile: isSalesPhone); switching the alert on needs
+ * one. Edited with «التسجيل الذاتي» in the console. No platform migration: a missing row reads as the default.
+ */
+export const SalesSettingsSchema = z.object({
+  trialAlert: z.object({
+    enabled: z.boolean(),
+    phone: z.string().max(16).refine(isSalesPhone, { message: 'sales_phone' }).nullable(),
+  }).refine((a) => !a.enabled || a.phone !== null, { message: 'sales_phone_required', path: ['phone'] }),
+});
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -200,6 +214,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   learning: LearningPlatformSettingsSchema,
   apps: AppsSettingsSchema,
   app_release: AppReleaseSettingsSchema,
+  sales: SalesSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -251,6 +266,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     ios: { latest: null, min: null, soft: null, storeUrl: null },
     notes: null,
   },
+  sales: { trialAlert: { enabled: false, phone: SALES_ALERT_DEFAULT_PHONE } },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */

@@ -450,6 +450,10 @@ export const TID = {
     /* Phase 2 (A4): two-step verification of the signed-in staff member */
     totpSetup: 'admin-totp-setup', totpCode: 'admin-totp-code', totpConfirm: 'admin-totp-confirm', totpRecovery: 'admin-totp-recovery',
     totpDisable: 'admin-totp-disable',
+    /* sales (sales.ts): «تنبيه المبيعات» in «التسجيل الذاتي», a center's «النشاط» card, the dashboard's activation */
+    salesAlert: 'admin-sales-alert', salesAlertSave: 'admin-sales-alert-save', salesAlertEnabled: 'admin-sales-alert-enabled',
+    salesAlertPhone: 'admin-sales-alert-phone', activityPanel: 'admin-activity-panel', activityRow: (key: string) => `admin-activity-${key}`,
+    activation: 'admin-activation',
   },
   /** the CMS editor (W2): outline, preview, inspector, top bar, media library */
   cms: {

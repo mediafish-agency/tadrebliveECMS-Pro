@@ -8861,3 +8861,130 @@ Three small fixes, each with a spec that failed on production's code first. **No
   `ecms_platform_q1e2e`, dropped after): `subscription-plans` 9 / 9 (D included), `portal` 9 / 9, `portal-admin` 8 / 9
   (B3, the site header's portal link, needs the front door's site renderer — not on `ng serve`), `portal-learn-video-api`
   6 / 6 (the fake learning bucket; test 5 the device limit). Production `ng build`: initial 1.01 MB / 247.33 kB.
+
+## Sales — the new-trial alert and activation tracking (`sales-activation`, from origin/main bda24a9c; worktree `~/ecms-wt/s-sales`)
+
+Two owner decisions (2026-10-24), one release. Ports 3478 / 4478; throw-away DBs only (`ecms_platform_t_*`,
+`ecms_platform_m0019_*`, `ecms_t_act*`, dropped by the specs). mediafish: branch `ecms-sales-alert` (worktree
+`/home/mohamed/odoo-wt/mf-sales-alert`), module `mf_ecms_billing_otp` **19.0.1.6.0**. Owner runbook: docs/OPS.md §17.
+
+### Shared (`@ecms/shared`)
+- **`sales.ts`** (new): `SALES_NEW_TRIAL_TEMPLATE` = `sales_new_trial`, `SALES_NEW_TRIAL_PARAMS` (`center`,
+  `owner_name`, `owner_phone`, `governorate`, `plan`, `source`), `SALES_ALERT_DEFAULT_PHONE` (`+201125353363`),
+  `SALES_PHONE_RE` / `isSalesPhone()` (E.164; an Egyptian number must be a mobile 010/011/012/015);
+  `ACTIVATION_WINDOW_HOURS` = 72, `TenantActivityMetrics` {students, groups, sessionsTaken, attendanceMarks, payments},
+  `TENANT_ACTIVITY_METRICS`, `TENANT_ACTIVATION_STATES` (`activated` = first attendance ≤ created_at + 72 h, `late`,
+  `waiting` = none yet inside the window, `inactive` = none and the window over), `activationState(createdAt,
+  firstAttendanceAt, now)`, `TENANT_ACTIVATION_LABELS` («بدأ العمل خلال 3 أيام» / «بدأ العمل بعد 3 أيام» / «في أيامه
+  الأولى» / «لم يبدأ العمل بعد»), `TenantActivityDto`, `PlatformActivationSummary`.
+- **Platform setting `sales`** (`platform-settings.ts` `SalesSettingsSchema`; no migration — a missing row reads as the
+  default): `{ trialAlert: { enabled: boolean, phone: string | null } }`, default `{ enabled: false, phone:
+  '+201125353363' }`; the phone `isSalesPhone` (message `sales_phone`), switching on needs one (`sales_phone_required`,
+  path `trialAlert.phone`). Owner only (settings:platform) through GET|PUT `API.platform.settings('sales')`.
+- `API.platform.tenantActivity(id)` = GET `/api/platform/tenants/:id/activity` (`tenant:read`) → `TenantActivityDto`
+  (404 `tenant_not_found`). `PlatformDashboardDto.activation?: PlatformActivationSummary | null` (null without
+  `tenant:read`; optional on the wire).
+- Registry `tenant`, right after `nameAr` (a phone's card shows the first two list columns: the slug and the badge):
+  computed `activation` (selection `TENANT_ACTIVATION_OPTIONS`, coloured ok / info / muted / warn — a status signal,
+  `registry-colors.spec.ts` lists it —, `activationState` in SQL; filter, group-by, list, export) and `activity` (char,
+  list: «students · groups · sessionsTaken» from `tenant_activity`; both null before the first read); filters
+  `activated` and `not_started` (= `inactive`). `TID.admin.salesAlert*`, `activityPanel`, `activityRow(key)`,
+  `activation`.
+
+### Database: platform `0019_tenant_activity.sql` (+ schema `tenantActivity` + snapshot + journal)
+`tenant_activity` (tenant_id PK → tenants ON DELETE CASCADE, `metrics` jsonb NOT NULL — an object ≤ 1 KiB
+(`tenant_activity_metrics_chk`) —, `first_student_at`, `first_group_at`, `first_attendance_at`, `first_payment_at`,
+`computed_at` default now()). Expand-only; the NOWAIT preamble on `tenants` (the FK's SHARE ROW EXCLUSIVE); IF NOT EXISTS
+everywhere, the FK checked first; a guarded REVOKE from `ecms_site_ro` (also in `scripts/dev/site-ro-grants.sql`).
+Earlier migration specs leave it out (`migration-0014`'s LATER, `migration-0002`'s `sales` key).
+
+### API
+- **The alert** (`commerce/signup/sales-alert.ts`): `SignupService.markDone` (every path to `done`: the provisioning
+  callback, a status poll's reconcile, the sweep; instant and approved assisted signups) calls it AFTER the `done`
+  update, in a short platform transaction of its own, inside a try/catch: it never fails the signup (logged
+  `sales alert queued` info / `sales alert not queued` + reason debug / `sales alert failed` warn). Off, no phone, no
+  issuer (`InvoiceIssuerRef`, SaasBillingModule not loaded) or `queueNotification` false → nothing. Otherwise B1's
+  `queueNotification({ tenantId, phone, templateCode: 'sales_new_trial', lang: 'ar', params, dedupeKey:
+  '<tenantId>.sales_new_trial' })`: one `send_notification` op (WhatsApp first, then SMS; the worker's retries; the
+  params scrubbed 30 days after it finishes). Params: `center` (the center's Arabic name), `owner_name`,
+  `owner_phone` (local 01…), `governorate` (GOVERNORATES' Arabic label), `plan` (the signup's `?plan=` preference's
+  Arabic name, else the subscription plan's), `source` (`utm.source / utm.content`, the first touch without a utm, else
+  «مباشر»); an empty value becomes «—» (mediafish refuses a missing param).
+- **Activity** (`platform/activity/center-activity.ts`): `readActivity(db)` — one read-only transaction on the center's
+  own database, `statement_timeout` 5 s: COUNT students / groups / class_sessions with attendance_taken_at / attendance /
+  payments, MIN created_at of students / groups / payments, the first attendance = least(min class_sessions
+  .attendance_taken_at, min least(attendance.check_in_at, updated_at)); `storeActivity` upserts (metrics replaced, each
+  first_* `least(old, new)`); the center's open pool is borrowed, else a 1-connection pool closed after (owner-notify's
+  rule). `refreshAllActivity()`: active centers, one at a time, a failure logged and counted — CommerceJobs
+  `tenant-activity` every 60 min (30 s after boot; a partial failure marks the run failed in /admin/health);
+  `refreshTenantActivity()` also right after a center is provisioned (TenantsService.create's callbacks, after
+  onProvisioned). `tenantActivityDto()` for the card. DashboardService `activation`: centers (active / suspended)
+  created in the last 30 days whose 72 h are over → activated / rate; the younger ones `waiting`.
+
+### Web
+- «إعدادات المنصة» › «التسجيل الذاتي»: a second card «تنبيه المبيعات» (`settings/sales-alert.section.ts` +
+  `sales-alert.ts`): TuiSwitch «تنبيه المبيعات بكل مركز جديد», «رقم محمول المبيعات» (typed 01… or +…, saved E.164,
+  shown local), the mediafish hint; its own save (`TID.admin.salesAlertSave`).
+- Centers list (/m/tenant): the `activation` badge (status badge, the registry's options), then the `activity` column
+  through the display format `TENANT_FORMAT` (`centers/activity.model.ts`, registered in `features/display-formats.ts`):
+  «طلاب: 12 · مجموعات: 3 · حضور: 5» / "Students: 12 · Groups: 3 · Attendance: 5". Phones: the engine's card shows the
+  badge (its second line); the counts are on the center's card.
+- Center page: «النشاط» card (`centers/activity-panel.ts`, top of the second column): the badge, the five counts, the
+  four first dates («لم يحدث بعد»), the 72-hour rule, «آخر تحديث»; «not read yet» before the first read; hidden on an
+  older API.
+- Dashboard: «بدء العمل خلال 3 أيام» under «مسار التسجيل» (`dashboard-figures.ts activationFigure`): «4 من 10», the
+  rate, a thin bar, the caption, «مراكز في أيامها الأولى: n».
+- Texts: `platform.settings.salesAlert.*`, `platform.activity.*`, `platform.dashboard.activation.*` (AR + EN);
+  `platform.settings.hints.signup` mentions the alert.
+
+### mediafish (`mf_ecms_billing_otp` 19.0.1.6.0; branch `ecms-sales-alert`)
+`sales_new_trial` «المبيعات — مركز جديد في الفترة التجريبية» added to `DEFAULT_NOTIFICATION_TEMPLATES`: param_names =
+the six params; AR «مركز جديد على ECMS Pro: {{center}} ({{governorate}})، المالك {{owner_name}} {{owner_phone}}،
+{{plan}}، المصدر {{source}}.» (115 characters with sample params: two SMS segments), EN one GSM segment, no WhatsApp
+template. `migrations/19.0.1.6.0/post-migrate.py` creates it only when missing; `test_default_templates.py` extended
+(17 defaults, the 1.6.0 step, the exact texts). doc/API.md + README.
+
+### Media buyer
+`scripts/campaign/media-buyer/funnel.mjs`: `activated` and `with_students` in COUNTS (signups `done` whose
+`tenant_activity` says so; joined through `signups.tenant_id`), the note; `CLAUDE.md` «Measuring»: cost per activated
+center is the best quality signal. Spec `platform-admin/media-buyer-funnel.int` runs the script's own queries against
+the migrated schema.
+
+### Decisions / deviations from the brief
+- **A new platform setting `sales`**, not a field of `signup`: `signup` is a site key (each save bumps the marketing
+  site's epoch); the alert has its own card and its own save in the same «التسجيل الذاتي» tab.
+- **Badge words «بدأ العمل خلال 3 أيام»** (not «نشِط …»): the glossary keeps «نشط» for a center's status, which the same
+  list shows in the column next to it. Four states (activated / late / waiting / inactive), not only the activated one,
+  so sales can filter «لم يبدأ العمل بعد».
+- **The first attendance** is the earliest of a sheet save, a mark and a check-in (attendance rows have no created_at);
+  every first_* is sticky (`least`) once seen. For a center older than this release the first read derives it from
+  today's rows: a mark edited since may make it later than the true first one.
+- **Phones:** the engine's card shows the first two list columns, so the badge comes right after the name (desktop:
+  name, badge, counts); the counts are on the center's card.
+- **Dashboard:** a block under the signup funnel, not a KPI tile (the KPI rows are five tiles each by design); shown with
+  the funnel card (signup:read), the API sends it to every tenant:read role. The rate counts only centers whose 72 h are
+  over; the younger ones are shown apart.
+- **The alert is queued after the `done` update, in its own transaction** (not in the update's): it can never roll back
+  or delay the signup's state.
+- **Outside the brief, test-only:** `e2e/signup.spec.ts` expected the Phase 9-era trial plan `standard` (failed on
+  origin/main bda24a9c too — reproduced on its own stack); `engine.integration` read a hard-coded `ecms_platform` (now
+  PLATFORM_DB); `platform-admin/media-buyer-funnel.int` runs the server script's queries against the schema.
+- mediafish's module tests were not run (no Odoo may be started here): py_compile + a plain-Python check of the data
+  (placeholders = params, ASCII English, lengths 115 / 106 with sample params).
+
+### Gates (code HEAD 825d3cc7)
+- `npm run build:shared`, `tsc -p apps/api` (specs included), `apps/api/tsconfig.site.json`, `apps/web/tsconfig.site.json`,
+  `e2e` — clean; `apps/web/tsconfig.spec.json` 10 errors in 5 untouched files (as origin/main). Production `ng build`:
+  no warning, initial 1.02 MB / 247.89 kB transfer (Q1: 1.01 MB / 247.33 kB).
+- vitest, targeted (own DBs `ecms_platform_salesv`, `ecms_t_sales_*`): commerce, platform, platform-admin, auth, engine,
+  registry-schema, shared, web admin + engine, the no-Odoo and Arabic guards — **149 files, 1,579 passed, 2 skipped, 0
+  failed**. New specs: shared `sales` (6), `migration-0019.int` (5), `commerce/sales-alert.int` (9),
+  `platform-admin/activity.int` (6), `platform-admin/media-buyer-funnel.int` (3), web `sales-alert` (5),
+  `activity.model` (6).
+- vitest, full (before the two test fixes above): 667 files — 662 passed, 2 skipped, 3 failed: route-surfaces (the new
+  route, snapshot updated), engine.integration (the shared local `ecms_platform` is at 0018; fixed as above), and
+  portal/retention.int's afterAll (DROP DATABASE timed out under the parallel run; 16 / 16 alone, twice, and on
+  origin/main); 6,981 tests passed.
+- e2e at the door (stack on 3478 / 3578 / 3678, door 4478, `ecms_platform_sales_e2e`): admin-console 8 / 8 (the new
+  «sales» test included; 0 console errors), admin-learning 5 / 5, signup 5 / 5.
+- Local note: the shared dev DB `ecms_platform` is still at platform 0018 (not migrated by this work package).

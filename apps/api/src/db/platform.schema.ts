@@ -37,7 +37,7 @@ import type {
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
   SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
   OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState, LearningJobKind, LearningJobStatus,
-  LimitKey, PlanEntitlementKey, PlanEntitlements, SaasLineKind,
+  LimitKey, PlanEntitlementKey, PlanEntitlements, SaasLineKind, TenantActivityMetrics,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -1280,4 +1280,24 @@ export const appDirectory = pgTable('app_directory', {
   primaryKey({ columns: [t.phoneHash, t.tenantId, t.kind] }),
   index('app_directory_tenant_idx').on(t.tenantId),
   check('app_directory_kind_chk', sql`${t.kind} in ('owner','staff','guardian','student')`),
+]);
+
+/* ------------------------------------------------------------------ sales: a center's activity (0019_tenant_activity) */
+/*
+ * @ecms/shared sales.ts (owner decision 2026-10-24): what each center really did, read hourly from its OWN database
+ * (platform/activity/center-activity.ts: a few COUNT / MIN, read-only) — counts only (`metrics`) and the first student,
+ * group, attendance and payment ever seen (each kept at its earliest: a later read never moves it). One row per center
+ * that was ever read (an active one); nothing personal. The console's centers list (registry `activity` / `activation`),
+ * the center's «النشاط» card, the dashboard and the media buyer's funnel read it. ecms_site_ro reads none of it.
+ */
+export const tenantActivity = pgTable('tenant_activity', {
+  tenantId: integer().primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  metrics: jsonb().$type<TenantActivityMetrics>().notNull(),
+  firstStudentAt: ts(),
+  firstGroupAt: ts(),
+  firstAttendanceAt: ts(),
+  firstPaymentAt: ts(),
+  computedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('tenant_activity_metrics_chk', sql`jsonb_typeof(${t.metrics}) = 'object' and octet_length(${t.metrics}::text) <= 1024`),
 ]);

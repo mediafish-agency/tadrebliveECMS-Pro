@@ -3,12 +3,13 @@
  * provisioning, suspending / activating and migrating them `tenant:provision` (a founding center also
  * `subscription:override`, a lead's conversion `lead:update`); custom domains `tenant-domain:<action>`.
  */
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
-import { SAAS_FOUNDING_PLAN, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { SAAS_FOUNDING_PLAN, type CreateTenantResponse, type ProvisionStatus, type TenantActivityDto } from '@ecms/shared';
 import type { z } from 'zod';
 import { Can, PlatformApi } from '../auth/decorators.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import { assertCan } from '../core/tenancy/tenant-context.js';
+import { tenantActivityDto } from './activity/center-activity.js';
 import { DomainsService, type DomainInfo } from './domains.service.js';
 import { TenantsService, type TenantListItem } from './tenants.service.js';
 import { AddDomainSchema, CreateTenantSchema, type CreateTenantInput } from './validation.js';
@@ -68,6 +69,15 @@ export class TenantsController {
   @Can('tenant:provision')
   migrate(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.migrate(id);
+  }
+
+  /** The center's «النشاط» card (@ecms/shared sales.ts): its counts, first-* dates and activation, read hourly. */
+  @Get(':id/activity')
+  @Can('tenant', 'read')
+  async activity(@Param('id', ParseIntPipe) id: number): Promise<TenantActivityDto> {
+    const dto = await tenantActivityDto(id);
+    if (!dto) throw new NotFoundException({ code: 'tenant_not_found' });
+    return dto;
   }
 
   @Get(':id/domains')

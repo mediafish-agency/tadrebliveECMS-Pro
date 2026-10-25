@@ -252,6 +252,7 @@ POST    /api/platform/subscriptions/:tenantId/set-plan        -      console -  
 GET     /api/platform/tenants                                 -      console -    both  platform
 POST    /api/platform/tenants                                 -      console -    both  platform
 POST    /api/platform/tenants/:id/activate                    -      console -    both  platform
+GET     /api/platform/tenants/:id/activity                    -      console -    both  platform
 GET     /api/platform/tenants/:id/domains                     -      console -    both  platform
 POST    /api/platform/tenants/:id/domains                     -      console -    both  platform
 GET     /api/platform/tenants/:id/limits                      -      console -    both  platform

@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantActivityDto, type TenantDomainInfo } from '@ecms/shared';
 
 export const PLATFORM_SCOPE = provideTranslocoScope('platform');
 
@@ -66,6 +66,10 @@ export class PlatformApi {
   }
   deleteDomain(domainId: number): Observable<void> {
     return this.http.delete<void>(API.platform.domain(domainId));
+  }
+  /** the center's «النشاط» card (sales.ts; tenant:read) */
+  activity(tenantId: number): Observable<TenantActivityDto> {
+    return this.http.get<TenantActivityDto>(API.platform.tenantActivity(tenantId));
   }
 }
 

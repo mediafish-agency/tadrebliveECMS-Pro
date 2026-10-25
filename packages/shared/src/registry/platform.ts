@@ -2,6 +2,7 @@ import type { ModelDef, SelectionOption } from '../model.js';
 import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS } from '../platform-perms.js';
 import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js';
 import { LIMIT_KEYS, LIMIT_LABELS } from '../limit-keys.js';
+import { ACTIVATION_WINDOW_HOURS, TENANT_ACTIVATION_LABELS, TENANT_ACTIVATION_STATES } from '../sales.js';
 
 export const TENANT_STATUS = [
   opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),
@@ -29,6 +30,18 @@ export const ACCESS_MODE_OPTIONS: SelectionOption[] = [
 export const SAAS_PERIOD_OPTIONS: SelectionOption[] = [opt('month', 'شهري', 'Monthly'), opt('year', 'سنوي', 'Yearly')];
 const BILLING_MODE_OPTIONS = [opt('free', 'مجاني', 'Free'), opt('invoice', 'بالفواتير', 'Invoiced')];
 const TENANT_SOURCE_OPTIONS = [opt('console', 'لوحة تحكم المنصة', 'Console'), opt('signup', 'التسجيل الذاتي', 'Self-serve signup')];
+
+/** A center's activation (sales.ts activationState; the console's centers list and «النشاط» card). */
+const ACTIVATION_COLOR = { activated: 'ok', late: 'info', waiting: 'muted', inactive: 'warn' } as const;
+export const TENANT_ACTIVATION_OPTIONS: SelectionOption[] = TENANT_ACTIVATION_STATES.map((s) =>
+  opt(s, TENANT_ACTIVATION_LABELS[s].ar, TENANT_ACTIVATION_LABELS[s].en, ACTIVATION_COLOR[s]));
+/** activationState() in SQL, over the center's tenant_activity row `a` (null: never read yet). */
+const ACTIVATION_SQL = `(select case
+    when a.first_attendance_at is not null and a.first_attendance_at <= t.created_at + interval '${ACTIVATION_WINDOW_HOURS} hours' then 'activated'
+    when a.first_attendance_at is not null then 'late'
+    when now() < t.created_at + interval '${ACTIVATION_WINDOW_HOURS} hours' then 'waiting'
+    else 'inactive' end
+  from tenant_activity a where a.tenant_id = t.id)`;
 
 /* leads and signups */
 export const LEAD_KIND_OPTIONS: SelectionOption[] = [
@@ -123,6 +136,14 @@ export const tenantModel: ModelDef = {
   fields: {
     slug: { type: 'char', label: { ar: 'المعرّف', en: 'Slug' }, readonly: true, search: true, sort: true, list: true, exp: true },
     nameAr: { type: 'char', label: { ar: 'اسم المركز', en: 'Name (AR)' }, required: true, search: true, sort: true, list: true, exp: true },
+    // the centers' activity (sales.ts; tenant_activity, read hourly from each center's database): the activation badge —
+    // right after the name, so a phone's card shows it too (its two secondary lines are the first list columns) — and
+    // «students · groups · sessions taken» (the console's display format puts their labels on them)
+    activation: { type: 'selection', label: { ar: 'بدء العمل', en: 'Activation' }, options: TENANT_ACTIVATION_OPTIONS, sql: ACTIVATION_SQL, filter: true, groupBy: true, list: true, exp: true },
+    activity: {
+      type: 'char', label: { ar: 'النشاط', en: 'Activity' }, list: true,
+      sql: "(select concat_ws(' · ', a.metrics ->> 'students', a.metrics ->> 'groups', a.metrics ->> 'sessionsTaken') from tenant_activity a where a.tenant_id = t.id)",
+    },
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, search: true, list: 'optional', exp: true },
     primaryDomain: { type: 'char', label: { ar: 'النطاق', en: 'Domain' }, sql: '(select d.domain from tenant_domains d where d.tenant_id = t.id and d.is_primary limit 1)', list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: TENANT_STATUS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
@@ -144,6 +165,8 @@ export const tenantModel: ModelDef = {
     { key: 'failed', group: 'status', label: { ar: 'فشل', en: 'Failed' }, domain: ['status', '=', 'failed'] },
     { key: 'trialing', group: 'subscription', label: { ar: 'فترة تجريبية', en: 'Trial' }, domain: ['subscriptionState', '=', 'trialing'] },
     { key: 'past_due', group: 'subscription', label: { ar: 'متأخر في السداد', en: 'Past due' }, domain: ['subscriptionState', '=', 'past_due'] },
+    { key: 'activated', group: 'activation', label: TENANT_ACTIVATION_LABELS.activated, domain: ['activation', '=', 'activated'] },
+    { key: 'not_started', group: 'activation', label: TENANT_ACTIVATION_LABELS.inactive, domain: ['activation', '=', 'inactive'] },
   ],
 };
 

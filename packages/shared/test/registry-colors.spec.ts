@@ -14,6 +14,8 @@ const STATUS_FIELDS = new Set([
   'subscriptionState', 'access', 'severity',
   // Phase 2: a subscription invoice's reconciliation with Odoo
   'reconcileStatus',
+  // sales (sales.ts): a center's activation in its first days («بدأ العمل خلال 3 أيام» … «لم يبدأ العمل بعد»)
+  'activation',
 ]);
 
 const colouredFields = (models: Record<string, ModelDef>) =>

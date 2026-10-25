@@ -11,7 +11,7 @@
  * waits that out like a person would.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { API, TID, type CenterSubscriptionView, type SignupMode } from '@ecms/shared';
+import { API, SAAS_TRIAL_PLAN, TID, type CenterSubscriptionView, type SignupMode } from '@ecms/shared';
 import { Api, DOOR, centerAt, freshPage, getPlatformSetting, otpCode, ownerApi, provisionCenter, setSignupMode, shownMobile, signIn, uniqueMobile, uniqueSlug, type Watch } from './helpers/door.js';
 import { fillIn } from './helpers/ui.js';
 
@@ -209,7 +209,8 @@ test('instant (OTP_DELIVERY=log): the code from the fake Odoo â†’ provisioning â
   // a 14-day trial of the standard plan
   const center = await Api.login(centerAt(slug), phone.local, PASSWORD);
   const sub = await center.get<CenterSubscriptionView>(API.saas.subscription);
-  expect(sub).toMatchObject({ state: 'trialing', plan: { code: 'standard' }, daysLeft: 14 });
+  // Phase 10: every new trial is on the Learning plan (SAAS_TRIAL_PLAN), whatever `?plan=` preferred
+  expect(sub).toMatchObject({ state: 'trialing', plan: { code: SAAS_TRIAL_PLAN }, daysLeft: 14 });
   await center.dispose();
   expect(w.errors).toEqual([]);
   expect(w.thirdParty).toEqual([]);

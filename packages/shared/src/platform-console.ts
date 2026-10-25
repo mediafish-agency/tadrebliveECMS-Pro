@@ -5,6 +5,7 @@
  */
 import type { LeadStatus } from './commerce.js';
 import type { PlatformRole } from './platform-perms.js';
+import type { PlatformActivationSummary } from './sales.js';
 import type { UtmChannel } from './tracking.js';
 
 /* ------------------------------------------------------------------ dashboard (GET API.platform.dashboard) */
@@ -94,6 +95,11 @@ export interface PlatformDashboardDto {
   alerts: PlatformAlertItem[];
   /** Phase 7: the leads and signups by channel over the last `days` days (every channel listed; [] for a role that reads neither) */
   sources: { days: number; rows: PlatformSourceRow[] };
+  /**
+   * The activation of the centers created in the last 30 days (sales.ts; tenant_activity): «بدء العمل خلال 3 أيام».
+   * null for a role that does not read the centers (`tenant:read`). Optional on the wire: an older API sends none.
+   */
+  activation?: PlatformActivationSummary | null;
   /** ISO timestamp of the live part of the answer */
   computedAt: string;
 }
