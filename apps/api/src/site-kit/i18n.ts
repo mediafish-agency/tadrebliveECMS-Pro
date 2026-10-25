@@ -166,6 +166,9 @@ export const CHROME = {
   ),
   consentClose: l('إغلاق', 'Close'),
   consentSaved: l('تم حفظ اختياراتك', 'Your choices are saved'),
+  // the banner's line while site.js holds a /signup link for the visitor's choice (owner, 2026-10-25): a UI prompt,
+  // never one of the approved consent texts (cms_globals.consent_texts)
+  consentAsk: l('قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط.', 'Before you continue to sign up, choose your cookie settings.'),
 
   /* /signin (docs/design/copy/signin.md) */
   signinH1: l('دخول', 'Sign in'),

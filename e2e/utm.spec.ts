@@ -5,7 +5,8 @@
  *  1. a landing with tags → a lead on another page carries them, without consent (no first touch kept);
  *  2. the first touch with consent: a later campaign changes the session's tags, not the first touch;
  *  3. the returning visitor (a new tab: the session's tags gone, the first touch kept);
- *  4. a signup carries the landing's tags: the /signup link is decorated and the wizard sends them.
+ *  4. a signup carries the landing's tags: the /signup link is decorated and the wizard sends them (since 2026-10-25 the
+ *     link waits for an answer to the banner: «رفض الكل» here, the tags need no consent).
  */
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -121,6 +122,9 @@ test('a signup carries the landing\'s tags: the /signup link is decorated, the w
   const cta = page.locator('.site-header a.btn-primary[href^="/signup"]').first();
   await expect(cta).toBeVisible();
   await cta.click();
+  // no answer yet: the banner asks first, and the choice follows the decorated link
+  await expect(page.locator('[data-consent-ask]')).toBeVisible();
+  await page.locator('[data-consent-banner] [data-consent="reject"]').click();
   await page.waitForURL(/\/signup/);
   const u = new URL(page.url());
   expect(Object.fromEntries(['utm_source', 'utm_campaign', 'fbclid'].map((k) => [k, u.searchParams.get(k)]))).toEqual({ utm_source: 'instagram', utm_campaign: 'p7_signup_e2e', fbclid: 'IwAR_signup' });

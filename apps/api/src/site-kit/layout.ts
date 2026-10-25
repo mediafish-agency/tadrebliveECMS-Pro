@@ -243,11 +243,14 @@ function consent(ctx: RenderCtx): SafeHtml {
   const c = ctx.globals.consentTexts;
   const pick = (key: Exclude<keyof NonNullable<typeof c>, 'version'>, fallback: ChromeKey) => (c ? tl(c[key], lang) : '') || t(fallback, lang);
   const policy = langPath('/legal/cookies', lang);
-  // three buttons of equal weight (§1.6): same size and style, none red
-  const btn = (action: string, label: string) => html`<button type="button" class="btn btn-secondary btn-s" data-consent="${action}">${label}</button>`;
-  const accept = btn('accept', pick('acceptAll', 'consentAccept'));
+  // the owner's decision (2026-10-25, §1.6): «قبول الكل» is the primary button, «رفض الكل» and «تخصيص» secondary — all
+  // three the same size, always visible, one click each, none red (_pages.scss fills this primary with ink); nothing pre-ticked
+  const btn = (action: string, label: string, kind: 'primary' | 'secondary' = 'secondary') => html`<button type="button" class="btn btn-${kind} btn-s" data-consent="${action}">${label}</button>`;
+  const accept = btn('accept', pick('acceptAll', 'consentAccept'), 'primary');
   const reject = btn('reject', pick('rejectAll', 'consentReject'));
-  const banner = html`<div class="consent" role="region" aria-label="${t('consentRegion', lang)}" data-consent-banner hidden><div class="consent-box"><p class="consent-title">${pick('title', 'consentTitle')}</p><p>${
+  // the asking line: shown by site.js while it holds a /signup link for the visitor's choice (a focusable region then)
+  const ask = html`<p class="consent-ask" data-consent-ask hidden>${t('consentAsk', lang)}</p>`;
+  const banner = html`<div class="consent" role="region" aria-label="${t('consentRegion', lang)}" tabindex="-1" data-consent-banner hidden><div class="consent-box">${ask}<p class="consent-title">${pick('title', 'consentTitle')}</p><p>${
     pick('body', 'consentBody')} <a class="link" href="${policy}">${t('consentPolicy', lang)}</a></p><div class="consent-actions">${accept}${reject}${btn('customize', pick('customize', 'consentCustomize'))}</div></div></div>`;
   const category = (name: string, title: string, text: string, locked: boolean) => html`<div class="consent-cat"><label class="check"><input${attrs({
     type: 'checkbox', name, value: '1', checked: locked, disabled: locked,

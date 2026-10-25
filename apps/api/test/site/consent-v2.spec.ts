@@ -2,8 +2,11 @@
  * R5 (2026-10-22): what the marketing site renders once cms-sync publishes the seed's consent texts version 2 (the
  * lawyer's approval; cms/seed/globals.ts) — with the owner's settings at R5: the Meta pixel on, `browserTags` on:
  *  - the banner says version 2's body, which names Google Analytics, Google Ads, Meta and TikTok, with its three buttons
- *    of equal weight and the cookie policy link; the settings dialog's category texts are version 2's; the config block
- *    carries `consent.version` 2, so site.js asks every visitor again (a choice stored for version 1 is not this one's);
+ *    (2026-10-25, the owner: «قبول الكل» the primary, «رفض الكل» and «تخصيص» secondary, the same size) and the cookie
+ *    policy link; the settings dialog's category texts are version 2's; the config block carries `consent.version` 2, so
+ *    site.js asks every visitor again (a choice stored for version 1 is not this one's);
+ *  - 2026-10-25: the banner's asking line (site.js shows it while it holds a /signup link for the visitor's choice) is
+ *    there, hidden, in both languages — a chrome text, never one of the approved consent texts, which stay as they were;
  *  - the Meta pixel's tag config — that vendor only — with its CSP origins, `report-uri` and the tag-page headers on every
  *    marketing page type; never on help, an article, legal, signin, a 404 / 500 or the preview, whose CSP stays the policy
  *    of before Phase 7 byte for byte;
@@ -64,20 +67,52 @@ describe('R5: the consent texts version 2 as the site shows them', () => {
     expect(CONSENT.body.ar).toContain('فيسبوك وإنستجرام');
   });
 
-  it.each(['ar', 'en'] as Lang[])('%s: the banner (v2 body, three equal buttons, the policy link) and the dialog (v2 category texts); config version 2', (lang) => {
+  it.each(['ar', 'en'] as Lang[])('%s: the banner (v2 body, accept the primary of three same-size buttons, the policy link) and the dialog (v2 category texts); config version 2', (lang) => {
     const r = renderPlatformPage(input(page('home'), { lang, path: lang === 'ar' ? '/' : '/en' }));
     const banner = /<div class="consent" role="region"[^>]*data-consent-banner hidden>(.*?)<\/div><\/div><\/div>/s.exec(r.html)![1]!;
     expect(banner).toContain(esc(CONSENT.body[lang]));
     expect(banner).toContain(`href="${lang === 'ar' ? '' : '/en'}/legal/cookies"`);
     const buttons = [...banner.matchAll(/<button type="button" class="([^"]+)" data-consent="(\w+)">/g)].map((m) => [m[1], m[2]]);
-    expect(buttons).toEqual([['btn btn-secondary btn-s', 'accept'], ['btn btn-secondary btn-s', 'reject'], ['btn btn-secondary btn-s', 'customize']]);
+    expect(buttons).toEqual([['btn btn-primary btn-s', 'accept'], ['btn btn-secondary btn-s', 'reject'], ['btn btn-secondary btn-s', 'customize']]);
     const dialog = /<dialog class="consent-dialog".*?<\/dialog>/s.exec(r.html)![0];
+    const dialogButtons = [...dialog.matchAll(/<button type="button" class="([^"]+)" data-consent="(\w+)">/g)].map((m) => [m[1], m[2]]);
+    expect(dialogButtons).toEqual([['btn btn-secondary btn-s', 'save'], ['btn btn-primary btn-s', 'accept'], ['btn btn-secondary btn-s', 'reject']]);
+    // nothing pre-ticked: only the locked «necessary» box is checked
+    expect([...dialog.matchAll(/<input[^>]*>/g)].map((m) => m[0]).filter((i) => / checked/.test(i))).toEqual([expect.stringContaining('name="necessary"')]);
     expect(dialog).toContain(esc(t('consentAnalyticsText', lang)));
     expect(dialog).toContain(esc(t('consentMarketingText', lang)));
     expect(t('consentAnalyticsText', lang)).toContain('Google Analytics');
     expect(t('consentMarketingText', lang)).toMatch(/Google Ads.*Meta.*TikTok/);
     // the stored choice of version 1 no longer counts: site.js compares it with this version
     expect(configOf(r.html).consent).toEqual({ version: 2 });
+  });
+});
+
+describe('2026-10-25: the banner asks before the signup (site.js holds the link until a choice)', () => {
+  const ASK = { ar: 'قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط.', en: 'Before you continue to sign up, choose your cookie settings.' } as const;
+
+  it.each(['ar', 'en'] as Lang[])('%s: the asking line first in the banner, hidden by default; the banner a focusable region', (lang) => {
+    expect(t('consentAsk', lang)).toBe(ASK[lang]);
+    for (const kind of ['home', 'pricing', 'landing', 'legal'] as CmsPageKind[]) {
+      const r = renderPlatformPage(input(page(kind), { lang, path: lang === 'ar' ? '/' : '/en' }));
+      const open = /<div class="consent" role="region" aria-label="([^"]+)" tabindex="-1" data-consent-banner hidden><div class="consent-box">(<p[^>]*>[^<]*<\/p>)<p class="consent-title">/.exec(r.html);
+      expect(open, kind).not.toBeNull();
+      expect(open![1], kind).toBe(esc(t('consentRegion', lang)));
+      expect(open![2], kind).toBe(`<p class="consent-ask" data-consent-ask hidden>${esc(ASK[lang])}</p>`);
+      expect(r.html.match(/data-consent-ask/g), kind).toHaveLength(1);
+    }
+  });
+
+  it('a chrome text, never a consent text: the approved v2 texts carry no asking line and keep their buttons', () => {
+    for (const lang of ['ar', 'en'] as Lang[]) {
+      expect(JSON.stringify(CONSENT)).not.toContain(ASK[lang]);
+      expect([CONSENT.acceptAll[lang], CONSENT.rejectAll[lang], CONSENT.customize[lang]]).toEqual([t('consentAccept', lang), t('consentReject', lang), t('consentCustomize', lang)]);
+    }
+  });
+
+  it('no banner, so no asking line, on the preview', () => {
+    const preview = renderPreviewDocument({ ...input(page('home')), preview: true, csp: 'preview' });
+    expect(preview.html).not.toContain('data-consent-ask');
   });
 });
 

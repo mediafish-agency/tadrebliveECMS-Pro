@@ -7,14 +7,18 @@
  *  2. real 404s (ecms-site's own page, never cached), a trailing slash → 301, `www` → 308 to the apex;
  *  3. consent: «رفض الكل» → no `_ecms_cid` and no /api/public/collect; «قبول الكل» → `_ecms_cid` and a page_view;
  *     withdrawal from the footer link deletes `_ecms_cid` again (the platform's analytics switched on for this file);
+ *     «قبول الكل» the primary of three same-size buttons (owner, 2026-10-25); a /signup link without an answer waits
+ *     while the banner asks, and any choice then follows it (the signup mode switched on for that block);
  *  4. no request to a Google or Meta host, ever (and nothing third-party at all);
  *  5. the lead form creates a lead: with JS (the time trap and its retry, the success panel, the lead's `generate_lead`
  *     id in the answer — Phase 7: the server sends that event itself; no collect beacon for it any more — after
  *     consent) and without JS (the 303 back to `?sent=1`).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { API, CONSENT_COOKIE, ANALYTICS_CID_COOKIE, SITE_RENDERER_HEADER, type LeadKind, type PlatformBadges } from '@ecms/shared';
-import { DOOR, freshPage, ownerApi, requestsTo, seeBeaconBodies, setPlatformSetting, shownMobile, uniqueMobile, type Watch } from './helpers/door.js';
+import { API, CONSENT_COOKIE, ANALYTICS_CID_COOKIE, SITE_RENDERER_HEADER, type LeadKind, type PlatformBadges, type SignupMode } from '@ecms/shared';
+import {
+  DOOR, freshPage, getPlatformSetting, ownerApi, requestsTo, seeBeaconBodies, setPlatformSetting, setSignupMode, shownMobile, uniqueMobile, type Watch,
+} from './helpers/door.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -168,11 +172,17 @@ test.describe('consent and the first-party analytics relay', () => {
     expect((await siteConfig(page)).consent.version).toBe(CONSENT_VERSION);
     const banner = page.locator('[data-consent-banner]');
     await expect(banner).toBeVisible();
-    // three choices of equal weight
+    // three choices (owner, 2026-10-25): «قبول الكل» the primary, «رفض الكل» and «تخصيص» secondary — the same size, none red
     const buttons = banner.locator('[data-consent]');
     await expect(buttons).toHaveCount(3);
-    const classes = await buttons.evaluateAll((bs) => bs.map((b) => b.className));
-    expect(new Set(classes).size, 'the three consent buttons look the same').toBe(1);
+    const look = await buttons.evaluateAll((bs) => bs.map((b) => {
+      const r = b.getBoundingClientRect();
+      return { action: b.getAttribute('data-consent'), cls: b.className, size: `${Math.round(r.width)}x${Math.round(r.height)}`, bg: getComputedStyle(b).backgroundColor };
+    }));
+    expect(look.map((b) => [b.action, b.cls])).toEqual([['accept', 'btn btn-primary btn-s'], ['reject', 'btn btn-secondary btn-s'], ['customize', 'btn btn-secondary btn-s']]);
+    expect(new Set(look.map((b) => b.size)).size, 'the three consent buttons have the same size').toBe(1);
+    for (const b of look) expect(b.bg, `${b.action}: never the signal red`).not.toBe('rgb(220, 0, 34)');
+    await expect(banner.locator('[data-consent-ask]'), 'the asking line only before a signup').toBeHidden();
 
     await banner.locator('[data-consent="reject"]').click();
     await expect(banner).toBeHidden();
@@ -255,6 +265,165 @@ test.describe('consent and the first-party analytics relay', () => {
     expect(w.errors).toEqual([]);
     expect(w.thirdParty).toEqual([]);
     await ctx.close();
+  });
+});
+
+/**
+ * The owner's decision of 2026-10-25 (docs/SAAS-DESIGN.md §1.6): a visitor who has not answered and follows a /signup
+ * link is asked first — the link waits while the banner asks, any choice is stored as before and then follows it (the
+ * session's tags on it); an answer already given (a rejection too) and every other link go straight on; without JS the
+ * link just works. The signup mode is switched on for this block (the e2e DB starts in `off`: every CTA is /demo).
+ */
+test.describe('the banner asks before the signup', () => {
+  let signupBefore: SignupMode | null = null;
+  const LANDING = '/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=consent_ask&fbclid=IwAR_consent_ask';
+  const headerCta = (page: Page) => page.locator('.site-header a.btn-primary[href^="/signup"]').first();
+  /** what the banner shows and where the focus is */
+  const asking = (page: Page) => page.evaluate(() => {
+    const banner = document.querySelector<HTMLElement>('[data-consent-banner]')!;
+    const ask = banner.querySelector<HTMLElement>('[data-consent-ask]')!;
+    return { shown: !banner.hidden, asking: banner.classList.contains('is-asking') && !ask.hidden, focus: !!document.activeElement && banner.contains(document.activeElement) };
+  });
+
+  test.beforeAll(async ({ request }) => {
+    const owner = await ownerApi();
+    signupBefore = (await getPlatformSetting<{ mode: SignupMode }>(owner, 'signup')).mode;
+    await setSignupMode(owner, 'assisted');
+    await expect.poll(async () => /href="\/signup/.test(await (await request.get(`${DOOR.url}/pricing`)).text()), { timeout: 20_000, message: 'ecms-site renders the signup links' }).toBe(true);
+  });
+
+  test.afterAll(async () => {
+    if (signupBefore) await setSignupMode(await ownerApi(), signupBefore);
+  });
+
+  test('no answer: the /signup link waits, the banner asks (focused, announced); «قبول الكل» stores v2.11 and follows it with the tags', async ({ browser }) => {
+    const { page, ctx, w } = await freshPage(browser);
+    watches.push(w);
+    await page.goto(`${DOOR.url}${LANDING}`);
+    await expect(page.locator('[data-consent-banner]')).toBeVisible();
+    expect(await asking(page)).toMatchObject({ shown: true, asking: false });
+    await headerCta(page).click();
+    await expect(page.locator('[data-consent-ask]')).toBeVisible();
+    await expect(page.locator('[data-consent-ask]')).toHaveText('قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط.');
+    expect(await asking(page)).toEqual({ shown: true, asking: true, focus: true });
+    await expect(page.locator('#ecms-live')).toHaveText('قبل المتابعة إلى التسجيل، اختر إعدادات ملفات تعريف الارتباط.');
+    // held: still here, nothing stored
+    await page.waitForTimeout(500);
+    expect(new URL(page.url()).pathname).toBe('/pricing');
+    expect(await cookie(page, CONSENT_COOKIE)).toBeUndefined();
+
+    await page.locator('[data-consent-banner] [data-consent="accept"]').click();
+    await page.waitForURL(/\/signup\?/);
+    const u = new URL(page.url());
+    expect(u.pathname).toBe('/signup');
+    expect(Object.fromEntries(['utm_source', 'utm_campaign', 'fbclid'].map((k) => [k, u.searchParams.get(k)]))).toEqual({ utm_source: 'facebook', utm_campaign: 'consent_ask', fbclid: 'IwAR_consent_ask' });
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.11\\.\\d+$`));
+    // what the signup's server events read at /signup start (server-events.ts signupAdContext)
+    expect(await cookie(page, '_fbp')).toMatch(/^fb\.1\.\d+\.\d+$/);
+    expect(await cookie(page, '_fbc')).toMatch(/^fb\.1\.\d+\.IwAR_consent_ask$/);
+    expect(w.thirdParty).toEqual([]);
+    await ctx.close();
+  });
+
+  test('English, a plan\'s link (a query): «Reject all» stores v2.00 and follows the link', async ({ browser }) => {
+    const { page, ctx, w } = await freshPage(browser);
+    watches.push(w);
+    await page.goto(`${DOOR.url}/en/pricing`);
+    const plan = page.locator('main a[href^="/signup?plan="]').first();
+    const href = (await plan.getAttribute('href'))!;
+    await plan.click();
+    await expect(page.locator('[data-consent-ask]')).toHaveText('Before you continue to sign up, choose your cookie settings.');
+    expect(await asking(page)).toEqual({ shown: true, asking: true, focus: true });
+    expect(new URL(page.url()).pathname).toBe('/en/pricing');
+
+    await page.locator('[data-consent-banner] [data-consent="reject"]').click();
+    await page.waitForURL(/\/signup\?plan=/);
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(href);
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.00\\.\\d+$`));
+    expect(await cookie(page, ANALYTICS_CID_COOKIE)).toBeUndefined();
+    expect(await cookie(page, '_fbp')).toBeUndefined();
+    await ctx.close();
+  });
+
+  test('«تخصيص» closed without saving returns to the banner, the link still held; saving follows it', async ({ browser }) => {
+    const { page, ctx, w } = await freshPage(browser);
+    watches.push(w);
+    await page.goto(`${DOOR.url}/pricing`);
+    await headerCta(page).click();
+    await expect(page.locator('[data-consent-ask]')).toBeVisible();
+    const dialog = page.locator('[data-consent-dialog]');
+    for (const close of ['button', 'Escape'] as const) {
+      await page.locator('[data-consent-banner] [data-consent="customize"]').click();
+      await expect(dialog).toBeVisible();
+      // nothing pre-ticked
+      await expect(dialog.locator('input[name="analytics"]')).not.toBeChecked();
+      await expect(dialog.locator('input[name="marketing"]')).not.toBeChecked();
+      if (close === 'button') await dialog.locator('[data-consent="close"]').click();
+      else await page.keyboard.press('Escape');
+      await expect(dialog, close).toBeHidden();
+      await expect.poll(() => asking(page), close).toEqual({ shown: true, asking: true, focus: true });
+      await page.waitForTimeout(300);
+      expect(new URL(page.url()).pathname, close).toBe('/pricing');
+      expect(await cookie(page, CONSENT_COOKIE), close).toBeUndefined();
+    }
+    await page.locator('[data-consent-banner] [data-consent="customize"]').click();
+    await dialog.locator('input[name="analytics"]').check();
+    await dialog.locator('[data-consent="save"]').click();
+    await page.waitForURL(/\/signup/);
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.10\\.\\d+$`));
+    await ctx.close();
+  });
+
+  test('an answer already given (a rejection too) goes straight to the signup; a link elsewhere is never held', async ({ browser }) => {
+    const host = new URL(DOOR.url).hostname;
+    for (const answer of ['00', '11']) {
+      const { page, ctx, w } = await freshPage(browser);
+      watches.push(w);
+      await ctx.addCookies([{ name: CONSENT_COOKIE, value: `v${CONSENT_VERSION}.${answer}.${Math.floor(Date.now() / 1000)}`, domain: host, path: '/' }]);
+      await page.goto(`${DOOR.url}/pricing`);
+      await expect(page.locator('[data-consent-banner]')).toBeHidden();
+      await headerCta(page).click();
+      await page.waitForURL(/\/signup/);
+      await ctx.close();
+    }
+    const { page, ctx, w } = await freshPage(browser);
+    watches.push(w);
+    await page.goto(`${DOOR.url}/pricing`);
+    await page.locator('.site-header a[href="/features"]').first().click();
+    await page.waitForURL(/\/features$/);
+    expect(await asking(page)).toMatchObject({ shown: true, asking: false });
+    await ctx.close();
+  });
+
+  test('without JS the /signup link just works', async ({ browser }) => {
+    const { page, ctx } = await freshPage(browser, { javaScriptEnabled: false });
+    await page.goto(`${DOOR.url}/pricing`);
+    await headerCta(page).click();
+    await page.waitForURL(/\/signup/);
+    await ctx.close();
+  });
+
+  test('390 px, both languages: the asking banner fits — its line and three same-size buttons on screen, no sideways scroll', async ({ browser }) => {
+    for (const path of ['/', '/en']) {
+      const { page, ctx, w } = await freshPage(browser, { viewport: { width: 390, height: 844 } });
+      watches.push(w);
+      await page.goto(`${DOOR.url}${path}`);
+      await page.locator('main a[href^="/signup"]').first().click();
+      await expect(page.locator('[data-consent-ask]')).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const rect = (el: Element) => el.getBoundingClientRect();
+        const inView = (r: DOMRect) => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+        const buttons = [...document.querySelectorAll('[data-consent-banner] .consent-actions .btn')];
+        return {
+          sideways: document.documentElement.scrollWidth > innerWidth,
+          line: inView(rect(document.querySelector('[data-consent-ask]')!)),
+          buttons: buttons.map((b) => inView(rect(b)) && b.scrollWidth <= b.clientWidth),
+          sizes: new Set(buttons.map((b) => `${Math.round(rect(b).width)}x${Math.round(rect(b).height)}`)).size,
+        };
+      });
+      expect(fit, path).toEqual({ sideways: false, line: true, buttons: [true, true, true], sizes: 1 });
+      await ctx.close();
+    }
   });
 });
 
