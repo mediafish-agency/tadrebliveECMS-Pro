@@ -10,3 +10,4 @@ export * from './file-drop';
 export * from './confirm-dialog';
 export * from './provision-checklist';
 export * from './icons';
+export * from './user-avatar';
