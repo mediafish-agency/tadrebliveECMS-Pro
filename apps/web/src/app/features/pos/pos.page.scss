@@ -76,7 +76,7 @@
 .body {
   min-block-size: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--ecms-space-4);
   padding: var(--ecms-space-2) var(--ecms-space-4) var(--ecms-space-4);
-  &:has(> ecms-pos-candidates), &:has(> .idle), &:has(> .quick-wrap) { grid-template-columns: minmax(0, 1fr); }
+  &:has(> ecms-pos-candidates), &:has(> .idle), &:has(> .solo) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* the work area */
@@ -107,10 +107,6 @@
   background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
 }
 
-/* ---------------------------------------------------------------- «بيع سريع» */
-.quick { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
-.quick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-3);
-  h2 { margin: 0; font: var(--ecms-font-title); } }
 
 /* ---------------------------------------------------------------- «تحصيل» */
 .collect { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: var(--ecms-space-5); align-items: start; }

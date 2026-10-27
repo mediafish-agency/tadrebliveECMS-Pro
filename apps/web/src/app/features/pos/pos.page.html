@@ -104,10 +104,10 @@
   <main class="body">
     @if (walkIn(); as q) {
       <!-- «بيع سريع»: a walk-in basket in place of the card -->
-      <section class="work quick-wrap">
-        <div class="panel quick">
-          <header class="quick-head">
-            <h2>{{ t('books.quickTitle') }}</h2>
+      <section class="work solo">
+        <div class="panel work">
+          <header class="tile-head">
+            <div class="tile-title"><h3>{{ t('books.quickTitle') }}</h3></div>
             <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.x" [disabled]="q.pending()" [attr.data-testid]="TID.pos.books.quickClose"
                     (click)="closeQuick()">{{ t('books.quickClose') }}</button>
           </header>
