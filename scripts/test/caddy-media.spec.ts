@@ -4,8 +4,8 @@
  *    unset → the policy of before Phase 5, byte for byte; set → img-src also allows the media CDN's origin. The centers'
  *    fail-open route (center.caddy, an error route: no common.caddy headers) repeats the pair. An upstream's own CSP is
  *    never touched.
- *  - /files/* misses: a stored media name (`p/<aa>/<sha256>-<w|og>.<ext>`, `t<id>/…-<w|og|logo>.<ext>`, exactly what the
- *    API writes) that is not on disk imports `files_miss` — production (deploy/Caddyfile): 302 to ECMS_MEDIA_CDN/files/…
+ *  - /files/* misses: a stored media name (`p/<aa>/<sha256>-<w|og>.<ext>`, `t<id>/…-<w|og|logo>.<ext>`, a staff photo's
+ *    `t<id>/u/<aa>/<hex64>-<256|64>.webp`: exactly what the API writes) that is not on disk imports `files_miss` — production (deploy/Caddyfile): 302 to ECMS_MEDIA_CDN/files/…
  *    remembered a day, or the plain uncached 404 without ECMS_MEDIA_CDN; the front door (deploy/local-caddy/Caddyfile):
  *    the same to its (fake) CDN, never remembered. A file on disk is served as before; any other name stays a 404.
  *  - The values reach the Caddyfile as text when Caddy reads it: ECMS_MEDIA_ORIGIN is a bare http(s) origin (a CSP
@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFakeS3, type FakeS3Servers } from '../../apps/api/test/fakes/fake-s3.js';
 import { centerMediaRelPath } from '../../apps/api/src/cms/center/storage.js';
 import { mediaRelPath } from '../../apps/api/src/core/media/storage.js';
+import { avatarRel } from '../../apps/api/src/modules/users/avatar-storage.js';
 import {
   CADDY, CADDYFILE, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, caddyEnv, cspOf, freePort, get, localCaddyfile, runCaddy, snippet, spaCspWith, waitFor,
 } from './fixtures/caddy-harness.js';
@@ -34,7 +35,12 @@ const ORIGIN = 'https://ecms-media.fra1.cdn.digitaloceanspaces.com';
 const SHA = 'ab'.repeat(32);
 const PLATFORM_FILE = mediaRelPath(SHA, 640, 'image/webp'); // p/ab/<sha>-640.webp
 const CENTER_FILE = centerMediaRelPath(7, SHA, 'logo', 'image/png'); // t7/ab/<sha>-logo.png
-const MISSING = [mediaRelPath('cd'.repeat(32), 1280, 'image/webp'), mediaRelPath('cd'.repeat(32), 'og', 'image/jpeg'), centerMediaRelPath(12, 'ef'.repeat(32), 640, 'image/png')];
+/** «الصورة الشخصية»: a staff photo's small file on disk (t7/u/ab/<random>-64.webp) */
+const AVATAR_FILE = avatarRel(7, SHA, 64);
+const MISSING = [
+  mediaRelPath('cd'.repeat(32), 1280, 'image/webp'), mediaRelPath('cd'.repeat(32), 'og', 'image/jpeg'), centerMediaRelPath(12, 'ef'.repeat(32), 640, 'image/png'),
+  avatarRel(12, 'ef'.repeat(32), 256), avatarRel(12, 'ef'.repeat(32), 64),
+];
 /** Phase 7 (P7-C): a platform video on disk, and one that is not */
 const VIDEO_FILE = mediaRelPath(SHA, 1280, 'video/mp4'); // p/ab/<sha>-1280.mp4
 const VIDEO_MISSING = mediaRelPath('cd'.repeat(32), 1280, 'video/mp4');
@@ -62,9 +68,14 @@ describe('the snippets', () => {
     const files = snippet('files');
     const m = /@mediaMiss path_regexp mediaMiss (\S+)$/m.exec(files)!;
     const re = new RegExp(m[1]!);
-    for (const rel of [PLATFORM_FILE, CENTER_FILE, ...MISSING, mediaRelPath(SHA, 'og', 'image/jpeg'), centerMediaRelPath(123456, SHA, 1920, 'image/webp')]) expect(re.test(`/${rel}`), rel).toBe(true);
+    for (const rel of [PLATFORM_FILE, CENTER_FILE, AVATAR_FILE, ...MISSING, mediaRelPath(SHA, 'og', 'image/jpeg'), centerMediaRelPath(123456, SHA, 1920, 'image/webp'), avatarRel(1234567890, SHA, 256)]) {
+      expect(re.test(`/${rel}`), rel).toBe(true);
+    }
     for (const bad of ['/p/ab/missing-640.webp', '/p/ab/evil.svg', `/p/ab/${SHA}-640.webp.html`, `/x/ab/${SHA}-640.webp`, `/t0/ab/${SHA}-640.webp`, `/p/AB/${SHA}-640.webp`,
-      `/p/ab/${SHA}-640.gif`, `/p/ab/../${SHA}-640.webp`, `/p/ab/${SHA}-0.webp`, `/t7/ab/${SHA}-logo.png/x`]) expect(re.test(bad), bad).toBe(false);
+      `/p/ab/${SHA}-640.gif`, `/p/ab/../${SHA}-640.webp`, `/p/ab/${SHA}-0.webp`, `/t7/ab/${SHA}-logo.png/x`,
+      // «الصورة الشخصية»: the two sizes, WebP only, under u/<aa>/ only
+      `/t7/u/ab/${SHA}-128.webp`, `/t7/u/ab/${SHA}-256.png`, `/t7/u/ab/${SHA}-og.webp`, `/t7/u/${SHA}-256.webp`, `/t0/u/ab/${SHA}-64.webp`, `/t7/u/ab/${SHA}.webp`,
+      `/t7/u/ab/../${SHA}-64.webp`, `/t7/u/ab/${SHA}-64.webp/x`]) expect(re.test(bad), bad).toBe(false);
     expect(files).toMatch(/handle @mediaMiss \{\n\t\t\timport files_miss\n\t\t\}/);
     // production's and the door's: a 302 to the CDN only with ECMS_MEDIA_CDN set, else the 404 of before
     for (const [name, src, cache] of [['Caddyfile', CADDYFILE, 'public, max-age=86400'], ['local-caddy/Caddyfile', LOCAL_CADDYFILE, 'no-store']] as const) {
@@ -104,7 +115,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
     mkdirSync(fx.web, { recursive: true });
     mkdirSync(fx.downloads);
     writeFileSync(join(fx.web, 'index.html'), '<!doctype html><base href="/"><script src="main-44L3RM36.js" type="module"></script><ecms-root></ecms-root>');
-    for (const rel of [PLATFORM_FILE, CENTER_FILE]) {
+    for (const rel of [PLATFORM_FILE, CENTER_FILE, AVATAR_FILE]) {
       mkdirSync(join(fx.files, rel, '..'), { recursive: true });
       writeFileSync(join(fx.files, rel), 'RIFF....WEBPVP8 on disk');
     }
@@ -168,7 +179,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
 
   it('/files/*: on disk → served (immutable) either way; a stored name missing → 404 without ECMS_MEDIA_CDN, a 302 to the CDN (a day) with it', async () => {
     for (const p of [port.plain, port.cdn]) {
-      for (const rel of [PLATFORM_FILE, CENTER_FILE]) {
+      for (const rel of [PLATFORM_FILE, CENTER_FILE, AVATAR_FILE]) {
         for (const host of ['ecms.localhost', 'nour.ecms.localhost']) {
           const r = await get(p, host, `/files/${rel}`);
           expect(r.status, `${p} ${host} ${rel}`).toBe(200);
