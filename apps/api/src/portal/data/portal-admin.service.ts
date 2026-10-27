@@ -13,7 +13,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  PORTAL_LIMITS, PORTAL_PHONE_RE, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, PORTAL_PATHS, PORTAL_SECTIONS, maskPortalPhone,
+  PORTAL_LIMITS, PORTAL_PHONE_RE, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, PORTAL_PATHS, PORTAL_SECTIONS, maskPortalPhone, portalSectionsView,
   type PortalBlockDto, type PortalContactDto, type PortalLinkKind, type PortalLinkedPhone, type PortalSettingsDto, type PortalSettingsWrite,
   type PortalStudentAccessDto, type PortalStudentStatus,
 } from '@ecms/shared';
@@ -82,7 +82,8 @@ export async function settingsDto(conn: TenantConn, e: PortalSettingsEnv, row?: 
     allowGuardians: s.allowGuardians,
     allowStudents: s.allowStudents,
     allowedStatuses: [...s.allowedStatuses] as PortalStudentStatus[],
-    sections: { ...s.sections },
+    // every section, a key the stored row lacks read as on (portalSectionsView without the money pair)
+    sections: portalSectionsView({ sections: s.sections, showMoney: false }),
     showMoney: s.showMoney,
     smsFallback: s.smsFallback,
     dailyOtpCap: s.dailyOtpCap,
@@ -153,7 +154,8 @@ export async function saveSettings(
       allowGuardians: body.allowGuardians ?? row.allowGuardians,
       allowStudents: body.allowStudents ?? row.allowStudents,
       allowedStatuses: body.allowedStatuses ?? row.allowedStatuses,
-      sections: body.sections ?? row.sections,
+      // a section the body leaves out reads as on (`books` from a body written before it existed)
+      sections: body.sections ? portalSectionsView({ sections: body.sections, showMoney: false }) : row.sections,
       showMoney: body.showMoney ?? row.showMoney,
       smsFallback: body.smsFallback ?? row.smsFallback,
       dailyOtpCap: body.dailyOtpCap ?? row.dailyOtpCap,

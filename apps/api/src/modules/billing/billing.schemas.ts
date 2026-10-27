@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS } from '@ecms/shared';
+import { STAFF_PAYMENT_METHODS } from '@ecms/shared';
 
 export const ymdSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'v.date');
 const id = z.number().int().positive();
-const METHODS = new Set(PAYMENT_METHODS.map((m) => m.value));
+/** What staff may record or pay out (D4): the system's own methods (carrier_cod) are refused here. */
+export const STAFF_METHODS: ReadonlySet<string> = new Set(STAFF_PAYMENT_METHODS.map((m) => m.value));
+const METHODS = STAFF_METHODS;
 
 const planFields = {
   enrollmentId: id.nullish(),

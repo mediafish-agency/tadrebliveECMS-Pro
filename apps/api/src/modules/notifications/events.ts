@@ -311,3 +311,19 @@ export function passwordReset(userId: number): NotifEvent | null {
   if (!canNotify()) return null;
   return { kind: 'account.password_reset', params: {}, link: null, ref: { userId }, audience: { userIds: [userId], excludeActor: false } };
 }
+
+/* ------------------------------------------------------------------ «الكتب والمذكرات» (inventory.ts) */
+
+/**
+ * `stock.low`: an item's available stock fell to its reorder level (inventory/stock.ts lowStockAfter: once, until it
+ * rises above it again: the flag is written in the same transaction, so a rolled-back change tells nobody). To the
+ * stock:manage holders and the owner, never a teacher-limited user — the one who caused it too.
+ */
+export function stockLow(p: { itemId: number; itemName: string; available: number; reorderLevel: number }): NotifEvent | null {
+  if (!canNotify()) return null;
+  return {
+    kind: 'stock.low', params: { itemId: p.itemId, itemName: p.itemName, available: p.available, reorderLevel: p.reorderLevel },
+    link: `/m/inv-item/${p.itemId}`, ref: { itemId: p.itemId },
+    audience: { perms: ['stock:manage'], excludeTeacherLimited: true, excludeActor: false }, actorId: null,
+  };
+}

@@ -21,9 +21,9 @@ describe('the FCM message of every kind: loc-keys and ids only', () => {
     ...Object.entries(PORTAL_PUSH_KINDS).map(([kind, def]) => ({ target: 'portal' as const, kind, data: { v: '1', k: kind, r: def.route, id: '987654321', sid: '45678' } })),
   ];
 
-  it('covers all 15 staff and 7 portal kinds', () => {
+  it('covers all 15 staff and 8 portal kinds', () => {
     expect(cases.filter((c) => c.target === 'staff')).toHaveLength(15);
-    expect(cases.filter((c) => c.target === 'portal')).toHaveLength(7);
+    expect(cases.filter((c) => c.target === 'portal')).toHaveLength(8);
   });
 
   for (const c of cases) {

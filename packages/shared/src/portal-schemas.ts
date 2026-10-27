@@ -43,7 +43,8 @@ export const PortalSettingsWriteSchema = z.object({
   allowStudents: z.boolean().optional(),
   allowedStatuses: z.array(z.enum(PORTAL_STUDENT_STATUSES)).min(1).max(PORTAL_STUDENT_STATUSES.length)
     .refine((a) => new Set(a).size === a.length, { message: 'duplicate' }).optional(),
-  sections: z.object(Object.fromEntries(PORTAL_SECTIONS.map((s) => [s, z.boolean()])) as Record<(typeof PORTAL_SECTIONS)[number], z.ZodBoolean>).optional(),
+  // every section; `books` («كتبي», inventory.ts) may be missing — a body written before it existed: missing = on
+  sections: z.object(Object.fromEntries(PORTAL_SECTIONS.map((s) => [s, s === 'books' ? z.boolean().optional() : z.boolean()])) as Record<(typeof PORTAL_SECTIONS)[number], z.ZodBoolean>).optional(),
   showMoney: z.boolean().optional(),
   smsFallback: z.boolean().optional(),
   dailyOtpCap: z.number().int().min(0).max(PORTAL_LIMITS.dailyOtpCapMax).optional(),

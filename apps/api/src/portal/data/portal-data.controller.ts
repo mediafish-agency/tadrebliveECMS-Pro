@@ -16,13 +16,15 @@
  *   GET student/:id/lms          → PortalLmsResponse
  *   GET student/:id/balance      → PortalBalanceResponse (showMoney)
  *   GET student/:id/receipts     → PortalReceiptsResponse (showMoney; absolute /r/<token> links)
+ *   GET student/:id/books        → PortalBooksResponse «كتبي» (inventory/reads.ts portalBooks: prices only with showMoney)
  */
 import { Controller, Get, Inject, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { z } from 'zod';
 import type {
   PortalAttendanceResponse, PortalBalanceResponse, PortalChildrenResponse, PortalExamsResponse, PortalLmsResponse, PortalMarksResponse,
-  PortalOverview, PortalReceiptsResponse, PortalResultsResponse, PortalRouteKey, PortalScheduleResponse, PortalSection,
+  PortalBooksResponse, PortalOverview, PortalReceiptsResponse, PortalResultsResponse, PortalRouteKey, PortalScheduleResponse, PortalSection,
 } from '@ecms/shared';
+import { portalBooks } from '../../inventory/reads.js';
 import { PortalApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, runInTx } from '../../core/tenancy/tenant-context.js';
@@ -40,7 +42,7 @@ const PageSchema = z.coerce.number().int().min(1).max(100_000).default(1);
 /** The section a route key belongs to (null = always on: the children list and the overview). */
 const SECTION_OF: Record<PortalRouteKey, PortalSection | 'money' | null> = {
   children: null, overview: null, attendance: 'attendance', marks: 'marks', results: 'results', exams: 'exams', schedule: 'schedule',
-  lms: 'lms', balance: 'money', receipts: 'money',
+  lms: 'lms', balance: 'money', receipts: 'money', books: 'books',
   // Phase 9: «التعلّم»'s access-log key (its routes are L-A4's learner controller, not this one)
   learn: null,
 };
@@ -116,6 +118,11 @@ export class PortalDataController {
   @Get('student/:id/receipts')
   receipts(@Param('id', ParseIntPipe) id: number): Promise<PortalReceiptsResponse> {
     return this.read(id, 'receipts', (s) => receiptsOf(s, id));
+  }
+
+  @Get('student/:id/books')
+  books(@Param('id', ParseIntPipe) id: number): Promise<PortalBooksResponse> {
+    return this.read(id, 'books', (s) => portalBooks(s.conn, id, s.lang, s.settings.showMoney === true));
   }
 
   /**
