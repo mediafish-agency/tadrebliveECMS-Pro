@@ -9,7 +9,8 @@
     "logout": "Sign out",
     "logoutTitle": "Sign out of the reception screen?",
     "logoutBody": "This device will need to sign in again.",
-    "operator": "User"
+    "operator": "User",
+    "quickSale": "Quick sale"
   },
   "scan": {
     "label": "Find a student",
@@ -50,7 +51,8 @@
     "collect": "Collect",
     "attendance": "Attendance",
     "marks": "Recitation & homework",
-    "exams": "Exams"
+    "exams": "Exams",
+    "books": "Books"
   },
   "collect": {
     "amount": "Amount",
@@ -163,7 +165,10 @@
     "amount": "Amount",
     "time": "Time",
     "kind": {
-      "refund": "Refund"
+      "refund": "Refund",
+      "walk_in": "Quick sale",
+      "walk_in_return": "Quick sale return",
+      "payment": "Receipt"
     },
     "void": "Void",
     "backdated": "Back-dated",
@@ -175,7 +180,9 @@
     "refresh": "Refresh",
     "close": "Close",
     "signature": "Received by",
-    "printedAt": "Printed at"
+    "printedAt": "Printed at",
+    "walkIns": "Quick sales: {{n}}",
+    "handovers": "Free copies handed over: {{n}}"
   },
   "terminal": {
     "title": "Device settings",
@@ -220,5 +227,56 @@
     "exitTitle": "Leave the self check-in device?",
     "exitBody": "This device will be signed out, and scanning stops until someone signs in again.",
     "exitConfirm": "Sign out"
+  },
+  "books": {
+    "needCard": "Scan the student card first: {{name}}",
+    "offerQuick": "Quick sale",
+    "quickTitle": "Quick sale",
+    "quickClose": "Close",
+    "buyerName": "Buyer name (optional)",
+    "buyerPhone": "Mobile number (optional)",
+    "walkInHint": "Scan the item barcode or search for it. A quick sale has no free copies.",
+    "free": "Free copies due",
+    "orders": "Student's orders",
+    "deliver": "Hand over",
+    "awaiting": "Awaiting stock",
+    "items": "Items of the student's groups",
+    "available": "Available: {{n}}",
+    "freeTag": "Free",
+    "noItems": "No items are linked to the student's groups. Scan an item barcode or search for it.",
+    "search": "Search items",
+    "searchHint": "Type the item name, code or barcode",
+    "noResults": "No matching items",
+    "basket": "Selected items",
+    "clear": "Clear",
+    "short": "In stock: {{n}}",
+    "qty": "Quantity",
+    "remove": "Remove",
+    "empty": "Scan an item barcode or pick from the list.",
+    "emptyWalkIn": "Scan an item barcode or search for it.",
+    "total": "Total",
+    "method": "Payment method",
+    "reference": "Reference",
+    "doneSold": "Sold",
+    "doneHanded": "Handed over",
+    "no": "Number",
+    "next": "Pick an item to start a new sale.",
+    "reprint": "Reprint",
+    "checkoutPaid": "Collect and print",
+    "checkoutPaidNoPrint": "Collect",
+    "checkoutFree": "Hand over and print",
+    "checkoutFreeNoPrint": "Hand over",
+    "msg": {
+      "freeNotDue": "The student is not due a free copy of this item: {{name}}",
+      "freeAdded": "Free copy added: {{name}}",
+      "freeOnly": "You cannot collect payments: you can only hand over free copies.",
+      "priceChanged": "Some prices changed. New total: {{total}}. Check it and confirm again.",
+      "sold": "Sold. Number: {{no}}",
+      "soldAndHanded": "Sold and free copies handed over. Number: {{no}}",
+      "handedOver": "Free copies handed over. Order: {{no}}",
+      "delivered": "Order handed over: {{no}}",
+      "quickOpen": "A quick sale is open: finish or clear it before scanning a student card.",
+      "itemNotFound": "No item has this barcode: {{code}}"
+    }
   }
 }

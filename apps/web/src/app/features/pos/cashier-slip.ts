@@ -6,7 +6,8 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * The «ملخص اليوم» closing slip (presentational, printed by PosPrinter in the page's print-only slot): the center, the
- * user and the day, the totals by method, the counts, the receipt range, then every line. Thermal-friendly like the
+ * user and the day, the totals by method, the counts (walk-in book sales and free copies handed over too), the receipt
+ * range, then every line. Thermal-friendly like the
  * receipt: pure black on white, solid rules, bold amounts, one column on a roll (72 / 48 mm of print band).
  */
 @Component({
@@ -52,6 +53,8 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
         </dl>
         @if (d.voided) { <p class="note">{{ t('voided', { n: (d.voided | num) }) }} · {{ d.voidedAmount | money }}</p> }
         @if (d.backdated) { <p class="note">{{ t('backdatedCount', { n: (d.backdated | num) }) }}</p> }
+        @if (d.walkIns) { <p class="note">{{ t('walkIns', { n: (d.walkIns | num) }) }} · {{ d.walkInNet | money }}</p> }
+        @if (d.handovers) { <p class="note">{{ t('handovers', { n: (d.handovers | num) }) }}</p> }
       </section>
 
       @if (d.lines.length) {
@@ -65,8 +68,8 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
                   <span class="amt">{{ signed(l) | money }}</span>
                 </div>
                 <div class="line-sub">
-                  <bdi class="who">{{ l.studentName }}</bdi>
-                  <span>{{ l.createdAt | appDate: 'time' }} · {{ methodLabel(l.method) }}@if (l.kind === 'refund') { · {{ t('kind.refund') }} }@if (l.state === 'void') { · {{ t('void') }} }@if (l.backdated) { · {{ t('backdated') }} }</span>
+                  <bdi class="who">{{ l.studentName ?? t('kind.walk_in') }}</bdi>
+                  <span>{{ l.createdAt | appDate: 'time' }} · {{ methodLabel(l.method) }}@if (l.kind !== 'payment') { · {{ t('kind.' + l.kind) }} }@if (l.state === 'void') { · {{ t('void') }} }@if (l.backdated) { · {{ t('backdated') }} }</span>
                 </div>
               </li>
             }
@@ -128,8 +131,8 @@ export class CashierSlip {
     return l ? this.i18n.l(l) : method;
   }
 
-  /** a refund reads as money out */
+  /** a refund and a walk-in's cash back read as money out */
   protected signed(l: CashierLine): number {
-    return l.kind === 'refund' ? -l.amount : l.amount;
+    return l.kind === 'refund' || l.kind === 'walk_in_return' ? -l.amount : l.amount;
   }
 }

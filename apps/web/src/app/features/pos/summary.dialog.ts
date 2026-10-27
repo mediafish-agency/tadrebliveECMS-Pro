@@ -18,7 +18,8 @@ export interface SummaryDialogData {
 
 /**
  * «ملخص اليوم»: what the signed-in user collected and refunded today — the totals (collected, refunded, net), by
- * method, the receipt range, then every line (voided ones listed, not counted; back-dated ones flagged). «طباعة» prints
+ * method, the receipt range, the walk-in book sales «بيع سريع» and the free copies handed over, then every line (voided
+ * ones listed, not counted; back-dated ones flagged; a walk-in sale shows its buyer, or «بيع سريع»). «طباعة» prints
  * the closing slip (CashierSlip) on this desk's printer. No float, no counting: a summary of the day, not a till.
  */
 @Component({
@@ -48,6 +49,13 @@ export interface SummaryDialogData {
             @if (d.backdated) { <li><tui-icon icon="@tui.calendar-clock" />{{ t('backdatedCount', { n: (d.backdated | num) }) }}</li> }
           </ul>
         }
+        @if (d.walkIns || d.handovers) {
+          <!-- «الكتب والمذكرات»: walk-in sales (already inside the totals) and the free copies handed over (no money) -->
+          <ul class="books">
+            @if (d.walkIns) { <li><tui-icon icon="@tui.shopping-bag" />{{ t('walkIns', { n: (d.walkIns | num) }) }} · {{ d.walkInNet | money }}</li> }
+            @if (d.handovers) { <li><tui-icon icon="@tui.gift" />{{ t('handovers', { n: (d.handovers | num) }) }}</li> }
+          </ul>
+        }
 
         @if (d.methods.length) {
           <h3>{{ t('byMethod') }}</h3>
@@ -75,10 +83,10 @@ export interface SummaryDialogData {
                 @for (l of d.lines; track l.kind + l.id) {
                   <tr [class.void]="!l.counted" [attr.data-testid]="TID.pos.summaryLine(l.kind, l.id)">
                     <td><bdi dir="ltr" class="num">{{ l.no }}</bdi></td>
-                    <td><bdi class="trunc">{{ l.studentName }}</bdi></td>
+                    <td><bdi class="trunc">{{ l.studentName ?? t('kind.walk_in') }}</bdi></td>
                     <td>
                       {{ methodLabel(l.method) }}
-                      @if (l.kind === 'refund') { <span class="tag">{{ t('kind.refund') }}</span> }
+                      @if (l.kind !== 'payment') { <span class="tag">{{ t('kind.' + l.kind) }}</span> }
                       @if (l.state === 'void') { <span class="tag bad">{{ t('void') }}</span> }
                       @if (l.backdated) { <span class="tag warn">{{ t('backdated') }}</span> }
                     </td>
@@ -118,8 +126,9 @@ export interface SummaryDialogData {
     .k-label { font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .k-value { font: var(--ecms-font-kpi); font-variant-numeric: tabular-nums; }
     .k-sub { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
-    .notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; color: var(--ecms-warn);
+    .notes, .books { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; color: var(--ecms-warn);
       li { display: flex; align-items: center; gap: 6px; } }
+    .books { color: var(--ecms-text-2); }
     h3 { font: var(--ecms-font-subheading); margin: var(--ecms-space-2) 0 0; }
     .lines-wrap { max-block-size: 40dvh; overflow: auto; border-radius: var(--ecms-radius-m); }
     table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -182,7 +191,8 @@ export class SummaryDialog {
     return l ? this.i18n.l(l) : method;
   }
 
+  /** a refund and a walk-in's cash back read as money out */
   protected signed(l: CashierLine): number {
-    return l.kind === 'refund' ? -l.amount : l.amount;
+    return l.kind === 'refund' || l.kind === 'walk_in_return' ? -l.amount : l.amount;
   }
 }

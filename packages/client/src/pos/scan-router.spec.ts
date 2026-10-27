@@ -272,6 +272,53 @@ describe('ScanRouter: review findings (N5)', () => {
     expect(scans).toEqual(['ST00001', '00042', '01012345678']);
   });
 
+  it('the amount is the target: a book\'s barcode (a checksum-valid EAN-13 / EAN-8 / UPC-A) is a scan, with or without a suffix', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const typed: string[] = [];
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: (k) => typed.push(k), now: () => t, digitsAreTyping: () => true });
+    const burst = (text: string, suffix: boolean) => {
+      for (const ch of suffix ? [...text, 'Enter'] : [...text]) {
+        t += 5;
+        router.handle(key(ch));
+      }
+      t += 100;
+      vi.advanceTimersByTime(100);
+      t += 1000;
+    };
+    burst('9780306406157', true);
+    burst('5901234123457', false);
+    burst('96385074', false);
+    burst('036000291452', true);
+    expect(scans).toEqual(['9780306406157', '5901234123457', '96385074', '036000291452']);
+    expect(typed).toEqual([]);
+    // thirteen fast digits with a wrong check digit and no suffix: a person (an amount is never this long, but no scan either)
+    burst('9780306406150', false);
+    expect(scans).toHaveLength(4);
+    expect(typed.join('')).toBe('9780306406150');
+  });
+
+  it('the amount is the target: an EAN typed slowly is a person typing, an amount like 1500 too', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const typed: string[] = [];
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: (k) => typed.push(k), now: () => t, digitsAreTyping: () => true });
+    for (const ch of '9780306406157') {
+      t += 200;
+      router.handle(key(ch));
+      vi.advanceTimersByTime(200);
+    }
+    router.handle(key('Enter'));
+    for (const ch of '1500') {
+      t += 20;
+      router.handle(key(ch));
+    }
+    t += 100;
+    vi.advanceTimersByTime(100);
+    expect(scans).toEqual([]);
+    expect(typed.join('')).toBe('97803064061571500');
+  });
+
   it('a scan into a POS box (a score, a note, the reference): taken as a scan, the box gets its text back, Enter never reaches it', () => {
     let t = 0;
     const scans: string[] = [];
