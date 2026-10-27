@@ -83,6 +83,8 @@ export const TID = {
     file: 'import-file', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
     validate: 'import-validate', validCount: 'import-valid-count', invalidCount: 'import-invalid-count', commit: 'import-commit', done: 'import-done',
     saveTemplate: 'import-save-template', templateName: 'import-template-name', createdCount: 'import-created-count',
+    /** the wizard's step row, the file drop zone (its frame; `file` is the input inside it) and «تنزيل نموذج إكسل» */
+    stepper: 'import-stepper', drop: 'import-drop', downloadTemplate: 'import-download-template',
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
   group: {
@@ -286,6 +288,8 @@ export const TID = {
     qr: (studentId: number) => `student-card-qr-${studentId}`,
     barcode: (studentId: number) => `student-card-barcode-${studentId}`,
     print: 'cards-print', empty: 'cards-empty',
+    /** the layout choice (both buttons), the printing hints under the toolbar, every card's frame (repeated: the first visible one) */
+    layouts: 'cards-layouts', hints: 'cards-hints', one: 'cards-one',
   },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: {
@@ -377,6 +381,11 @@ export const TID = {
       /** «تخصيص حسب المادة»: expand a grade row into its subject rows */
       expand: (gradeId: number) => `lms-grade-expand-${gradeId}`,
       month: (month: string) => `lms-month-${month.slice(0, 7)}`,
+      /**
+       * the hint and the legend above the grid; «إعدادات المنصة» in the header; the «تخصيص حسب المادة» label inside every
+       * grade's expand button (repeated: the first visible one is the tour's target)
+       */
+      intro: 'lms-mapping-intro', settingsLink: 'lms-mapping-settings', bySubject: 'lms-mapping-by-subject',
     },
     /** the course picker dialog */
     picker: {
@@ -406,6 +415,8 @@ export const TID = {
       retryFailed: 'lms-retry-failed', retry: 'lms-sub-retry', skip: 'lms-sub-skip', resolveAccount: 'lms-sub-resolve', openStudent: 'lms-sub-open-student',
       /** the confirm-in-doubt dialog's confirm button */
       confirmInDoubt: 'lms-confirm-in-doubt',
+      /** the row of status chips («تصفية حسب الحالة») and «ربط الدورات» in the header */
+      chips: 'lms-subscriptions-chips', mappingLink: 'lms-subscriptions-mapping',
     },
     /** a status chip (anywhere), by LmsSyncStatus */
     status: (status: string) => `lms-status-${status}`,
@@ -439,6 +450,8 @@ export const TID = {
   /** «اشتراك المركز» on a center host: the page (owner only) and the shell banner slot (W3) */
   subscription: {
     page: 'subscription-page', state: 'subscription-state', plan: 'subscription-plan', daysLeft: 'subscription-days-left',
+    /** the summary card: the plan, the state badge, the days left and the dates */
+    summary: 'subscription-summary',
     subscribe: 'subscription-subscribe', contact: 'subscription-contact',
     /** center settings → «اشتراك المركز» (the owner's section) and its «عرض اشتراك المركز» */
     settingsSection: 'settings-subscription', settingsLink: 'subscription-page-link',

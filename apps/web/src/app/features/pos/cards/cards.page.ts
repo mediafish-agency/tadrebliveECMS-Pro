@@ -56,7 +56,8 @@ function savedLayout(): CardsLayout | null {
           }
         </div>
         <div class="controls">
-          <tui-segmented size="m" class="layouts" [activeItemIndex]="layoutIndex()" (activeItemIndexChange)="setLayout(layouts[$event]!)">
+          <tui-segmented size="m" class="layouts" [activeItemIndex]="layoutIndex()" (activeItemIndexChange)="setLayout(layouts[$event]!)"
+                         [attr.data-testid]="TID.cards.layouts">
             @for (l of layouts; track l) {
               <button type="button" [attr.data-testid]="TID.cards.layout(l)" [attr.aria-pressed]="layout() === l">
                 <tui-icon [icon]="l === 'a4' ? '@tui.layout-grid' : '@tui.credit-card'" class="seg-icon" />{{ t('cards.layout.' + l) }}
@@ -71,7 +72,7 @@ function savedLayout(): CardsLayout | null {
             {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
           </button>
         </div>
-        <ul class="hints">
+        <ul class="hints" [attr.data-testid]="TID.cards.hints">
           <li><tui-icon icon="@tui.info" aria-hidden="true" />{{ t('cards.hint.profile') }}</li>
           <li><tui-icon icon="@tui.printer" aria-hidden="true" />{{ t('cards.hint.' + layout()) }}</li>
         </ul>
@@ -101,12 +102,12 @@ function savedLayout(): CardsLayout | null {
                     <i class="crop" [style.left.mm]="m.x" [style.top.mm]="m.y" [style.width.mm]="m.w" [style.height.mm]="m.h"></i>
                   }
                   <div class="grid">
-                    @for (s of page; track s.id) { <ecms-student-card [student]="s" [center]="d.center" /> }
+                    @for (s of page; track s.id) { <ecms-student-card [student]="s" [center]="d.center" [attr.data-testid]="TID.cards.one" /> }
                   </div>
                 </section>
               } @else {
                 <section class="single">
-                  <ecms-student-card [student]="page[0]!" [center]="d.center" />
+                  <ecms-student-card [student]="page[0]!" [center]="d.center" [attr.data-testid]="TID.cards.one" />
                 </section>
               }
             }

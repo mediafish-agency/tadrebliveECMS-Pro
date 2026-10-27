@@ -638,5 +638,133 @@
       "title": "Conversation details",
       "text": "“Conversation details” shows the students linked to the number, with “Assign to”, “Close conversation” and “Stop messages to this number”."
     }
+  },
+  "lms-courses": {
+    "intro": {
+      "title": "Courses by grade",
+      "text": "A student is subscribed to the month’s LMS course automatically once that month is paid. The “Legend” explains each cell."
+    },
+    "grid": {
+      "title": "Grades and months",
+      "text": "Press any cell and choose the month’s course, and its LMS group if it has one, or “No course”. A number on a cell counts paid months waiting for a course."
+    },
+    "subject": {
+      "title": "By subject",
+      "text": "Opens a row for each subject taught in the grade. A subject’s course applies instead of the grade’s; “As the grade” means the whole grade’s course."
+    },
+    "settings": {
+      "title": "LMS settings",
+      "text": "The API keys, the “LMS site”, the “Environment” and “Automatic LMS subscriptions”. Complete them before linking courses."
+    }
+  },
+  "lms-subscriptions": {
+    "chips": {
+      "title": "Filter by status",
+      "text": "“All”, “Needs attention” and “Subscribed”, then any other status that has subscriptions, each with its count. Press one to list them."
+    },
+    "retry": {
+      "title": "Retry the stuck ones",
+      "text": "Retries every subscription that “Needs attention”, after you confirm."
+    },
+    "search": {
+      "title": "Search and filters",
+      "text": "Search, filter, group and export the LMS subscriptions like any list in the app."
+    },
+    "open": {
+      "title": "Open a subscription",
+      "text": "Press a subscription to see its attempts and last error, with “Retry”, “Search the LMS”, “Skip” and “Open the student”."
+    },
+    "mapping": {
+      "title": "Courses by grade",
+      "text": "Opens “Courses by grade” to set each grade’s course for each month."
+    }
+  },
+  "import": {
+    "steps": {
+      "title": "The import steps",
+      "text": "Four steps: “Upload”, “Map columns”, “Review” and “Done”. Nothing is saved before you press “Import”."
+    },
+    "template": {
+      "title": "The Excel template",
+      "text": "Press “Download Excel template”: it has the columns, an example row and ready-made choices, so fewer errors. You can also upload your own file as it is."
+    },
+    "file": {
+      "title": "Upload the file",
+      "text": "Drop the file here or click to choose it: Excel (.xlsx) or CSV, up to 5 MB and 10,000 rows. Then press “Upload file”."
+    },
+    "next": {
+      "title": "After the upload",
+      "text": "Known columns are mapped automatically; check the rest. Then press “Review data” to see the valid rows and the errors, and finally “Import”."
+    }
+  },
+  "my-settings": {
+    "profile": {
+      "title": "Your name, photo and password",
+      "text": "Press the pencil beside your name to edit it, and add or change your photo. “Change password” is here too."
+    },
+    "language": {
+      "title": "Language & numerals",
+      "text": "“Interface language”: العربية or English. “Numerals”: 123 or ١٢٣; Latin digits are easier for phones and receipts."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "text": "“Theme”: light, dark or system, the “Density”, and the sidebar collapsed to icons only."
+    },
+    "lists": {
+      "title": "Lists & landing page",
+      "text": "“Records per page” in every list, and the “Landing page after sign-in”, as your permissions allow."
+    },
+    "notif": {
+      "title": "Notifications",
+      "text": "Choose what you are notified about. Account notices and announcements always arrive; “Desktop alerts” show while the app is in a background tab."
+    },
+    "save": {
+      "title": "Save",
+      "text": "Press “Save” to apply the changes. They apply to your account only, on any device you sign in from."
+    },
+    "devices": {
+      "title": "My devices",
+      "text": "The browsers signed in to your account. Press “Sign out” beside any device you don’t recognise, or “Sign out of other devices”."
+    }
+  },
+  "subscription": {
+    "summary": {
+      "title": "Center subscription",
+      "text": "The plan and the center subscription’s status, such as “Trial”, “Active” or “Payment overdue”, with its dates and the days left."
+    },
+    "plan": {
+      "title": "Your plan",
+      "text": "What your plan and learning storage include, with “Upgrade to the Learning plan”, “Add storage” and “Change at the renewal”."
+    },
+    "pay": {
+      "title": "Payment",
+      "text": "Choose the plan and “Billing period”, then “Continue to payment”: card, mobile wallet, a Fawry outlet or myFawry. A due invoice has “Pay now”."
+    },
+    "details": {
+      "title": "Billing details",
+      "text": "Shown on the center’s subscription invoices: the “Name on the invoice”, mobile number, address and “Invoice language”. You can edit them later."
+    },
+    "invoices": {
+      "title": "Invoices",
+      "text": "Every center subscription invoice and its status, such as “Due”, “Paid” or “Cancelled”, each with its “Invoice (PDF)”."
+    }
+  },
+  "cards": {
+    "card": {
+      "title": "The student card",
+      "text": "The center’s logo and name, the student’s name, code and grade, and a QR code and a barcode carrying the student code, scanned on registers and at reception."
+    },
+    "layout": {
+      "title": "Print layout",
+      "text": "“A4 sheet (10 cards)” on an ordinary printer, with crop marks, or “One card per page” on a card printer."
+    },
+    "hints": {
+      "title": "Before printing",
+      "text": "Print from a normal browser window, not from the reception screen shortcut, and follow the margins and paper size given here."
+    },
+    "print": {
+      "title": "Print",
+      "text": "Press “Print” and choose margins “None” in the print dialog. A card is 85.6 × 54 mm in both layouts."
+    }
   }
 }
