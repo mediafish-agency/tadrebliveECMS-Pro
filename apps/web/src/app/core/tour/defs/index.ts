@@ -7,9 +7,12 @@
 import type { TourDef } from '@ecms/shared';
 import { DASHBOARD_TOUR } from './dashboard';
 import { ENGINE_TOURS } from './engine';
+import { POS_TOUR } from './pos';
+import { TASK_TOURS } from './tasks';
+import { WELCOME_TOUR } from './welcome';
 
 /** Package A: the welcome, the dashboard, the engine list and form, the POS, the «أرني كيف» task tours. */
-const PACKAGE_A: readonly TourDef[] = [DASHBOARD_TOUR, ...ENGINE_TOURS];
+const PACKAGE_A: readonly TourDef[] = [WELCOME_TOUR, DASHBOARD_TOUR, ...ENGINE_TOURS, POS_TOUR, ...TASK_TOURS];
 
 /** Package B: every other staff screen (one file per area: attendance.ts, settings.ts, learning.ts, website.ts…). */
 const PACKAGE_B: readonly TourDef[] = [];
