@@ -10,7 +10,7 @@ import type { ReceiptPaper } from './receipt.js';
 import type { AccessMode } from './commerce.js';
 import type { MarkRejected, SavedSessionMarks, SessionMarksSettings } from './marks.js';
 import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
-import { DEFAULT_TOUR_STATE, mergeTourState, normalizeTourState, type TourState, type TourStatePatch } from './tours.js';
+import { DEFAULT_TOUR_STATE, mergeTourState, normalizeTourState, type TourState, type TourStatePatch } from './tours-state.js';
 
 /* ------------------------------------------------------------------ errors */
 /** Every non-2xx JSON body. `code` doubles as an i18n key suffix: errors.<code>. */

@@ -6,12 +6,16 @@
  *    (apps/web/src/app/core/tour/defs/*.ts, a lazy chunk), texts in the i18n scope `tour`;
  *  - the portal's definitions (apps/web/src/app/features/portal/tour/defs.ts), texts in the scope `portal-tour`;
  *  - the API: UserSettings.tours (PATCH API.settings.me) and portal_identities.tours (PATCH API.portal.tours), both
- *    bounded by normalizeTourState / mergeTourState below (unknown tour ids are dropped, at most TOUR_LIMITS.seenMax).
+ *    bounded by normalizeTourState / mergeTourState (tours-state.ts: at most TOUR_LIMITS.seenMax ids; the API passes
+ *    isTourId so ids that are not tours are dropped). The state lives in its own module because the initial bundle
+ *    carries it (UserSettings), while everything here is the lazy tour chunk's.
  *
  * A tour is DATA: steps anchored on `data-testid` values taken from the TID registries (TID, CHAT_TID, WA_TID, LRN_TID,
  * PEOPLE_TID…), so a renamed test id fails the registry spec (core/tour/tour-registry.spec.ts) instead of silently
  * breaking a tour. Texts are i18n keys; by default `<tourId>.<stepId>.title` / `.text` (defineTour fills them).
  */
+
+import { DEFAULT_TOUR_STATE, TOUR_LIMITS, type TourState } from './tours-state.js';
 
 /* ------------------------------------------------------------------ ids */
 
@@ -107,9 +111,13 @@ export interface TourStep {
   /** used when `text` (after `{model}`) has no translation, e.g. the generic list intro for a model without its own line */
   fallbackText?: string;
   placement?: TourPlacement;
+  /** no anchor shows: a centered card instead of skipping the step (e.g. «بطاقة الطالب» before any scan) */
+  orCenter?: boolean;
   before?: readonly TourBeforeAction[];
   /** a task step: see TourAdvance */
   advanceOn?: TourAdvance;
+  /** a task step's page (a route pattern with real ids where known): «استكمال الجولة» goes back there first */
+  at?: string;
   /** any of these permissions (the staff menu's check, navCan: teacher-limited users never get money / site / lms) */
   perms?: readonly string[];
   /** every one of these center features is on */
@@ -270,79 +278,7 @@ export function tourStepsFor(steps: readonly TourStep[], v: TourViewer): TourSte
   return steps.filter((s) => allowed(s, v) && (s.phone === 'skip' ? !v.phone : s.phone === 'only' ? v.phone : true));
 }
 
-/* ------------------------------------------------------------------ state (UserSettings.tours, portal_identities.tours) */
-
-export const TOUR_LIMITS = {
-  /** the most tour ids kept in `seen` (each is a TOUR_IDS id: the list is far shorter) */
-  seenMax: 300,
-  idMax: 64,
-  versionMax: 999,
-  /** how long a step waits for its anchor before it is skipped */
-  anchorWaitMs: 1500,
-  /** how long an auto start waits for the page to be ready */
-  readyWaitMs: 8000,
-  titleMax: 40,
-  textMax: 160,
-  /** accounts older than this when the tours shipped get the one-time invitation instead of automatic tours */
-  inviteAfterDays: 30,
-} as const;
-
-export interface TourSeen {
-  /** the definition's version when it was closed */
-  v: number;
-  /** finished («إنهاء») or skipped («تخطي الجولة», Esc) */
-  s: 'done' | 'skipped';
-}
-
-/**
- * The per-person state. `auto` = screen tours start by themselves («تشغيل الجولات تلقائيًا»); `invite` = an account
- * that predates the tours (tenant migration «user_tours»): 'pending' shows the one-time «جديد: الجولة الإرشادية»
- * invitation instead of the welcome tour, 'done' once answered.
- */
-export interface TourState {
-  auto: boolean;
-  invite?: 'pending' | 'done';
-  seen: Partial<Record<TourId, TourSeen>>;
-}
-
-export const DEFAULT_TOUR_STATE: TourState = { auto: true, seen: {} };
-
-/** A PATCH: `auto` / `invite` replace; `seen` merges per id (null forgets it). */
-export interface TourStatePatch {
-  auto?: boolean;
-  invite?: 'pending' | 'done';
-  seen?: Record<string, TourSeen | null>;
-}
-
-const seenOk = (v: unknown): v is TourSeen => {
-  const s = v as TourSeen | null;
-  return !!s && typeof s === 'object' && Number.isInteger(s.v) && s.v >= 1 && s.v <= TOUR_LIMITS.versionMax && (s.s === 'done' || s.s === 'skipped');
-};
-
-/**
- * Stored (or sent) state → a complete, bounded TourState: unknown ids and malformed entries dropped, at most
- * TOUR_LIMITS.seenMax ids (the last ones kept), `auto` true unless false.
- */
-export function normalizeTourState(stored: unknown): TourState {
-  const raw = (stored && typeof stored === 'object' ? stored : {}) as Partial<Record<keyof TourState, unknown>>;
-  const seen: Partial<Record<TourId, TourSeen>> = {};
-  const entries = Object.entries(raw.seen && typeof raw.seen === 'object' ? (raw.seen as Record<string, unknown>) : {})
-    .filter(([id, v]) => isTourId(id) && seenOk(v));
-  for (const [id, v] of entries.slice(-TOUR_LIMITS.seenMax)) seen[id as TourId] = { v: (v as TourSeen).v, s: (v as TourSeen).s };
-  const out: TourState = { auto: raw.auto !== false, seen };
-  if (raw.invite === 'pending' || raw.invite === 'done') out.invite = raw.invite;
-  return out;
-}
-
-/** Apply a PATCH (API before saving, the clients for their optimistic copy); the result is normalized. */
-export function mergeTourState(current: TourState, patch: TourStatePatch): TourState {
-  const seen: Record<string, TourSeen> = { ...current.seen };
-  for (const [id, v] of Object.entries(patch.seen ?? {})) {
-    delete seen[id]; // re-inserted last: the oldest ids are the ones dropped past the limit
-    if (v !== null) seen[id] = v;
-  }
-  return normalizeTourState({ auto: patch.auto ?? current.auto, invite: patch.invite ?? current.invite, seen });
-}
+/* ------------------------------------------------------------------ automatic starts (the state itself: tours-state.ts) */
 
 /** The state says this tour (at this version) needs no automatic start. */
 export function tourSeen(state: TourState, def: Pick<TourDef, 'id' | 'version' | 'reshow'>): boolean {
