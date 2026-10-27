@@ -9,6 +9,7 @@
  * teacher-limited user (canReadChat / canReplyChat). The inbox exists only while WaBootFlags.chat (else every
  * /api/chat/* answers 404 chat_disabled). Conversations are deleted 12 months after their last message.
  */
+import type { UserRef } from './people.js';
 import type { WaMessageKind, WaMessageSource, WaMessageStatus, WaTemplateKind } from './whatsapp.js';
 
 export const CHAT_LIMITS = {
@@ -37,10 +38,6 @@ export interface ChatMatch {
   archived: boolean;
 }
 
-export interface ChatUserRef {
-  id: number;
-  name: string;
-}
 
 /** One conversation in the list (and the head of the thread). Staff see the full number. */
 export interface ChatConversationDto {
@@ -50,7 +47,8 @@ export interface ChatConversationDto {
   /** WhatsApp's profile name of the contact, as Meta last sent it */
   profileName: string | null;
   status: ChatStatus;
-  assignedTo: ChatUserRef | null;
+  /** the staff user it is assigned to, with their photo (people.ts UserRef) */
+  assignedTo: UserRef | null;
   /** inbound messages not read by staff yet (POST read clears it) */
   unread: number;
   lastMessageAt: string;
@@ -137,7 +135,8 @@ export interface ChatMessageDto {
   source: WaMessageSource;
   /** the student a reminder / automatic send was about */
   studentId: number | null;
-  sentBy: ChatUserRef | null;
+  /** the staff user who sent it, with their photo */
+  sentBy: UserRef | null;
   at: string;
 }
 
@@ -216,7 +215,7 @@ export const CHAT_PATHS = {
   start: '/api/chat/start',
   /** GET (ChatTemplateOption[]) */
   templates: '/api/chat/templates',
-  /** GET (ChatUserRef[]; chat:reply): the active owner + chat:read∧chat:reply holders, never teacher-limited */
+  /** GET (UserRef[]; chat:reply): the active owner + chat:read∧chat:reply holders, never teacher-limited */
   assignees: '/api/chat/assignees',
   /** GET: the bytes (nosniff + sandbox; documents as attachments) — fetched as a blob by the SPA */
   mediaFile: (mediaId: number) => `/api/chat/media/${mediaId}`,

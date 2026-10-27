@@ -431,6 +431,11 @@
           "title": "New user",
           "body": "{{userName}}",
           "many": "New users: {{count}}"
+        },
+        "portal_photo": {
+          "title": "A photo in the portal",
+          "body": "{{userName}}’s photo now shows to students and guardians",
+          "many": "Photos in the portal: {{count}}"
         }
       },
       "inquiry": {

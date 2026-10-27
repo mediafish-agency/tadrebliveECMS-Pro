@@ -287,6 +287,15 @@ export function userCreated(user: { id: number; name: string; login: string }): 
   };
 }
 
+/** «الصورة الشخصية»: a staff user's photo became visible in the portal (people.ts) — the admins see it and can remove it. */
+export function userPortalPhoto(user: { id: number; name: string }): NotifEvent | null {
+  if (!canNotify()) return null;
+  return {
+    kind: 'user.portal_photo', params: { userId: user.id, userName: user.name }, link: '/settings/center/users',
+    ref: { userId: user.id }, audience: { perms: ['users:manage'] },
+  };
+}
+
 /** The user's roles changed (by someone else): the new role names. */
 export function rolesChanged(userId: number, roles: readonly { nameAr: string; nameEn: string | null }[]): NotifEvent | null {
   if (!canNotify()) return null;

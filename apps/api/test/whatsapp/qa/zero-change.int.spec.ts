@@ -208,6 +208,14 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // «إعادة تهيئة بيانات المركز» (center-wipe.ts): the owner's info route — new, production has none (404); with the platform
   // setting `centerReset.owner` off every user gets 403 (owner_only, or center_reset_off for the owner)
   { why: '«إعادة تهيئة بيانات المركز»: GET /api/center-reset (new route; production 404)', test: (d) => d.key.endsWith('GET /api/center-reset') },
+  // «الصورة الشخصية» (people.ts, tenant migration 0021): the user's own profile and an admin's «الملف الشخصي» — new routes,
+  // production has none (404); a user without a photo adds only null keys: SessionUser.avatar, the user record's
+  // avatarPath, a user many2one's `avatar`, an announcement's actorAvatar
+  { why: '«الصورة الشخصية»: GET /api/me/profile and /api/users/:id/avatar (new routes; production 404)', test: (d) => /GET \/api\/(me\/profile|users\/\d+\/avatar)$/.test(d.key) },
+  {
+    why: '«الصورة الشخصية»: the new keys are null without a photo (SessionUser.avatar, avatarPath, M2O.avatar, actorAvatar)',
+    test: (d) => /\.(avatar|avatarPath|actorAvatar)$/.test(d.path) && (d as { a?: unknown }).a === undefined && (d as { b?: unknown }).b === null,
+  },
   // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
   // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
   {

@@ -8,6 +8,7 @@ import { type AnnouncementAudience, type AnnouncementRequest, type AnnouncementR
 import { apiError } from '../../core/http/errors.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows, toIso } from '../billing/sql.js';
+import { loadUserRefs } from '../users/user-ref.js';
 import { recipientsSql } from './audience.js';
 import { afterCommit, publish } from './bus.js';
 import { toItem } from './deliver.js';
@@ -36,13 +37,14 @@ interface AnnRow {
   audience: AnnouncementAudience | null;
   createdAt: Date | string;
   actorName: string | null;
+  actorAvatar: string | null;
   recipients: number;
   read: number;
 }
 
 const toRow = (r: AnnRow): AnnouncementRow => ({
   id: Number(r.id), title: r.title, body: r.body, audience: r.audience ?? { all: true }, createdAt: toIso(r.createdAt)!,
-  actorName: r.actorName, recipients: r.recipients, read: r.read,
+  actorName: r.actorName, actorAvatar: r.actorAvatar ?? null, recipients: r.recipients, read: r.read,
 });
 
 /** POST: inside the caller's transaction (runInTx). Serialized per center so the hourly limit holds. */
@@ -75,14 +77,16 @@ export async function createAnnouncement(tx: TenantConn, tenantId: number, actor
   const item = toItem(n!);
   const deliveries = got.map((g) => ({ userId: g.userId, item }));
   afterCommit(() => publish(tenantId, deliveries));
-  const [actor] = await rows<{ name: string }>(tx, sql`select name from users where id = ${actorId}`);
-  return { id: item.id, title, body, audience, createdAt: item.createdAt, actorName: actor?.name ?? null, recipients: got.length, read: 0 };
+  const actor = (await loadUserRefs(tx, [actorId])).get(actorId);
+  return {
+    id: item.id, title, body, audience, createdAt: item.createdAt, actorName: actor?.name ?? null, actorAvatar: actor?.avatar ?? null, recipients: got.length, read: 0,
+  };
 }
 
 /** GET: the center's announcements, newest first, with how many received and read each. */
 export async function listAnnouncements(conn: TenantConn, limit = 100): Promise<AnnouncementRow[]> {
   const list = await rows<AnnRow>(conn, sql`
-    select n.id, n.title, n.body, n.ref -> 'audience' as audience, n.created_at as "createdAt", u.name as "actorName",
+    select n.id, n.title, n.body, n.ref -> 'audience' as audience, n.created_at as "createdAt", u.name as "actorName", u.avatar_path as "actorAvatar",
       (select count(*)::int from notification_receipts r where r.notification_id = n.id) as recipients,
       (select count(*)::int from notification_receipts r where r.notification_id = n.id and r.read_at is not null) as read
     from notifications n left join users u on u.id = n.actor_id
