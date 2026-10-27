@@ -16,6 +16,11 @@ export interface ExtraSettingsSection {
   icon: string;
   allowed: (user: PermUser | null) => boolean;
   visible: () => boolean;
+  /**
+   * Whether `visible()` still waits for an answer (an API call): a link straight to the section then waits for it
+   * instead of falling back to the first section. Absent = never (the visibility is known at boot).
+   */
+  pending?: () => boolean;
   load: () => Promise<Type<unknown>>;
 }
 
@@ -69,6 +74,12 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
       const store = inject(CenterResetStore);
       store.ensure();
       return store.enabled();
+    },
+    pending: () => {
+      if (inject(AppContext).isPlatform()) return false;
+      const store = inject(CenterResetStore);
+      store.ensure();
+      return store.pending();
     },
     load: () => import('./reset.section').then((m) => m.CenterResetSection),
   },

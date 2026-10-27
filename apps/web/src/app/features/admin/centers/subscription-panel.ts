@@ -278,6 +278,8 @@ export class SubscriptionPanel {
   constructor() {
     effect(() => {
       const id = this.tenantId();
+      // a delete ends the subscription (center-wipe.ts): read again once the center is archived
+      this.archived();
       untracked(() => void this.load(id));
     });
   }

@@ -94,7 +94,7 @@ function call<T = Record<string, unknown>>(method: string, path: string, o: { ho
   });
 }
 
-const refreshCookie = (r: Res): string => r.cookies.find((x) => x.startsWith('ecms_rt='))!.split(';')[0]!;
+const refreshCookie = (r: { cookies: string[] }): string => r.cookies.find((x) => x.startsWith('ecms_rt='))!.split(';')[0]!;
 const centerDb = () => `ecms_t_${SLUG}`;
 const centerSql = <T = Record<string, unknown>>(q: string, params: unknown[] = []) =>
   withClient(centerDb(), 'ecms-test', async (c) => (await c.query(q, params)).rows as T[]);
