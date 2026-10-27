@@ -53,6 +53,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 31 | `31-center-domain.md` | website | رابط المركز والنطاق الخاص | The center link and your own domain |
 | 32 | `32-my-settings-and-devices.md` | admin | إعداداتي وأجهزتي وكلمة المرور | My settings, my devices and passwords |
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
+| 34 | `34-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and

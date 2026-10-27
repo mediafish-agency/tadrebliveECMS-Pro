@@ -9226,3 +9226,101 @@ Expand-only (the NOWAIT loop on `users`, IF NOT EXISTS, the checks added only wh
 ### Caddy
 `files.caddy`'s `@mediaMiss` also matches `t<id>/u/<aa>/<hex64>-(256|64)\.webp` (a missing photo → the media CDN);
 `scripts/test/caddy-media.spec.ts` covers it. The rest of Caddy and the CSP (img-src already allows the CDN) unchanged.
+
+## «الكتب والمذكرات» — phase 1 (as built; `inventory-p1`, from 51a66bb4)
+
+The center's books and handouts: inventory, sales and free hand-outs at the POS, walk-in sales, the portal «كتبي».
+Shipping (carriers, Bosta) is phase 2: its values are reserved in the data, and the API refuses them until then.
+The full design, money rules and invariants are in `docs/INVENTORY.md`.
+
+### Shared (`@ecms/shared`)
+- **`inventory.ts`:**
+  - the kinds, states and limits: `INV_ITEM_KINDS`, `INV_BARCODE_TYPES`, `INV_MOVE_KINDS`, `INV_ORDER_CHANNELS`,
+    `INV_PAY_MODES`, `INV_ORDER_STATUSES` (shipping / cod / return_pending reserved), `INV_LIMITS`;
+  - permissions: `INV_PERMS`, `canSellBooks`, `canSellPaidBooks`, `canReturnBooks`, `canManageStock`,
+    `canSeeInventory`;
+  - barcodes: `eanCheckDigit`, `eanValid`, `isbn10Valid`, `isbn10to13`, `internalEan` (`29` + ten digits + the check
+    digit), `barcodeTypeOf`, `normalizeBarcode`, `classifyScan`;
+  - the DTOs of `API.inventory.*`, `PortalBooksResponse`, `BookSlipData`;
+  - `INV_ERRORS` (thrown with `tableError(INV_ERRORS, code)`).
+- **`registry/inventory.ts`:** `inv-item` (archivable, importable by barcode / code, search_text), `inv-supplier`,
+  `inv-move`, `inv-free-grant`, `inv-receipt`, `inv-count`, `inv-order` (money; custom form), `inv-order-line` (money).
+- **`registry/billing.ts`:** `carrier_cod` in `PAYMENT_METHODS`; `SYSTEM_PAYMENT_METHODS` / `STAFF_PAYMENT_METHODS`
+  (D4).
+- **`api.ts`:** `InstallmentRow.bookOrderId`; `isRefundCandidate` leaves out book charges (D5).
+- **`perms.ts`:** `book:sell`, `book:return`, `stock:manage`; the default roles' grants.
+- **`pos.ts`:** `book:sell` in `POS_PERMS`; `CashierLineKind` `walk_in` / `walk_in_return` (`studentId` nullable);
+  `CashierSummary.handovers / walkIns / walkInNet`.
+- **`portal.ts`:** section `books` (a stored or written `sections` without it reads as on), route key `books`.
+- **Notifications:** `notifications.ts` `stock.low`; `mobile.ts` portal push `book.ready` (route `p.books`, pref
+  `schedule`, section `books`).
+- **Routes and test ids:**
+  - `routes.ts` `API.inventory.*` and `API.portal.student(id).books`;
+  - `testids.ts` `TID.inv.*` and `TID.pos.books.*`;
+  - `TID.portal.bookOrder` / `bookGiven`;
+  - `form-tab-books`, `form-tab-stock`.
+
+### Database: tenant `0022_inventory.sql` + `db/tenant.schema.ts`
+- **Tables:** `inv_locations`, `inv_suppliers`, `inv_items`, `inv_stock`, `inv_moves`, `inv_receipts`, `inv_counts`,
+  `inv_count_lines`, `inv_orders`, `inv_order_lines`, `inv_free_grants`, `inv_cash_sales`, `inv_returns`.
+- **Constraints:**
+  - `inv_moves` is append-only (trigger `inv_moves_append_only`);
+  - `inv_free_grants_given_uq` (item, student) WHERE given;
+  - `inv_items.barcode` is nullable for the engine's validator, always set by `inv_items_barcode_chk`.
+- **Data:** the default location; the sequences `inv_item`, `inv_order`, `inv_receipt`, `inv_sale`, `inv_barcode`
+  (also in `SEED_SEQUENCES`); the system roles' grants; `book.ready` in `portal_notifications_kind_chk`; the `books`
+  key in the `portal_settings.sections` default.
+- **Shape:** expand-only, so a rollback is the symlink switch. The NOWAIT lock preamble of 0010 / 0019; safe to run
+  again.
+
+### API (`apps/api/src/inventory/**`, `InventoryModule`)
+- **Code:**
+  - `stock.ts`: guarded updates in item-id order; one move per change; the moving average; `stock.low` after the commit.
+  - `sales.ts`: checkout; pre-order / deliver / cancel; return; filling waiting orders.
+  - `stock-ops.ts`: receipts with the portal push `book.ready`; adjustments; counts; the item card; labels.
+  - `reads.ts`: the POS catalog and card, the order, the student's books, the slip, the portal «كتبي».
+  - `reports.ts`, `items.hooks.ts`.
+- **Endpoints and their permissions** (`inventory.controller.ts`):
+  - book:sell: `/api/inventory/pos/*`, `checkout`, `orders`, `orders/:id/{deliver,cancel}`; a paid line also needs
+    payment:collect (403 `inv_paid_needs_collect`);
+  - book:return: `orders/:id/return` (a walk-in also payment:refund);
+  - stock:manage: `receipts`, `adjustments`, `counts/*`;
+  - inv-item:read: `items/:id/card`, `labels`, `reports/:kind` (costs with report:finance).
+  - Never a teacher-limited user.
+  - The money writes need an `Idempotency-Key` (400 `inv_idempotency_key_required`).
+- **Billing and the cashier's day:**
+  - `refunds.ts` `candidateSql` leaves out book charges;
+  - `billing.schemas.ts` `STAFF_METHODS` (collect / refund) and `settings.schemas.ts` take staff methods only;
+  - `account.ts` returns `bookOrderId`;
+  - `pos/summary.ts` adds walk-in sales / returns and the hand-overs.
+- **Portal:**
+  - `GET /api/portal/student/:id/books` (section `books`; `price` / `amount` only with showMoney);
+  - `portal-admin.service.ts`: a settings PUT without `books` saves it on, and the DTO names every section.
+- **Tests:**
+  - `apps/api/test/inventory/*.int.spec.ts` (21: money, concurrency, stock, returns, walk-ins, permissions, portal,
+    migration 0022);
+  - the route-inventory / route-surfaces snapshots and access-decisions were updated.
+
+### Web
+- **Menu:** the section «الكتب والمذكرات»: الأصناف، استلام بضاعة، الجرد، الطلبات، حركة المخزون، الموردون، التقارير.
+  `MONEY_MODELS` gains the two money models; `navCan` refuses every inventory permission to a teacher-limited user.
+- **Inventory screens** (`features/inventory/**`, scope `inventory`):
+  - the item's «المخزون» extension;
+  - `/print/labels` (A4 3 × 8, thermal 50 × 25 / 40 × 30; `ean13.ts`, Code128 for other codes);
+  - `/books/receive`, `/books/counts[/:id]`, `/books/reports`;
+  - the `inv-order` custom form (deliver / cancel / return → «استرداد», reprint, the wa.me «إبلاغ بجاهزية الطلب»);
+  - `BookSlipDocument` + `/print/book-slip/:orderId`;
+  - the student page's «الكتب» extension and «طلب جديد».
+- **POS** (`features/pos/pos-books.ts`, `packages/client/src/pos/books.state.ts`):
+  - the «الكتب» tab and «بيع سريع»;
+  - `scan-router.ts`: a checksum-valid EAN / UPC-A is a scan even on «تحصيل»;
+  - `pos-printer.ts`: the `book-slip` job;
+  - the summary dialog / slip show walk-ins and hand-overs.
+- **Portal:** the «كتبي» tab (`portal-books.tab.ts`), its switch in the portal settings.
+- **Pickers:** `STAFF_PAYMENT_METHODS` everywhere a method is chosen.
+
+### Docs, help, e2e
+- **Docs:** `docs/INVENTORY.md`; the BILLING appendix, POS-SETUP §٧ب, the PRIVACY line on the walk-in buyer.
+- **Help:** article 34 «الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال» (category `reception`, with its
+  copy-deck mirror).
+- **e2e:** `e2e/books.spec.ts`.

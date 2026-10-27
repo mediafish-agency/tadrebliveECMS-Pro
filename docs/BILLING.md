@@ -382,3 +382,17 @@ on — `create_order` takes `lines[]`, one invoice line per order line, `get_con
   packs held again (the 0 the earlier plan forced is undone), as the owner's renewal dialog proposes them.
 - **Trials:** the Support role extends a running trial only, up to 44 days in all from its start, and never reopens a
   trial that ended (`trial_cap`); Accounting and the Owner may (both audited).
+
+## Appendix — the centers' own student money: the books (docs/INVENTORY.md)
+
+This document is about the platform's invoices to centers. The centers' student billing gained two rules with
+«الكتب والمذكرات» (tenant migration 0022):
+- **`carrier_cod`** «تحصيل شركة الشحن» is in `PAYMENT_METHODS` for display only. `SYSTEM_PAYMENT_METHODS` keeps it out
+  of the collect / refund schemas (`modules/billing/billing.schemas.ts` `STAFF_METHODS`), the center's method picker
+  (`settings.schemas.ts`) and every staff dialog (`STAFF_PAYMENT_METHODS`). Phase 2's cash on delivery records it, with
+  no cashier (outside every «ملخص اليوم»).
+- **Book charges are never «استرداد» candidates** (`refunds.ts` `candidateSql`, `isRefundCandidate` with
+  `InstallmentRow.bookOrderId`). A book comes back through its order's «إرجاع» (restock or write off; the charge's money
+  becomes credit), then «استرداد» pays that credit out. A paid book line is an `extra` charge paid at once by its own
+  receipt with manual allocations (never FIFO, never the student's credit).
+
