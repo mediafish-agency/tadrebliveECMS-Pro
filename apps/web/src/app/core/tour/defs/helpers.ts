@@ -43,4 +43,6 @@ export function centerStep(id: string, extra: Partial<TourStepInput> = {}): Tour
 export const LIST_INTRO_MODELS = [
   'student', 'enrollment', 'site-inquiry', 'group', 'session', 'attendance', 'exam', 'payment', 'installment', 'refund',
   'payment-plan', 'teacher', 'subject', 'grade', 'room',
+  // tour-b1: lists reached outside the menu (a record page's breadcrumbs: an exam result opened from the student's «الدرجات»)
+  'exam-result',
 ] as const;

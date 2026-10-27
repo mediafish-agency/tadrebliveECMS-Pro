@@ -189,6 +189,11 @@ export const TID = {
     /** a scored row's WhatsApp links: guardian ('exam') and student ('exam_student') */
     waGuardian: (studentId: number) => `exam-wa-${studentId}`, waStudent: (studentId: number) => `exam-wa-student-${studentId}`,
     waQueue: 'exam-wa-queue', waQueueNext: 'exam-wa-queue-next',
+    /**
+     * the exam page's header (group, subject, teacher, date, maximum), its published state, the «تعديل بيانات الاختبار»
+     * section; the sheet's counters, its list of students and its autosave bar
+     */
+    header: 'exam-header', state: 'exam-state', details: 'exam-details', summary: 'exam-summary', rows: 'exam-rows', saveBar: 'exam-save-bar',
   },
   payment: {
     collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no',
@@ -597,6 +602,8 @@ export const TID = {
     groupRow: (id: number) => `website-group-${id}`, groupVisible: (id: number) => `website-group-visible-${id}`,
     consent: (path: string) => `website-consent-${path}`, canonical: (domainId: number) => `website-canonical-${domainId}`,
     inquiryRow: (id: number) => `website-inquiry-${id}`, inquiryRegister: 'website-inquiry-register', mediaQuota: 'website-media-quota',
+    /** an inquiry's page: the actions above it (call, WhatsApp, «تسجيل طالب جديد بهذه البيانات» / «فتح الطالب») */
+    inquiryActions: 'website-inquiry-actions',
   },
   /**
    * «بوابة الطلاب وأولياء الأمور» — the portal's own pages (Phase 4, W6: /portal/**) — Q4's suites and W6's e2e use these.

@@ -68,7 +68,8 @@
       "teacher": "Your center’s teachers with their mobile numbers. Add a teacher before creating their groups.",
       "subject": "The subjects your center teaches. Each group’s subject comes from this list.",
       "grade": "The grades your center serves. Each group’s and student’s grade comes from this list.",
-      "room": "Your center’s rooms. Choose a group’s room on its page; it shows with its sessions."
+      "room": "Your center’s rooms. Choose a group’s room on its page; it shows with its sessions.",
+      "exam-result": "Students’ exam scores with their percentage and rating. Ready filters such as “Published”, “Absent”, “Weak” and “This month”."
     },
     "search": {
       "title": "Search",
@@ -765,6 +766,142 @@
     "print": {
       "title": "Print",
       "text": "Press “Print” and choose margins “None” in the print dialog. A card is 85.6 × 54 mm in both layouts."
+    }
+  },
+  "form-exam": {
+    "header": {
+      "title": "The exam page",
+      "text": "The exam’s group, subject and teacher, its date and “Maximum”. For a new exam, choose the group first, then press “Continue”."
+    },
+    "details": {
+      "title": "Edit exam details",
+      "text": "Open it to change the “Exam” name, “Exam date”, “Maximum” or notes, then press “Save”. The maximum can’t go below the highest score entered."
+    },
+    "summary": {
+      "title": "Sheet summary",
+      "text": "“Scored”, “Absent”, “Not entered” and “Average”, updated with every score you type."
+    },
+    "scores": {
+      "title": "Entering scores",
+      "text": "Type each student’s score or press “Absent”, and add a note if you like. Its percentage and rating show beside it; Enter or ↓ moves to the next student."
+    },
+    "autosave": {
+      "title": "Autosave",
+      "text": "Scores save by themselves and “Scores saved” shows here. If saving fails, it retries automatically, or press “Retry”."
+    },
+    "publish": {
+      "title": "Publish results",
+      "text": "Students and guardians see nothing until the results are published. “Publish results” shows them on each student’s results page; “Unpublish” hides them."
+    },
+    "whatsapp": {
+      "title": "Send results on WhatsApp",
+      "text": "Once published, each student’s row gets “Guardian” and “Student” links, and “Send next” walks through the unsent messages, one per tap."
+    }
+  },
+  "form-teacher": {
+    "name": {
+      "title": "Name and title",
+      "text": "“Name (AR)” is the only required field. Choose the “Title”: “Mr.”, “Ms.”, “Dr.” or “None”."
+    },
+    "phone": {
+      "title": "Mobile and WhatsApp",
+      "text": "The teacher’s “Mobile” and “WhatsApp”. When importing from Excel, an existing teacher is recognised by their mobile or code."
+    },
+    "code": {
+      "title": "Code",
+      "text": "Leave it empty and it is created automatically, such as T001."
+    },
+    "share": {
+      "title": "Share type and value",
+      "text": "Record your deal with the teacher: “Percent of collection”, “Per session” or “Fixed monthly”, then the “Share value”. The system computes no amounts from them."
+    },
+    "account": {
+      "title": "Sign-in account",
+      "text": "The teacher’s sign-in account is a separate user, added under “Center settings” → “Users”."
+    }
+  },
+  "form-payment-plan": {
+    "type": {
+      "title": "Plan type",
+      "text": "“Monthly”, “Per session”, “Full course” or “Installments”. The type decides when dues are added for the student."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "The month’s fee for “Monthly”, the session’s for “Per session”, the course’s for “Full course”, and the total split into installments for “Installments”."
+    },
+    "installments": {
+      "title": "Installments",
+      "text": "For “Installments” only: the “Installments” count and “Every (months)”. The first installment is due on the enrollment’s start date."
+    },
+    "due": {
+      "title": "Due day",
+      "text": "The day of the month a monthly fee falls due (1 to 28). “Prorate first month” charges a student who starts mid-month only part of it."
+    },
+    "fee": {
+      "title": "Registration fee",
+      "text": "Optional; due on the enrollment’s start date, and never discounted."
+    },
+    "groups": {
+      "title": "Plan and group",
+      "text": "Choose the plan in “Payment plan” on the group’s page. It is copied to each student on enrollment, so editing it doesn’t change earlier students’ plans."
+    }
+  },
+  "form-enrollment": {
+    "status": {
+      "title": "Enrollment status",
+      "text": "“Active”, “Waitlist”, “Suspended”, “Withdrawn” or “Completed”. Tap the new status, then “Save”. In a full group, choose “Waitlist”."
+    },
+    "group": {
+      "title": "Student and group",
+      "text": "Billing follows the group’s payment plan: “Active” adds dues from the activation day; any other status closes the plan and prepaid money becomes credit."
+    },
+    "dates": {
+      "title": "From and To",
+      "text": "When the enrollment starts and ends. Changing “From” on an “Active” enrollment re-plans its dues from the new date."
+    },
+    "withdraw": {
+      "title": "Withdrawal",
+      "text": "To withdraw, choose “Withdrawn”, add “To” and the “Withdraw reason” if you like, then press “Save”. The student’s dues in the group stop."
+    }
+  },
+  "form-refund": {
+    "status": {
+      "title": "The refund",
+      "text": "Its status is “Posted” or “Void”. This page is for reading only: a refund is never edited once recorded."
+    },
+    "details": {
+      "title": "Refund details",
+      "text": "“Voucher #”, “Date”, “Student”, “Amount”, “Deduction”, “Method”, “Paid by” and “Reason”."
+    },
+    "void": {
+      "title": "Cancellation",
+      "text": "The “Void reason” and “Voided at” of a voided refund. Cancelling returns the amount to the student’s credit only, not to the groups."
+    },
+    "account": {
+      "title": "From the student’s page",
+      "text": "On the student’s page → “Plan & payments” → “Refunds” you’ll find “Print refund voucher” and, if you’re allowed, “Cancel the refund”."
+    }
+  },
+  "form-site-inquiry": {
+    "actions": {
+      "title": "Contact the sender",
+      "text": "Press the mobile number to call, or “WhatsApp” to message them. Once a student is linked to the request, “Open the student” shows."
+    },
+    "register": {
+      "title": "Register a new student",
+      "text": "Opens the student form with the request’s details; nothing is registered until it’s saved. Then pick the student in “Registered student” here."
+    },
+    "status": {
+      "title": "Request status",
+      "text": "“New”, “Contacted”, “Enrolled”, “Closed” or “Spam”. Tap the new status, then “Save”."
+    },
+    "request": {
+      "title": "The request",
+      "text": "What the visitor sent from the website form, as sent: kind, names, mobile, grade, group and message. It can’t be edited."
+    },
+    "follow": {
+      "title": "Follow-up",
+      "text": "“Assigned to”, the “Follow-up notes” and the “Registered student”. The “Assigned to me” filter on the list shows yours."
     }
   }
 }
