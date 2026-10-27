@@ -235,6 +235,9 @@ describe.skipIf(!w.up)('«الصورة الشخصية»: names', () => {
     expect((await row('secretary')).name).toBe('منى عادل');
     const created = await w.call('POST', '/api/users', { token: admin, body: { name: `x${rlo}yz`, login: 'bidi-user' } });
     expect([created.status, created.code]).toEqual([422, 'name_invalid']);
+    // the photo is never written through the engine (avatarPath is read-only: stripped)
+    await w.call('PATCH', API.record('user', w.users.secretary), { token: admin, body: { avatarPath: `/files/t1/u/ab/${'ab'.repeat(32)}-256.webp` } });
+    expect((await row('secretary')).path).toBeNull();
     await w.db.execute(sql`update users set name = 'موظف secretary' where id = ${w.users.secretary}`);
   });
 });
