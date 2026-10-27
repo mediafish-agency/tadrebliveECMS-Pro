@@ -1,6 +1,6 @@
 <ng-container *transloco="let t">
   @if (!store.embedded()) {
-    <div class="row1">
+    <div class="row1" [attr.data-testid]="tid.cp.title">
       <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
         <h1 class="signal-title title">{{ store.meta()?.label?.many | l }}</h1>
       </nav>

@@ -23,6 +23,7 @@ export * from './cms.js';
 export * from './site/index.js';
 export * from './platform-console.js';
 export * from './onboarding.js';
+export * from './tours.js';
 export * from './saas-billing.js';
 export * from './saas-orders.js';
 export * from './saas-orders-admin.js';

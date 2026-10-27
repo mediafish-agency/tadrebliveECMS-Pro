@@ -1,7 +1,7 @@
 <ng-container *transloco="let t">
   <div class="shell" [attr.data-testid]="tid.form.root" [attr.aria-busy]="store.loading()">
     <header class="bar">
-      <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
+      <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')" [attr.data-testid]="tid.form.crumbs">
         <a class="crumb" [routerLink]="listLink()">{{ store.meta()?.label?.many | l }}</a>
         <h1 class="signal-title cur">
           @if (store.isNew()) { <bdi class="name">{{ t('engine.form.new') }}</bdi> }
@@ -13,7 +13,7 @@
 
       <div class="tools">
         @if (position(); as p) {
-          <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
+          <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')" [attr.data-testid]="tid.form.pager">
             <bdi dir="ltr" class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
             <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-left"
               [disabled]="p.total < 2" (click)="step(-1)">{{ t('engine.form.prevRecord') }}</button>
@@ -37,7 +37,7 @@
         }
         @if (store.canArchive() || store.canDelete()) {
           <button tuiIconButton type="button" appearance="flat" iconStart="@tui.ellipsis-vertical"
-            [tuiDropdown]="more" [(tuiDropdownOpen)]="moreOpen" tuiDropdownAlign="end">{{ t('engine.form.actions') }}</button>
+            [tuiDropdown]="more" [(tuiDropdownOpen)]="moreOpen" tuiDropdownAlign="end" [attr.data-testid]="tid.form.more">{{ t('engine.form.actions') }}</button>
           <ng-template #more>
             <tui-data-list size="m">
               @if (store.canArchive()) {
@@ -82,9 +82,9 @@
         </div>
       }
       <div class="sheet main" [class.hidden]="loadingFirst()">
-        @if (hasStatus()) { <div class="status"><ecms-statusbar /></div> }
+        @if (hasStatus()) { <div class="status" [attr.data-testid]="tid.form.status"><ecms-statusbar /></div> }
         <div class="header-slot"><ng-content select="[formHeader]" /></div>
-        <form class="body" novalidate (submit.prevent)="0">
+        <form class="body" novalidate (submit.prevent)="0" [attr.data-testid]="tid.form.body">
           <ng-content />
         </form>
       </div>

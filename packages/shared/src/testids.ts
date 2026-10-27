@@ -56,9 +56,21 @@ export const TID = {
     toggle: 'cp-toggle', filter: (key: string) => `cp-filter-${key}`, groupBy: (field: string) => `cp-groupby-${field}`,
     saveFavorite: 'cp-save-favorite', favoriteName: 'cp-favorite-name', favoriteSubmit: 'cp-favorite-submit', favorite: (name: string) => `cp-favorite-${name}`,
     pager: 'cp-pager', next: 'cp-next', prev: 'cp-prev', new: 'cp-new', actions: 'cp-actions', import: 'cp-import', export: 'cp-export',
+    /** the list's title row and the «الأعمدة» chooser */
+    title: 'cp-title', columns: 'cp-columns',
   },
-  list: { table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total' },
-  form: { root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}` },
+  list: {
+    table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total',
+    /** the phone's record cards (instead of the table) and the bulk bar's «تعديل جماعي» */
+    cards: 'list-cards', massEdit: 'list-mass-edit',
+  },
+  form: {
+    root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}`,
+    /** the breadcrumbs (back to the list), the record pager, the ⋮ actions (archive / delete), the status bar, the fields */
+    crumbs: 'form-crumbs', pager: 'form-pager', more: 'form-more', status: 'form-status', body: 'form-body',
+  },
+  /** the student page (engine form of `student`): its header, the dues stat, the tab row */
+  student: { header: 'student-header', due: 'student-header-due', tabs: 'student-tabs' },
   m2o: { option: (i: number) => `m2o-option-${i}` },
   schedule: { add: 'schedule-add', day: (i: number) => `schedule-day-${i}`, start: (i: number) => `schedule-start-${i}`, end: (i: number) => `schedule-end-${i}`, remove: (i: number) => `schedule-remove-${i}` },
   import: {
@@ -67,7 +79,11 @@ export const TID = {
     saveTemplate: 'import-save-template', templateName: 'import-template-name', createdCount: 'import-created-count',
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
-  group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
+  group: {
+    enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions',
+    /** the group page's header (its schedule editor is TID.form.field('schedule')) */
+    header: 'group-header',
+  },
   attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}`,
     /** the add-a-student-from-another-group button (toolbar) */
     addGuest: 'att-add-guest',
@@ -267,9 +283,42 @@ export const TID = {
     /** academic section: «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» (CenterSettings.selfCheckinBeforeMin) */
     selfCheckinBefore: 'settings-self-checkin-before',
   },
-  dashboard: { kpi: (key: string) => `kpi-${key}` },
-  /** the home page's «ابدأ مركزك في خمس خطوات» card (onboarding.ts): the card, a step's link (by OnboardingStepKey), «إخفاء القائمة» */
-  onboarding: { card: 'onboarding-card', step: (key: string) => `onboarding-step-${key}`, dismiss: 'onboarding-dismiss' },
+  /** the home page: a KPI tile; the greeting, the KPI row, the shortcuts, «حصص اليوم», the overdue students, the chart */
+  dashboard: {
+    kpi: (key: string) => `kpi-${key}`,
+    hello: 'dash-hello', kpis: 'dash-kpis', quick: 'dash-quick', sessions: 'dash-sessions', overdue: 'dash-overdue', chart: 'dash-chart',
+    /** the shortcuts «طالب جديد» and «استيراد طلاب» (TID.payment.collect is «تحصيل») */
+    newStudent: 'dash-new-student', importStudents: 'dash-import-students', attendance: 'dash-attendance',
+  },
+  /**
+   * The home page's «ابدأ مركزك خطوة بخطوة» card (onboarding.ts): the card, a step's link (by OnboardingStepKey), «أرني كيف»
+   * of a step (its task tour), «إخفاء القائمة», the notice naming the next step once one is ticked.
+   */
+  onboarding: {
+    card: 'onboarding-card', step: (key: string) => `onboarding-step-${key}`, dismiss: 'onboarding-dismiss',
+    showMe: (key: string) => `onboarding-show-me-${key}`, nextNotice: 'onboarding-next-notice',
+  },
+  /**
+   * «الجولة الإرشادية» (tours.ts; packages/client/src/tour): the «؟» button and its menu (staff top bar, the POS header,
+   * the portal), the tour card, the invitation of older accounts and the «استكمال الجولة» chip of a paused task tour.
+   */
+  tour: {
+    /** «؟» (top bar), its menu and the menu's entries */
+    help: 'tour-help', menu: 'tour-menu', page: 'tour-page', welcome: 'tour-welcome', setup: 'tour-setup', guide: 'tour-guide',
+    auto: 'tour-auto',
+    /** the POS header's own «؟» */
+    posHelp: 'pos-tour-help',
+    /** the card: the dialog, its title, text and «الخطوة 2 من 6», the buttons, «اقرأ الدليل الكامل», «عدم إظهار الجولات تلقائيًا» */
+    card: 'tour-card', title: 'tour-title', text: 'tour-text', progress: 'tour-progress',
+    next: 'tour-next', prev: 'tour-prev', finish: 'tour-finish', skip: 'tour-skip', close: 'tour-close', readGuide: 'tour-read-guide',
+    never: 'tour-never',
+    /** the ring around the target, and the dim layer */
+    ring: 'tour-ring', dim: 'tour-dim',
+    /** «استكمال الجولة» (a paused task tour) and its close */
+    resume: 'tour-resume', resumeClose: 'tour-resume-close',
+    /** the one-time invitation «جديد: الجولة الإرشادية» and its answers */
+    invite: 'tour-invite', inviteStart: 'tour-invite-start', inviteLater: 'tour-invite-later',
+  },
   /**
    * LMS integration (features/lms, settings section «المنصة التعليمية», student tab «المنصة»). `month` is a
    * periodMonth ('YYYY-MM-01'; only 'YYYY-MM' is used), `status` an LmsSyncStatus.

@@ -1,0 +1,29 @@
+{
+  "ui": {
+    "next": "Next",
+    "prev": "Back",
+    "finish": "Finish",
+    "skip": "Skip tour",
+    "close": "Close",
+    "progress": "Step {{n}} of {{total}}",
+    "readGuide": "Read the full guide",
+    "never": "Don’t show tours automatically",
+    "resume": "Resume the tour",
+    "resumeClose": "End the tour",
+    "taskHint": "Do this step to continue",
+    "label": "Guided tour",
+    "neverDone": "Tours won’t start by themselves. You can run one any time from “?”.",
+    "invite": {
+      "title": "New: the guided tour",
+      "text": "Short tours explain each screen step by step. Would you like the welcome tour now?",
+      "start": "Start the tour",
+      "later": "Later"
+    }
+  },
+  "menu": {
+    "help": "Help and tours",
+    "page": "Tour of this page",
+    "welcome": "Welcome tour",
+    "auto": "Run tours automatically"
+  }
+}

@@ -10,6 +10,7 @@ import type { ReceiptPaper } from './receipt.js';
 import type { AccessMode } from './commerce.js';
 import type { MarkRejected, SavedSessionMarks, SessionMarksSettings } from './marks.js';
 import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
+import { DEFAULT_TOUR_STATE, mergeTourState, normalizeTourState, type TourState, type TourStatePatch } from './tours.js';
 
 /* ------------------------------------------------------------------ errors */
 /** Every non-2xx JSON body. `code` doubles as an i18n key suffix: errors.<code>. */
@@ -128,21 +129,25 @@ export interface UserSettings {
   notificationPrefs: NotificationPrefs;
   /** side menu: open accordion groups, favorites */
   nav: NavPrefs;
+  /** «الجولة الإرشادية» (tours.ts): automatic tours on / off, the invitation of older accounts, the tours seen */
+  tours: TourState;
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   lang: 'ar', numerals: 'latn', theme: 'light', density: 'comfortable', pageSize: 80, home: '/', sidebarCollapsed: false, listPrefs: {},
-  notificationPrefs: DEFAULT_NOTIFICATION_PREFS, nav: DEFAULT_NAV_PREFS,
+  notificationPrefs: DEFAULT_NOTIFICATION_PREFS, nav: DEFAULT_NAV_PREFS, tours: DEFAULT_TOUR_STATE,
 };
 
 /**
  * PATCH /api/settings/me body. Plain fields replace; `listPrefs` merges per model (null removes a model);
- * `notificationPrefs` merges per field; `nav.open` merges per key (null removes a key), `nav.pins` replaces the list.
+ * `notificationPrefs` merges per field; `nav.open` merges per key (null removes a key), `nav.pins` replaces the list;
+ * `tours` as mergeTourState: `auto` / `invite` replace, `seen` merges per tour id (null forgets it; unknown ids dropped).
  */
-export type UserSettingsPatch = Partial<Omit<UserSettings, 'listPrefs' | 'notificationPrefs' | 'nav'>> & {
+export type UserSettingsPatch = Partial<Omit<UserSettings, 'listPrefs' | 'notificationPrefs' | 'nav' | 'tours'>> & {
   listPrefs?: Record<string, UserSettings['listPrefs'][string] | null>;
   notificationPrefs?: Partial<NotificationPrefs>;
   nav?: NavPrefsPatch;
+  tours?: TourStatePatch;
 };
 
 /**
@@ -163,12 +168,13 @@ export function normalizeUserSettings(stored: Partial<Record<keyof UserSettings,
     listPrefs: { ...s.listPrefs },
     notificationPrefs: { muted: [...(np.muted ?? [])], desktop: np.desktop ?? DEFAULT_NOTIFICATION_PREFS.desktop },
     nav: { open: { ...(nav.open ?? {}) }, pins: [...(nav.pins ?? [])] },
+    tours: normalizeTourState(stored?.tours),
   };
 }
 
 /** Apply a PATCH (API before saving, web for the optimistic local copy). See UserSettingsPatch for the rules. */
 export function mergeUserSettings(current: UserSettings, patch: UserSettingsPatch): UserSettings {
-  const { listPrefs, notificationPrefs, nav, ...rest } = patch;
+  const { listPrefs, notificationPrefs, nav, tours, ...rest } = patch;
   const prefs = { ...current.listPrefs };
   for (const [model, p] of Object.entries(listPrefs ?? {})) {
     if (p === null) delete prefs[model];
@@ -187,6 +193,7 @@ export function mergeUserSettings(current: UserSettings, patch: UserSettingsPatc
     listPrefs: prefs,
     notificationPrefs: { ...current.notificationPrefs, ...notificationPrefs },
     nav: { open, pins: nav?.pins ? [...nav.pins] : current.nav.pins },
+    tours: tours ? mergeTourState(current.tours, tours) : current.tours,
   };
 }
 
