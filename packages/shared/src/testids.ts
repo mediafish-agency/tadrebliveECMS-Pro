@@ -235,6 +235,21 @@ export const TID = {
     },
     /** the inline message of the last action (success / warning / error) */
     message: 'pos-message',
+    /**
+     * «الكتب» (inventory.ts): the panel; a free-copy chip, a student's item, a ready order's «تسليم» (by id); the basket
+     * line, its quantity box, remove; the total, a method, «تسليم وطباعة» / «تحصيل وطباعة» and the result; the catalog
+     * search; «بيع سريع» (header), its dialog and the buyer's name / phone; the scan-without-card prompt and its offer.
+     */
+    books: {
+      panel: 'pos-books', free: (itemId: number) => `pos-books-free-${itemId}`, item: (itemId: number) => `pos-books-item-${itemId}`,
+      deliver: (orderId: number) => `pos-books-deliver-${orderId}`,
+      line: (itemId: number, free: boolean) => `pos-books-line-${free ? 'free' : 'paid'}-${itemId}`,
+      qty: (itemId: number) => `pos-books-qty-${itemId}`, remove: (itemId: number, free: boolean) => `pos-books-remove-${free ? 'free' : 'paid'}-${itemId}`,
+      total: 'pos-books-total', method: (method: string) => `pos-books-method-${method}`, checkout: 'pos-books-checkout', done: 'pos-books-done',
+      reprint: 'pos-books-reprint', search: 'pos-books-search', searchResult: (itemId: number) => `pos-books-result-${itemId}`,
+      quickSale: 'pos-quick-sale', quickDialog: 'pos-quick-dialog', walkInName: 'pos-walk-in-name', walkInPhone: 'pos-walk-in-phone',
+      needCard: 'pos-books-need-card', offerQuick: 'pos-books-offer-quick',
+    },
   },
   /** the self check-in device «جهاز الحضور الذاتي» (/kiosk) */
   kiosk: {
@@ -514,6 +529,35 @@ export const TID = {
     nextSession: 'portal-next-session', attendanceRate: 'portal-attendance-rate',
     devices: 'portal-devices', device: (id: number) => `portal-device-${id}`, deviceEnd: (id: number) => `portal-device-end-${id}`,
     endOthers: 'portal-end-others', installHint: 'portal-install-hint', devicesLink: 'portal-devices-link',
+    /** «كتبي» (inventory.ts): one order (by its number) and one free copy (by position) */
+    bookOrder: (orderNo: string) => `portal-book-order-${orderNo}`, bookGiven: (i: number) => `portal-book-given-${i}`,
+  },
+  /** «الكتب والمذكرات» (inventory.ts; features/inventory) */
+  inv: {
+    /** the item form's «المخزون» panel: on hand / available, «طباعة الملصقات», «تسوية» and its dialog */
+    stockPanel: 'inv-stock-panel', onHand: 'inv-on-hand', available: 'inv-available', printLabels: 'inv-print-labels',
+    adjust: 'inv-adjust', adjustQty: 'inv-adjust-qty', adjustKind: 'inv-adjust-kind', adjustReason: 'inv-adjust-reason', adjustSave: 'inv-adjust-save',
+    move: (id: number) => `inv-move-${id}`,
+    /** /print/labels: the layout, copies, «طباعة», one label (by position) */
+    labelsPage: 'inv-labels', labelsLayout: 'inv-labels-layout', labelsCopies: 'inv-labels-copies', labelsPrint: 'inv-labels-print',
+    label: (i: number) => `inv-label-${i}`,
+    /** «استلام بضاعة»: the scan / search box, a line's quantity and cost (by item), the supplier, the reference, save */
+    receive: 'inv-receive', receiveScan: 'inv-receive-scan', receiveQty: (itemId: number) => `inv-receive-qty-${itemId}`,
+    receiveCost: (itemId: number) => `inv-receive-cost-${itemId}`, receiveSupplier: 'inv-receive-supplier', receiveReference: 'inv-receive-reference',
+    receiveSave: 'inv-receive-save', receiveDone: 'inv-receive-done',
+    /** «الجرد»: «جرد جديد», a count, a line's counted box (by line id), save, «ترحيل» */
+    counts: 'inv-counts', countNew: 'inv-count-new', count: (id: number) => `inv-count-${id}`, countQty: (lineId: number) => `inv-count-qty-${lineId}`,
+    countSave: 'inv-count-save', countPost: 'inv-count-post', countCancel: 'inv-count-cancel',
+    /** the order page: status, «تسليم», «إلغاء الطلب», «إرجاع», reprint, «إبلاغ بجاهزية الطلب» (wa.me), the return dialog */
+    order: 'inv-order', orderStatus: 'inv-order-status', orderDeliver: 'inv-order-deliver', orderCancel: 'inv-order-cancel',
+    orderReturn: 'inv-order-return', orderReprint: 'inv-order-reprint', orderNotify: 'inv-order-notify', orderLine: (lineId: number) => `inv-order-line-${lineId}`,
+    returnDialog: 'inv-return-dialog', returnQty: (lineId: number) => `inv-return-qty-${lineId}`, returnRestock: 'inv-return-restock',
+    returnReason: 'inv-return-reason', returnSave: 'inv-return-save', returnRefund: 'inv-return-refund',
+    /** «التقارير»: a report tab, the period, a row (by position) */
+    reports: 'inv-reports', reportTab: (kind: string) => `inv-report-tab-${kind}`, reportRow: (i: number) => `inv-report-row-${i}`,
+    /** the student page's «الكتب» panel: an order, a free copy to hand over, «طلب جديد» */
+    studentPanel: 'inv-student-panel', studentOrder: (id: number) => `inv-student-order-${id}`, studentFree: (itemId: number) => `inv-student-free-${itemId}`,
+    preorderNew: 'inv-preorder-new', preorderDialog: 'inv-preorder-dialog', preorderSave: 'inv-preorder-save',
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's

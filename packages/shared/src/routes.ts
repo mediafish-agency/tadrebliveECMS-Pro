@@ -113,6 +113,50 @@ export const API = {
     /** GET ?date=YYYY-MM-DD (CashierSummary, default today): «ملخص اليوم»; payment:collect or payment:refund, never teacher-limited */
     summary: '/api/pos/summary',
   },
+  /**
+   * «الكتب والمذكرات» (inventory.ts; never a teacher-limited user). The lists and the item / supplier forms are the
+   * generic engine (`/api/m/inv-*`); these move stock and money.
+   */
+  inventory: {
+    /** GET ?q=&barcode= (PosBookItem[]): the POS catalog search / a scanned barcode; book:sell */
+    posCatalog: '/api/inventory/pos/catalog',
+    /** GET (PosBooksCard): the student's free copies, items and orders on the «الكتب» tab; book:sell */
+    posStudent: (studentId: number) => `/api/inventory/pos/students/${studentId}`,
+    /** POST CheckoutRequest + Idempotency-Key (CheckoutResponse); book:sell (+ payment:collect when paid / walk-in) */
+    checkout: '/api/inventory/checkout',
+    /** POST PreOrderRequest (InvOrderDto): a pre-order; book:sell */
+    orders: '/api/inventory/orders',
+    /** GET (InvOrderDto); inv-order:read or book:sell */
+    order: (id: number) => `/api/inventory/orders/${id}`,
+    /** POST DeliverRequest + Idempotency-Key (CheckoutResponse): «تسليم» a ready order */
+    deliver: (id: number) => `/api/inventory/orders/${id}/deliver`,
+    /** POST CancelOrderRequest (InvOrderDto) */
+    cancel: (id: number) => `/api/inventory/orders/${id}/cancel`,
+    /** POST ReturnRequest + Idempotency-Key (ReturnResponse); book:return */
+    returnOrder: (id: number) => `/api/inventory/orders/${id}/return`,
+    /** GET (BookSlipData): the hand-over slip or the walk-in sale («إيصال بيع») of an order; ?cashSaleId= a walk-in return */
+    slip: (id: number) => `/api/inventory/orders/${id}/slip`,
+    /** GET (StudentBooks): the student page's «الكتب»; student:read + book:sell | inv-order:read */
+    studentBooks: (studentId: number) => `/api/inventory/students/${studentId}/books`,
+    /** POST GoodsReceiptRequest (GoodsReceiptResponse): «استلام بضاعة»; stock:manage */
+    receipts: '/api/inventory/receipts',
+    /** POST StockAdjustRequest (ItemStockCard): «تسوية» / «إعدام تالف»; stock:manage */
+    adjust: '/api/inventory/adjustments',
+    /** POST CountCreateRequest (InvCountDto); stock:manage */
+    counts: '/api/inventory/counts',
+    /** GET (InvCountDto) · PUT CountLinesRequest (InvCountDto); stock:manage */
+    count: (id: number) => `/api/inventory/counts/${id}`,
+    /** POST (InvCountDto): post the counted lines as `count` moves; stock:manage */
+    postCount: (id: number) => `/api/inventory/counts/${id}/post`,
+    /** POST (InvCountDto): cancel an open count; stock:manage */
+    cancelCount: (id: number) => `/api/inventory/counts/${id}/cancel`,
+    /** GET (ItemStockCard): the item form's «المخزون» panel; inv-item:read */
+    itemCard: (itemId: number) => `/api/inventory/items/${itemId}/card`,
+    /** GET ?ids=1,2&copies=n (LabelItem[]): /print/labels; inv-item:read */
+    labels: '/api/inventory/labels',
+    /** GET ?from=&to= (InvReport): stock | sales | free | low | moves; inv-item:read (cost columns with report:finance) */
+    report: (kind: string) => `/api/inventory/reports/${kind}`,
+  },
   /** the self check-in device «جهاز الحضور الذاتي» (pos.ts) */
   kiosk: {
     /** POST KioskCheckInRequest (KioskCheckInResult, always 200); kiosk:checkin, POS_LIMITS.kioskPerMinute */
@@ -604,6 +648,8 @@ export const API = {
       balance: `/api/portal/student/${id}/balance`,
       /** GET (PortalReceiptsResponse), only with showMoney */
       receipts: `/api/portal/student/${id}/receipts`,
+      /** GET (PortalBooksResponse): «كتبي» (inventory.ts; prices only with showMoney) */
+      books: `/api/portal/student/${id}/books`,
     }),
   },
   /**

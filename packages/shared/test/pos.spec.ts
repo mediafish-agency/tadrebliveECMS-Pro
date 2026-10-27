@@ -118,8 +118,8 @@ describe('POS / kiosk access rules', () => {
     for (const key of ['admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(isKioskOnly(seeded(key)), key).toBe(false);
   });
 
-  it('canUsePos: any of attendance:mark / payment:collect / exam:mark', () => {
-    expect(POS_PERMS).toEqual(['attendance:mark', 'payment:collect', 'exam:mark']);
+  it('canUsePos: any of attendance:mark / payment:collect / exam:mark / book:sell', () => {
+    expect(POS_PERMS).toEqual(['attendance:mark', 'payment:collect', 'exam:mark', 'book:sell']);
     for (const key of ['owner', 'admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(canUsePos(seeded(key)), key).toBe(true);
     expect(canUsePos(seeded('kiosk'))).toBe(false);
     expect(canUsePos(user(['student:read']))).toBe(false);

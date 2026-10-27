@@ -269,7 +269,9 @@ describe('the portal kinds follow the center\'s sections (P8-Q)', () => {
     expect(portalPushKindShown('payment.recorded', { sections: {}, showMoney: true })).toBe(true);
     expect(portalPushKindShown('attendance.late', { sections: null, showMoney: false })).toBe(true);
     expect(portalPushKindShown('attendance.late', { sections: { attendance: false }, showMoney: true })).toBe(false);
-    expect(portalPushKindsShown({ sections: { schedule: false, results: false, attendance: false }, showMoney: false })).toEqual([]);
+    expect(portalPushKindsShown({ sections: { schedule: false, results: false, attendance: false, books: false }, showMoney: false })).toEqual([]);
+    // «كتبي» (inventory.ts): book.ready follows the books section
+    expect(portalPushKindsShown({ sections: { schedule: false, results: false, attendance: false }, showMoney: false })).toEqual(['book.ready']);
     expect(MOBILE_LIMITS.push.tokenMax).toBeLessThanOrEqual(2048);
   });
 });

@@ -65,6 +65,14 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'learning:manage': { ar: 'إدارة التعلّم', en: 'Manage learning' },
   'learning:teach': { ar: 'إعداد المقررات والاختبارات الإلكترونية', en: 'Author courses and online quizzes' },
   'quiz:grade': { ar: 'تصحيح الاختبارات الإلكترونية', en: 'Grade online quizzes' },
+  /**
+   * «الكتب والمذكرات» (inventory.ts INV_PERMS; never a teacher-limited user): `book:sell` = sell and hand over at the
+   * reception (a paid line also needs payment:collect — book:sell alone hands over free copies only); `book:return` =
+   * returns; `stock:manage` = receiving, adjustments and stock counts.
+   */
+  'book:sell': { ar: 'بيع الكتب والمذكرات وتسليمها', en: 'Sell and hand over books' },
+  'book:return': { ar: 'مرتجعات الكتب والمذكرات', en: 'Book returns' },
+  'stock:manage': { ar: 'إدارة المخزون', en: 'Manage stock' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -182,7 +190,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade', 'book:sell', 'book:return', 'stock:manage']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -199,6 +207,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'portal:access',
       // the front desk answers guardians in the WhatsApp inbox «المحادثات» (tenant migration 0015 grants existing centers)
       'chat:read', 'chat:reply',
+      // «الكتب والمذكرات»: sells and hands over at the reception (tenant migration 0022 grants existing centers)
+      'book:sell', 'inv-item:read', 'inv-order:read', 'inv-free-grant:read',
     ],
   },
   {
@@ -209,6 +219,9 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'payment-plan:create', 'payment-plan:update', 'saved-filter:create', 'saved-filter:update', 'saved-filter:delete', 'report:finance',
       'reminder:send', 'lms:sync', 'lms-subscription:read',
       'exam:read', 'exam-result:read', 'result:send',
+      // «الكتب والمذكرات»: returns and the reports (tenant migration 0022 grants existing centers)
+      'book:return', 'inv-item:read', 'inv-order:read', 'inv-order:export', 'inv-order-line:read', 'inv-move:read', 'inv-move:export',
+      'inv-free-grant:read', 'inv-receipt:read', 'inv-count:read', 'inv-supplier:read',
     ],
   },
   {
@@ -222,8 +235,12 @@ export const SEEDED_ROLES: RoleSeed[] = [
   },
   {
     key: 'assistant', nameAr: 'المساعد', nameEn: 'Assistant',
-    // «التعلّم» (Phase 9): quiz:grade (tenant migration 0017 grants existing centers)
-    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark', 'quiz:grade'],
+    // «التعلّم» (Phase 9): quiz:grade (tenant migration 0017 grants existing centers); «الكتب والمذكرات»: book:sell without
+    // payment:collect = hands over free copies only (tenant migration 0022 grants existing centers)
+    permissions: [
+      ...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark', 'quiz:grade',
+      'book:sell', 'inv-item:read',
+    ],
   },
   /**
    * The self check-in device «جهاز الحضور الذاتي» (tenant migration 0011 adds it to existing centers; a custom role
