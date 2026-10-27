@@ -48,13 +48,8 @@ const PENDING_B: readonly string[] = [
   'settings:identity', 'settings:contact', 'settings:whatsapp', 'settings:marks', 'settings:finance', 'settings:academic',
   'settings:domain', 'settings:users', 'settings:roles', 'settings:announcements', 'settings:lms', 'settings:subscription',
   'settings:portal', 'settings:whatsapp-business', 'settings:app', 'settings:reset',
-  // portal tabs
-  'portal-tab:overview', 'portal-tab:attendance', 'portal-tab:marks', 'portal-tab:exams', 'portal-tab:results',
-  'portal-tab:schedule', 'portal-tab:lms', 'portal-tab:learning', 'portal-tab:money',
   // other screens
   'screen:import', 'screen:my-settings', 'screen:attendance-sheet', 'screen:subscription', 'screen:cards',
-  'screen:portal-home', 'screen:portal-devices', 'screen:portal-learn', 'screen:portal-learn-courses',
-  'screen:portal-learn-course', 'screen:portal-learn-lesson', 'screen:portal-learn-quiz',
 ];
 
 /** Never toured (owner, 2026-10-27): the kiosk is the students' device. */
@@ -194,7 +189,12 @@ function coverageTargets(): { key: string; covered: boolean }[] {
     }
   }
   for (const key of settingsSections()) out.push({ key: `settings:${key}`, covered: covers('staff', `/settings/center/${key}`, 30) });
-  for (const tab of Object.keys(PORTAL_TAB_ICONS)) out.push({ key: `portal-tab:${tab}`, covered: covers('portal', `/portal/s/1?tab=${tab}`, 25) });
+  // «نظرة عامة» never has `?tab=` in the address (the page opens on it, and selecting it removes the query:
+  // portal-student.page `select`), so its tour covers the bare `/portal/s/:id`; every other tab its own `?tab=<key>`
+  for (const tab of Object.keys(PORTAL_TAB_ICONS)) {
+    const bare = tab === 'overview';
+    out.push({ key: `portal-tab:${tab}`, covered: covers('portal', bare ? '/portal/s/1' : `/portal/s/1?tab=${tab}`, bare ? 20 : 25) });
+  }
   for (const [name, s] of Object.entries(EXTRA_SCREENS)) {
     // a model's own form: a definition for that model (score 20: `m` + the model), the generic form for `form`
     const min = name.endsWith('-form') ? 20 : 0;

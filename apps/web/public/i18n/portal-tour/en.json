@@ -25,5 +25,291 @@
     "page": "Tour of this page",
     "welcome": "Welcome tour",
     "auto": "Run tours automatically"
+  },
+  "portal-welcome": {
+    "hello": {
+      "title": "Welcome to the portal",
+      "text": "Here you follow the student’s records at the center: attendance, marks, schedule and more. The portal is for viewing only: nothing is changed from it."
+    },
+    "students": {
+      "title": "Students",
+      "text": "Every student linked to your mobile number appears here. Tap a student’s card to open their page."
+    },
+    "tabs": {
+      "title": "A student’s page",
+      "text": "It starts with “Overview”, then the sections the center shows, such as “Attendance”, “Recitation and homework”, “Exams”, “Results” and “Schedule”."
+    },
+    "learn": {
+      "title": "Learning",
+      "text": "The courses, lessons and online quizzes the center offers. Tap here to start."
+    },
+    "devices": {
+      "title": "Devices",
+      "text": "You stay signed in on your device. Under “Devices” you see the devices you signed in on, and can sign them out."
+    },
+    "lang": {
+      "title": "Language",
+      "text": "Show the portal in Arabic or in English."
+    },
+    "help": {
+      "title": "Help",
+      "text": "Tap “?” any time to replay the tour of the page you are on."
+    }
+  },
+  "portal-home": {
+    "cards": {
+      "title": "Student cards",
+      "text": "Each student has a card with their name, code and grade, plus the “Attendance rate” and the “Next session”. Tap the card to open their page."
+    },
+    "install": {
+      "title": "Add to home screen",
+      "text": "Add the portal to your phone’s home screen to open it in one tap."
+    },
+    "logout": {
+      "title": "Sign out",
+      "text": "If you use a device that is not yours, tap “Sign out” when you are done."
+    }
+  },
+  "portal-devices": {
+    "list": {
+      "title": "Devices",
+      "text": "Every device signed in with your mobile number, with when it signed in and was last used. “This device” marks the one you are using."
+    },
+    "others": {
+      "title": "Sign out of other devices",
+      "text": "If you signed in on a device that is not yours, tap “Sign out of other devices”, then “Sign out” to confirm."
+    },
+    "here": {
+      "title": "Sign out of this device",
+      "text": "“Sign out of this device” signs you out of this device only."
+    }
+  },
+  "portal-tab-overview": {
+    "switcher": {
+      "title": "Switch students",
+      "text": "If your number follows more than one student, pick one here; the same section stays open."
+    },
+    "head": {
+      "title": "The student",
+      "text": "The student’s name, code and grade."
+    },
+    "tabs": {
+      "title": "Sections",
+      "text": "“Overview”, then the sections the center shows. Swipe the strip sideways if some are hidden."
+    },
+    "rate": {
+      "title": "Attendance rate",
+      "text": "The student’s attendance rate, and how many sessions they attended of those with attendance taken."
+    },
+    "next": {
+      "title": "Next session",
+      "text": "The day and time of the next session, with its details below: the group, subject, teacher and room."
+    },
+    "money": {
+      "title": "Dues",
+      "text": "The center shows dues and receipts in the portal: you find them in this section."
+    }
+  },
+  "portal-tab-attendance": {
+    "tab": {
+      "title": "Attendance",
+      "text": "The student’s attendance record, newest first, with the number of sessions."
+    },
+    "rows": {
+      "title": "A session",
+      "text": "The session’s day and time, the group, the subject and the lesson number."
+    },
+    "status": {
+      "title": "Attendance status",
+      "text": "“Present”, “Late”, “Excused” or “Absent” in its color, and “In another group” when the student attended another group’s session."
+    },
+    "more": {
+      "title": "Show more",
+      "text": "Tap to show older sessions."
+    }
+  },
+  "portal-tab-marks": {
+    "tab": {
+      "title": "Recitation and homework",
+      "text": "The recitation and homework marks of each session, newest first."
+    },
+    "rows": {
+      "title": "A session",
+      "text": "The session’s day, the subject, the teacher and the lesson number."
+    },
+    "scores": {
+      "title": "The marks",
+      "text": "“Recitation” and “Homework”: the mark out of the maximum, or — when no mark was given."
+    }
+  },
+  "portal-tab-exams": {
+    "tab": {
+      "title": "Exams",
+      "text": "The published exams, newest first."
+    },
+    "rows": {
+      "title": "An exam",
+      "text": "The exam’s title, date, subject and teacher."
+    },
+    "score": {
+      "title": "The result",
+      "text": "The score out of the maximum, with the percentage and the rating in its color, or “Absent”."
+    }
+  },
+  "portal-tab-results": {
+    "tab": {
+      "title": "Results",
+      "text": "A summary of the student’s results for each subject and teacher."
+    },
+    "period": {
+      "title": "The period",
+      "text": "The period the section sums up: the academic year, or the last four months."
+    },
+    "subject": {
+      "title": "A subject",
+      "text": "The attendance rate and the recitation, homework and exam averages with their ratings, then the “Exam results”."
+    }
+  },
+  "portal-tab-schedule": {
+    "tab": {
+      "title": "Schedule",
+      "text": "The student’s groups with their weekly times, and the upcoming sessions."
+    },
+    "groups": {
+      "title": "A group",
+      "text": "The subject and teacher, then the day, time and room of each weekly session."
+    },
+    "upcoming": {
+      "title": "Upcoming sessions",
+      "text": "The day and time of each upcoming session, with the group, subject and lesson number."
+    }
+  },
+  "portal-tab-lms": {
+    "tab": {
+      "title": "Learning platform",
+      "text": "The student’s subscriptions on the center’s learning platform, month by month."
+    },
+    "rows": {
+      "title": "A month",
+      "text": "The month and the course subscribed to."
+    },
+    "status": {
+      "title": "Subscription status",
+      "text": "Such as “Subscribed”, “Being activated” or “Cancelled”. Ask the center about any other status."
+    }
+  },
+  "portal-tab-learning": {
+    "tab": {
+      "title": "Learning",
+      "text": "The student’s progress in their courses, and their online quiz results."
+    },
+    "courses": {
+      "title": "A course",
+      "text": "“Lessons completed” and “Last activity” or “Not started yet”, with the share completed."
+    },
+    "quizzes": {
+      "title": "A quiz result",
+      "text": "Each online quiz’s score and when it was submitted, or “Submitted” when the score is not shown."
+    }
+  },
+  "portal-tab-money": {
+    "tab": {
+      "title": "Dues",
+      "text": "The center shows the student’s dues and receipts here."
+    },
+    "balance": {
+      "title": "Dues",
+      "text": "“Due now”, “Overdue”, “Total dues” and the “Next due date”, and the “Credit” if any."
+    },
+    "receipts": {
+      "title": "Receipts",
+      "text": "Each receipt with its number, date, payment method and amount. Tap “View receipt” to open it."
+    }
+  },
+  "portal-learn": {
+    "home": {
+      "title": "Learning",
+      "text": "The courses, lessons and online quizzes the center offers."
+    },
+    "learner": {
+      "title": "Choose a student",
+      "text": "Tap a student’s card to see their courses."
+    },
+    "follow": {
+      "title": "Following progress",
+      "text": "You also follow the student’s progress and results on the “Learning” tab of their page."
+    }
+  },
+  "portal-learn-courses": {
+    "resume": {
+      "title": "Continue where you stopped",
+      "text": "Opens the lesson where you stopped, or the first lesson if you have not started yet."
+    },
+    "course": {
+      "title": "My courses",
+      "text": "Each course with its lessons, length and the share you completed. Tap a course to open it."
+    },
+    "quizzes": {
+      "title": "Available quizzes",
+      "text": "Quizzes you can take now, and when each one closes."
+    },
+    "locked": {
+      "title": "Other courses at the center",
+      "text": "Courses not available to you now. Ask the center about them."
+    },
+    "pin": {
+      "title": "Change PIN",
+      "text": "If you signed in with the student code, change your PIN here."
+    }
+  },
+  "portal-learn-course": {
+    "hero": {
+      "title": "The course",
+      "text": "The course’s title, its teacher and how much you completed."
+    },
+    "next": {
+      "title": "Start or continue",
+      "text": "“Start learning” or “Continue learning” opens your next lesson."
+    },
+    "units": {
+      "title": "Course content",
+      "text": "The units and their lessons, each unit with its “Lessons completed”. Tap a unit to show its lessons."
+    },
+    "states": {
+      "title": "Lesson states",
+      "text": "“Completed” marks a lesson you finished, and a locked lesson says why it is locked."
+    }
+  },
+  "portal-learn-lesson": {
+    "content": {
+      "title": "The lesson",
+      "text": "Read the lesson, press play for the video, open the file, or open the quiz. The video loads only once you press play."
+    },
+    "done": {
+      "title": "Done",
+      "text": "In a text lesson, a PDF or a video from another platform, tap “Done” at the end; a YouTube video completes by itself once watched."
+    },
+    "pager": {
+      "title": "Next and previous",
+      "text": "Move between the course’s lessons with “Next” and “Previous”."
+    }
+  },
+  "portal-learn-quiz": {
+    "rules": {
+      "title": "Before you start",
+      "text": "The number of questions, the time limit, the attempts used, and what you see after submitting."
+    },
+    "start": {
+      "title": "Start the quiz",
+      "text": "Tap “Start the quiz”: the clock starts and keeps running even if you close the page, and your answers save themselves."
+    },
+    "submit": {
+      "title": "Submitting",
+      "text": "Tap “Submit”, then confirm. Answers cannot change after submitting, and copy and paste are off during the quiz."
+    },
+    "previous": {
+      "title": "Previous attempts",
+      "text": "Each attempt’s status and score, and “Review answers” when the center allows it."
+    }
   }
 }
