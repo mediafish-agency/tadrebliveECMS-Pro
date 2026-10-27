@@ -83,6 +83,15 @@ export class AuthService implements StaffSessionPort {
     await this.router.navigateByUrl('/login');
   }
 
+  /**
+   * Sign out in this browser only, without asking the server: the owner's «إعادة تهيئة بيانات المركز» ended every session
+   * already, and the center answers 503 until the reset is done (center-wipe.ts). The refresh cookie left behind matches
+   * nothing afterwards (401).
+   */
+  signOutLocally(): void {
+    this.clear();
+  }
+
   /** Session expired: clear and go to login keeping the return url. */
   expire(): void {
     this.clear();

@@ -13,6 +13,7 @@ import { PlatformIntegrationsSection } from './integrations.section';
 import { PlatformLifecycleSection } from './lifecycle.section';
 import { PlatformOtpSection } from './otp.section';
 import { PlatformSalesAlertSection } from './sales-alert.section';
+import { PlatformCenterResetSection } from './center-reset.section';
 import { PlatformSignupSection } from './signup.section';
 import { PlatformPortalSection } from '../../portal-admin/console-portal.section';
 import { PlatformWhatsappSection } from '../../whatsapp/console-whatsapp.section';
@@ -31,6 +32,7 @@ interface SectionDef {
 const SECTIONS: readonly SectionDef[] = [
   // the signup mode and caps, then «تنبيه المبيعات» (the new-trial alert to the sales phone, ./sales-alert.section)
   { key: 'signup', icon: 'user-round-plus', perms: ['settings:platform'] },
+  // the subscription timers, then «إعادة تهيئة بيانات المركز» for the centers' owners (./center-reset.section; center-wipe.ts)
   { key: 'lifecycle', icon: 'calendar-clock', perms: ['settings:platform'] },
   { key: 'enforcement', icon: 'shield-check', perms: ['settings:platform'] },
   { key: 'otp', icon: 'message-square-lock', perms: ['settings:platform'] },
@@ -68,7 +70,7 @@ function revealTab(tab: HTMLElement): void {
   selector: 'ecms-platform-settings-page',
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiIcon, TuiTitle, PageHeader,
-    PlatformSignupSection, PlatformSalesAlertSection, PlatformLifecycleSection, PlatformEnforcementSection, PlatformOtpSection, PlatformBillingSection, PlatformIntegrationsSection,
+    PlatformSignupSection, PlatformSalesAlertSection, PlatformLifecycleSection, PlatformCenterResetSection, PlatformEnforcementSection, PlatformOtpSection, PlatformBillingSection, PlatformIntegrationsSection,
     PlatformPortalSection,
     PlatformWhatsappSection, PlatformLearningSection, PlatformAppsSection,
   ],
@@ -96,7 +98,7 @@ function revealTab(tab: HTMLElement): void {
           <div class="body">
             @switch (current()) {
               @case ('signup') { <ecms-platform-signup-section /> <ecms-platform-sales-alert-section /> }
-              @case ('lifecycle') { <ecms-platform-lifecycle-section /> }
+              @case ('lifecycle') { <ecms-platform-lifecycle-section /> <ecms-platform-center-reset-section /> }
               @case ('enforcement') { <ecms-platform-enforcement-section /> }
               @case ('otp') { <ecms-platform-otp-section /> }
               @case ('billing') { <ecms-platform-billing-section /> }

@@ -1,6 +1,7 @@
 import { inject, type Type } from '@angular/core';
 import { canManagePortal, canManageWhatsApp, userCan, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
+import { CenterResetStore } from './center-reset.store';
 
 /**
  * OWNER: the step-0 leads (p4-0, wa-0). The center-settings SECTION REGISTRY SLOT: sections a later phase adds to
@@ -53,5 +54,22 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
     allowed: (u) => userCan(u, 'settings:center'),
     visible: () => inject(AppContext).app() !== null,
     load: () => import('./mobile-app.section').then((m) => m.MobileAppSection),
+  },
+  /**
+   * «إعادة تهيئة بيانات المركز» (center-wipe.ts, the owner only): the danger zone of a fresh start — what goes, what stays,
+   * then the warnings, the typed slug and a one-time code to the owner's mobile (reset.dialog.ts). Only while the platform
+   * offers it (`centerReset.owner`: GET API.centerReset.info answers enabled; asked once, for the owner only). Last.
+   */
+  {
+    key: 'reset',
+    icon: 'rotate-ccw',
+    allowed: (u) => !!u?.isOwner,
+    visible: () => {
+      if (inject(AppContext).isPlatform()) return false;
+      const store = inject(CenterResetStore);
+      store.ensure();
+      return store.enabled();
+    },
+    load: () => import('./reset.section').then((m) => m.CenterResetSection),
   },
 ];

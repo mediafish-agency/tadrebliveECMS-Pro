@@ -48,6 +48,9 @@ export const routes: Routes = [
     path: 'forgot-password', canMatch: [centerHostOnly], canActivate: [consoleOnly, guestGuard],
     loadComponent: () => import('./features/auth/forgot-password.page').then((m) => m.ForgotPasswordPage),
   },
+  // «إعادة تهيئة بيانات المركز» (center-wipe.ts): the owner, signed out by the reset, waits here until the center answers
+  // again, then signs in (/login?centerReset=1). Center hosts; no session (the reset ended every one); above the paywall block
+  { path: 'reset-progress', canMatch: [centerHostOnly], loadComponent: () => import('./features/auth/reset-progress.page').then((m) => m.ResetProgressPage) },
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)

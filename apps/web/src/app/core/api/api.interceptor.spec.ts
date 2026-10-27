@@ -1,11 +1,13 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it, vi } from 'vitest';
-import { Injector, runInInjectionContext } from '@angular/core';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpRequest, HttpResponse, type HttpEvent } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import type { AuthResponse } from '@ecms/shared';
 import { AuthService } from '../auth/auth.service';
+import { AppContext } from '../context/app-context';
+import { markOwnReset } from '../context/center-resetting';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { apiInterceptor } from './api.interceptor';
 
@@ -39,7 +41,8 @@ function harness() {
     ],
   });
   const auth = runInInjectionContext(injector, () => new AuthService());
-  const authInjector = Injector.create({ providers: [{ provide: AuthService, useValue: auth }], parent: injector });
+  const ctx = { error: signal<string | null>(null) };
+  const authInjector = Injector.create({ providers: [{ provide: AuthService, useValue: auth }, { provide: AppContext, useValue: ctx }], parent: injector });
 
   const sent: HttpRequest<unknown>[] = [];
   const backend: ((req: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>)[] = [];
@@ -59,7 +62,7 @@ function harness() {
       s.complete();
     }
   };
-  return { auth, http, router, sent, backend, refreshes, run, settleRefresh };
+  return { auth, ctx, http, router, sent, backend, refreshes, run, settleRefresh };
 }
 
 const ok = (body: unknown = { ok: true }) => () => of(new HttpResponse({ status: 200, body }));
@@ -187,5 +190,49 @@ describe('apiInterceptor: the portal\'s API is not the staff\'s (Phase 4)', () =
     const { isPortalApiUrl } = await import('./api.interceptor');
     for (const u of ['/api/portal', '/api/portal/me', '/api/portal/auth/config', '/api/portal?x=1']) expect(isPortalApiUrl(u), u).toBe(true);
     for (const u of ['/api/portal-admin/settings', '/api/portals', '/api/auth/me', '/portal']) expect(isPortalApiUrl(u), u).toBe(false);
+  });
+});
+
+describe('apiInterceptor: a center whose data is being reset (center-wipe.ts)', () => {
+  const gate = (code: string) => (req: HttpRequest<unknown>) => throwError(() => new HttpErrorResponse({ status: 503, url: req.url, error: { code } }));
+
+  it('a 503 tenant_resetting / tenant_reset_failed signs this tab out locally and shows the boot error on the sign-in page', async () => {
+    for (const code of ['tenant_resetting', 'tenant_reset_failed']) {
+      const h = harness();
+      h.auth.accessToken.set('staff-token');
+      h.backend.push(gate(code));
+      await expect(h.run('/api/m/student')).rejects.toMatchObject({ status: 503 });
+      expect(h.auth.accessToken()).toBeNull();
+      expect(h.ctx.error()).toBe(code);
+      expect(h.router.navigateByUrl).toHaveBeenCalledWith('/login');
+      expect(h.http.post).not.toHaveBeenCalled(); // no logout / refresh call: the center answers 503 to everything
+    }
+  });
+
+  it('not for the boot itself, another 503, nor in the tab that started the owner\'s own reset', async () => {
+    const boot = harness();
+    boot.auth.accessToken.set('t');
+    boot.backend.push(gate('tenant_resetting'));
+    await expect(boot.run('/api/boot')).rejects.toMatchObject({ status: 503 });
+    expect(boot.auth.accessToken()).toBe('t');
+    expect(boot.router.navigateByUrl).not.toHaveBeenCalled();
+
+    const busy = harness();
+    busy.auth.accessToken.set('t');
+    busy.backend.push(gate('tenant_upgrading'));
+    await expect(busy.run('/api/m/student')).rejects.toMatchObject({ status: 503 });
+    expect(busy.auth.accessToken()).toBe('t');
+
+    markOwnReset();
+    try {
+      const own = harness();
+      own.auth.accessToken.set('t');
+      own.backend.push(gate('tenant_resetting'));
+      await expect(own.run('/api/notifications/badges')).rejects.toMatchObject({ status: 503 });
+      expect(own.router.navigateByUrl).not.toHaveBeenCalled();
+      expect(own.ctx.error()).toBeNull();
+    } finally {
+      markOwnReset(false);
+    }
   });
 });

@@ -31,6 +31,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { LearningModule } from './learning/learning.module.js';
 import { MobileModule } from './mobile/mobile.module.js';
 import { TenantWipeModule } from './platform/wipe/wipe.module.js';
+import { CenterResetModule } from './commerce/center-reset/center-reset.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -57,7 +58,7 @@ import { TenantWipeModule } from './platform/wipe/wipe.module.js';
     // «ECMS Pro» app (Phase 8, p8-0): the frame of the four API work packages' modules
     MobileModule,
     // «إعادة تهيئة المركز وحذفه» (center-wipe.ts): the wipe engine, the console's danger zone, the owner's reset
-    TenantWipeModule,
+    TenantWipeModule, CenterResetModule,
   ],
 })
 export class AppModule {}

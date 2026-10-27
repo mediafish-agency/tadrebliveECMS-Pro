@@ -137,6 +137,8 @@ export class LoginPage {
   readonly handoff = signal<HandoffState>('none');
   /** back from «نسيت كلمة المرور؟» (`?reset=1`): «تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.» */
   readonly resetDone = signal(false);
+  /** back from «إعادة تهيئة بيانات المركز» (`?centerReset=1`, /reset-progress): «تمت إعادة تهيئة بيانات المركز. سجّل الدخول بكلمة المرور نفسها.» */
+  readonly centerResetDone = signal(false);
   readonly siteName = computed(() => this.i18n.l(this.ctx.displayName()));
   readonly perks = computed(() => (this.ctx.isPlatform() ? PLATFORM_PERKS : CENTER_PERKS));
   private langChanged = false;
@@ -177,6 +179,7 @@ export class LoginPage {
     if (fragment?.lang) this.i18n.setLang(fragment.lang);
     if (this.ctx.isPlatform() || this.ctx.error()) return;
     this.resetDone.set(this.route.snapshot.queryParamMap.get('reset') === '1');
+    this.centerResetDone.set(this.route.snapshot.queryParamMap.get('centerReset') === '1');
     const phone = fragment?.phone ?? loginPhone(this.route.snapshot.queryParamMap.get('phone'));
     if (phone) {
       this.form.controls.login.setValue(phone);
@@ -237,6 +240,7 @@ export class LoginPage {
     this.error.set(null);
     this.handoff.set('none');
     this.resetDone.set(false);
+    this.centerResetDone.set(false);
     try {
       await this.signIn();
     } catch (e) {

@@ -4,9 +4,10 @@
  */
 import '../core/test-env.js';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, OWNER_RESET_LIMITS, otpSendKey } from '@ecms/shared';
+import { CENTER_RESET_LIMITS, DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, OWNER_RESET_LIMITS, otpSendKey } from '@ecms/shared';
 import {
-  budgetOf, generateOtpCode, ipGroupOf, maskPhone, otpSendDecision, otpTtlSec, ownerResetSendDecision, perIpPerHour, renderSmsText, resendWaitSec, verifyBlock,
+  budgetOf, generateOtpCode, ipGroupOf, isOwnerCodePurpose, maskPhone, otpSendDecision, otpTtlSec, ownerCodeLimits, ownerResetSendDecision, perIpPerHour, renderSmsText,
+  resendWaitSec, verifyBlock,
   type OtpSendCounts, type OwnerResetCounts,
 } from '../../src/commerce/otp/otp-policy.js';
 
@@ -144,5 +145,33 @@ describe('«نسيت كلمة المرور؟» of a center owner (purpose passwo
     expect(ownerResetSendDecision({ ...none, centerHour: 19 }, now).ok).toBe(true);
     expect(ownerResetSendDecision({ ...none, centerHour: 20 }, now)).toEqual({ ok: false, code: 'otp_rate_limited' });
     expect(resendWaitSec(new Date(now.getTime() - 59_500), now, 60)).toBe(1);
+  });
+});
+
+describe('«إعادة تهيئة بيانات المركز» of a center owner (purpose center_reset)', () => {
+  const now = new Date('2026-10-27T10:00:00Z');
+  const none: OwnerResetCounts = { phoneHour: 0, lastSentAt: null, ipHour: 0, centerHour: 0 };
+  const limits = ownerCodeLimits('center_reset');
+
+  it('an owner code purpose of its own: 10 minutes, 5 tries, its own limits', () => {
+    expect(isOwnerCodePurpose('center_reset')).toBe(true);
+    expect(isOwnerCodePurpose('password_reset')).toBe(true);
+    expect(isOwnerCodePurpose('portal_login')).toBe(false);
+    expect(otpTtlSec('center_reset', OTP)).toBe(600);
+    expect(limits).toBe(CENTER_RESET_LIMITS);
+    expect(ownerCodeLimits('password_reset')).toBe(OWNER_RESET_LIMITS);
+    expect(CENTER_RESET_LIMITS.maxAttempts).toBe(5);
+  });
+
+  it('3 an hour per center (and per number), 10 per address; then 60 s between two', () => {
+    expect(ownerResetSendDecision(none, now, limits)).toEqual({ ok: true, prefer: 'sms_first' });
+    expect(ownerResetSendDecision({ ...none, phoneHour: 1, centerHour: 1, lastSentAt: new Date(now.getTime() - 30_000) }, now, limits))
+      .toEqual({ ok: false, code: 'otp_resend_too_soon', retryAfterSec: 30 });
+    expect(ownerResetSendDecision({ ...none, centerHour: 2 }, now, limits).ok).toBe(true);
+    // a password reset's 20 a center would still allow it: the center reset stops at 3
+    expect(ownerResetSendDecision({ ...none, centerHour: 3 }, now, limits)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(ownerResetSendDecision({ ...none, centerHour: 3 }, now).ok).toBe(true);
+    expect(ownerResetSendDecision({ ...none, phoneHour: 3 }, now, limits)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(ownerResetSendDecision({ ...none, ipHour: 10 }, now, limits)).toEqual({ ok: false, code: 'otp_rate_limited' });
   });
 });

@@ -693,7 +693,7 @@
     },
     "hints": {
       "signup": "Signup mode and caps, the sales alert",
-      "lifecycle": "Periods and grace",
+      "lifecycle": "Periods and grace, and resetting a center's data",
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
       "integrations": "mediafish and tests",
@@ -1102,6 +1102,14 @@
         "required": "Enter the mobile to turn the alert on",
         "invalid": "The mobile number is not valid"
       }
+    },
+    "centerReset": {
+      "title": "Reset a center's data",
+      "hint": "Lets a center's owner start afresh with empty data",
+      "owner": "“Reset the center's data” for center owners",
+      "on": "Every center's owner sees “Reset data” in the center settings, behind warnings, the center's slug typed in full and a verification code to their mobile.",
+      "off": "Off: center owners don't see the section.",
+      "console": "The console's “Reset” and “Delete center” on a center's page always work, whatever this setting."
     }
   },
   "staff": {
@@ -1222,14 +1230,6 @@
         "meta": "Meta",
         "tiktok": "TikTok"
       }
-    }
-  },
-  "billing": {
-    "title": "Subscription invoices",
-    "nav": {
-      "invoices": "Invoices",
-      "payments": "Payments",
-      "revenue": "Revenue",
     },
     "wipes": {
       "title": "Center resets and deletions",
@@ -1241,6 +1241,14 @@
       "stuck": "Stuck",
       "dumps": "Safety copies kept: {{n}} · Size: {{size}} · Next deletion: {{at}}",
       "noDumps": "No safety copies kept"
+    }
+  },
+  "billing": {
+    "title": "Subscription invoices",
+    "nav": {
+      "invoices": "Invoices",
+      "payments": "Payments",
+      "revenue": "Revenue",
       "aging": "AR aging",
       "reconciliation": "Reconciliation with mediafish",
       "orders": "Orders"
@@ -1832,8 +1840,6 @@
     "window": "A center has started when it takes its first attendance within {{hours}} hours of its creation.",
     "computedAt": "Updated {{at}}",
     "notComputed": "This center has not been read yet. Active centers are read every hour."
-  }
-}
   },
   "wipe": {
     "title": "Danger zone",
@@ -1911,3 +1917,5 @@
       "at": "Deleted on {{at}}",
       "kept": "Its invoices and subscription stay, read-only."
     }
+  }
+}
