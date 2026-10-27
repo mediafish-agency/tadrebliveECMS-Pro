@@ -172,5 +172,11 @@ export const PEOPLE_TID = {
   /** the crop dialog: the file input, rotate, save */
   crop: { dialog: 'avatar-crop', file: 'avatar-crop-file', rotate: 'avatar-crop-rotate', save: 'avatar-crop-save' },
   /** the users list: «الملف الشخصي» of a row, the dialog and its name field */
-  users: { profile: (userId: number) => `user-profile-${userId}`, dialog: 'user-profile-dialog', name: 'user-profile-name', save: 'user-profile-save' },
+  users: {
+    profile: (userId: number) => `user-profile-${userId}`, dialog: 'user-profile-dialog', name: 'user-profile-name', save: 'user-profile-save',
+    /** «مستخدم جديد», the users table, and the ⋮ cell of the first row that has one (not the owner, not me) */
+    add: 'user-add', table: 'users-table', rowActions: 'users-row-actions',
+  },
+  /** «الأدوار والصلاحيات»: «دور جديد», the role chips, the permissions matrix, «صلاحيات خاصة» */
+  roles: { add: 'role-add', list: 'roles-list', matrix: 'perm-matrix', special: 'roles-special' },
 } as const;

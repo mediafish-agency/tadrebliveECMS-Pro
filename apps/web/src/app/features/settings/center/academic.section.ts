@@ -44,7 +44,7 @@ type AcademicForm = ReturnType<typeof buildForm>;
                            [hint]="'settings.center.hints.academic' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('academicYearStart')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.academicYearStart' | transloco }}</label>
             <input tuiInputDate formControlName="academicYearStart" />
@@ -83,7 +83,7 @@ type AcademicForm = ReturnType<typeof buildForm>;
             </tui-data-list>
           </tui-textfield>
         </div>
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('lateAfterMin')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.lateAfterMin' | transloco }}</label>
             <input tuiInputNumber formControlName="lateAfterMin" [min]="0" [max]="120" [postfix]="' ' + ('settings.center.minutes' | transloco)" />
@@ -91,7 +91,7 @@ type AcademicForm = ReturnType<typeof buildForm>;
           <tui-error formControlName="lateAfterMin" />
           <small class="field-hint">{{ 'settings.center.lateAfterMinHint' | transloco }}</small>
         </div>
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('selfCheckinBeforeMin')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.selfCheckinBeforeMin' | transloco }}</label>
             <input tuiInputNumber formControlName="selfCheckinBeforeMin" [min]="0" [max]="selfCheckinMax"
@@ -100,7 +100,7 @@ type AcademicForm = ReturnType<typeof buildForm>;
           <tui-error formControlName="selfCheckinBeforeMin" />
           <small class="field-hint">{{ 'settings.center.selfCheckinBeforeMinHint' | transloco }}</small>
         </div>
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('sessionHorizonDays')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.sessionHorizonDays' | transloco }}</label>
             <input tuiInputNumber formControlName="sessionHorizonDays" [min]="7" [max]="120" [postfix]="' ' + ('settings.center.days' | transloco)" />

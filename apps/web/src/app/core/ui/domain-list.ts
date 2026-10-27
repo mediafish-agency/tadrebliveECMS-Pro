@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiStatus } from '@taiga-ui/kit';
-import type { TenantDomainInfo } from '@ecms/shared';
+import { TID, type TenantDomainInfo } from '@ecms/shared';
 import { cleanDomain, domainValidator } from '../forms/eg-validators';
 import { AppDatePipe } from '../i18n/pipes';
 import { CopyButton } from './copy-button';
@@ -19,7 +19,7 @@ import { CopyButton } from './copy-button';
     TuiButtonLoading, TuiStatus, AppDatePipe, CopyButton,
   ],
   template: `
-    <ul class="domains" data-testid="domain-list">
+    <ul class="domains" [attr.data-testid]="TID.domains.list">
       @for (d of sorted(); track d.id) {
         <li class="domain" [attr.data-testid]="'domain-' + d.domain">
           <span class="kind" aria-hidden="true"><tui-icon [icon]="d.kind === 'custom' ? '@tui.globe' : '@tui.link'" /></span>
@@ -64,11 +64,11 @@ import { CopyButton } from './copy-button';
           <tui-textfield iconStart="@tui.link">
             <label tuiLabel>{{ 'domains.add' | transloco }}</label>
             <input tuiInput formControlName="domain" dir="ltr" class="ltr" [placeholder]="'domains.placeholder' | transloco"
-                   autocapitalize="off" autocomplete="off" spellcheck="false" data-testid="domain-input" />
+                   autocapitalize="off" autocomplete="off" spellcheck="false" [attr.data-testid]="TID.domains.input" />
           </tui-textfield>
           <tui-error formControlName="domain" />
         </div>
-        <button tuiButton type="submit" appearance="secondary" iconStart="@tui.plus" [loading]="adding()" data-testid="domain-add">
+        <button tuiButton type="submit" appearance="secondary" iconStart="@tui.plus" [loading]="adding()" [attr.data-testid]="TID.domains.add">
           {{ 'common.add' | transloco }}
         </button>
       </form>
@@ -127,6 +127,7 @@ import { CopyButton } from './copy-button';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DomainList {
+  protected readonly TID = TID;
   readonly domains = input<readonly TenantDomainInfo[]>([]);
   /** id of the domain with a pending verify/delete */
   readonly busyId = input<number | null>(null);

@@ -16,10 +16,10 @@ import { SettingsSection } from './settings-section';
   providers: [provideTranslocoScope('subscription')],
   template: `
     <ecms-settings-section icon="calendar-sync" [title]="'subscription.settings.title' | transloco" [hint]="'subscription.settings.hint' | transloco"
-                           [savable]="false" data-testid="settings-subscription">
+                           [savable]="false" [attr.data-testid]="TID.subscription.settingsSection">
       <div class="body">
         <p>{{ 'subscription.settings.body' | transloco }}</p>
-        <a tuiButton appearance="secondary" iconEnd="@tui.chevron-right" class="open" routerLink="/subscription" [attr.data-testid]="TID.subscription.page + '-link'">
+        <a tuiButton appearance="secondary" iconEnd="@tui.chevron-right" class="open" routerLink="/subscription" [attr.data-testid]="TID.subscription.settingsLink">
           {{ 'subscription.settings.open' | transloco }}
         </a>
       </div>

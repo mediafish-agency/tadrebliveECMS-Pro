@@ -36,16 +36,16 @@ const GOES = ['students', 'groups', 'staff', 'attendance', 'fees', 'marks', 'lea
       <div class="zone">
         <p class="lead">{{ 'settings.center.reset.lead' | transloco }}</p>
         <div class="lists">
-          <div class="list goes">
+          <div class="list goes" [attr.data-testid]="TID.centerReset.goes">
             <h3><tui-icon icon="@tui.trash-2" />{{ 'settings.center.reset.goesTitle' | transloco }}</h3>
             <ul>@for (g of goes; track g) { <li>{{ 'settings.center.reset.goes.' + g | transloco }}</li> }</ul>
           </div>
-          <div class="list stays">
+          <div class="list stays" [attr.data-testid]="TID.centerReset.stays">
             <h3><tui-icon icon="@tui.shield" />{{ 'settings.center.reset.staysTitle' | transloco }}</h3>
             <p>{{ 'settings.center.reset.stays' | transloco }}</p>
           </div>
         </div>
-        <div class="notice warn">
+        <div class="notice warn" [attr.data-testid]="TID.centerReset.export">
           <tui-icon icon="@tui.download" />
           <span>{{ 'settings.center.reset.export' | transloco }} <a routerLink="/m/student">{{ 'settings.center.reset.exportLink' | transloco }}</a></span>
         </div>

@@ -47,14 +47,14 @@ type WhatsappForm = ReturnType<typeof buildForm>;
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="templates" [formGroup]="form" (ngSubmit)="save()">
         @for (k of kinds; track k) {
-          <section class="tpl" [attr.aria-labelledby]="'wa-tpl-' + k">
+          <section class="tpl" [attr.aria-labelledby]="'wa-tpl-' + k" [attr.data-testid]="TID.settings.waKind(k)">
             <header class="tpl-head">
               <h3 [id]="'wa-tpl-' + k">{{ 'settings.center.waTemplates.' + k | transloco }}</h3>
               <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.rotate-ccw" (click)="reset(k)"
-                      [disabled]="isDefault()[k]" [attr.data-testid]="'wa-reset-' + k">{{ 'settings.center.waTemplates.reset' | transloco }}</button>
+                      [disabled]="isDefault()[k]" [attr.data-testid]="TID.settings.waReset(k)">{{ 'settings.center.waTemplates.reset' | transloco }}</button>
             </header>
 
-            <div class="chips" role="group" [attr.aria-label]="'settings.center.waTemplates.placeholders' | transloco">
+            <div class="chips" role="group" [attr.aria-label]="'settings.center.waTemplates.placeholders' | transloco" [attr.data-testid]="TID.settings.waChips(k)">
               <span class="chips-hint">{{ 'settings.center.waTemplates.placeholders' | transloco }}</span>
               @for (p of placeholders[k]; track p.key) {
                 <button tuiChip type="button" size="s" class="ph" (mousedown)="$event.preventDefault()" (click)="insert(k, p.key, ta)"
@@ -68,7 +68,7 @@ type WhatsappForm = ReturnType<typeof buildForm>;
               <tui-textfield>
                 <label tuiLabel>{{ 'settings.center.waTemplates.text' | transloco }}</label>
                 <textarea #ta tuiTextarea [formControlName]="control[k]" [min]="4" [max]="9" [attr.maxlength]="max" dir="auto"
-                          [attr.data-testid]="'wa-template-' + k"></textarea>
+                          [attr.data-testid]="TID.settings.waText(k)"></textarea>
               </tui-textfield>
               @if (unknown()[k].length) {
                 <p class="warn" role="status">
@@ -82,7 +82,7 @@ type WhatsappForm = ReturnType<typeof buildForm>;
 
             <figure class="preview">
               <figcaption><tui-icon icon="@tui.eye" />{{ 'settings.center.waTemplates.preview' | transloco }}</figcaption>
-              <div class="bubble" dir="auto" [attr.data-testid]="'wa-preview-' + k">{{ previews()[k] }}</div>
+              <div class="bubble" dir="auto" [attr.data-testid]="TID.settings.waPreview(k)">{{ previews()[k] }}</div>
               @if (tooLong()[k]) {
                 <p class="warn" role="status" [attr.data-testid]="'wa-too-long-' + k">
                   <tui-icon icon="@tui.triangle-alert" />

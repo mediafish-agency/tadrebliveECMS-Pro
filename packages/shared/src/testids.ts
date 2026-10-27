@@ -25,6 +25,8 @@ export const TID = {
     ackExport: 'center-reset-ack-export', ackFinal: 'center-reset-ack-final', next: 'center-reset-next', slug: 'center-reset-slug',
     sendCode: 'center-reset-send-code', code: 'center-reset-code', resend: 'center-reset-resend', confirm: 'center-reset-confirm',
     error: 'center-reset-error', progress: 'center-reset-progress', done: 'login-center-reset-done',
+    /** the section's «ما يُحذف نهائيًا» and «ما يبقى» lists and its export notice (the guided tour's anchors) */
+    goes: 'center-reset-goes', stays: 'center-reset-stays', export: 'center-reset-export',
   },
   shell: {
     sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,
@@ -48,6 +50,8 @@ export const TID = {
     /** the mute switch of a MutableCategory, and the desktop-popups switch («إعداداتي» → «الإشعارات») */
     prefsMute: (c: string) => `notif-mute-${c}`, prefsDesktop: 'notif-desktop',
     announceTitle: 'announce-title', announceBody: 'announce-body', announceAudience: 'announce-audience', announceSend: 'announce-send',
+    /** the announcements section's «الإعلانات السابقة» list */
+    announceHistory: 'announce-history',
   },
   /** the pin-to-Favorites toggle (page headers, list titles) */
   pin: { toggle: 'pin-toggle' },
@@ -129,6 +133,8 @@ export const TID = {
     settings: {
       section: 'marks-settings', recitationEnabled: 'marks-recitation-enabled', homeworkEnabled: 'marks-homework-enabled',
       recitationMax: 'marks-recitation-max', homeworkMax: 'marks-homework-max', ratings: 'marks-ratings',
+      /** one mark's block (its switch and «الدرجة العظمى»), by key: 'recitation' | 'homework' */
+      kind: (key: string) => `marks-kind-${key}`,
     },
     /** the student page's «الدرجات» tab */
     student: {
@@ -287,7 +293,19 @@ export const TID = {
      * one section's tab (by its key), and a field's wrapper in a section (label, box and hint; by the form control's name)
      */
     tabs: 'settings-tabs', tab: (key: string) => `settings-tab-${key}`, field: (key: string) => `settings-field-${key}`,
+    /** identity section: «معاينة» (the center's name as it shows at the top of every page) */
+    identityPreview: 'settings-identity-preview',
+    /**
+     * «رسائل واتساب» section, by ReminderKind: one message's block, its field chips, its text box (the same pattern as
+     * WA_TID.template on «واتساب للأعمال», another route), «معاينة ببيانات تجريبية» and «استعادة النص الأصلي»
+     */
+    waKind: (kind: string) => `wa-kind-${kind}`, waChips: (kind: string) => `wa-chips-${kind}`, waText: (kind: string) => `wa-template-${kind}`,
+    waPreview: (kind: string) => `wa-preview-${kind}`, waReset: (kind: string) => `wa-reset-${kind}`,
+    /** domain section: «رابط المركز» (the center's own link on the platform) */
+    primaryDomain: 'center-primary-domain',
   },
+  /** a center's domains (core/ui/domain-list: the domain section and the console): the list, «إضافة نطاق» and «إضافة» */
+  domains: { list: 'domain-list', input: 'domain-input', add: 'domain-add' },
   /** the home page: a KPI tile; the greeting, the KPI row, the shortcuts, «حصص اليوم», the overdue students, the chart */
   dashboard: {
     kpi: (key: string) => `kpi-${key}`,
@@ -340,6 +358,8 @@ export const TID = {
       save: 'lms-save', pausedNotice: 'lms-paused-notice', serverKeyNotice: 'lms-server-key-notice',
       /** the confirm dialog before switching to production: its confirm button */
       confirmProduction: 'lms-confirm-production', mappingLink: 'lms-mapping-link',
+      /** the «مفاتيح الربط» block and the environment control («التجريبية» / «الفعلية») as a whole */
+      keys: 'lms-keys', environments: 'lms-environments',
     },
     /** «ربط الدورات بالصفوف» (/lms/courses) */
     mapping: {
@@ -412,6 +432,8 @@ export const TID = {
   subscription: {
     page: 'subscription-page', state: 'subscription-state', plan: 'subscription-plan', daysLeft: 'subscription-days-left',
     subscribe: 'subscription-subscribe', contact: 'subscription-contact',
+    /** center settings → «اشتراك المركز» (the owner's section) and its «عرض اشتراك المركز» */
+    settingsSection: 'settings-subscription', settingsLink: 'subscription-page-link',
     banner: 'subscription-banner', bannerAction: 'subscription-banner-action', bannerDismiss: 'subscription-banner-dismiss',
     /* Phase 2 (W4): checkout, billing details, the open invoice, the Pay-at-Fawry card, invoices, cancellation, the paywall */
     period: (p: string) => `subscription-period-${p}`, checkout: 'subscription-checkout', testEnvironment: 'subscription-test-environment',
@@ -587,5 +609,7 @@ export const TID = {
     agree: 'portal-admin-agree', state: 'portal-admin-state', moneyWarning: 'portal-admin-money-warning',
     erase: (i: number) => `portal-erase-${i}`, eraseReason: 'portal-erase-reason', eraseBlock: 'portal-erase-block',
     eraseContacts: 'portal-erase-contacts', eraseConfirm: 'portal-erase-confirm', eraseResult: 'portal-erase-result', eraseDone: 'portal-erase-done',
+    /** a block of the settings section: 'enable' (the switch and the link), 'who', 'show', 'otp', 'devices' */
+    part: (key: string) => `portal-admin-part-${key}`,
   },
 } as const;

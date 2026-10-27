@@ -44,10 +44,6 @@ const PENDING_B: readonly string[] = [
   // menu items
   'menu:notifications', 'menu:chat', 'menu:learning', 'menu:attendance', 'menu:reminders', 'menu:lms-subscriptions',
   'menu:lms-courses', 'menu:website',
-  // center-settings sections
-  'settings:identity', 'settings:contact', 'settings:whatsapp', 'settings:marks', 'settings:finance', 'settings:academic',
-  'settings:domain', 'settings:users', 'settings:roles', 'settings:announcements', 'settings:lms', 'settings:subscription',
-  'settings:portal', 'settings:whatsapp-business', 'settings:app', 'settings:reset',
   // portal tabs
   'portal-tab:overview', 'portal-tab:attendance', 'portal-tab:marks', 'portal-tab:exams', 'portal-tab:results',
   'portal-tab:schedule', 'portal-tab:lms', 'portal-tab:learning', 'portal-tab:money',

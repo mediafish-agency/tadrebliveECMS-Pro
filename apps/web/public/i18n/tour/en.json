@@ -186,5 +186,309 @@
       "title": "Save",
       "text": "After any change, “You have unsaved changes” shows. Press “Save” to save the section, or “Discard” to go back to the saved values."
     }
+  },
+  "settings-identity": {
+    "name": {
+      "title": "Center name",
+      "text": "Enter the “Center name (Arabic)” and the “Center name (English)”. The name shows at the top of every page and on receipts."
+    },
+    "logo": {
+      "title": "Logo",
+      "text": "Choose the logo image or drop it here: a PNG, JPEG or WebP image, scaled down to 512 px automatically. It uploads at once, no “Save” needed."
+    },
+    "remove": {
+      "title": "Remove logo",
+      "text": "The first letter of the center name shows instead in the app, and receipts show no logo."
+    },
+    "preview": {
+      "title": "Preview",
+      "text": "This is how the center name appears at the top of every page. Press “Save” after changing the name."
+    }
+  },
+  "settings-contact": {
+    "phone": {
+      "title": "Phone",
+      "text": "This number is printed on receipts under the center name, with the address."
+    },
+    "whatsapp": {
+      "title": "WhatsApp",
+      "text": "The center’s WhatsApp number. “Create a starter site” uses your phones and address on the website’s pages."
+    },
+    "address": {
+      "title": "Address and governorate",
+      "text": "Enter the “Address” and pick the “Governorate”, then press “Save”. The address is printed on receipts."
+    }
+  },
+  "settings-whatsapp": {
+    "kinds": {
+      "title": "Message texts",
+      "text": "Six texts: the “Absence message”, the “Fees message”, and the marks and exam result messages to the guardian and to the student."
+    },
+    "fields": {
+      "title": "Insert fields",
+      "text": "Click a field, such as “Student name” or “Group”, to insert it at the cursor; it is filled with the student’s data when sending."
+    },
+    "text": {
+      "title": "Message text",
+      "text": "Write the text as it should arrive. An unknown field stays as written, and the page warns you about it."
+    },
+    "preview": {
+      "title": "Preview with sample data",
+      "text": "Shows the message as it will arrive. If it is longer than allowed, the page warns you: a message that long cannot be sent."
+    },
+    "reset": {
+      "title": "Restore the default text",
+      "text": "Brings back the text that comes with the system. Nothing is saved before “Save”."
+    }
+  },
+  "settings-marks": {
+    "kinds": {
+      "title": "Recitation and homework marks",
+      "text": "When on, every student gets a “Recitation” and a “Homework” box on the attendance sheet. Turn off what your center doesn’t use."
+    },
+    "max": {
+      "title": "Maximum mark",
+      "text": "Up to 1000, 10 by default. Every saved mark keeps its own maximum, so a change applies to new marks only."
+    },
+    "ratings": {
+      "title": "Ratings",
+      "text": "The rating comes from the percentage: “Excellent” from 85%, then “Very good”, “Good” and “Pass”, and “Weak” below 50%."
+    }
+  },
+  "settings-finance": {
+    "paper": {
+      "title": "Receipt paper",
+      "text": "Pick “A5”, “Thermal 80 mm” or “Thermal 58 mm”. For thermal paper, set the paper size in the printer settings and the margins to “None”."
+    },
+    "prefix": {
+      "title": "Receipt number prefix",
+      "text": "Comes before every receipt number: with R-, receipts become R-000123."
+    },
+    "footer": {
+      "title": "Receipt footer",
+      "text": "A line printed at the bottom of every receipt, such as “Payments are non-refundable”."
+    },
+    "grace": {
+      "title": "Grace days before overdue",
+      "text": "An installment is overdue this many days after its due date."
+    },
+    "methods": {
+      "title": "Enabled payment methods",
+      "text": "The methods offered when collecting and refunding and on the “Reception screen”, such as “Cash”, “Vodafone Cash” and “InstaPay”."
+    }
+  },
+  "settings-academic": {
+    "year": {
+      "title": "Academic year",
+      "text": "Set the “Academic year start” and the “Academic year end”. A student’s results page shows the marks of this period."
+    },
+    "late": {
+      "title": "Lateness",
+      "text": "A student counts as “Late” when their card is scanned this many minutes after the session starts."
+    },
+    "selfCheckin": {
+      "title": "Self check-in",
+      "text": "Self check-in opens this many minutes before the session starts and stays open until it ends (0 to 180)."
+    },
+    "horizon": {
+      "title": "Generate sessions for",
+      "text": "The days ahead for which sessions are generated automatically from the groups’ schedules."
+    }
+  },
+  "settings-domain": {
+    "link": {
+      "title": "Center link",
+      "text": "Your website, portal and staff sign-in open on it. It is always available and cannot be changed; copy it with the button beside it."
+    },
+    "add": {
+      "title": "Add a custom domain",
+      "text": "Type your domain, such as center.example.com, and press “Add”. The DNS records to create in your domain’s panel then show here."
+    },
+    "verify": {
+      "title": "Verify the domain",
+      "text": "After creating the records, wait a little (up to an hour), then press “Verify” beside the domain; it becomes “Live”."
+    }
+  },
+  "settings-announcements": {
+    "compose": {
+      "title": "Title and message",
+      "text": "Enter the “Title” and the “Message”. The announcement reaches its recipients as a notification in the app."
+    },
+    "audience": {
+      "title": "Recipients",
+      "text": "Pick “All users” or “Selected roles”, then tick the receiving roles."
+    },
+    "send": {
+      "title": "Send",
+      "text": "Press “Send”, then confirm. Sending cannot be undone."
+    },
+    "history": {
+      "title": "Past announcements",
+      "text": "Each announcement with its sender, its number of recipients and how many read it."
+    }
+  },
+  "settings-subscription": {
+    "section": {
+      "title": "Center subscription",
+      "text": "Your center’s plan, its subscription status and the trial dates. Only the center owner sees this section."
+    },
+    "open": {
+      "title": "View the center subscription",
+      "text": "Opens the “Center subscription” page: pick the plan, pay on the secure payment page, and find your “Invoices”."
+    }
+  },
+  "settings-users": {
+    "add": {
+      "title": "New user",
+      "text": "Add the people who work with you: the “Name”, the “Mobile” they sign in with and the “Roles”. The password shows only once; copy it and send it to them."
+    },
+    "table": {
+      "title": "Users",
+      "text": "Everyone who can sign in, with their mobile number and status: “Active” or “Disabled”. The center owner carries the “Owner” badge."
+    },
+    "table-phone": {
+      "title": "Users",
+      "text": "Everyone who can sign in, with their name and status: “Active” or “Disabled”."
+    },
+    "actions": {
+      "title": "A user’s actions",
+      "text": "From ⋮ beside a user: “Profile”, “Edit roles”, “New password”, “Devices” and “Disable account”."
+    }
+  },
+  "settings-roles": {
+    "add": {
+      "title": "New role",
+      "text": "Create a role with its Arabic name and English key, then tick its permissions in the table and press “Save”."
+    },
+    "list": {
+      "title": "Roles",
+      "text": "Pick a role to edit its permissions. Ready-made roles say “System”; the owner role has every permission and cannot be edited."
+    },
+    "matrix": {
+      "title": "Permissions per screen",
+      "text": "For each screen: “View”, “Create”, “Edit”, “Delete”, “Import” and “Export”. A column’s or row’s header box ticks all of it."
+    },
+    "special": {
+      "title": "Special permissions",
+      "text": "Tasks that belong to no single screen, such as “Collect payments”, “Refund payments”, “Mark attendance” and “Send WhatsApp reminders”."
+    },
+    "teacher": {
+      "title": "Teachers and money",
+      "text": "Anyone with the “Teacher” role never sees dues, payments or overdue amounts on any screen, whatever their other roles grant."
+    }
+  },
+  "settings-lms": {
+    "keys": {
+      "title": "API keys",
+      "text": "Enter the “Public key” and the “Secret key” of the center’s developer account on the LMS. The secret is stored encrypted and never shown again."
+    },
+    "environment": {
+      "title": "Environment",
+      "text": "In “Test”, subscriptions are tried out without real ones and nothing is billed. In “Production”, every subscription is real and billed to the center."
+    },
+    "test": {
+      "title": "Test connection",
+      "text": "Press it once both keys are in to list the LMS sites of your account. The last test’s result and time show beside it."
+    },
+    "site": {
+      "title": "LMS site",
+      "text": "Choose the LMS site, then “Sync from month”: earlier months are never sent to the LMS."
+    },
+    "enable": {
+      "title": "Automatic LMS subscriptions",
+      "text": "Turn it on and press “Save”: when a month is paid, the student is subscribed to the course linked to their grade for that month."
+    },
+    "mapping": {
+      "title": "Courses by grade",
+      "text": "Choose the course each grade’s students get each month."
+    }
+  },
+  "settings-portal": {
+    "notice": {
+      "title": "Data processing notice",
+      "text": "The center owner accepts it before the portal can be enabled, and again when a new version comes out. Press “Show the notice” to read it."
+    },
+    "enable": {
+      "title": "Enable the portal",
+      "text": "Turn the portal on and press “Save”, then share the “Portal link” with guardians and students, or send each a login link from the student page."
+    },
+    "who": {
+      "title": "Who can sign in",
+      "text": "Everyone signs in with their own mobile number and sees only the students linked to it. Choose guardians, students and the “Allowed student statuses”."
+    },
+    "show": {
+      "title": "What the portal shows",
+      "text": "Choose the sections guardians and students see. “Show dues and receipts” is off by default; turn it on only if the mobile numbers are right."
+    },
+    "otp": {
+      "title": "Verification code",
+      "text": "The sign-in code is sent by WhatsApp. You can also send it by SMS when WhatsApp cannot deliver, and set the “Daily verification code limit”."
+    },
+    "devices": {
+      "title": "Sign out of all devices",
+      "text": "Signs every guardian and student out on every device; each of them must sign in again."
+    }
+  },
+  "settings-whatsapp-business": {
+    "steps": {
+      "title": "Setup steps",
+      "text": "The “Setup steps” show here until they are all done, with ✓ beside each one done. Press a step to go to it, or “How do I connect the center’s number?”."
+    },
+    "creds": {
+      "title": "Connection details",
+      "text": "Enter the IDs, the “Permanent access token” and the “App secret” from the center’s app on Meta for Developers, then “Test connection”, then “Save”."
+    },
+    "templates": {
+      "title": "Message templates",
+      "text": "Press “Submit templates for review” so Meta reviews them. Each kind of message is sent directly once its template is approved; until then it opens in WhatsApp."
+    },
+    "enable": {
+      "title": "Enable WhatsApp Business",
+      "text": "Available once the details are saved, the number is registered and the owner has accepted the notice. Messages then go directly from the center’s number."
+    },
+    "options": {
+      "title": "Sending",
+      "text": "Choose the messages the system sends by itself after the delay. Past the “Daily limit of direct messages”, the rest of the day’s messages open in WhatsApp."
+    },
+    "chat": {
+      "title": "WhatsApp conversations",
+      "text": "Turn on “Enable conversations” so “WhatsApp conversations” shows in the menu of the owner, the administrator and the secretary, to answer replies."
+    }
+  },
+  "settings-app": {
+    "poster": {
+      "title": "App poster",
+      "text": "Print the poster and put it up at the front desk: guardians scan the code to get the ECMS Pro app and add the center, or type the center’s address."
+    },
+    "print": {
+      "title": "Print the poster",
+      "text": "Opens the poster for printing, with the QR code, the steps to get the app and sign in, and the center’s address."
+    },
+    "kiosk": {
+      "title": "Self check-in device",
+      "text": "To pair a tablet: open “Users”, then “Devices” on the self check-in device account, then “Pair a device”."
+    },
+    "push": {
+      "title": "Notifications",
+      "text": "Whether the app’s notifications are available to your center: once they are, your team gets what matters on their phones."
+    }
+  },
+  "settings-reset": {
+    "goes": {
+      "title": "Deleted for good",
+      "text": "A reset deletes all the center’s data for good — students, groups, attendance, payments, marks and more — and the center starts afresh as if created today."
+    },
+    "stays": {
+      "title": "What stays",
+      "text": "The center, its link and domains, the center’s subscription and invoices, and your sign-in with the same mobile number and password."
+    },
+    "export": {
+      "title": "Export first",
+      "text": "Export what you need before you start: use “Export” on each list, such as the students list. The deletion cannot be undone."
+    },
+    "open": {
+      "title": "Reset the center’s data",
+      "text": "It asks for three confirmations: two ticks, the center’s slug, then a code sent to your mobile. The system then stops for a few minutes."
+    }
   }
 }
