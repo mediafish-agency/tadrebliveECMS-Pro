@@ -490,5 +490,153 @@
       "title": "Reset the center’s data",
       "text": "It asks for three confirmations: two ticks, the center’s slug, then a code sent to your mobile. The system then stops for a few minutes."
     }
+  },
+  "attendance-day": {
+    "day": {
+      "title": "The day shown",
+      "text": "The day’s sessions show here. Move with “Previous day”, “Next day” or “Pick a day”; “Today” brings you back to today."
+    },
+    "sessions": {
+      "title": "The day’s sessions",
+      "text": "Each session with its time, group, teacher, room and state: “Upcoming”, “Live now”, “Finished” or “Cancelled”. None? Use “Generate sessions” on the group."
+    },
+    "open": {
+      "title": "Open the register",
+      "text": "Tap a session to open its register and take attendance. The bar shows how many of the enrolled are present, e.g. “8 of 12 present”."
+    }
+  },
+  "attendance-sheet": {
+    "statuses": {
+      "title": "Each student’s status",
+      "text": "Press “Present”, “Late”, “Excused” or “Absent”, or pick a student and press 1, 2, 3 or 4; move between students with the arrow keys."
+    },
+    "statuses-phone": {
+      "title": "Each student’s status",
+      "text": "Tap each student’s status: “Present”, “Late”, “Excused” or “Absent”. Changes save automatically."
+    },
+    "scan": {
+      "title": "Scan the card",
+      "text": "Scan the student’s card or type the code and press Enter: they’re marked present, or late after the minutes set in “Center settings” → “Academic”."
+    },
+    "bulk": {
+      "title": "“All present” and “Rest absent”",
+      "text": "“All present” marks everyone present except the late and the excused; “Rest absent” marks everyone still unmarked absent."
+    },
+    "guest": {
+      "title": "Student from another group",
+      "text": "Find a student who came from another group, then press “Add as guest”. The visit is free, and warnings show first when needed."
+    },
+    "lesson": {
+      "title": "Lesson number",
+      "text": "Type the “Lesson no.” or press the suggested one. A student who took this lesson in the same teacher’s other group of the same subject and grade isn’t absent."
+    },
+    "marks": {
+      "title": "Recitation and homework",
+      "text": "Type the “Recitation” and “Homework” marks for each student present; Enter moves to the next. Turn them on in “Center settings” → “Marks”."
+    },
+    "whatsapp": {
+      "title": "Messages to guardians",
+      "text": "Once saved, the absence message and the marks messages to the guardian and the student show beside each student; “Send next” walks through them."
+    },
+    "save": {
+      "title": "Saved automatically",
+      "text": "The register saves itself and shows “Saved ✓”. Until then you see the unsaved changes and “Save now”; a failed save is retried by itself."
+    }
+  },
+  "attendance-log": {
+    "columns": {
+      "title": "Session marks in the log",
+      "text": "Under “Columns”, add “Recitation”, “Recitation %”, “Homework” and “Homework %” to review the marks."
+    },
+    "group": {
+      "title": "Group by date",
+      "text": "Group the log by “Date” per day, week or month, or by “Student”, “Group” or “Status”."
+    }
+  },
+  "reminders": {
+    "tabs": {
+      "title": "Absences and fees",
+      "text": "“Absences” lists the absent students of the day you pick; “Fees” the students who owe money, for users allowed to see dues."
+    },
+    "day": {
+      "title": "Pick the day",
+      "text": "Move between days with the arrows or “Pick a day”. Absences show up here as soon as they are marked on the attendance sheet."
+    },
+    "unsent": {
+      "title": "Not sent yet",
+      "text": "Turn on “Not sent yet” to list only the students whose message hasn’t been sent."
+    },
+    "list": {
+      "title": "A ready message per student",
+      "text": "Each row has the student, the mobile number and the message. Tap the message to read it all, and press “Send on WhatsApp” to send it."
+    },
+    "queue": {
+      "title": "Send the next one",
+      "text": "Walks through everyone one by one, or only those you selected. Each press sends one message."
+    },
+    "templates": {
+      "title": "Edit message texts",
+      "text": "Opens “Center settings” → “WhatsApp messages” to edit the absence and fees messages."
+    }
+  },
+  "notifications": {
+    "list": {
+      "title": "Notifications",
+      "text": "What happened in your center, newest first, as your permissions allow. Tap one to open what it’s about; each has “Mark as read” and “Delete”."
+    },
+    "unread": {
+      "title": "Unread",
+      "text": "Choose “All” or “Unread” to see only what you haven’t read yet."
+    },
+    "categories": {
+      "title": "Categories",
+      "text": "Filter by “Money”, “Attendance”, “Groups & sessions”, “System”, “Account” or “Announcements”; tap the category again to clear it."
+    },
+    "markAll": {
+      "title": "Mark all as read",
+      "text": "Marks every unread notification as read in one press."
+    },
+    "bell": {
+      "title": "The bell",
+      "text": "On every page the bell shows the unread count and the latest notifications; new ones arrive without reloading the page."
+    },
+    "prefs": {
+      "title": "Choose what you get",
+      "text": "From your name’s menu open “My settings” → “Notifications” to pick categories and “Desktop alerts”. Account notices and announcements always arrive."
+    }
+  },
+  "chat": {
+    "list": {
+      "title": "Conversations",
+      "text": "Messages from guardians and students to the center’s WhatsApp number, arriving as they’re sent, each with the student linked to the number."
+    },
+    "search": {
+      "title": "Search",
+      "text": "Search by student name or mobile number; type at least two characters."
+    },
+    "filters": {
+      "title": "Filters",
+      "text": "Show “All”, “Unread”, “Assigned to me”, “Unassigned” or “Closed”."
+    },
+    "thread": {
+      "title": "Reply",
+      "text": "Choose a conversation to read it, type in “Type a message” and press Enter, or press “Attach a file” to send a photo or a document."
+    },
+    "open": {
+      "title": "Open a conversation",
+      "text": "Tap a conversation to open it, then type in “Type a message”, or press “Attach a file” to send a photo or a document."
+    },
+    "window": {
+      "title": "The 24-hour reply window",
+      "text": "Free replies are open for 24 hours after the contact’s last message; after that, press “Choose a template” to send an approved one."
+    },
+    "new": {
+      "title": "New conversation",
+      "text": "Find the student, pick the number, then press “Start conversation”. It opens with the approved “Start a conversation” template."
+    },
+    "details": {
+      "title": "Conversation details",
+      "text": "“Conversation details” shows the students linked to the number, with “Assign to”, “Close conversation” and “Stop messages to this number”."
+    }
   }
 }

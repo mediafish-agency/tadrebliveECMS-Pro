@@ -45,6 +45,8 @@ export const TID = {
     /** one notification row (panel and page), by NotificationItem.id */
     item: (id: number) => `notif-item-${id}`,
     markAllRead: 'notif-mark-all-read', viewAll: 'notif-view-all', page: 'notif-page', filterUnread: 'notif-filter-unread',
+    /** the page's category chips («المالية»، «الحضور»…) */
+    categories: 'notif-categories',
     /** a category chip on the page, by NotifCategory */
     category: (c: string) => `notif-category-${c}`,
     /** the mute switch of a MutableCategory, and the desktop-popups switch («إعداداتي» → «الإشعارات») */
@@ -126,6 +128,10 @@ export const TID = {
     sent: (key: string) => `att-sent-${key}`,
     /** the sheet's WhatsApp queue bar and its send-next link («إرسال للتالي»); never `att-wa-…` (that prefix is the absence link's) */
     waQueue: 'att-msg-queue', waQueueNext: 'att-msg-queue-next',
+    /** the day view: its day navigation, and the day's sessions (the cards, or the «لا توجد حصص في هذا اليوم» panel) */
+    dayNav: 'att-day-nav', daySessions: 'att-day-sessions',
+    /** the sheet: the student rows, the first row's «تسميع» / «واجب» boxes (marks on), the save bar at the bottom */
+    rows: 'att-rows', scores: 'att-scores', savebar: 'att-savebar',
   },
   /** «الدرجات»: settings section, the student tab, the public results page */
   marks: {
@@ -413,6 +419,8 @@ export const TID = {
     /** continue: the selection is done, walk the other unsent rows */
     queueContinue: 'rem-queue-continue',
     unsentOnly: 'rem-unsent-only', scope: (scope: string) => `rem-scope-${scope}`,
+    /** the tab row («الغياب» / «المستحقات»), the absences tab's day navigation, the message list, «تعديل نصوص الرسائل» */
+    tabs: 'rem-tabs', dayNav: 'rem-day-nav', list: 'rem-list', editTemplates: 'rem-edit-templates',
   },
   /* ---------------------------------------------------------------- sales & marketing (docs/SAAS-DESIGN.md, Phase 1) */
   /** the /signup wizard (W3): «بياناتك» → «تأكيد الرقم» → «بيانات مركزك» → «تجهيز مركزك» */
