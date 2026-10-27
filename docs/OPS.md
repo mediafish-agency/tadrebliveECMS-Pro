@@ -2393,3 +2393,41 @@ On a **new throw-away center** `wipetest-<date>` only (never alnour-center, the 
 5. Console «حذف المركز» → archived: `select 1 from pg_database where datname = 'ecms_t_wipetest_<date>'` is empty, the
    center's `t<id>/` listing is empty, its billing rows are there, the centers list shows it under «المحذوفة».
 6. Watch /admin/health (`wipe-upkeep`, the jobs, the dumps), the ops alerts, and the next night's backup log.
+
+## 19. «الصورة الشخصية»: staff photos (tenant 0021)
+
+Owner decision 2026-10-27 (docs/CONTRACTS.md «الصورة الشخصية», @ecms/shared people.ts). Every center user edits their own
+name and photo in «إعداداتي»; an admin with `user:update` does it for anyone («الملف الشخصي» in the users list). A
+teacher's photo shows in the portal only with the teacher's consent. The files are public media under the center's own
+folder: `files/t<id>/u/<aa>/<hex64>-{256,64}.webp` (a random name per upload; the bucket while `MEDIA_STORAGE=spaces`,
+else `FILES_DIR`), backed up by the media mirror (§6, R29) and purged with the center (§18). No new env key, no flag.
+
+### 19.1 Rollout (one release; deploy only with the owner's OK)
+
+1. **Code:** `bash scripts/deploy.sh` — tenant migration **0021_user_avatars** runs on every center (expand-only: three
+   nullable `users` columns and two checks every row meets; the NOWAIT lock loop on `users`, retried up to 60 s, so
+   signed-in requests are never queued behind it). Nothing is written.
+2. **Caddy, after the deploy:** `bash scripts/deploy-caddy.sh --dry-run` — the diff is exactly `caddy/files.caddy`'s
+   `@mediaMiss` (+ `t<id>/u/<aa>/<hex64>-(256|64).webp`) and its comment — then `bash scripts/deploy-caddy.sh` (note
+   `backup: /etc/caddy/Caddyfile.bak-<ts>`). Before it, a photo not on the VPS disk is the uncached 404 at
+   `/files/t<id>/u/…` (the app shows the initials); the SPA's `<img>` uses the CDN URL directly (`mediaBase`), so photos
+   work in the app even before this step.
+3. **Checks, on a test center** (never a real center's staff):
+   - «إعداداتي» → «إضافة صورة» → crop → «حفظ الصورة»: the top bar shows the photo; both files answer 200 at the CDN
+     (`curl -sI $MEDIA_CDN_BASE/files/t<id>/u/<aa>/<hex>-256.webp` and `-64.webp`: `image/webp`, immutable) and through
+     the center's host (`/files/t<id>/u/…`: the 302 to the CDN after step 2);
+   - the photo beside the name in chat (an assigned conversation) and in the change log «سجل التغييرات»;
+   - a test teacher's account with a photo and the consent: the portal's «المواعيد» shows it (a test guardian's login
+     link); switched off, the initials; `/s/<token>` never shows it;
+   - «إزالة الصورة»: the bucket answers **404** for both files (`curl -sI` the origin, not the CDN: the edge may keep a
+     copy up to a day), and the top bar shows the initials.
+4. Watch the API log for `avatar file(s) not removed` warnings (a removal that failed leaves an orphan file: public
+   under an unguessable name; the center's wipe purges it).
+
+### 19.2 Rollback
+
+- **Caddy:** `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (only the miss route goes; files on disk and
+  the CDN URLs keep working).
+- **Code:** `bash scripts/deploy.sh --rollback`. 0021 is expand-only and stays: the previous release never reads the new
+  columns, so photos simply stop showing (initials everywhere) and come back with the next roll forward. The files stay
+  in the bucket.

@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, firstValueFrom } from 'rxjs';
 import type {
-  ChatConversationDto, ChatEventKind, ChatFilter, ChatMessageDto, ChatPatchRequest, ChatStreamEvent, ChatTemplateOption, ChatUserRef, WaStatusEvent,
+  ChatConversationDto, ChatEventKind, ChatFilter, ChatMessageDto, ChatPatchRequest, ChatStreamEvent, ChatTemplateOption, UserRef, WaStatusEvent,
   WaTemplateKind,
 } from '@ecms/shared';
 import { isAccess402 } from '@ecms/client/http/access-402';
@@ -74,9 +74,9 @@ export class ChatStore {
 
   readonly can = computed(() => chatAbilities(this.auth.user()));
   readonly meId = computed(() => this.auth.user()?.id ?? null);
-  readonly me = computed<ChatUserRef | null>(() => {
+  readonly me = computed<UserRef | null>(() => {
     const u = this.auth.user();
-    return u ? { id: u.id, name: u.name } : null;
+    return u ? { id: u.id, name: u.name, avatar: u.avatar ?? null } : null;
   });
   /** Meta refused the connection: reading and assigning go on, sending answers wa_paused */
   readonly paused = computed(() => this.ctx.whatsapp()?.paused === true);
@@ -120,10 +120,10 @@ export class ChatStore {
   /* ---------------------------------------------------------------- templates and assignees */
   readonly templates = signal<ChatTemplateOption[] | null>(null);
   readonly templatesState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-  private readonly apiAssignees = signal<ChatUserRef[] | null>(null);
+  private readonly apiAssignees = signal<UserRef[] | null>(null);
   /** «إسناد إلى»: the API's list once it has one; until then the user and the assignees seen in the list */
-  readonly assigneeOptions = computed<ChatUserRef[]>(() => {
-    const out = new Map<number, ChatUserRef>();
+  readonly assigneeOptions = computed<UserRef[]>(() => {
+    const out = new Map<number, UserRef>();
     const me = this.me();
     if (me && this.can().reply) out.set(me.id, me);
     const fromApi = this.apiAssignees();

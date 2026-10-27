@@ -374,7 +374,7 @@ describe('actions', () => {
   it('the templates once per visit (a failure asked again); the assignees: the user and those seen', async () => {
     let fail = true;
     const h = chatHarness(api({
-      list: [conv(1, { assignedTo: { id: 9, name: 'أحمد' } })],
+      list: [conv(1, { assignedTo: { id: 9, name: 'أحمد', avatar: null } })],
       extra: (r) => (r.url === CHAT_PATHS.templates ? (fail ? apiError(500) : [{ kind: 'contact', name: 'ecms_contact_v1', body: 'b' }]) : undefined),
     }));
     await h.store.ensureTemplates();
@@ -384,7 +384,7 @@ describe('actions', () => {
     await h.store.ensureTemplates();
     expect(h.requests.filter((r) => r.url === CHAT_PATHS.templates)).toHaveLength(2);
     await h.store.loadList();
-    expect(h.store.assigneeOptions()).toEqual([{ id: 5, name: 'هالة سمير' }, { id: 9, name: 'أحمد' }]);
+    expect(h.store.assigneeOptions()).toEqual([{ id: 5, name: 'هالة سمير', avatar: null }, { id: 9, name: 'أحمد', avatar: null }]);
   });
 });
 

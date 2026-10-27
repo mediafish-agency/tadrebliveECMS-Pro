@@ -21,6 +21,7 @@ import {
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
+import { teacherAvatarSql } from '../../portal/data/teacher-avatar.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray, rows } from '../../modules/billing/sql.js';
 import type { PortalPrincipal } from '../../portal/contracts.js';
@@ -64,11 +65,12 @@ export async function learnMe(conn: TenantConn, p: PortalPrincipal, accepted: nu
 
 interface CourseRow {
   id: number; title: L; summary: L; description: LrnDoc | null; status: string; visibility: string; settings: { sequential?: boolean } | null;
-  teacherAr: string | null; teacherEn: string | null; cover: { w: number; path: string }[] | null;
+  teacherAr: string | null; teacherEn: string | null; teacherAvatar: string | null; cover: { w: number; path: string }[] | null;
 }
 async function courseRow(conn: TenantConn, courseId: number): Promise<CourseRow | null> {
   return (await rows<CourseRow>(conn, sql`
-    select c.id, c.title, c.summary, c.description, c.status, c.visibility, c.settings, t.name_ar as "teacherAr", t.name_en as "teacherEn", m.variants as cover
+    select c.id, c.title, c.summary, c.description, c.status, c.visibility, c.settings, t.name_ar as "teacherAr", t.name_en as "teacherEn",
+      ${teacherAvatarSql(sql`c.teacher_id`)} as "teacherAvatar", m.variants as cover
     from lrn_courses c left join teachers t on t.id = c.teacher_id
       left join lrn_media m on m.id = c.cover_media_id and m.kind = 'image' and m.deleted_at is null
     where c.id = ${courseId}`))[0] ?? null;
@@ -82,10 +84,11 @@ export async function learnCourses(conn: TenantConn, dbName: string, studentId: 
   const openIds = open.map((c) => c.courseId);
   const pending = progressBuffer.pendingOfStudent(dbName, studentId);
   const list = await rows<{
-    id: number; title: L; summary: L; visibility: string; teacherAr: string | null; teacherEn: string | null; cover: { w: number; path: string }[] | null;
-    lessons: number; durationSec: number; completed: number[]; lessonIds: number[];
+    id: number; title: L; summary: L; visibility: string; teacherAr: string | null; teacherEn: string | null; teacherAvatar: string | null;
+    cover: { w: number; path: string }[] | null; lessons: number; durationSec: number; completed: number[]; lessonIds: number[];
   }>(conn, sql`
-    select c.id, c.title, c.summary, c.visibility, t.name_ar as "teacherAr", t.name_en as "teacherEn", m.variants as cover,
+    select c.id, c.title, c.summary, c.visibility, t.name_ar as "teacherAr", t.name_en as "teacherEn", ${teacherAvatarSql(sql`c.teacher_id`)} as "teacherAvatar",
+      m.variants as cover,
       (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as lessons,
       (select coalesce(sum(l.duration_sec), 0)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as "durationSec",
       array(select l.id from lrn_lessons l where l.course_id = c.id and l.status = 'published' and ${lessonDoneSql('l', studentId)}) as completed,
@@ -97,7 +100,8 @@ export async function learnCourses(conn: TenantConn, dbName: string, studentId: 
   const card = (c: (typeof list)[number], accessOpen: boolean): LearnCourseCard => {
     const done = new Set([...c.completed, ...pending.filter((e) => e.completed && c.lessonIds.includes(e.lessonId)).map((e) => e.lessonId)]);
     return {
-      id: c.id, title: c.title, summary: c.summary, teacherName: teacherL(c.teacherAr, c.teacherEn), coverUrl: coverOf(c.cover), lessons: c.lessons,
+      id: c.id, title: c.title, summary: c.summary, teacherName: teacherL(c.teacherAr, c.teacherEn), teacherAvatar: c.teacherAvatar ?? null,
+      coverUrl: coverOf(c.cover), lessons: c.lessons,
       durationSec: c.durationSec, progressPct: accessOpen ? pct(done.size, c.lessons) : 0, access: accessOpen ? 'open' : 'locked',
     };
   };
@@ -158,7 +162,10 @@ export async function learnCourse(conn: TenantConn, dbName: string, studentId: n
   const done = lessons.filter((l) => g.get(l.id)!.state === 'done').length;
   return {
     docMedia: await docMediaFor(conn, [c.description]),
-    course: { id: c.id, title: c.title, summary: c.summary, description: c.description, teacherName: teacherL(c.teacherAr, c.teacherEn), coverUrl: coverOf(c.cover) },
+    course: {
+      id: c.id, title: c.title, summary: c.summary, description: c.description, teacherName: teacherL(c.teacherAr, c.teacherEn),
+      teacherAvatar: c.teacherAvatar ?? null, coverUrl: coverOf(c.cover),
+    },
     units,
     progressPct: a ? pct(done, lessons.length) : 0,
     nextLessonId: lessons.find((l) => g.get(l.id)!.state === 'open')?.id ?? null,

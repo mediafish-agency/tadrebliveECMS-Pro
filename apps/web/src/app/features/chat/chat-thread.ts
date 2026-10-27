@@ -13,6 +13,7 @@ import { ChatBubble, ChatLocalBubble, type ChatQuote } from './chat-bubble';
 import { ChatComposer } from './chat-composer';
 import { ChatContext } from './chat-context';
 import { CHAT_PIPES, chatFormat } from './chat-format';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { avatarName, canResend, contactName, initials, snippet } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
@@ -31,7 +32,7 @@ const TOP_PX = 160;
  */
 @Component({
   selector: 'ecms-chat-thread',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiAvatar, EmptyState, ChatBubble, ChatLocalBubble, ChatComposer, ChatContext, ...CHAT_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiAvatar, EmptyState, ChatBubble, ChatLocalBubble, ChatComposer, ChatContext, UserAvatar, ...CHAT_PIPES],
   providers: [CHAT_SCOPE],
   host: { '(keydown.escape)': 'closeContext()' },
   templateUrl: './chat-thread.html',

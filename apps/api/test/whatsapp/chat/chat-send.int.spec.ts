@@ -321,7 +321,12 @@ describe.skipIf(!w.up)('read, assign, close, opt-out, delete', () => {
     const list = await names();
     expect(list.map((u) => u.id).sort((a, b) => a - b)).toEqual([w.a.users.owner, w.a.users.admin, w.a.users.secretary].sort((a, b) => a - b));
     expect(list).toEqual([...list].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id));
-    expect(list.find((u) => u.id === w.a.users.secretary)).toEqual({ id: w.a.users.secretary, name: 'user secretary' });
+    expect(list.find((u) => u.id === w.a.users.secretary)).toEqual({ id: w.a.users.secretary, name: 'user secretary', avatar: null });
+    // «الصورة الشخصية»: the picker shows each assignee's photo (the same query: no lookup per person)
+    const photo = `/files/t1/u/ab/${'ab'.repeat(32)}-256.webp`;
+    await w.a.db.execute(sql`update users set avatar_path = ${photo} where id = ${w.a.users.secretary}`);
+    expect((await names()).find((u) => u.id === w.a.users.secretary)).toEqual({ id: w.a.users.secretary, name: 'user secretary', avatar: photo });
+    await w.a.db.execute(sql`update users set avatar_path = null where id = ${w.a.users.secretary}`);
     expect(await names('secretary')).toEqual(list);
     // a custom role with both inbox permissions joins the list (and assign accepts it), then leaves it
     await w.a.db.execute(sql`update user_roles set role_id = (select id from roles where key = 'chatter') where user_id = ${w.a.users.accountant}`);
@@ -338,7 +343,7 @@ describe.skipIf(!w.up)('read, assign, close, opt-out, delete', () => {
     const { row } = await inbound(w, { from: P.guardian, text: 'مرحبًا' });
     const id = row.conversation_id;
     const patch = (body: unknown, who: any = 'admin') => w.call('PATCH', `/api/chat/conversations/${id}`, { who, body });
-    expect((await patch({ assignTo: w.a.users.secretary })).json.assignedTo).toEqual({ id: w.a.users.secretary, name: 'user secretary' });
+    expect((await patch({ assignTo: w.a.users.secretary })).json.assignedTo).toEqual({ id: w.a.users.secretary, name: 'user secretary', avatar: null });
     expect((await patch({ assignTo: w.a.users.owner })).json.assignedTo).toMatchObject({ id: w.a.users.owner });
     for (const who of ['teacher', 'teacherchat', 'accountant', 'inactive'] as const) {
       expect(await patch({ assignTo: w.a.users[who] }), who).toMatchObject({ status: 422, json: { code: 'chat_assignee_invalid' } });

@@ -6,6 +6,7 @@ import { TuiAvatar, TuiBadgeNotification, TuiButtonLoading, TuiChip, TuiSkeleton
 import { CHAT_FILTERS, CHAT_TID, type ChatConversationDto, type ChatFilter } from '@ecms/shared';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { CHAT_PIPES } from './chat-format';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { avatarName, contactName, initials, previewOf, replyWindow } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
@@ -19,7 +20,10 @@ import { ChatStore } from './chat.store';
  */
 @Component({
   selector: 'ecms-chat-list',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiInput, TuiTextfield, TuiAvatar, TuiBadgeNotification, TuiButtonLoading, TuiChip, TuiSkeleton, EmptyState, ...CHAT_PIPES],
+  imports: [
+    RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiInput, TuiTextfield, TuiAvatar, TuiBadgeNotification, TuiButtonLoading, TuiChip, TuiSkeleton, EmptyState,
+    UserAvatar, ...CHAT_PIPES,
+  ],
   providers: [CHAT_SCOPE],
   templateUrl: './chat-list.html',
   styleUrl: './chat-list.scss',

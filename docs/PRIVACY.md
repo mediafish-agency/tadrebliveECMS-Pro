@@ -79,7 +79,15 @@ LMS account links. Things the platform does with it, on the center's behalf:
   a dedicated learning bucket (or the API's private disk without it). Purged on schedule (R40–R45). Phase 9b: a lesson
   may be shown from an outside video platform the center chooses (YouTube, Vimeo, Google Drive, Facebook, any `https`
   page), loaded in the learner's browser only on the press (the learning addenda v2). Its DPIA chapter:
-  `docs/PORTAL.md` §14.
+  `docs/PORTAL.md` §14;
+- «الصورة الشخصية» (tenant 0021, docs/CONTRACTS.md «الصورة الشخصية»): a staff user's own photo, chosen by them or
+  uploaded by an admin with `user:update`, shown beside their name in the center app. The browser re-encodes it (WebP,
+  256 px and 64 px) and the API checks the bytes again and strips any metadata left (EXIF / XMP / ICC: no location, no
+  camera); the files are **public-read under unguessable names** (a random 256-bit name per upload, never derived from
+  the picture) in the public media store, never listed. For a user linked to a teacher it may also show in the student /
+  guardian portal, **only with the consent** recorded on the user row (`avatar_portal_consent_at` / `_by`: the teacher
+  themselves, or an admin attesting «بموافقة المدرس»; both audited, the admins notified), revocable at any time from
+  «إعداداتي» or the users list. Removing the photo deletes the files at once (R47).
 
 ## 3. Retention schedule
 
@@ -127,10 +135,12 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R43 | «التعلّم», P2: viewing devices (`lrn_devices`) | a released device **30 days** after release; one unused for **12 months** | daily center pass |
 | R44 | «التعلّم»: lesson files in storage (the learning bucket, or the API's private disk) | while used; a deleted file removed from storage; P2: video sources «keep sources» days after processing (default 30); abandoned uploads after 1 day (the bucket aborts multipart after 2) | the file owners' steps of the daily pass; the bucket's lifecycle |
 | R45 | «التعلّم»: usage counters (platform `learning_usage_daily`: per center and day; no personal data) | **400 days** | daily center pass |
+| R47 | Staff photos «الصورة الشخصية» (the center is the controller; `users.avatar_path`, the files `t<id>/u/<aa>/<hex64>-{256,64}.webp` in the public media store) | **While the user keeps the photo**: a new photo or «إزالة الصورة» deletes the old files at once (after the change committed), and so does deleting the user; the portal consent goes with the photo (and with a change of the linked teacher). A removed file may stay at the CDN edge up to **1 day**, in the media mirror's `media/changed/<day>` **30 nights** (R29) and in the backups (R16); a center's wipe purges `t<id>/` whole (R46's job) | API (`modules/users/avatar.service.ts`) |
 | R46 | Safety dumps of a wiped center (center-wipe.ts: the whole center database as it was just before a reset or a delete; `WIPE_DUMP_DIR` on the API server, 0700 / 0600, never served) | **7 days**, then deleted by the API's hourly prune (`tenant_wipes.dump_deleted_at`); restored only by the platform team into a separate database (docs/OPS.md §18), never selectively to revive deleted personal data. The nightly backups (R16) still hold the center's data up to **12 months** after the wipe | API (`platform/wipe/safety-dump.ts`) |
 
 The learning rules were drafted as R30–R35 in `docs/PHASE9-LMS-PLAN.md`'s first version; R30–R32 were already Phase 7's
-(above), so they are R40–R45 (the same last digit). R46 is the center wipe's (owner decision 2026-10-27).
+(above), so they are R40–R45 (the same last digit). R46 is the center wipe's (owner decision 2026-10-27), R47 the staff
+photos' (owner decision 2026-10-27).
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.
@@ -168,6 +178,7 @@ revive deleted personal data. **[legal]** confirm that this backup window is acc
 | Over-retention | Medium / medium | Daily retention job (R1–R13); this schedule reviewed yearly | Low |
 | WhatsApp chats about minors read by the wrong staff, or kept too long (Phase 5) | Medium / high | Closed by default; three permissions never given to teachers; the 12-month purge with files first (R25–R28); `docs/WHATSAPP.md` §11 | Low–medium |
 | A deleted public image still served by the media CDN (Phase 5) | Medium / low | Edge TTL of 1 day; private files never pass through the CDN (private ACL); documented to centers | Low |
+| A staff photo shown to minors in the portal («الصورة الشخصية»; the center is the controller) | Medium / medium (an inappropriate picture, a teacher who did not agree, a URL passed on) | Staff-only unless the teacher's consent is recorded (the teacher, or an admin «بموافقة المدرس»; audited with actor and IP); the users with `users:manage` are notified when a photo becomes visible in the portal; an admin removes the photo or the consent in one click; the files are public-read under unguessable names with metadata stripped, never on the public results link; revoking the consent stops new views, **changing or removing the photo kills the URL** (the CDN may serve it up to 1 day) — the switch-off hint says so («لإخفائها نهائيًا غيّر الصورة أو احذفها») | Low–medium (by design, a URL already seen is a bearer URL until the photo changes) |
 | Platform staff over-access | Medium / high | Roles (`owner`, `sales`, `support`, `accounting`, `content`) with `@Can` on every endpoint; TOTP required for `owner` and `accounting` before billing goes live; every admin action in `platform_audit` | Low |
 | Cross-border transfers without a valid basis | Medium / high | See §5; analytics transfers only with consent; hosting region decision pending | **Open** until §5 is settled |
 

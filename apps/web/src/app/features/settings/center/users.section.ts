@@ -1,17 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { APP_WEB_TID } from '@ecms/shared';
+import { APP_WEB_TID, PEOPLE_TID } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, LoginPipe, PhonePipe } from '../../../core/i18n/pipes';
-import { initialsOf } from '../../../core/layout/user-menu';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
+import { canEditProfiles } from '../../../shared/avatar/avatar-editor';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 import { type IssuedCredentials, SettingsApi } from '../settings-api';
 import { CredentialsDialog, type CredentialsData } from './credentials.dialog';
 import { ROLE_FIELDS, type RoleRow } from './roles.model';
@@ -19,6 +20,7 @@ import { SettingsSection } from './settings-section';
 import { UserCreateDialog } from './user-create.dialog';
 import { UserRolesDialog, type UserRolesData } from './user-roles.dialog';
 import type { UserDevicesData } from '../devices/user-devices.dialog';
+import type { UserProfileData } from './user-profile.dialog';
 
 interface UserRow {
   id: number;
@@ -28,14 +30,19 @@ interface UserRow {
   isOwner: boolean;
   lastLoginAt: string | null;
   active: boolean;
+  /** «الصورة الشخصية»: the 256 px path, null = initials */
+  avatarPath: string | null;
 }
 
-/** Center users: list, create (one-time password), roles, password reset, enable/disable. */
+/**
+ * Center users: list (with their «الصورة الشخصية»), create (one-time password), «الملف الشخصي» (the name and photo,
+ * user:update), roles, password reset, enable/disable.
+ */
 @Component({
   selector: 'ecms-users-section',
   imports: [
     TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus, AppDatePipe, LoginPipe, PhonePipe,
-    SettingsSection,
+    SettingsSection, UserAvatar,
   ],
   template: `
     <ecms-settings-section icon="users-round" [title]="'settings.center.sections.users' | transloco" [hint]="'settings.center.hints.users' | transloco" [savable]="false">
@@ -70,7 +77,7 @@ interface UserRow {
               <tr [class.inactive]="!u.active">
                 <td>
                   <div class="who">
-                    <span tuiAvatar size="s" class="avatar" [class.owner]="u.isOwner" aria-hidden="true">{{ initials(u.name) }}</span>
+                    <ecms-user-avatar size="s" [tone]="u.isOwner ? 'ink' : 'soft'" [name]="u.name" [src]="u.avatarPath" />
                     <div class="who-text">
                       <div class="name-line">
                         <span class="name">{{ u.name }}</span>
@@ -96,6 +103,12 @@ interface UserRow {
                             tuiDropdownAlign="end" [attr.data-testid]="'user-actions-' + u.id">{{ 'common.actions' | transloco }}</button>
                     <ng-template #menu>
                       <tui-data-list>
+                        @if (canProfile()) {
+                          <!-- «الملف الشخصي»: the name and «الصورة الشخصية» (a lazy dialog; user:update) -->
+                          <button tuiOption type="button" iconStart="@tui.circle-user-round" (click)="profile(u)" [attr.data-testid]="PTID.profile(u.id)">
+                            {{ 'settings.center.users.profile' | transloco }}
+                          </button>
+                        }
                         <button tuiOption type="button" iconStart="@tui.shield-user" (click)="editRoles(u)">{{ 'settings.center.users.editRoles' | transloco }}</button>
                         <button tuiOption type="button" iconStart="@tui.key-round" (click)="resetPassword(u)">{{ 'settings.center.users.resetPassword' | transloco }}</button>
                         <!-- «الأجهزة» (Phase 8, P8-W: features/settings/devices, a lazy dialog) -->
@@ -122,8 +135,6 @@ interface UserRow {
     .table-wrap { border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
     .users td { white-space: nowrap; }
     .who { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
-    .avatar { background: var(--ecms-surface-3); color: var(--ecms-text); font-weight: 600; flex: none; }
-    .avatar.owner { background: var(--ecms-ink); color: var(--ecms-on-ink); }
     .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
     .name-line { display: flex; align-items: center; gap: 8px; }
     .name { font-weight: 500; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; }
@@ -138,6 +149,7 @@ interface UserRow {
 })
 export class UsersSection {
   protected readonly DTID = APP_WEB_TID.devices;
+  protected readonly PTID = PEOPLE_TID.users;
   private models = inject(ModelApi);
   private api = inject(SettingsApi);
   private dialogs = inject(EcmsDialogs);
@@ -147,7 +159,8 @@ export class UsersSection {
   private auth = inject(AuthService);
 
   protected readonly skeletonRows = [1, 2, 3];
-  protected readonly initials = initialsOf;
+  /** «الملف الشخصي» of another user: user:update */
+  protected readonly canProfile = computed(() => canEditProfiles(this.auth.user()));
   readonly users = signal<UserRow[]>([]);
   readonly roles = signal<RoleRow[]>([]);
   readonly loading = signal(false);
@@ -161,7 +174,7 @@ export class UsersSection {
     this.loading.set(true);
     try {
       const [users, roles] = await Promise.all([
-        firstValueFrom(this.models.search<Omit<UserRow, 'id'>>('user', { fields: ['name', 'login', 'phone', 'isOwner', 'lastLoginAt', 'active'], order: 'name asc', limit: 200, active: 'all' })),
+        firstValueFrom(this.models.search<Omit<UserRow, 'id'>>('user', { fields: ['name', 'login', 'phone', 'isOwner', 'lastLoginAt', 'active', 'avatarPath'], order: 'name asc', limit: 200, active: 'all' })),
         firstValueFrom(this.models.search<Omit<RoleRow, 'id'>>('role', { fields: ROLE_FIELDS, limit: 200 })),
       ]);
       this.users.set(users.records.map((u) => ({ ...u, active: u.active !== false })));
@@ -187,6 +200,19 @@ export class UsersSection {
     this.menuFor.set(null);
     void this.dialogs.open<boolean, UserRolesData>(UserRolesDialog, {
       data: { userId: u.id, userName: u.name, roles: this.roles() }, label: this.i18n.t('settings.center.users.editRoles'), size: 'm',
+    });
+  }
+
+  /** «الملف الشخصي»: the name and the photo (and «بموافقة المدرس») — its own chunk, loaded on click; the row follows each change. */
+  async profile(u: UserRow) {
+    this.menuFor.set(null);
+    const { UserProfileDialog } = await import('./user-profile.dialog');
+    void this.dialogs.open<void, UserProfileData>(UserProfileDialog, {
+      data: {
+        userId: u.id, userName: u.name,
+        changed: (p) => this.users.update((list) => list.map((x) => (x.id === p.id ? { ...x, name: p.name, avatarPath: p.avatar } : x))),
+      },
+      label: this.i18n.t('settings.center.users.profileTitle'), size: 'm',
     });
   }
 

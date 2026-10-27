@@ -34,7 +34,7 @@ import type { HttpException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   ChatUploadFieldsSchema, WA_LIMITS, maskPortalLoginToken, maskPortalPhone, type ChatConversationDto, type ChatEventKind, type ChatMessageDto,
-  type ChatPatchRequest, type ChatSendRequest, type ChatStartRequest, type ChatUserRef, type WaMessageKind,
+  type ChatPatchRequest, type ChatSendRequest, type ChatStartRequest, type UserRef, type WaMessageKind,
 } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { privateMedia } from '../../core/storage/object-store.js';
@@ -275,8 +275,8 @@ export async function isChatAssignee(conn: TenantConn, userId: number): Promise<
 }
 
 /** GET assignees: everyone isChatAssignee accepts, by name (the «إسناد إلى» picker; a center has a handful of staff). */
-export function listChatAssignees(conn: TenantConn): Promise<ChatUserRef[]> {
-  return rows<ChatUserRef>(conn, sql`select u.id, u.name from users u where ${assigneeRule()} order by u.name, u.id limit 500`);
+export function listChatAssignees(conn: TenantConn): Promise<UserRef[]> {
+  return rows<UserRef>(conn, sql`select u.id, u.name, u.avatar_path as avatar from users u where ${assigneeRule()} order by u.name, u.id limit 500`);
 }
 
 /** PATCH conversations/:id (see the file comment). */

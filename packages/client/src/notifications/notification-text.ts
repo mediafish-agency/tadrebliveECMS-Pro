@@ -34,6 +34,7 @@ import { formatTime12 } from '../format/time12';
  *   group.full / .low_seats / .waitlist   groupName, capacity + active / seats / waitlisted, waiting   /m/group/<id>
  *   import.done / .failed         modelLabel ({ar, en}), fileName, created, updated, skipped, failed
  *   user.created                  userName, login                                  /m/user/<id>
+ *   user.portal_photo             userName (a photo now shown in the portal)        /settings/center/users
  *   account.roles_changed         roles ({ar, en}: the names joined)
  *   account.password_reset, announcement (title / body)                            —, /notifications
  *   lms.sync_failed               studentName, month, courseName, reason ({ar, en}); paused center: reason only
@@ -46,7 +47,7 @@ import { formatTime12 } from '../format/time12';
 /** Kinds the API may merge into a summary (no dedupe key), each with a `notif.k.<kind>.many` title. */
 export const MANY_KINDS: ReadonlySet<string> = new Set([
   'payment.collected', 'payment.voided', 'payment.refunded', 'payment.refund_voided', 'session.cancelled', 'session.moved', 'session.substitute', 'import.done', 'import.failed',
-  'user.created', 'account.roles_changed', 'account.password_reset', 'lms.sync_failed', 'lms.no_account', 'lms.access_revoked',
+  'user.created', 'user.portal_photo', 'account.roles_changed', 'account.password_reset', 'lms.sync_failed', 'lms.no_account', 'lms.access_revoked',
 ]);
 
 /** A merged summary: params are exactly `{ count }`. */

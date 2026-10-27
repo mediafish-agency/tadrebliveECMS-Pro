@@ -143,13 +143,16 @@ describe.skipIf(!ready)('users & settings (tenant DB)', () => {
 
     const admin = { ...testOwner, isOwner: false, roles: ['admin'], perms: new Set(['users:manage']) };
     await withTenant(db, async () => {
-      await expect(svc.create({ name: 'X', login: `a3t-x-${run}`, roleIds: [ownerRoleId] })).rejects.toMatchObject({ status: 403 });
+      await expect(svc.create({ name: 'Xavier', login: `a3t-x-${run}`, roleIds: [ownerRoleId] })).rejects.toMatchObject({ status: 403 });
     }, admin);
   });
 
-  it('user hook fills a password hash and normalizes the login', async () => {
-    const out = await getHooks('user').beforeCreate!({ name: 'x', login: '  Ahmed.Ali ' }, db);
+  it('user hook fills a password hash and normalizes the login and the name (people.ts normalizeStaffName)', async () => {
+    const out = await getHooks('user').beforeCreate!({ name: '  Ahmed   Ali ', login: '  Ahmed.Ali ' }, db);
     expect(out['login']).toBe('ahmed.ali');
+    expect(out['name']).toBe('Ahmed Ali');
+    // a one-letter name is refused on every path (the engine, imports, POST /api/users)
+    await expect(Promise.resolve(getHooks('user').beforeCreate!({ name: 'x', login: 'one-letter' }, db))).rejects.toMatchObject({ status: 422 });
     expect(String(out['passwordHash'])).toMatch(/^scrypt\$/);
   });
 

@@ -151,6 +151,9 @@
   font-variant-numeric: tabular-nums;
 }
 .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-inline-end: auto;
   overflow: clip visible;
   text-overflow: ellipsis;

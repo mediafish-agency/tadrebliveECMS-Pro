@@ -72,7 +72,22 @@ export const API = {
   publicReceipt: (token: string) => `/api/public/receipts/${token}`,
   /** GET PublicResultsData (no sign-in, center host, throttled): the student's results page `/s/<token>` (marks.ts) */
   publicResults: (token: string) => `/api/public/results/${token}`,
-  users: { password: (id: number) => `/api/users/${id}/password`, roles: (id: number) => `/api/users/${id}/roles` },
+  users: {
+    password: (id: number) => `/api/users/${id}/password`, roles: (id: number) => `/api/users/${id}/roles`,
+    /**
+     * «الملف الشخصي» of another user (user:update; people.ts): GET (MyProfile); PUT multipart `v256` + `v64` (MyProfile;
+     * AVATAR_LIMITS); DELETE (MyProfile). An owner's photo: owners only (403 owner_only)
+     */
+    avatar: (id: number) => `/api/users/${id}/avatar`,
+    /** PUT UserAvatarConsentRequest (MyProfile): «بموافقة المدرس» — 409 avatar_consent_no_teacher / _no_photo */
+    avatarConsent: (id: number) => `/api/users/${id}/avatar/consent`,
+  },
+  /**
+   * The signed-in center user's own name and photo («إعداداتي»; people.ts; center hosts, never a kiosk account):
+   * profile: GET (MyProfile), PATCH MyProfilePatch (MyProfile; open in read_only); avatar: PUT multipart `v256` + `v64`
+   * (MyProfile; 402 in read_only), DELETE (MyProfile; open in read_only).
+   */
+  me: { profile: '/api/me/profile', avatar: '/api/me/avatar' },
   groups: { enroll: (id: number) => `/api/groups/${id}/enroll`, generateSessions: (id: number) => `/api/groups/${id}/sessions/generate` },
   attendance: {
     day: '/api/attendance/day',

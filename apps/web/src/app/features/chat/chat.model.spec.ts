@@ -58,8 +58,8 @@ describe('the list: filters, order, search', () => {
   it('every filter but «المغلقة» shows open conversations only (the API\'s rules)', () => {
     const me = 5;
     const rows = [
-      conv(1), conv(2, { unread: 3 }), conv(3, { assignedTo: { id: me, name: 'أنا' } }), conv(4, { assignedTo: { id: 9, name: 'هالة' } }),
-      conv(5, { status: 'closed', unread: 2, assignedTo: { id: me, name: 'أنا' } }),
+      conv(1), conv(2, { unread: 3 }), conv(3, { assignedTo: { id: me, name: 'أنا', avatar: null } }), conv(4, { assignedTo: { id: 9, name: 'هالة', avatar: null } }),
+      conv(5, { status: 'closed', unread: 2, assignedTo: { id: me, name: 'أنا', avatar: null } }),
     ];
     const shown = (f: (typeof CHAT_FILTERS)[number]) => rows.filter((c) => matchesFilter(c, f, me)).map((c) => c.id);
     expect(shown('all')).toEqual([1, 2, 3, 4]);

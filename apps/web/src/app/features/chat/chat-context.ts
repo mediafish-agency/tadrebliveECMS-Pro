@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiButtonLoading, TuiChevron } from '@taiga-ui/kit';
-import { CHAT_TID, type ChatUserRef } from '@ecms/shared';
+import { CHAT_TID, type UserRef } from '@ecms/shared';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { CHAT_ASSIGNEES_PATH } from '@ecms/client/chat/chat-api';
 import { CHAT_PIPES, chatFormat } from './chat-format';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { avatarName, contactName, contextActions, initials, type ChatAction } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
@@ -22,7 +23,7 @@ import { ChatStore } from './chat.store';
  */
 @Component({
   selector: 'ecms-chat-context',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiChevron, CopyButton, ...CHAT_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiChevron, CopyButton, UserAvatar, ...CHAT_PIPES],
   providers: [CHAT_SCOPE],
   templateUrl: './chat-context.html',
   styleUrl: './chat-context.scss',
@@ -55,7 +56,7 @@ export class ChatContext {
     return this.actions().includes(a);
   }
 
-  protected isMe(u: ChatUserRef): boolean {
+  protected isMe(u: UserRef): boolean {
     return u.id === this.store.meId();
   }
 

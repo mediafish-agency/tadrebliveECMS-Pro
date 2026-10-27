@@ -30,6 +30,11 @@
               </p>
             </div>
             <span class="chips">
+              @if (c.assignedTo; as a) {
+                <span class="chip person" [attr.title]="'chat.list.assignedTo' | transloco: { name: a.name }">
+                  <ecms-user-avatar size="xs" [name]="a.name" [src]="a.avatar" /><bdi>{{ a.name }}</bdi>
+                </span>
+              }
               @if (c.status === 'closed') { <span class="chip"><tui-icon icon="@tui.lock" />{{ 'chat.thread.closed' | transloco }}</span> }
               @if (c.optedOut) { <span class="chip warn"><tui-icon icon="@tui.bell-off" />{{ 'chat.thread.optedOut' | transloco }}</span> }
             </span>

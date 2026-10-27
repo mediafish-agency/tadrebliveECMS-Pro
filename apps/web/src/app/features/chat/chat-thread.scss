@@ -99,6 +99,9 @@
   align-items: center;
   gap: 4px;
   padding: 0 8px;
+  max-inline-size: 18ch;
+  &.person { padding-inline-start: 2px; }
+  bdi { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
   border-radius: var(--ecms-radius-pill);
   background: var(--ecms-surface-2);
   color: var(--ecms-text-2);

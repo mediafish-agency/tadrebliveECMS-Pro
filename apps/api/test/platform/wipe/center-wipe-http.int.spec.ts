@@ -8,7 +8,7 @@
  *    portal token all answer 401 (the drop ended every session; the sequence floors put every new id above the old ones —
  *    even a new portal identity on the same phone; the owner's token_version is above the old highest), while the owner
  *    signs in again with the same password;
- *  - the owner's own reset (center host): 403 center_reset_off while the platform setting is off, 403 owner_only for
+ *  - the owner's own reset (center host): while the platform setting is off the info route answers enabled: false and the code route 403 center_reset_off; 403 owner_only for
  *    staff, the info, the code (X-ECMS required, the slug checked, the code to the owner's own mobile, purpose
  *    center_reset, 10 minutes / 5 tries, 429 within 60 s), a wrong code (422 with the tries left), then 202 — the center
  *    answers 503 tenant_resetting, the job ends, the platform audit row names the user and no ip.
@@ -230,7 +230,11 @@ describe.skipIf(!up)('the wipe over HTTP: the console, stale tokens, the owner (
   it('the owner’s own reset: off, owner only, the code, a wrong code, then 202 and 503 until it ends', async () => {
     const owner = await login(OWNER_LOGIN, OWNER_PASSWORD);
     const token = owner.body.accessToken;
-    expect((await call<{ code: string }>('GET', '/api/center-reset', { token })).body.code).toBe('center_reset_off');
+    // off: the info route answers the owner `enabled: false` (no 403 for merely asking); the code route still refuses
+    const off = await call<CenterResetInfo>('GET', '/api/center-reset', { token });
+    expect(off.status).toBe(200);
+    expect(off.body.enabled).toBe(false);
+    expect((await call<{ code: string }>('POST', '/api/center-reset/code', { token, body: { confirm: 'x' } })).body.code).toBe('center_reset_off');
     await putSetting('centerReset', { owner: true }, platformDb());
     const staffId = (await centerSql<{ id: number }>(`insert into users (name, login, password_hash) values ('مدير', '01112340009', 'x') returning id`))[0]!.id;
     await centerSql(`insert into user_roles (user_id, role_id) select $1, id from roles where key = 'admin'`, [staffId]);

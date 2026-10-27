@@ -4,15 +4,17 @@ import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 export const userModel: ModelDef = {
   name: 'user', table: 'users', scope: 'tenant', icon: 'id-card',
   label: { one: { ar: 'مستخدم', en: 'User' }, many: { ar: 'المستخدمون', en: 'Users' } },
-  rec: 'name', order: 'name asc', archivable: true, exportable: true,
+  rec: 'name', order: 'name asc', archivable: true, exportable: true, avatar: 'avatarPath',
   fields: {
-    name: { type: 'char', label: { ar: 'الاسم', en: 'Name' }, required: true, search: true, sort: true, list: true, exp: true },
+    name: { type: 'char', label: { ar: 'الاسم', en: 'Name' }, required: true, maxLen: 120, search: true, sort: true, list: true, exp: true },
     login: { type: 'char', label: { ar: 'اسم المستخدم', en: 'Login' }, required: true, search: true, list: true, exp: true },
     phone: { type: 'phone', label: { ar: 'رقم المحمول', en: 'Mobile' }, validator: 'egMobile', search: true, list: true, exp: true },
     email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, validator: 'email', list: 'optional', exp: true },
     teacherId: { type: 'many2one', label: { ar: 'المدرس المرتبط', en: 'Linked teacher' }, relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true },
     isOwner: { type: 'bool', label: { ar: 'مالك المركز', en: 'Owner' }, readonly: true, filter: true, list: true },
     lastLoginAt: { type: 'datetime', label: { ar: 'آخر تسجيل دخول', en: 'Last login' }, readonly: true, sort: true, list: true },
+    /** «الصورة الشخصية» (0021): only through API.me.avatar / API.users.avatar(id), never the engine */
+    avatarPath: { type: 'char', label: { ar: 'الصورة الشخصية', en: 'Photo' }, readonly: true, widget: 'avatar' },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
   },

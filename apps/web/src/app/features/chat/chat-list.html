@@ -92,7 +92,7 @@
                     @if (c.matches.length > 2) { <span class="match more">{{ 'chat.list.moreMatches' | transloco: { n: c.matches.length - 2 } }}</span> }
                     @if (c.assignedTo; as a) {
                       <span class="assignee" [attr.title]="'chat.list.assignedTo' | transloco: { name: a.name }">
-                        <tui-icon icon="@tui.user-round-check" aria-hidden="true" /><bdi class="trunc">{{ mine(c) ? ('chat.list.you' | transloco) : a.name }}</bdi>
+                        <ecms-user-avatar size="xs" [name]="a.name" [src]="a.avatar" /><bdi class="trunc">{{ mine(c) ? ('chat.list.you' | transloco) : a.name }}</bdi>
                       </span>
                     }
                     @if (c.optedOut) {

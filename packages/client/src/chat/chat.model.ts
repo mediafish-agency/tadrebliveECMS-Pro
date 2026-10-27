@@ -6,7 +6,7 @@
  * client keys of sends. Unit-tested in chat.model.spec.ts; the store and the components only call these.
  */
 import {
-  CHAT_LIMITS, WA_LIMITS, cairoToday, canManageWhatsApp, canReadChat, canReplyChat, normalizeEgMobile, waStatusMax,
+  CHAT_LIMITS, WA_LIMITS, cairoToday, canManageWhatsApp, canReadChat, canReplyChat, initialsOf, normalizeEgMobile, waStatusMax,
   type ChatConversationDto, type ChatFilter, type ChatMatch, type ChatMessageDto, type ChatTemplateOption, type PermUser, type WaMessageKind,
   type WaMessageStatus, type WaTemplateKind,
 } from '@ecms/shared';
@@ -102,20 +102,11 @@ const PREVIEW_KINDS = ['image', 'document', 'audio', 'video', 'sticker', 'locati
 /** The contact's own name (WhatsApp's profile name), or null: the row then shows the number. */
 export const contactName = (c: Pick<ChatConversationDto, 'profileName'>): string | null => c.profileName?.trim() || null;
 
-const ARABIC = /[؀-ۿ]/;
-
 /**
- * Avatar initials: one letter for an Arabic name (two joined Arabic letters read as a word), two for a Latin one; null
- * when there is no name (the avatar shows an icon).
+ * Avatar initials (@ecms/shared people.ts initialsOf — the one rule of every avatar): one letter for an Arabic name
+ * (two joined Arabic letters read as a word), two for a Latin one; null when there is no name (the avatar shows an icon).
  */
-export function initials(name: string | null | undefined): string | null {
-  const words = (name ?? '').trim().split(/\s+/).filter((w) => /[\p{L}]/u.test(w));
-  if (!words.length) return null;
-  const first = [...words[0]!].find((ch) => /\p{L}/u.test(ch))!;
-  if (ARABIC.test(first) || words.length === 1) return first.toLocaleUpperCase();
-  const second = [...words[1]!].find((ch) => /\p{L}/u.test(ch)) ?? '';
-  return (first + second).toLocaleUpperCase();
-}
+export const initials = (name: string | null | undefined): string | null => initialsOf(name);
 
 /** The avatar's name: the profile name, else the first matched student's. */
 export const avatarName = (c: Pick<ChatConversationDto, 'profileName' | 'matches'>): string | null => contactName(c) ?? c.matches[0]?.name ?? null;
