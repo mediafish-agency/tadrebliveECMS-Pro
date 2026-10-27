@@ -34,12 +34,12 @@
 import { createHash, createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { env } from '../../config/env.js';
 import type { LearningStore } from '../../learning/contracts.js';
-import { assertObjectKey, localPrivateRoot } from './object-store.js';
+import { assertObjectKey, localPrivateRoot, walkFiles } from './object-store.js';
 import { SpacesStore, type SpacesConfig } from './spaces-store.js';
 
 export type LearnStoreKind = 'spaces' | 'local';
@@ -70,6 +70,19 @@ export interface LearnObjectStore extends LearningStore {
    * rename), replacing `key`. false = nothing staged (never uploaded, or promoted already).
    */
   promote(staged: string, key: string): Promise<boolean>;
+  /**
+   * A center's wipe (platform/wipe/storage-purge.ts): every object below a center's folder — `doc/t<id>/`, `src/t<id>/`
+   * or their staging `up/doc/t<id>/`, `up/src/t<id>/` (assertLearnPrefix) — listed, or deleted (how many there were).
+   */
+  list(prefix: string): AsyncIterable<{ key: string }>;
+  deletePrefix(prefix: string): Promise<number>;
+}
+
+/** A center's learning folder (`[up/]doc|src/t<id>/`): the only prefixes list / deletePrefix take. */
+const LEARN_CENTER_PREFIX_RE = /^(?:up\/)?(?:src|doc)\/t[1-9][0-9]{0,9}\/$/;
+
+export function assertLearnPrefix(prefix: string): void {
+  if (!LEARN_CENTER_PREFIX_RE.test(prefix)) throw new Error('learning store: not a center folder');
 }
 
 /** The learning bucket's top-level folders (a key outside them is refused); `up/` holds only staged src / doc files. */
@@ -190,6 +203,16 @@ export class SpacesLearnStore implements LearnObjectStore {
   getRange(key: string, start: number, length: number): Promise<Buffer | null> {
     assertLearnKey(key);
     return this.s.getRange(key, start, length);
+  }
+
+  list(prefix: string): AsyncIterable<{ key: string }> {
+    assertLearnPrefix(prefix);
+    return this.s.list(prefix);
+  }
+
+  deletePrefix(prefix: string): Promise<number> {
+    assertLearnPrefix(prefix);
+    return this.s.deletePrefix(prefix);
   }
 }
 
@@ -314,6 +337,29 @@ export class LocalLearnStore implements LearnObjectStore {
 
   async delete(key: string): Promise<void> {
     await rm(this.path(key), { force: true });
+  }
+
+  async *list(prefix: string): AsyncGenerator<{ key: string }> {
+    assertLearnPrefix(prefix);
+    const root = this.root();
+    for await (const abs of walkFiles(this.folder(prefix))) yield { key: relative(root, abs).split(sep).join('/') };
+  }
+
+  async deletePrefix(prefix: string): Promise<number> {
+    assertLearnPrefix(prefix);
+    const dir = this.folder(prefix);
+    let n = 0;
+    for await (const _file of walkFiles(dir)) n++;
+    await rm(dir, { recursive: true, force: true });
+    return n;
+  }
+
+  /** The absolute directory of a center folder (never outside the root). */
+  private folder(prefix: string): string {
+    const root = this.root();
+    const abs = resolve(join(root, prefix));
+    if (!abs.startsWith(root + sep)) throw new Error('learning store: outside the root');
+    return abs;
   }
 
   async createMultipart(key: string, contentType: string): Promise<string> {

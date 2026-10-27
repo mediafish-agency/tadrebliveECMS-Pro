@@ -21,6 +21,13 @@ export const isSecretKey = (v: string): boolean => /^[A-Za-z0-9+/_-]+={0,2}$/.te
  * same rule in scripts/ops/media-setup.sh, deploy/ecms-backup.sh (MEDIA_REMOTE) and deploy/local-caddy/run.sh.
  */
 export const isMediaS3Prefix = (v: string): boolean => v.length <= 100 && /^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(v);
+/**
+ * The wiped centers' safety dumps (WIPE_DUMP_DIR): the key, else /var/lib/ecms/safety-dumps in production (the API unit's
+ * ReadWritePaths=/var/lib/ecms), else DATA_DIR/safety-dumps (development, tests).
+ */
+export const wipeDumpDirOf = (e: { WIPE_DUMP_DIR?: string; NODE_ENV: string; DATA_DIR: string }): string =>
+  e.WIPE_DUMP_DIR ?? (e.NODE_ENV === 'production' ? '/var/lib/ecms/safety-dumps' : `${e.DATA_DIR}/safety-dumps`);
+
 /** MEDIA_CDN_BASE: an http(s) origin, optionally followed by the prefix's path (`https://<cdn host>/ecms/media`). */
 const CDN_BASE_RE = /^https?:\/\/[^\s/]+(?:\/[a-z0-9_-]+)*\/?$/;
 
@@ -219,6 +226,16 @@ const EnvSchema = z.object({
   APP_REVIEW_TENANT: optionalText.refine((v) => v === undefined || /^[a-z][a-z0-9-]{2,30}$/.test(v), 'APP_REVIEW_TENANT: a center slug'),
   APP_REVIEW_PHONE: optionalText.refine((v) => v === undefined || /^\+201[0125]\d{8}$/.test(v), 'APP_REVIEW_PHONE: an Egyptian mobile in E.164 (+2010…)'),
   APP_REVIEW_CODE: optionalText.refine((v) => v === undefined || (/^\d{6}$/.test(v) && !/^(\d)\1{5}$/.test(v) && !['123456', '654321', '012345'].includes(v)), 'APP_REVIEW_CODE: 6 digits, not a run or a repeat'),
+
+  /* ---- «إعادة تهيئة المركز وحذفه» (center-wipe.ts, platform/wipe; docs/OPS.md §18); every key optional ---- */
+  /**
+   * The wiped centers' safety dumps (platform/wipe/safety-dump.ts; 0700; kept WIPE_DUMP_KEEP_DAYS days). Default
+   * /var/lib/ecms/safety-dumps in production (the unit's ReadWritePaths=/var/lib/ecms), DATA_DIR/safety-dumps elsewhere;
+   * never FILES_DIR (Caddy serves it) nor the private media root, nor inside them.
+   */
+  WIPE_DUMP_DIR: optionalText,
+  /** the directory of the pg_dump / pg_restore a safety dump runs (their major version = the server's); unset = PATH */
+  WIPE_PG_BIN_DIR: optionalText.refine((v) => v === undefined || /^\/[A-Za-z0-9_./-]{1,200}$/.test(v), 'WIPE_PG_BIN_DIR: an absolute directory'),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -310,6 +327,13 @@ const EnvSchema = z.object({
   const priv = resolve(e.PRIVATE_MEDIA_DIR ?? `${e.DATA_DIR}/private-media`);
   if (priv === files || priv.startsWith(files + sep) || files.startsWith(priv + sep)) {
     ctx.addIssue({ code: 'custom', path: ['PRIVATE_MEDIA_DIR'], message: 'PRIVATE_MEDIA_DIR must be outside FILES_DIR (Caddy serves FILES_DIR)' });
+  }
+  // the safety dumps hold a whole center's database: never where Caddy serves files, nor in the private media root
+  const dumps = resolve(wipeDumpDirOf(e));
+  for (const [root, what] of [[files, 'FILES_DIR (Caddy serves it)'], [priv, 'the private media root']] as const) {
+    if (dumps === root || dumps.startsWith(root + sep) || root.startsWith(dumps + sep)) {
+      ctx.addIssue({ code: 'custom', path: ['WIPE_DUMP_DIR'], message: `WIPE_DUMP_DIR must be outside ${what}` });
+    }
   }
   // OTP codes, Odoo secrets and the site purge / preview keys are all derived from ECMS_SECRET_KEY (HKDF)
   const needsKey = e.OTP_DELIVERY !== 'off' ? 'OTP_DELIVERY' : e.ODOO_API_URL ? 'ODOO_API_URL' : e.SITE_DATABASE_URL ? 'SITE_DATABASE_URL' : null;

@@ -18,6 +18,7 @@ import { PORTAL_PLAY_VERIFIER } from '../../portal/contracts.js';
 import { LearningAuthoringModule } from '../authoring/learning-authoring.module.js';
 import { LearningSettingsModule } from '../settings/learning-settings.module.js';
 import { OpenedKeys } from './content-keys.js';
+import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { LearnPlayController } from './play.controller.js';
 import { PlaySessions } from './play-sessions.js';
 import { PlayService } from './play.service.js';
@@ -54,5 +55,7 @@ export class LearningVideoModule implements OnModuleInit {
     this.worker.keys = this.keys;
     this.play.keys = this.keys;
     registerDailyCenterHook(lrnVideoDaily);
+    // a wiped center's opened content keys go with its database (center-wipe.ts)
+    onTenantWiped('video-opened-keys', (t) => this.keys.forgetDb(t.dbName));
   }
 }

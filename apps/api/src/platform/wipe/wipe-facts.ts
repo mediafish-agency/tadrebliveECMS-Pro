@@ -5,8 +5,9 @@
  *    center's registered `owner_phone` (ownerByMobile's rules: active, users.is_owner AND the seeded `owner` role, one
  *    account), else the oldest active user with both marks — name, mobile (E.164), the scrypt hash, the language;
  *  - max(users.token_version): the rebuilt owner's token_version is above it;
- *  - every sequence's last_value (`<schema>.<sequence>`): the rebuilt database's sequences start ABOVE them, so no id of
- *    the old center — a staff or owner access token's `sub`, a portal identity's — names a row of the new one;
+ *  - every sequence's last_value (`public.<sequence>`; the migrator's own are left out): the rebuilt database's
+ *    sequences start ABOVE them, so no id of the old center — a staff or owner access token's `sub`, a portal
+ *    identity's — names a row of the new one;
  *  - the prefixes of the center's videos in the learning bucket (`lrn/v/<32 hex>/`): their keys carry no center id, so
  *    lrn_media.cdn_prefix is the only record of them;
  *  - the counts the console and the owner were shown (nothing personal).
@@ -37,7 +38,7 @@ export interface WipeFacts {
   counts: CenterWipeCounts;
 }
 
-const SEQ_NAME_RE = /^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}$/;
+const SEQ_NAME_RE = /^public\.[a-z_][a-z0-9_]{0,62}$/;
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(db: TenantConn, q: ReturnType<typeof sql>): Promise<T[]> => (await db.execute(q)).rows as T[];
@@ -91,7 +92,7 @@ export async function readWipeFacts(dbName: string, o: { ownerUserId?: number | 
       const owner = await ownerOf(db, o);
       const [tv] = await rows<{ max: number | null }>(db, sql`select max(token_version)::int as max from users`);
       const seqs = await rows<{ name: string; last: string | number | null }>(db, sql`
-        select schemaname || '.' || sequencename as name, last_value as last from pg_sequences where schemaname not in ('pg_catalog', 'information_schema')`);
+        select schemaname || '.' || sequencename as name, last_value as last from pg_sequences where schemaname = 'public'`);
       const seqFloors: Record<string, number> = {};
       for (const s of seqs) if (s.last !== null && SEQ_NAME_RE.test(s.name) && Number(s.last) > 0) seqFloors[s.name] = Number(s.last);
       const media = await rows<{ p: string }>(db, sql`select distinct cdn_prefix as p from lrn_media where cdn_prefix is not null`);
@@ -112,7 +113,7 @@ export async function applySeqFloors(db: TenantConn, floors: Record<string, numb
   const names = Object.keys(floors).filter((n) => SEQ_NAME_RE.test(n) && Number.isSafeInteger(floors[n]) && floors[n]! > 0);
   if (!names.length) return 0;
   const existing = new Set((await rows<{ name: string }>(db, sql`
-    select schemaname || '.' || sequencename as name from pg_sequences where schemaname not in ('pg_catalog', 'information_schema')`)).map((r) => r.name));
+    select schemaname || '.' || sequencename as name from pg_sequences where schemaname = 'public'`)).map((r) => r.name));
   let n = 0;
   for (const name of names) {
     if (!existing.has(name)) continue;

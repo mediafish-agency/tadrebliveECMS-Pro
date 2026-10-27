@@ -23,6 +23,7 @@ import {
 } from '@ecms/shared';
 import { env } from '../../config/env.js';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
+import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenantDomains } from '../../db/platform.schema.js';
 import type { PlatformConn, TenantConn } from '../../db/types.js';
@@ -33,6 +34,8 @@ import type { EmbedInputBody } from './schemas.js';
 /** A center's domains change rarely: kept this long per process (a new custom domain is refused within a minute). */
 const DOMAINS_TTL_MS = 60_000;
 const domainCache = new Map<number, { at: number; hosts: string[] }>();
+// a wiped center (center-wipe.ts): a deleted one's domains are gone, a reset one's are read again
+onTenantWiped('learning-embeds', (t) => domainCache.delete(t.id));
 
 /** The platform's own hosts (every center's subdomain is under TENANT_BASE_DOMAIN). */
 export function platformHosts(): string[] {
