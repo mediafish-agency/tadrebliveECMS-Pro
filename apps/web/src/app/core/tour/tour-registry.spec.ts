@@ -43,7 +43,7 @@ const PENDING_A: readonly string[] = ['menu:pos'];
 const PENDING_B: readonly string[] = [
   // menu items
   'menu:notifications', 'menu:chat', 'menu:attendance', 'menu:reminders', 'menu:lms-subscriptions',
-  'menu:lms-courses', 'menu:lms-settings', 'menu:settings', 'menu:announcements', 'menu:website',
+  'menu:lms-courses', 'menu:lms-settings', 'menu:settings', 'menu:announcements',
   // center-settings sections
   'settings:identity', 'settings:contact', 'settings:whatsapp', 'settings:marks', 'settings:finance', 'settings:academic',
   'settings:domain', 'settings:users', 'settings:roles', 'settings:announcements', 'settings:lms', 'settings:subscription',
@@ -53,8 +53,6 @@ const PENDING_B: readonly string[] = [
   'portal-tab:schedule', 'portal-tab:lms', 'portal-tab:learning', 'portal-tab:money',
   // other screens
   'screen:import', 'screen:my-settings', 'screen:attendance-sheet', 'screen:subscription', 'screen:cards',
-  'screen:website-theme', 'screen:website-pages', 'screen:website-page', 'screen:website-teachers', 'screen:website-groups',
-  'screen:website-settings',
   'screen:portal-home', 'screen:portal-devices', 'screen:portal-learn', 'screen:portal-learn-courses',
   'screen:portal-learn-course', 'screen:portal-learn-lesson', 'screen:portal-learn-quiz',
 ];
