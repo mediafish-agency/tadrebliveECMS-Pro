@@ -65,8 +65,23 @@ export const users = pgTable('users', {
   lockedUntil: ts(),
   lastLoginAt: ts(),
   active: boolean().notNull().default(true),
+  /**
+   * «الصورة الشخصية» (0021; @ecms/shared people.ts, modules/users/avatar.service.ts): the 256 px WebP's public path
+   * `/files/t<id>/u/<aa>/<hex64>-256.webp` (its 64 px twin beside it, `-64.webp`), a random name per upload; null = initials
+   */
+  avatarPath: text(),
+  /**
+   * The photo may show in the student / guardian portal (only while the user is linked to a teacher): given by the user,
+   * or attested by an admin «بموافقة المدرس»; stamped by the server, cleared with the photo or an admin's new photo
+   */
+  avatarPortalConsentAt: ts(),
+  avatarPortalConsentBy: integer(),
   ...std,
-}, (t) => [uniqueIndex('users_phone_uq').on(t.phone).where(sql`${t.phone} is not null`)]);
+}, (t) => [
+  uniqueIndex('users_phone_uq').on(t.phone).where(sql`${t.phone} is not null`),
+  check('users_avatar_path_chk', sql`${t.avatarPath} is null or ${t.avatarPath} ~ '^/files/t[1-9][0-9]{0,9}/u/[0-9a-f]{2}/[0-9a-f]{64}-256\\.webp$'`),
+  check('users_avatar_consent_chk', sql`${t.avatarPortalConsentAt} is null or ${t.avatarPath} is not null`),
+]);
 
 export const roles = pgTable('roles', {
   id: id(),

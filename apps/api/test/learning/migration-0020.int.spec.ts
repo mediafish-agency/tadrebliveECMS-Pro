@@ -90,10 +90,11 @@ describe.skipIf(!up)('tenant migration 0020_learning_storage_full (integration)'
     await db?.end();
   });
 
-  it('is the journal\'s last tenant migration, after 0019', () => {
+  it('is in the journal right after 0019', () => {
     const e = journal().entries;
-    expect(e.at(-1)!.tag).toBe('0020_learning_storage_full');
-    expect(e.at(-1)!.when).toBeGreaterThan(e.at(-2)!.when);
+    const i = e.findIndex((x) => x.tag === '0020_learning_storage_full');
+    expect(e[i - 1]!.tag).toBe('0019_learning_p2_p3');
+    expect(e[i]!.when).toBeGreaterThan(e[i - 1]!.when);
   });
 
   it('before: storage_full refused; after: accepted, every existing row identical, an unknown code still refused; reruns and a later migrate change nothing', async () => {
