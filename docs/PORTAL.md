@@ -53,7 +53,7 @@ gives the basis we expect it to rely on **[legal]**.
 
 | # | Activity | Data subjects | Data | Where | Purpose | Expected basis (center) | Who sees it | Retention (§9) |
 |---|---|---|---|---|---|---|---|---|
-| PT1 | Showing a student's data | Students (mostly minors); teachers by display name | Only the whitelisted DTOs of `portal.ts`: the student's name, code and grade; attendance (date, time, group, subject, teacher's display name, status); session marks; published exam results; schedule; learning-platform statuses (never an account number); dues and receipt links **only with `showMoney`** | Read **live** from the center's database at each request; nothing is copied | Keep guardians (and students) informed of attendance and progress | The education service contract with the guardian; guardian consent for minors where the law requires it **[legal]** | The holders of the numbers linked to the student (§3) | Not stored by the portal |
+| PT1 | Showing a student's data | Students (mostly minors); teachers by display name (and photo, with their consent) | Only the whitelisted DTOs of `portal.ts`: the student's name, code and grade; attendance (date, time, group, subject, teacher's display name, status); session marks; published exam results; schedule; learning-platform statuses (never an account number); dues and receipt links **only with `showMoney`**; the teacher's photo `teacherAvatar` only with the teacher's consent (§5) | Read **live** from the center's database at each request; nothing is copied | Keep guardians (and students) informed of attendance and progress | The education service contract with the guardian; guardian consent for minors where the law requires it **[legal]** | The holders of the numbers linked to the student (§3) | Not stored by the portal |
 | PT2 | Portal identities | Whoever signs in (guardians, students, extra guardians) | Mobile number (E.164), status, `token_version`, the privacy notice version accepted and when, language, last sign-in, created / updated | `portal_identities` | Sign-in; proof that the notice was shown and accepted | Contract; legitimate interest (security); legal obligation (transparency) | The person (own number masked: `010****5678`); the center's staff with `portal:access` on the student's panel (numbers they already hold) | R23 |
 | PT3 | Devices (sessions) | Same | Identity id; the refresh token's sha256; the refresh family id; expiry, revocation; a coarse device label («Chrome على Android»: browser family and OS only; stored in the sign-in's language, read in the reader's — Q1, `localizeDeviceLabel`); HMACs of the user agent and of the IP (daily salt); created / last used | `portal_sessions` | Keep a device signed in (60 days sliding), «الأجهزة», stolen-token detection | Contract; legitimate interest (security) | The person («الأجهزة»); staff (count and last use per number) | R22 |
 | PT4 | Code challenges | Anyone requesting a code | Phone HMAC (never the number), code HMAC, attempts, channel, delivery status, IP HMAC, center id, the route (`central` / `center`, Phase 5) | Platform `otp_challenges` | Verify that the person holds the number | Legitimate interest (security); contract | — | R7 (7 days) |
@@ -119,6 +119,15 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
 - **No analytics, no third parties** on the portal (the platform's CSP allows no third-party script or image).
 - **Short-lived artefacts.** Codes: 5 minutes, single use, never stored in clear. Links: 24 hours, single use, one live
   link per number (a new one ends the previous).
+- **The teacher's photo `teacherAvatar`** («الصورة الشخصية», tenant 0021; `portal/data/teacher-avatar.ts`): on
+  `PortalSessionRef` (the next session, the upcoming sessions), `PortalScheduleGroup`, `LearnCourseCard` and
+  `LearnCourseView.course` — the 256 px path of the photo of the **active** staff user linked to that teacher, only
+  while that user has a photo **and** the portal consent (given by the teacher, or attested by an admin «بموافقة
+  المدرس»; the latest consent wins when two accounts are linked); otherwise null and the portal shows the teacher's
+  initials. Nothing else of the account (no id, login or phone). **Never** in the results (`PublicResultsData`: the
+  results tab and `/s/<token>`). Accepted residual exposure: the files are public-read under unguessable names;
+  revoking the consent stops new views, changing or removing the photo kills the URL (the CDN may keep it up to 1 day;
+  docs/PRIVACY.md R47).
 
 ## 6. Sign-in, code delivery and security measures
 

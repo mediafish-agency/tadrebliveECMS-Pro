@@ -9145,3 +9145,84 @@ tenant and dump-expiry indexes; REVOKE from ecms_site_ro (also scripts/dev/site-
 - e2e on e2e/helpers/billing-stack.sh (API 3480, ng serve 4480, fake mediafish 4481, `ecms_platform_wipe_e2e`):
   **center-reset 2 / 2, admin-center-wipe 2 / 2, owner-password-reset 2 / 2, admin-console 6 / 6** (its two door-only
   tests skipped on this stack); 0 unexpected console errors.
+
+## «الصورة الشخصية» — staff edit their own name and photo (`user-avatars`, from origin/main 98bfeeae; worktree `~/ecms-wt/s-avatar`)
+
+Owner decisions of 2026-10-27 (the plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md`): every center
+user edits their own **name and photo** («إعداداتي»); login, phone, email and roles stay the owner's / admins'. An
+admin with `user:update` uploads and removes anyone's photo and renames them («الملف الشخصي» in the users list). The
+photo is the user's avatar everywhere a staff user appears in the center app, and — for a user linked to a teacher,
+with the teacher's **consent** (given by the teacher, or attested by an admin «بموافقة المدرس»; revocable) — in the
+student / guardian portal. Ports 3481 / 4482, site / door 3581 / 3681, fake mediafish 4483; throw-away DBs only
+(`ecms_platform_av_*`, `ecms_t_av*`, `ecms_t_m0021_*`, `ecms_platform_avz`, `ecms_t_avz*`, `ecms_platform_avze2e` and
+the centers it provisioned), all dropped. Privacy: docs/PRIVACY.md R47 and the DPIA row «staff photo shown to minors»;
+the portal's whitelist: docs/PORTAL.md §5; the layout: docs/SAAS-DESIGN.md §6; the rollout: docs/OPS.md §19.
+
+### Shared (`@ecms/shared`)
+- **`people.ts`** (new): `initialsOf(name)` (one Arabic letter, two Latin; a title «أ.», «د.», «م.», «الأستاذ», «Mr.»,
+  «Dr»… skipped; Unicode-aware; null when empty — the web's user-menu re-exports it, the chat's initials delegate);
+  `normalizeStaffName(raw)` (NFC, every run of spaces one space, trimmed; 2–120 characters, a letter; null for control,
+  format — bidi marks, embeddings, overrides, isolates, zero-width —, surrogate or private-use characters);
+  `STAFF_NAME_LIMITS`; `UserRef {id, name, avatar}` (**replaces `ChatUserRef`**); `AVATAR_LIMITS` {px [256, 64],
+  maxBytes 100 KiB, inputMaxMb 20}, `avatarField(px)` (`v256` / `v64`), `AVATAR_PATH_RE`, `avatarSrc(path, 64|256,
+  base)` (on `mediaHref`; null for anything but an avatar's path); `MyProfile` {id, name, login, avatar, teacherLinked,
+  portalOn, portalPhoto: {at, byName, self} | null}, `MyProfilePatch` {name?, portalPhotoConsent?},
+  `UserAvatarConsentRequest` {consent}; `PEOPLE_ERRORS` (`avatar_invalid` 422, `avatar_too_large` 413,
+  `avatar_consent_no_teacher` / `avatar_consent_no_photo` 409, `name_invalid` 422); `PEOPLE_TID`.
+- `API.me.{profile, avatar}`, `API.users.avatar(id)` / `avatarConsent(id)`; `SessionUser.avatar` (the tenant
+  sessionUser(); platform staff null); `M2O.avatar?` and `ModelDef.avatar` (userModel: `avatarPath`, read-only, widget
+  `avatar`; `name` maxLen 120); the notification kind `user.portal_photo` (system; params userId, userName; to
+  `users:manage`); `AnnouncementRow.actorAvatar`; `teacherAvatar` on `PortalSessionRef`, `PortalScheduleGroup`,
+  `LearnCourseCard` and `LearnCourseView.course` (never on `PublicResultsData`).
+
+### Database: tenant `0021_user_avatars.sql` (+ schema, snapshot, journal)
+Expand-only (the NOWAIT loop on `users`, IF NOT EXISTS, the checks added only while missing): `users.avatar_path`
+(`users_avatar_path_chk`: `^/files/t<id>/u/<aa>/<hex64>-256\.webp$`), `avatar_portal_consent_at`,
+`avatar_portal_consent_by` (`users_avatar_consent_chk`: no consent without a photo). No data written.
+
+### API
+- **Storage** (`modules/users/avatar-storage.ts`): `t<id>/u/<aa>/<hex64>-{256,64}.webp`, a **random** 256-bit name per
+  upload (never the content's sha: no two rows share a file); `avatarRelRe(tenantId)` (this center, the two sizes, WebP,
+  no `..`); writes through `putPublicMediaFile`; removal best-effort with a warning line. Not the site's media library.
+- **Service** (`avatar.service.ts`): `setAvatar` (both parts checked by `checkMediaImage` — WebP from the bytes,
+  metadata stripped, not animated — exactly 256² / 64², ≤ 100 KiB → the files → one transaction: FOR UPDATE, the path,
+  the audit `{avatar: [had, true]}` — never the path; a failed transaction deletes the new files; after the commit the
+  user's cache is invalidated and the old files deleted; a photo the user picks keeps the consent, an admin's clears it);
+  `removeAvatar` (path + consent in one UPDATE, then the files); `setConsent` (409 without a teacher link / a photo;
+  stamped and audited `{avatarPortalConsent: [a, b]}`; a photo becoming visible in the portal → `user.portal_photo`);
+  `renameSelf`; owners only by owners (403 `owner_only`).
+- **Routes** (center hosts only; the platform host 404): `MyProfileController` — `GET` / `PATCH /api/me/profile`
+  (PATCH @AllowReadOnly, 30 a minute), `PUT /api/me/avatar` (multipart `v256` + `v64`, memory, 100 KiB / 2 files / no
+  field; 413 → `avatar_too_large`, a stray part → `avatar_invalid`; 10 a minute; **402 in read_only**), `DELETE
+  /api/me/avatar` (@AllowReadOnly); no @Can, a kiosk account 403. `UserAvatarController` (`@Can('user:update')`):
+  `GET` / `PUT` / `DELETE /api/users/:id/avatar` (DELETE @AllowReadOnly) and `PUT /api/users/:id/avatar/consent`
+  (@AllowReadOnly). Renames by an admin stay the engine's `PATCH /api/m/user/:id`.
+- **Hooks** (`users.hooks.ts`): `normalizeStaffName` on every write of `name` (the engine, imports; `POST /api/users`
+  too) → 422 `name_invalid`; another `teacherId` clears the consent; a deleted user's files go after the commit.
+- **No N+1**: `user-ref.ts` `loadUserRefs` (one `= any($1)`); the chat's joins (assignee, «sent by», the «إسناد إلى»
+  list) and the announcements' read `avatar_path`; the engine's `readSelection` adds a correlated `avatar` to every
+  many2one to a model with `avatar` (not in exports) — the change log, «سُجّل بواسطة», favorites.
+- **Portal** (`portal/data/teacher-avatar.ts`): the photo of the ACTIVE user linked to the teacher, with a photo and the
+  consent (the latest consent wins), in the next session, the schedule's groups and sessions, the learner's course
+  cards and course header; null → initials. Never on `/s/<token>` (nor the results tab).
+
+### Web
+- `shared/ui/user-avatar.ts` `ecms-user-avatar` (name, src, size xs…xl, tone soft | ink, label): TuiAvatar with a lazy
+  `<img>` (64 px up to `s`, 256 px from `m`; the CDN through avatarSrc) and the initials as the fallback.
+- `shared/avatar/`: `avatar-crop.dialog.ts` (lazy: ecms-file-drop → ngx-image-cropper square, round, rotate → upload),
+  `avatar-prepare.ts` (exact 256² / 64² WebP from the centre square, the quality stepping down to fit), `avatar-editor.ts`
+  («تغيير الصورة», «إزالة الصورة» asked first, the consent switch and its stamp; no upload while read-only),
+  `avatar-api.ts` (self / admin endpoints).
+- «إعداداتي» (center hosts): the editor, the name's pencil (inline, PATCH → `auth.patchUser({name, avatar})`), the
+  consent «اعرض صورتي للطلاب وأولياء الأمور في البوابة» (linked to a teacher, the portal on). The users list: avatars and
+  «الملف الشخصي» (`user:update`) → `UserProfileDialog` (the name, the photo, «بموافقة المدرس»).
+- Shown in: the top bar (trigger + menu header), «إعداداتي», the users list and its dialog; chat (the list's and the
+  thread head's assignee, the context panel, the «إسناد إلى» picker, «sent by» on outgoing bubbles); the announcements'
+  sender; engine list cells and phone cards for a user many2one, the user form's read-only avatar; the portal (the next
+  session, the schedule, course cards, the course header). **Deferred** (the data is ready): exams «published by», the
+  reception's cashier, learning «graded by», reminders, video staff, portal-admin, site history. **Never**: printed
+  receipts, platform console staff, `/s/<token>`.
+
+### Caddy
+`files.caddy`'s `@mediaMiss` also matches `t<id>/u/<aa>/<hex64>-(256|64)\.webp` (a missing photo → the media CDN);
+`scripts/test/caddy-media.spec.ts` covers it. The rest of Caddy and the CSP (img-src already allows the CDN) unchanged.
