@@ -256,14 +256,19 @@ GET     /api/platform/tenants/:id/activity  platform  can=tenant:read  TenantsCo
 GET     /api/platform/tenants/:id/domains  platform  can=tenant-domain:read  TenantsController.listDomains
 POST    /api/platform/tenants/:id/domains  platform  can=tenant-domain:create  TenantsController.addDomain
 GET     /api/platform/tenants/:id/limits  platform  can=tenant:read  TenantLimitsController.get
+POST    /api/platform/tenants/:id/delete  platform  can=tenant:wipe  TenantWipesController.delete
 PUT     /api/platform/tenants/:id/limits  platform  can=subscription:override  TenantLimitsController.put
 POST    /api/platform/tenants/:id/migrate  platform  can=tenant:provision  TenantsController.migrate
 POST    /api/platform/tenants/:id/retry  platform  can=tenant:provision  TenantsController.retry
 GET     /api/platform/tenants/:id/status  platform  can=tenant:read  TenantsController.status
 POST    /api/platform/tenants/:id/suspend  platform  can=tenant:provision  TenantsController.suspend
+POST    /api/platform/tenants/:id/reset  platform  can=tenant:wipe  TenantWipesController.reset
 POST    /api/portal-admin/blocks  tenant  can=portal:access  access="read_only"  portal="staff"  PortalAdminController.block
 DELETE  /api/portal-admin/blocks/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.unblock
 POST    /api/portal-admin/contacts  tenant  can=portal:access  portal="staff"  PortalAdminController.addContact
+GET     /api/platform/tenants/:id/wipe-preview  platform  can=tenant:read  TenantWipesController.preview
+GET     /api/platform/tenants/:id/wipes  platform  can=tenant:read  TenantWipesController.list
+POST    /api/platform/tenants/:id/wipes/:wipeId/resume  platform  can=tenant:wipe  TenantWipesController.resume
 DELETE  /api/portal-admin/contacts/:id  tenant  can=portal:access  access="read_only"  portal="staff"  PortalAdminController.removeContact
 POST    /api/portal-admin/erase  tenant  can=portal:manage  access="read_only"  portal="staff"  PortalAdminController.erase
 POST    /api/portal-admin/links  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.createLink

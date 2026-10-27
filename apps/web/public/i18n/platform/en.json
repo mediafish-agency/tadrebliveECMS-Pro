@@ -131,7 +131,10 @@
       "lifecycle_failed": "A subscription step could not be applied",
       "learning_storage_overshoot": "A video larger than its learning storage reservation",
       "learning_video_stuck": "Videos not processed 7 days after upload",
-      "billing_renewal_refused": "A subscription renewal could not be issued"
+      "billing_renewal_refused": "A subscription renewal could not be issued",
+      "tenant_wipe_failed": "A center reset or deletion stopped",
+      "offsite_delete_cap": "Many of a center's files deleted at once (off-site copy)",
+      "center_delete_billing_pending": "A deleted center's billing operations are not finished yet"
     },
     "center": "Center #{{id}}",
     "purposes": {
@@ -1227,6 +1230,17 @@
       "invoices": "Invoices",
       "payments": "Payments",
       "revenue": "Revenue",
+    },
+    "wipes": {
+      "title": "Center resets and deletions",
+      "hint": "Running or stopped jobs, and the safety copies kept",
+      "none": "No running or stopped jobs",
+      "kind": "Job",
+      "step": "Step",
+      "updated": "Last change",
+      "stuck": "Stuck",
+      "dumps": "Safety copies kept: {{n}} · Size: {{size}} · Next deletion: {{at}}",
+      "noDumps": "No safety copies kept"
       "aging": "AR aging",
       "reconciliation": "Reconciliation with mediafish",
       "orders": "Orders"
@@ -1820,3 +1834,80 @@
     "notComputed": "This center has not been read yet. Active centers are read every hour."
   }
 }
+  },
+  "wipe": {
+    "title": "Danger zone",
+    "hint": "Actions that cannot be undone once done",
+    "reset": {
+      "action": "Reset",
+      "summary": "Deletes all the center's data and starts afresh; the center, its subscription and invoices and the owner's sign-in stay.",
+      "title": "Reset this center's data?",
+      "lead": "All the center's data will be deleted; it starts empty, as if created today:",
+      "goes": "Students, groups, users, attendance, payments and marks; learning content and videos; the website's pages and images; WhatsApp chats and the WhatsApp connection.",
+      "stays": "The center, its link and domains, its subscription and invoices, and the owner's sign-in with the same mobile number and password.",
+      "confirm": "Reset",
+      "started": "Resetting the center's data has started"
+    },
+    "delete": {
+      "action": "Delete center",
+      "summary": "Deletes the center and all its data; what the law requires stays: the invoices, the subscription and the audit trail.",
+      "title": "Delete this center?",
+      "lead": "The center will be deleted; its billing records stay archived:",
+      "goes": "The center's database and everything in it, its files, images and videos, its website and domains, the WhatsApp connection, and the owner's details on the center's record.",
+      "stays": "Invoices and payments, the subscription and its events, the audit trail, and the center's name and slug (no other center can take it).",
+      "confirm": "Delete",
+      "started": "Deleting the center has started"
+    },
+    "countsTitle": "The center's data now",
+    "counts": {
+      "students": "Students: {{n}}",
+      "groups": "Groups: {{n}}",
+      "staff": "Users besides the owner: {{n}}",
+      "payments": "Payments: {{n}}",
+      "lessons": "Lessons: {{n}}",
+      "videos": "Videos: {{n}}",
+      "files": "Files deleted: {{n}}"
+    },
+    "goesTitle": "Deleted:",
+    "staysTitle": "Kept:",
+    "dump": "A safety copy of the center's database is taken first and kept for {{n}} days, then deleted automatically.",
+    "warn": {
+      "noCounts": "The center's data could not be read right now.",
+      "sitePublished": "The center's website is published; it will be taken down.",
+      "whatsapp": "A WhatsApp Business number is connected to the center; it will be disconnected.",
+      "paymentPending": "The center has a payment reference that is still live. Cancel the reference first, or wait for it to expire.",
+      "voidInvoice": "The open invoice {{offer}} will be voided.",
+      "voidOrder": "The open order {{offer}} will be cancelled.",
+      "billingKept": "The center's invoices ({{n}}), its subscription and the audit trail stay; nothing paid is refunded automatically."
+    },
+    "reason": "Reason",
+    "reasonHint": "The reason is kept in the audit trail.",
+    "reasonRequired": "Write a reason of 2 to 500 characters.",
+    "reasonLabel": "Reason:",
+    "irreversible": "This cannot be undone.",
+    "job": {
+      "reset": "Data reset",
+      "delete": "Center deletion",
+      "started": "Started {{at}}"
+    },
+    "state": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "kind": {
+      "reset": "Reset",
+      "delete": "Delete"
+    },
+    "dumpUntil": "Safety copy available until {{at}}",
+    "dumpDeleted": "The safety copy was deleted",
+    "failedAfterDrop": "The job stopped after the database was deleted; the center stays unavailable until it is resumed.",
+    "failedRestored": "The job stopped before anything was deleted; the center is back in its previous status.",
+    "resume": "Resume",
+    "resumed": "The job was resumed",
+    "archived": {
+      "title": "This center was deleted",
+      "at": "Deleted on {{at}}",
+      "kept": "Its invoices and subscription stay, read-only."
+    }

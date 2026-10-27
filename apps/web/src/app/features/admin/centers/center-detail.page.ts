@@ -5,7 +5,7 @@ import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '
 import { TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { TENANT_STATUS, type ApiError, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+import { TENANT_STATUS, type ApiError, type ProvisionStatus, type TenantDomainInfo, type TenantWipePreview } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -20,9 +20,11 @@ import { DomainVerificationSteps, pendingVerifications, type DomainWithVerificat
 import { PLATFORM_SCOPE, PlatformApi, statusAppearance, type TenantAction, type TenantRecord } from '../platform-api';
 import { ProvisionChecklist } from '../../../shared/ui/provision-checklist';
 import { PlatformAccess } from '../platform-access';
+import { ADMIN_TID } from '../admin-tid';
 import { SubscriptionPanel } from './subscription-panel';
 import { LimitsPanel } from '../limits/limits-panel';
 import { ActivityPanel } from './activity-panel';
+import { WipePanel } from './wipe-panel';
 import { LabelFor } from '../../../engine/form/label-for';
 
 const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
@@ -46,13 +48,16 @@ const ACTIONS: readonly ActionDef[] = [
  * OWNER: W1. Platform: one center (status, actions suspend/activate/retry/migrate, «اشتراك المركز» panel, domains,
  * provisioning log, and — sales.ts — its «النشاط» card: did it start using ECMS Pro in its first days). Rendered for /centers/:id AND as FORM_OVERRIDES.tenant for /m/tenant/:id. recordId 'new' →
  * redirect to /centers/new. The actions need `tenant:provision`, editing the names `tenant:update` (platform-perms.ts).
+ * «منطقة الخطر» (center-wipe.ts; wipe-panel.ts): «إعادة تهيئة» / «حذف المركز» for `tenant:wipe` and the center's wipe
+ * jobs. While a job runs (`resetting`) and once the center is deleted (`archived`) nothing is edited here: the banner
+ * of an archived center says when and why, and its subscription and invoices stay readable.
  */
 @Component({
   selector: 'ecms-center-detail',
   imports: [
     ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield,
     TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
-    SubscriptionPanel, LimitsPanel, ActivityPanel,
+    SubscriptionPanel, LimitsPanel, ActivityPanel, WipePanel,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',
@@ -65,6 +70,7 @@ export class CenterDetailPage {
   /** from /centers/:id route */
   readonly id = input<string | undefined>(undefined);
 
+  protected readonly TID = ADMIN_TID;
   protected readonly ctx = inject(AppContext);
   protected readonly i18n = inject(I18nService);
   protected readonly access = inject(PlatformAccess);
@@ -92,19 +98,25 @@ export class CenterDetailPage {
   readonly addingDomain = signal(false);
   readonly savingInfo = signal(false);
 
+  /** GET API.platform.tenantWipePreview: the danger zone's facts and an archived center's delete (null: not read / an older API) */
+  readonly wipePreview = signal<TenantWipePreview | null>(null);
+  readonly archived = computed(() => this.tenant()?.status === 'archived');
+  /** archived, or a wipe job runs: the center is read-only here */
+  readonly frozen = computed(() => this.archived() || this.tenant()?.status === 'resetting');
+
   readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.tenant()?.status) ?? null);
   readonly statusAppearance = computed(() => statusAppearance(this.statusOption()?.color));
   readonly actions = computed(() => {
     const s = this.tenant()?.status;
     return s && this.access.can('tenant:provision') ? ACTIONS.filter((a) => a.when.includes(s)) : [];
   });
-  readonly canEdit = computed(() => this.access.can('tenant:update'));
-  readonly canDomains = computed(() => this.access.can('tenant-domain:create'));
+  readonly canEdit = computed(() => this.access.can('tenant:update') && !this.frozen());
+  readonly canDomains = computed(() => this.access.can('tenant-domain:create') && !this.frozen());
   /**
    * verify / remove a custom domain (support, owner): DomainList always offers both on a custom domain, so a role that
    * only reads domains (sales, accounting) gets the read-only list instead of buttons the API refuses (403)
    */
-  readonly canManageDomains = computed(() => this.access.can('tenant-domain:update') && this.access.can('tenant-domain:delete'));
+  readonly canManageDomains = computed(() => this.access.can('tenant-domain:update') && this.access.can('tenant-domain:delete') && !this.frozen());
   readonly url = computed(() => {
     const t = this.tenant();
     return t ? (t.primaryDomain ? `https://${t.primaryDomain}` : this.ctx.centerUrl(t.slug)) : '';
@@ -141,6 +153,7 @@ export class CenterDetailPage {
       this.applyTenant(t);
       this.notFound.set(false);
       void this.loadDomains(id);
+      void this.loadWipePreview(id);
       if (t.status === 'provisioning' || t.status === 'failed') void this.followStatus(id);
     } catch (e) {
       if ((e as { status?: number }).status === 404) this.notFound.set(true);
@@ -153,6 +166,15 @@ export class CenterDetailPage {
   private applyTenant(t: TenantRecord) {
     this.tenant.set(t);
     this.infoForm.reset({ nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? '' });
+  }
+
+  private async loadWipePreview(id: number) {
+    try {
+      const p = await firstValueFrom(this.api.wipePreview(id));
+      if (id === this.tenantId()) this.wipePreview.set(p);
+    } catch {
+      this.wipePreview.set(null);
+    }
   }
 
   private async loadDomains(id: number) {

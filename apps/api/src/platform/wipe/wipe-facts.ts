@@ -57,6 +57,18 @@ export async function wipeCounts(db: TenantConn): Promise<CenterWipeCounts> {
   };
 }
 
+/** The counts of `dbName` (the console's preview), read-only on a short connection. */
+export async function readWipeCounts(dbName: string): Promise<CenterWipeCounts> {
+  return withClient(dbName, 'ecms-wipe', async (client) => {
+    await client.query("BEGIN READ ONLY; SET LOCAL statement_timeout = '10s'");
+    try {
+      return await wipeCounts(drizzle({ client, schema: tenantSchema, casing: 'snake_case' }) as unknown as TenantConn);
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined);
+    }
+  });
+}
+
 /** The owner to keep (see the file comment), or null. */
 async function ownerOf(db: TenantConn, o: { ownerUserId?: number | null; ownerPhone?: string | null }): Promise<WipeOwner | null> {
   let id: number | null = null;

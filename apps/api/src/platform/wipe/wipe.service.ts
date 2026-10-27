@@ -104,6 +104,8 @@ export interface WipeRequest {
   actor: WipeActor;
   /** the console's reason (trimmed, 2–500); null for the owner's reset */
   reason: string | null;
+  /** the slug the person typed: compared with the center's inside the transaction (422 wipe_confirm_mismatch) */
+  confirm?: string;
 }
 
 /** The billing side of a delete (wipe-billing.ts): the preflight (inside the request's transaction) and the step. */
@@ -175,6 +177,7 @@ export class WipeService implements OnModuleDestroy {
     const { job, t, hosts } = await runInPlatformTx(async (tx) => {
       const [t] = await tx.select().from(tenants).where(eq(tenants.id, r.tenantId)).for('update');
       if (!t) throw tableError(TENANT_WIPE_ERRORS, 'wipe_not_found');
+      if (r.confirm !== undefined && r.confirm !== t.slug) throw wipeError('wipe_confirm_mismatch');
       const [live] = await tx.select({ id: tenantWipes.id }).from(tenantWipes)
         .where(and(eq(tenantWipes.tenantId, t.id), inArray(tenantWipes.state, [...LIVE_STATES]))).limit(1);
       if (live || t.status === 'resetting') throw wipeError('wipe_in_progress');
