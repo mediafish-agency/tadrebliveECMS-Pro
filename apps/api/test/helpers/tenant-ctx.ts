@@ -20,7 +20,8 @@ export function devTenantDb(name: string): { db: TenantDb; pool: pg.Pool } {
 export const testOwner: AuthUser = { id: 1, name: 'Owner', kind: 'tenant', isOwner: true, roles: ['owner'], perms: new Set(['*']), teacherId: null, tokenVersion: 0 };
 
 export function withTenant<T>(db: TenantDb, fn: () => Promise<T>, user: AuthUser = testOwner): Promise<T> {
-  const platformPool = new pg.Pool({ ...conn, database: 'ecms_platform', max: 1 });
+  // PLATFORM_DB: a run that must not reach the shared dev database points it at its own
+  const platformPool = new pg.Pool({ ...conn, database: process.env['PLATFORM_DB'] ?? 'ecms_platform', max: 1 });
   const c: ReqCtx = {
     kind: 'tenant',
     tenant: { id: 1, slug: 'test', nameAr: 'مركز تجريبي', dbName: 'ecms_t_test' } as TenantRecord,

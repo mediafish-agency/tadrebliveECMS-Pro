@@ -3,11 +3,12 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import { listFields, type M2O, type RecordData } from '@ecms/shared';
 import type { ModelBinding } from '../model-registry.js';
 import { queryError } from './errors.js';
-import { baseColumn, fieldDef, m2oDisplayExpr, selectExpr } from './fields.js';
+import { baseColumn, fieldDef, m2oAvatarExpr, m2oDisplayExpr, selectExpr } from './fields.js';
 
 export type Selection = Record<string, PgColumn | SQL>;
 
 const DISPLAY_SUFFIX = '__display';
+const AVATAR_SUFFIX = '__avatar';
 const MAX_FIELDS = 120;
 
 const NONE: ReadonlySet<string> = new Set();
@@ -41,23 +42,32 @@ export function allReadFields(b: ModelBinding, hidden: ReadonlySet<string> = NON
   return Object.keys(b.meta.fields).filter((k) => k !== 'id' && fieldDef(b, k) && !hidden.has(k));
 }
 
-/** SELECT list on the base alias; many2one fields add a correlated display subquery. */
-export function readSelection(b: ModelBinding, keys: string[]): Selection {
+/**
+ * SELECT list on the base alias; many2one fields add a correlated display subquery — and, to a model that declares an
+ * avatar (ModelDef.avatar: users), its photo's path (M2O.avatar: the change log, «سُجّل بواسطة», favorites…); an
+ * export (`avatars: false`) has no use for it.
+ */
+export function readSelection(b: ModelBinding, keys: string[], opts: { avatars?: boolean } = {}): Selection {
   const sel: Selection = { id: baseColumn(b, 'id') };
   for (const k of keys) {
     sel[k] = selectExpr(b, k);
-    if (fieldDef(b, k)?.type === 'many2one') sel[k + DISPLAY_SUFFIX] = m2oDisplayExpr(b, k);
+    if (fieldDef(b, k)?.type !== 'many2one') continue;
+    sel[k + DISPLAY_SUFFIX] = m2oDisplayExpr(b, k);
+    const avatar = opts.avatars === false ? null : m2oAvatarExpr(b, k);
+    if (avatar) sel[k + AVATAR_SUFFIX] = avatar;
   }
   return sel;
 }
 
-/** Row → API record: many2one as {id, display} (or null); everything else as decoded. */
+/** Row → API record: many2one as {id, display} (+ avatar, see readSelection) or null; everything else as decoded. */
 export function mapRecord(b: ModelBinding, keys: string[], row: Record<string, unknown>): RecordData {
   const rec: RecordData = { id: Number(row['id']) };
   for (const k of keys) {
     const v = row[k];
     if (fieldDef(b, k)?.type === 'many2one') {
-      rec[k] = toM2O(v, row[k + DISPLAY_SUFFIX]);
+      const m = toM2O(v, row[k + DISPLAY_SUFFIX]);
+      if (m && k + AVATAR_SUFFIX in row) m.avatar = (row[k + AVATAR_SUFFIX] as string | null | undefined) ?? null;
+      rec[k] = m;
     } else {
       rec[k] = v === undefined ? null : v;
     }

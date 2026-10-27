@@ -389,6 +389,11 @@ export interface PortalSessionRef {
   subject: string | null;
   /** the teacher's display name («أ. أحمد سمير») — nothing else about the teacher */
   teacher: string | null;
+  /**
+   * The teacher's photo (people.ts avatarSrc: its 256 px path) — only while the teacher's active account has a photo AND
+   * the portal consent; null = the teacher's initials. Never on /s/<token> (PublicResultsData has no photo)
+   */
+  teacherAvatar: string | null;
   lessonNo: number | null;
   /** the room's name when the session has one */
   room: string | null;
@@ -470,6 +475,8 @@ export interface PortalScheduleGroup {
   group: string;
   subject: string | null;
   teacher: string | null;
+  /** the teacher's photo with consent, else null (PortalSessionRef.teacherAvatar) */
+  teacherAvatar: string | null;
   /** weekly slots: day 0..6 (JS getDay), 'HH:mm' */
   slots: { day: number; start: string; end: string; room: string | null }[];
   startDate: string | null;

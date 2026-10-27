@@ -159,12 +159,22 @@ export interface ModelDef {
   recordRules?: { role: string; domain: Domain }[];
   /** Generic form layout; custom forms may override in the web view-registry. */
   form?: FormSection[];
+  /**
+   * The field holding the record's photo path (a user's «الصورة الشخصية», people.ts): every many2one TO this model comes
+   * with it as `M2O.avatar` (one correlated lookup, like its display), so lists show the person's avatar beside the name.
+   */
+  avatar?: string;
 }
 
 /** many2one value as returned by the API in records. Writes send the plain id. */
 export interface M2O {
   id: number;
   display: string;
+  /**
+   * The related record's photo path when its model declares `avatar` (ModelDef.avatar: a user's «الصورة الشخصية»;
+   * people.ts avatarSrc), null without one; absent for every other model.
+   */
+  avatar?: string | null;
 }
 
 export type RecordData = Record<string, unknown> & { id: number };

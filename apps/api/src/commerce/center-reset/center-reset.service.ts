@@ -2,7 +2,7 @@
  * «إعادة تهيئة بيانات المركز» of the center's OWNER (@ecms/shared center-wipe.ts; the controller next door; the engine is
  * platform/wipe/wipe.service.ts). Only the signed-in owner — users.is_owner AND ownerByMobile of their own number naming
  * them (both owner marks, active, one account) — and only while the platform setting `centerReset.owner` is on; anyone
- * else 403 owner_only / center_reset_off.
+ * else 403 owner_only / center_reset_off (the info route answers `enabled: false` to the owner while it is off).
  *  info     what the reset would remove (the counts of the center's own database), whether the site is published and
  *           WhatsApp connected, the slug to type, the owner's mobile masked, whether a code can be sent now.
  *  code     the typed slug must be the center's (422 reset_confirm_mismatch); then a one-time code to the owner's OWN
@@ -48,14 +48,18 @@ export class CenterResetService {
 
   constructor(private readonly otp: OtpService, private readonly wipes: WipeService) {}
 
-  /** The signed-in owner (both marks, their own number naming them) while the setting is on; else 403. */
-  private async owner(): Promise<{ id: number; phone: string }> {
+  /**
+   * The signed-in owner (both marks, their own number naming them) while the setting is on; else 403. `info` asks without
+   * the setting (`requireOn` false): it answers `enabled: false` while it is off, so the owner's settings page never sees
+   * a 403 just for asking whether the section exists.
+   */
+  private async owner(requireOn = true): Promise<{ id: number; phone: string }> {
     const u = currentUser();
     if (!u.isOwner) throw centerResetError('owner_only');
     const [row] = await tdb().select({ phone: users.phone, login: users.login }).from(users).where(eq(users.id, u.id)).limit(1);
     const phone = row ? (row.phone ?? normalizeEgMobile(row.login)) : null;
     if (!phone || (await ownerByMobile(tdb(), phone))?.id !== u.id) throw centerResetError('owner_only');
-    if (!(await getSetting('centerReset')).owner) throw centerResetError('center_reset_off');
+    if (requireOn && !(await getSetting('centerReset')).owner) throw centerResetError('center_reset_off');
     return { id: u.id, phone };
   }
 
@@ -65,7 +69,8 @@ export class CenterResetService {
 
   /** GET API.centerReset.info */
   async info(): Promise<CenterResetInfo> {
-    const o = await this.owner();
+    const o = await this.owner(false);
+    const enabled = (await getSetting('centerReset')).owner === true;
     const t = currentTenant();
     const [counts, [site], [wa]] = await Promise.all([
       wipeCounts(tdb()),
@@ -73,7 +78,7 @@ export class CenterResetService {
       platformDb().select({ status: waRoutes.status }).from(waRoutes).where(eq(waRoutes.tenantId, t.id)),
     ]);
     return {
-      enabled: true, counts, sitePublished: !!site?.published, whatsappConnected: wa?.status === 'active', slug: t.slug, maskedPhone: maskPhone(o.phone),
+      enabled, counts, sitePublished: !!site?.published, whatsappConnected: wa?.status === 'active', slug: t.slug, maskedPhone: maskPhone(o.phone),
       otpAvailable: this.otp.deliveryAvailable(),
     };
   }

@@ -35,6 +35,7 @@ import { buildResults, resultsPeriod } from '../../modules/marks/results.js';
 import type { PortalSettingsRow } from '../contracts.js';
 import { portalError } from '../portal-http.js';
 import type { PortalLink } from './access.service.js';
+import { teacherAvatarSql } from './teacher-avatar.js';
 
 /** Caps of the lists that are not paged (the newest rows; a family never needs more on a phone). */
 export const PORTAL_LIST_CAPS = { marks: 200, exams: 100, receipts: 100, lms: 36, upcoming: 10 } as const;
@@ -129,7 +130,7 @@ async function upcomingSessions(scope: PortalReadScope, studentId: number, limit
   const today = cairoToday(scope.now);
   return rows<PortalSessionRef>(scope.conn, sql`
     select s.date, to_char(s.start_time, 'HH24:MI') as "startTime", to_char(s.end_time, 'HH24:MI') as "endTime", g.name as "group",
-      ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher, s.lesson_no as "lessonNo", r.name as room
+      ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher, ${teacherAvatarSql(sql`t.id`)} as "teacherAvatar", s.lesson_no as "lessonNo", r.name as room
     from enrollments e
     join class_sessions s on s.group_id = e.group_id and s.date >= greatest(e.start_date, ${today}::date)
       and (e.end_date is null or s.date <= e.end_date)
@@ -147,7 +148,8 @@ export async function scheduleOf(scope: PortalReadScope, studentId: number): Pro
   const today = cairoToday(scope.now);
   const [groups, upcoming] = await Promise.all([
     rows<PortalScheduleGroup>(scope.conn, sql`
-      select g.name as "group", ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher, e.start_date as "startDate",
+      select g.name as "group", ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher, ${teacherAvatarSql(sql`t.id`)} as "teacherAvatar",
+        e.start_date as "startDate",
         coalesce((
           select jsonb_agg(jsonb_build_object('day', (x->>'day')::int, 'start', x->>'start', 'end', x->>'end', 'room', coalesce(rx.name, rg.name))
             order by (x->>'day')::int, x->>'start')
@@ -165,7 +167,7 @@ export async function scheduleOf(scope: PortalReadScope, studentId: number): Pro
   ]);
   return {
     groups: groups.map((g) => ({
-      group: g.group, subject: g.subject ?? null, teacher: g.teacher ?? null, startDate: g.startDate ?? null,
+      group: g.group, subject: g.subject ?? null, teacher: g.teacher ?? null, teacherAvatar: g.teacherAvatar ?? null, startDate: g.startDate ?? null,
       slots: (g.slots ?? []).map((x) => ({ day: Number(x.day), start: String(x.start ?? ''), end: String(x.end ?? ''), room: x.room ?? null })),
     })),
     upcoming,

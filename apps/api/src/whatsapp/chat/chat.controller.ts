@@ -35,7 +35,7 @@
  *                                        open while WhatsApp is available even with the inbox off (R5 Q2: erasure is
  *                                        always possible).
  *   GET    templates                     ChatTemplateOption[]: the approved templates the composer may use (`contact`).
- *   GET    assignees                     ChatUserRef[] «إسناد إلى»: whom PATCH accepts as assignTo (isChatAssignee: the active
+ *   GET    assignees                     UserRef[] «إسناد إلى»: whom PATCH accepts as assignTo (isChatAssignee: the active
  *                                        owner + chat:read ∧ chat:reply holders, never teacher-limited), by name;
  *                                        chat:reply (only a replier assigns).
  *   GET    media/:id                     the bytes, streamed from privateMedia() (chat-media.ts): the sniffed type,
@@ -53,7 +53,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import {
   ChatListQuerySchema, ChatMessagesQuerySchema, ChatPatchSchema, ChatSendSchema, ChatStartSchema, WA_ERRORS, WA_LIMITS, canManageWhatsApp,
-  type ChatConversationDto, type ChatConversationPage, type ChatMessageDto, type ChatMessagesPage, type ChatTemplateOption, type ChatUserRef,
+  type ChatConversationDto, type ChatConversationPage, type ChatMessageDto, type ChatMessagesPage, type ChatTemplateOption, type UserRef,
 } from '@ecms/shared';
 import type { Response } from 'express';
 import multer from 'multer';
@@ -183,7 +183,7 @@ export class ChatController {
 
   @Can('chat:reply')
   @Get('assignees')
-  assignees(): Promise<ChatUserRef[]> {
+  assignees(): Promise<UserRef[]> {
     assertChatReply();
     return listChatAssignees(tdb());
   }

@@ -6,16 +6,18 @@ import { whatsappNumber, type FieldDef, type M2O } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, MoneyPipe, NumPipe, PhonePipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { DisplayFormats, type TextFormat } from '../display/display-formats';
 
 const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && 'display' in v;
 
 /** One list cell rendered by field type. Free text and many2one names are <bdi class="trunc">: an Arabic name in the
- * English UI lines up with the column and truncates at its own logical end. A field with a display format
+ * English UI lines up with the column and truncates at its own logical end; a many2one to a user carries their avatar
+ * (M2O.avatar) — lists, the phone cards (mobile-cards.ts renders through this cell) and read-only form fields. A field with a display format
  * (engine/display/display-formats.ts; `fmt` + the row's `record`) shows its words, then its reference left to right. */
 @Component({
   selector: 'ecms-cell',
-  imports: [TuiChip, TuiIcon, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe],
+  imports: [TuiChip, TuiIcon, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe, UserAvatar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
@@ -34,6 +36,7 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
     .tags { display: inline-flex; gap: 4px; }
     .muted { color: var(--ecms-text-3); }
     .ref { color: var(--ecms-text-2); font-variant-numeric: tabular-nums; }
+    .person { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 100%; min-inline-size: 0; vertical-align: middle; }
   `,
   template: `
     @let v = value();
@@ -54,7 +57,11 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
           </span>
         }
         @case ('selection') { <ecms-status-badge [value]="$any(v)" [options]="def().options ?? []" /> }
-        @case ('many2one') { <bdi class="trunc">{{ m2o() }}</bdi> }
+        @case ('many2one') {
+          <!-- a user (M2O.avatar: the change log, «سُجّل بواسطة»…): their «الصورة الشخصية» or initials before the name -->
+          @if (person(); as p) { <span class="person"><ecms-user-avatar size="xs" [name]="p.name" [src]="p.src" /><bdi class="trunc">{{ p.name }}</bdi></span> }
+          @else { <bdi class="trunc">{{ m2o() }}</bdi> }
+        }
         @case ('bool') {
           <tui-icon class="bool" [class.on]="!!v" [class.off]="!v" [icon]="v ? '@tui.circle-check' : '@tui.minus'"
             role="img" [attr.aria-label]="(v ? 'common.yes' : 'common.no') | transloco" />
@@ -90,6 +97,11 @@ export class ListCell {
   protected readonly m2o = computed(() => {
     const v = this.value();
     return isM2O(v) ? v.display : v === null || v === undefined ? '' : String(v);
+  });
+  /** a many2one to a model with an avatar (users): {name, photo path} */
+  protected readonly person = computed(() => {
+    const v = this.value();
+    return isM2O(v) && 'avatar' in v ? { name: v.display, src: v.avatar ?? null } : null;
   });
   protected readonly wa = computed(() => whatsappNumber(String(this.value() ?? '')));
   protected readonly tags = computed(() => {

@@ -65,6 +65,12 @@ export const NOTIF_KINDS = {
   'import.failed': { category: 'system', severity: 'danger', icon: 'file-x' },
   'user.created': { category: 'system', severity: 'info', icon: 'user-plus' },
   /**
+   * «الصورة الشخصية» (people.ts): a staff user's photo became visible in the student / guardian portal — the consent given
+   * (by the user, or an admin «بموافقة المدرس»), or a new photo of a user who consented — to the `users:manage` holders
+   * (never the actor). Params: userId, userName. Link: /settings/center/users (the users list: «الملف الشخصي» removes it).
+   */
+  'user.portal_photo': { category: 'system', severity: 'info', icon: 'circle-user-round' },
+  /**
    * «طلبات الالتحاق» (center websites, Phase 3; A5): a new inquiry / registration request from the public site, to
    * users with site-inquiry:read. Params: inquiryId, name (the student's name as sent), kind ('inquiry' | 'registration').
    * Link: /m/site-inquiry/<inquiryId>.
@@ -330,6 +336,8 @@ export interface AnnouncementRow {
   /** ISO timestamp */
   createdAt: string;
   actorName: string | null;
+  /** the sender's photo (people.ts avatarSrc), null = initials */
+  actorAvatar: string | null;
   /** users who received it */
   recipients: number;
   /** of those, how many have read it */

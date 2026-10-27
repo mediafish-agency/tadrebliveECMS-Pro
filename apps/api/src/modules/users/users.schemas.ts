@@ -44,3 +44,14 @@ export interface SetPasswordResponse {
   /** only when it was generated — shown ONCE */
   password: string | null;
 }
+
+/** PATCH /api/me/profile (MyProfilePatch): the name's rules are normalizeStaffName's (422 name_invalid). */
+export const MyProfilePatchSchema = z.object({
+  name: z.string().max(400).optional(),
+  portalPhotoConsent: z.boolean().optional(),
+}).strict();
+export type MyProfilePatchBody = z.infer<typeof MyProfilePatchSchema>;
+
+/** PUT /api/users/:id/avatar/consent (UserAvatarConsentRequest) */
+export const UserAvatarConsentSchema = z.object({ consent: z.boolean() }).strict();
+export type UserAvatarConsentBody = z.infer<typeof UserAvatarConsentSchema>;

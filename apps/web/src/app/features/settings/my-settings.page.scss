@@ -5,8 +5,12 @@
   flex-wrap: wrap;
   padding-block: var(--ecms-space-4);
 }
-.avatar { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; flex: none; }
+.profile .editor { flex: 1 1 320px; min-inline-size: 0; }
+.profile .pwd { align-self: flex-start; }
 .who { display: flex; flex-direction: column; min-inline-size: 0; flex: 1; }
+.name-line { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; }
+.name-edit { display: flex; align-items: center; gap: var(--ecms-space-2); }
+.name-edit tui-textfield { flex: 1; min-inline-size: 0; max-inline-size: 360px; }
 .who-name { font-size: 17px; font-weight: 600; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .who-login { color: var(--ecms-text-2); font-size: 13px; text-align: start; }
 
@@ -59,7 +63,7 @@ tui-segmented tui-icon { font-size: 18px; }
 @media (max-width: 599.98px) {
   .opt-row tui-segmented { inline-size: 100%; }
   .opt-row tui-segmented > label { flex: 1; }
-  .profile button { inline-size: 100%; }
+  .profile .pwd { inline-size: 100%; }
   .save-bar .spacer { display: none; }
   .save-bar .unsaved, .save-bar .saved-note { inline-size: 100%; }
   .save-bar button { flex: 1; }

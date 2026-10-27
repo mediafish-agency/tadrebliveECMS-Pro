@@ -56,7 +56,7 @@ export interface ChatHarness {
 }
 
 export const staff = (perms: string[], patch: Partial<SessionUser> = {}): SessionUser => ({
-  id: 5, name: 'هالة سمير', login: '01000000005', kind: 'tenant', isOwner: false, roles: ['secretary'], perms, teacherId: null, settings: {}, ...patch,
+  id: 5, name: 'هالة سمير', login: '01000000005', kind: 'tenant', isOwner: false, roles: ['secretary'], perms, teacherId: null, avatar: null, settings: {}, ...patch,
 } as SessionUser);
 
 export const FLAGS: WaBootFlags = {

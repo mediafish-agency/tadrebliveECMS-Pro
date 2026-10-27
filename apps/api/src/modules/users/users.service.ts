@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
-import { e164ToLocal, normalizeEgMobile, type DeviceRevokeReason } from '@ecms/shared';
-import { apiError } from '../../core/http/errors.js';
+import { PEOPLE_ERRORS, e164ToLocal, normalizeEgMobile, normalizeStaffName, type DeviceRevokeReason } from '@ecms/shared';
+import { apiError, tableError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
 import { generatePassword, hashPassword } from '../../auth/password.js';
 import { TenantSessionStore } from '../../auth/session-stores.js';
@@ -64,6 +64,8 @@ export function normalizeLogin(login: string): string {
 export class UsersService {
   async create(body: CreateUserBody): Promise<CreateUserResponse> {
     const actor = currentUser();
+    const name = normalizeStaffName(body.name);
+    if (!name) throw tableError(PEOPLE_ERRORS, 'name_invalid');
     const phone = body.phone ? normalizeEgMobile(body.phone) : null;
     if (body.phone && !phone) throw err.invalidMobile();
     const login = body.login ? normalizeLogin(body.login) : phone ? e164ToLocal(phone) : null;
@@ -83,7 +85,7 @@ export class UsersService {
       const [row] = await tx
         .insert(users)
         .values({
-          name: body.name, login, phone, email: body.email?.toLowerCase() ?? null, passwordHash,
+          name, login, phone, email: body.email?.toLowerCase() ?? null, passwordHash,
           teacherId: body.teacherId ?? null, isOwner: owner, createdBy: actor.id, updatedBy: actor.id,
         })
         .returning({ id: users.id });
@@ -92,12 +94,12 @@ export class UsersService {
       await tx.insert(userSettings).values({ userId }).onConflictDoNothing();
       await tx.insert(auditLog).values({
         userId: actor.id, model: 'user', recordId: userId, action: 'create', ip: ctx().ip ?? null,
-        changes: { name: [null, body.name], login: [null, login], roles: [[], roleRows.map((r) => r.key)] },
+        changes: { name: [null, name], login: [null, login], roles: [[], roleRows.map((r) => r.key)] },
       });
-      await notify(userCreated({ id: userId, name: body.name, login }));
+      await notify(userCreated({ id: userId, name, login }));
       return userId;
     }).catch(uniqueToHttp);
-    return { id, name: body.name, login, password: generated };
+    return { id, name, login, password: generated };
   }
 
   async getRoles(userId: number): Promise<UserRolesResponse> {

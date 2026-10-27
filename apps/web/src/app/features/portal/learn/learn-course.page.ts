@@ -11,6 +11,7 @@ import { LearnApi } from './learn-api';
 import { LearnLoad } from './learn-load';
 import { LEARN_KIND_ICONS, firstOpenLesson, minutesOf } from './learn-model';
 import { LEARN_STYLES, LearnBack, LearnProblemView, lockText } from './learn-ui';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 
 /**
  * OWNER: L-W3. /portal/learn/s/:id/c/:courseId — the course: its head (cover, teacher, progress), the next step
@@ -19,7 +20,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView, lockText } from './learn-ui'
  */
 @Component({
   selector: 'ecms-learn-course',
-  imports: [RouterLink, TranslocoDirective, TuiAccordion, TuiButton, TuiIcon, TuiProgress, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoDirective, TuiAccordion, TuiButton, TuiIcon, TuiProgress, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, UserAvatar, ...I18N_PIPES],
   template: `
     <section class="page enter" *transloco="let t" [attr.data-testid]="TID.course.page">
       <ecms-learn-back [link]="['/portal/learn/s', studentId()]" [label]="t('portal.learn.myCourses')" />
@@ -38,7 +39,9 @@ import { LEARN_STYLES, LearnBack, LearnProblemView, lockText } from './learn-ui'
               @if (v.course.coverUrl) { <img class="cover" [src]="v.course.coverUrl" alt="" /> }
               <div class="hero-main">
                 <h1>{{ v.course.title | l }}</h1>
-                @if (v.course.teacherName) { <p class="muted"><tui-icon icon="@tui.user-round" aria-hidden="true" />{{ v.course.teacherName | l }}</p> }
+                @if (v.course.teacherName) {
+                  <p class="muted teacher"><ecms-user-avatar size="s" [name]="v.course.teacherName | l" [src]="v.course.teacherAvatar" />{{ v.course.teacherName | l }}</p>
+                }
                 @if (v.course.summary | l; as s) { <p class="summary">{{ s }}</p> }
                 <div class="progress">
                   <label for="learn-course-progress" class="small">{{ t('portal.learn.progress', { n: (v.progressPct | num: 0 : 'percent') }) }}</label>

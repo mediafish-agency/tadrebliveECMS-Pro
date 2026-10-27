@@ -104,7 +104,7 @@ export class ExportService {
   /** Yields rows (already converted to cells) chunk by chunk, preserving the id order. Stops once the download is aborted. */
   private async *rowChunks(s: EngineScope, keys: string[], columns: ExportColumn[], ids: number[], sink: ResponseSink): AsyncGenerator<CellValue[][]> {
     const b = s.binding;
-    const sel = readSelection(b, keys);
+    const sel = readSelection(b, keys, { avatars: false });
     for (const c of columns) if (c.keyColumn && c.keyColumn !== 'id') sel[c.key + KEY_SUFFIX] = m2oColumnExpr(b, c.key, c.keyColumn);
     for (let i = 0; i < ids.length; i += EXPORT_CHUNK) {
       sink.throwIfAborted();

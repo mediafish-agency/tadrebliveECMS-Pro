@@ -167,6 +167,25 @@ describe.skipIf(!w.up)('the catalog, the outline and the gates', () => {
     expect((await get(S().course(999_999))).body).toMatchObject({ code: 'learn_not_found' });
   });
 
+  it('«الصورة الشخصية»: the course card and header carry the teacher\'s photo only with the portal consent', async () => {
+    const photo = `/files/t1/u/ef/${'ef'.repeat(32)}-256.webp`;
+    const teacherId = ((await w.c1.db.execute(sql`select teacher_id as id from lrn_courses where id = ${main.id}`)).rows[0] as { id: number }).id;
+    const uid = ((await w.c1.db.execute(sql`insert into users (name, login, password_hash, teacher_id, avatar_path)
+      values ('أحمد سالم', ${`lrn-teacher-${Date.now()}`}, 'x', ${teacherId}, ${photo}) returning id`)).rows[0] as { id: number }).id;
+    try {
+      const avatars = async () => [
+        (await get<LearnCoursesResponse>(S().courses)).body.mine.find((c) => c.id === main.id)!.teacherAvatar,
+        (await get<LearnCourseView>(S().course(main.id))).body.course.teacherAvatar,
+      ];
+      expect(await avatars()).toEqual([null, null]);
+      await w.c1.db.execute(sql`update users set avatar_portal_consent_at = now(), avatar_portal_consent_by = ${uid} where id = ${uid}`);
+      expect(await avatars()).toEqual([photo, photo]);
+      clean((await get<LearnCourseView>(S().course(main.id))).body);
+    } finally {
+      await w.c1.db.execute(sql`delete from users where id = ${uid}`);
+    }
+  });
+
   it('the gates of §3.4: published, access, a free preview, release dates, drip, sequential, unit-level access', async () => {
     const [u1, u2] = main.lessons as [number[], number[]];
     // an unpublished lesson is not there

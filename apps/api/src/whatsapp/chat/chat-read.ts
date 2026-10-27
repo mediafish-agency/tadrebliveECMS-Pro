@@ -45,6 +45,7 @@ export interface ConversationRow {
   status: 'open' | 'closed';
   assignedTo: number | null;
   assigneeName: string | null;
+  assigneeAvatar: string | null;
   unread: number;
   lastMessageAt: Date;
   lastInboundAt: Date | null;
@@ -58,7 +59,7 @@ export interface ConversationRow {
 
 /** The columns of a ConversationRow over `wa_conversations c`. */
 const CONVERSATION_COLUMNS = sql`c.id, c.phone_e164 as phone, c.profile_name as "profileName", c.status, c.assigned_to as "assignedTo",
-  u.name as "assigneeName", c.unread, c.last_message_at as "lastMessageAt", c.last_inbound_at as "lastInboundAt", c.last_preview as "lastPreview",
+  u.name as "assigneeName", u.avatar_path as "assigneeAvatar", c.unread, c.last_message_at as "lastMessageAt", c.last_inbound_at as "lastInboundAt", c.last_preview as "lastPreview",
   exists (select 1 from wa_optouts o where o.phone_e164 = c.phone_e164) as "optedOut",
   (select o.source from wa_optouts o where o.phone_e164 = c.phone_e164) as "optOutSource",
   case when c.last_inbound_at > now() - make_interval(hours => ${WA_LIMITS.windowHours})
@@ -80,7 +81,7 @@ export async function conversationDtos(conn: TenantConn, list: readonly Conversa
     phone: r.phone,
     profileName: r.profileName ?? null,
     status: r.status,
-    assignedTo: r.assignedTo !== null && r.assigneeName !== null ? { id: r.assignedTo, name: r.assigneeName } : null,
+    assignedTo: r.assignedTo !== null && r.assigneeName !== null ? { id: r.assignedTo, name: r.assigneeName, avatar: r.assigneeAvatar ?? null } : null,
     unread: r.unread,
     lastMessageAt: toIso(r.lastMessageAt)!,
     lastInboundAt: toIso(r.lastInboundAt),
@@ -180,6 +181,7 @@ interface MessageRow {
   studentId: number | null;
   sentBy: number | null;
   sentByName: string | null;
+  sentByAvatar: string | null;
   createdAt: Date;
   mediaId: number | null;
   mediaMime: string | null;
@@ -192,7 +194,7 @@ interface MessageRow {
 
 const MESSAGE_COLUMNS = sql`m.id, m.direction, m.kind, m.body, m.template_kind as "templateKind", m.template_name as "templateName", m.extra,
   m.status, m.error_code as "errorCode", m.error_title as "errorTitle", m.source, m.student_id as "studentId", m.sent_by as "sentBy",
-  su.name as "sentByName", m.created_at as "createdAt",
+  su.name as "sentByName", su.avatar_path as "sentByAvatar", m.created_at as "createdAt",
   md.id as "mediaId", md.mime as "mediaMime", md.bytes as "mediaBytes", md.filename as "mediaFilename", md.status as "mediaStatus",
   (select r.id from wa_messages r where r.wamid = m.context_wamid and r.conversation_id = m.conversation_id) as "replyTo",
   case when m.kind = 'reaction' then (select t.id from wa_messages t where t.wamid = m.extra ->> 'targetWamid' and t.conversation_id = m.conversation_id) end
@@ -224,7 +226,7 @@ export function messageDto(r: MessageRow): ChatMessageDto {
     error: r.status === 'failed' ? { code: r.errorCode ?? 0, title: r.errorTitle ?? '' } : null,
     source: r.source,
     studentId: r.studentId ?? null,
-    sentBy: r.sentBy !== null && r.sentByName !== null ? { id: r.sentBy, name: r.sentByName } : null,
+    sentBy: r.sentBy !== null && r.sentByName !== null ? { id: r.sentBy, name: r.sentByName, avatar: r.sentByAvatar ?? null } : null,
     at: toIso(r.createdAt)!,
   };
 }

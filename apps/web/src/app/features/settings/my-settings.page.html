@@ -2,12 +2,43 @@
   <ecms-page-header [title]="'settings.me.title' | transloco" [subtitle]="'settings.me.subtitle' | transloco" />
 
   <section class="card profile">
-    <span tuiAvatar size="l" class="avatar" aria-hidden="true">{{ initials() }}</span>
-    <div class="who">
-      <span class="who-name">{{ auth.user()?.name }}</span>
-      <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login | login }}</bdi></span>
-    </div>
-    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.key-round" (click)="changePassword()" data-testid="change-password">
+    @if (profile(); as p) {
+      <!-- «الصورة الشخصية» and the name (center hosts: API.me.*); the login, mobile and roles stay with the owner / admins -->
+      <ecms-avatar-editor class="editor" [profile]="p" [endpoints]="avatarApi" mode="self" (changed)="onProfile($event)">
+        <div class="who">
+          @if (editingName()) {
+            <form class="name-edit" [formGroup]="nameForm" (ngSubmit)="saveName()">
+              <tui-textfield tuiTextfieldSize="m" [invalid]="nameError()">
+                <label tuiLabel for="me-name">{{ 'settings.me.nameLabel' | transloco }}</label>
+                <input tuiInput id="me-name" dir="auto" autocomplete="name" [maxLength]="nameMax" formControlName="name" [attr.data-testid]="PTID.me.input" />
+              </tui-textfield>
+              <button tuiIconButton type="submit" appearance="accent" size="m" iconStart="@tui.check" [loading]="savingName()" [attr.data-testid]="PTID.me.save">
+                {{ 'settings.me.nameSave' | transloco }}
+              </button>
+              <button tuiIconButton type="button" appearance="secondary" size="m" iconStart="@tui.x" [disabled]="savingName()" (click)="editingName.set(false)" [attr.data-testid]="PTID.me.cancel">
+                {{ 'common.cancel' | transloco }}
+              </button>
+            </form>
+            @if (nameError()) { <tui-error [error]="'settings.me.nameInvalid' | transloco" /> }
+          } @else {
+            <span class="name-line">
+              <span class="who-name" [attr.data-testid]="PTID.me.name">{{ p.name }}</span>
+              <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.pencil" (click)="editName(p.name)" [attr.data-testid]="PTID.me.edit">
+                {{ 'settings.me.editName' | transloco }}
+              </button>
+            </span>
+          }
+          <span class="who-login"><bdi dir="ltr">{{ p.login | login }}</bdi></span>
+        </div>
+      </ecms-avatar-editor>
+    } @else {
+      <ecms-user-avatar size="l" tone="ink" [name]="auth.user()?.name" [src]="auth.user()?.avatar" />
+      <div class="who">
+        <span class="who-name">{{ auth.user()?.name }}</span>
+        <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login | login }}</bdi></span>
+      </div>
+    }
+    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.key-round" class="pwd" (click)="changePassword()" data-testid="change-password">
       {{ 'settings.me.changePassword' | transloco }}
     </button>
   </section>

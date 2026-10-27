@@ -1234,6 +1234,7 @@ The types in `registry/hooks.ts` widen to `TenantConn | PlatformConn` (**[v]** `
   - Stored in `site_inquiries` and listed as engine model `site-inquiry` «طلبات الالتحاق», with a nav badge. Users with `inquiry:read` get an `inquiry.new` notification.
   - «تسجيل طالب جديد بهذه البيانات» opens the student form prefilled. Nothing is created automatically.
 - **Media:** stored at `/var/lib/ecms/files/t<tenantId>/…` and served at `/files/t<id>/…`. The quota is checked with `SUM(bytes)`. Student photos are never stored there.
+  - Under the same `t<id>/` (so a center's wipe purges them too): the learning images `t<id>/lrn/<aa>/<sha256>-<w>.<ext>` (Phase 9) and the staff photos «الصورة الشخصية» `t<id>/u/<aa>/<hex64>-{256,64}.webp` (tenant 0021) — a **random** 256-bit name per upload (not content-addressed: no two users share a file, the old files are deleted after each change), WebP only, the two sizes only; not counted in the site's quota (`modules/users/avatar-storage.ts`).
 - **SEO per center:**
   - title template `{page} | {center}`, JSON-LD (§1.5), favicon from the logo, sitemap and robots per host;
   - canonical from `site_settings.canonical_domain`, set with the domain-row action «تعيينه نطاقًا أساسيًا للموقع» in `features/settings/center/domain.section.ts`;

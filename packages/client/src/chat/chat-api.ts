@@ -4,7 +4,7 @@ import type { Observable } from 'rxjs';
 import {
   API, CHAT_PATHS,
   type ChatConversationDto, type ChatConversationPage, type ChatFilter, type ChatMessageDto, type ChatMessagesPage, type ChatPatchRequest,
-  type ChatSendRequest, type ChatStartRequest, type ChatTemplateOption, type ChatUserRef, type SearchResponse,
+  type ChatSendRequest, type ChatStartRequest, type ChatTemplateOption, type UserRef, type SearchResponse,
 } from '@ecms/shared';
 
 /** A student row of «محادثة جديدة»'s search (the engine's student search; the numbers the start may use). */
@@ -76,8 +76,8 @@ export class ChatApi {
     return this.http.get(CHAT_PATHS.mediaFile(mediaId), { responseType: 'blob' });
   }
   /** null while the API has no assignees' list (see CHAT_ASSIGNEES_PATH) */
-  assignees(): Observable<ChatUserRef[]> | null {
-    return CHAT_ASSIGNEES_PATH ? this.http.get<ChatUserRef[]>(CHAT_ASSIGNEES_PATH) : null;
+  assignees(): Observable<UserRef[]> | null {
+    return CHAT_ASSIGNEES_PATH ? this.http.get<UserRef[]>(CHAT_ASSIGNEES_PATH) : null;
   }
   /** «محادثة جديدة» for a given student (/chat?student=<id>): the record's name, code and numbers */
   student(id: number): Observable<ChatStudentHit> {

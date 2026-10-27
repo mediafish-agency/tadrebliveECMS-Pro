@@ -122,6 +122,17 @@ export function m2oDisplayExpr(b: ModelBinding, key: string, idExpr: SQL = field
   return sql`(select ${relDisplay(target, display)} from ${tableRef(target, REL_ALIAS)} where ${relId(target)} = ${idExpr})`;
 }
 
+/**
+ * Correlated subquery returning the related record's photo path when its model declares one (ModelDef.avatar: a user's
+ * «الصورة الشخصية»), else null — the API sends it as `M2O.avatar` beside the display (one indexed lookup per row).
+ */
+export function m2oAvatarExpr(b: ModelBinding, key: string, idExpr: SQL = fieldExpr(b, key)): SQL | null {
+  const { target } = relationTarget(b, key);
+  const field = target.meta.avatar;
+  if (!field || !target.allColumns[field]) return null;
+  return sql`(select ${relDisplay(target, field)} from ${tableRef(target, REL_ALIAS)} where ${relId(target)} = ${idExpr})`;
+}
+
 /** Correlated subquery returning one column of the related record as text (export keys mode). */
 export function m2oColumnExpr(b: ModelBinding, key: string, column: string, idExpr: SQL = fieldExpr(b, key)): SQL {
   const { target } = relationTarget(b, key);

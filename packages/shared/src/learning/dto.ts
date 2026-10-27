@@ -786,6 +786,8 @@ export interface LearnCourseCard {
   title: L;
   summary: L;
   teacherName: L | null;
+  /** the teacher's photo with the portal consent (people.ts; PortalSessionRef.teacherAvatar), else null = initials */
+  teacherAvatar: string | null;
   coverUrl: string | null;
   lessons: number;
   durationSec: number;
@@ -819,7 +821,8 @@ export interface LearnLessonItem {
 export interface LearnCourseView {
   /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
   docMedia: LrnDocMedia;
-  course: { id: number; title: L; summary: L; description: LrnDoc | null; teacherName: L | null; coverUrl: string | null };
+  /** `teacherAvatar`: the teacher's photo with the portal consent, else null (LearnCourseCard.teacherAvatar) */
+  course: { id: number; title: L; summary: L; description: LrnDoc | null; teacherName: L | null; teacherAvatar: string | null; coverUrl: string | null };
   units: { id: number; title: L; lessons: LearnLessonItem[] }[];
   progressPct: number;
   /** the next step button: the first open lesson not done */

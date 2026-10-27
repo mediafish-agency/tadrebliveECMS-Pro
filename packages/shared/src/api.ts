@@ -199,6 +199,8 @@ export interface SessionUser {
   roles: string[];
   perms: string[];
   teacherId: number | null;
+  /** «الصورة الشخصية»: the 256 px photo's path (people.ts avatarSrc), null = initials; always null for platform staff */
+  avatar: string | null;
   settings: UserSettings;
 }
 

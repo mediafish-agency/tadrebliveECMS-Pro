@@ -100,7 +100,7 @@ describe.skipIf(!w.up)('the conversation list', () => {
     expect(await w.call('GET', '/api/chat/conversations?filter=archived')).toMatchObject({ status: 422 });
     // the assignee as {id, name}
     const page = await list('filter=mine');
-    expect(page.items[0].assignedTo).toEqual({ id: me, name: 'user admin' });
+    expect(page.items[0].assignedTo).toEqual({ id: me, name: 'user admin', avatar: null });
   });
 
   it('the search: a student\'s name / code → their numbers, the digits of a number, the profile name; another center\'s students never', async () => {

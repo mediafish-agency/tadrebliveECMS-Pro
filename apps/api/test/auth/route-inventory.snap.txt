@@ -169,6 +169,10 @@ GET     /api/m/:model/import/template  tenant  ImportController.template
 POST    /api/m/:model/name_search  any  access="read"  GenericController.nameSearch
 POST    /api/m/:model/read_group  any  access="read"  GenericController.readGroup
 POST    /api/m/:model/search  any  access="read"  GenericController.search
+DELETE  /api/me/avatar  tenant  access="read_only"  MyProfileController.remove
+PUT     /api/me/avatar  tenant  MyProfileController.upload
+GET     /api/me/profile  tenant  MyProfileController.get
+PATCH   /api/me/profile  tenant  access="read_only"  MyProfileController.patch
 GET     /api/notifications  tenant  NotificationsController.list
 DELETE  /api/notifications/:id  tenant  access="read_only"  NotificationsController.remove
 POST    /api/notifications/:id/read  tenant  access="read_only"  NotificationsController.read
@@ -428,6 +432,10 @@ GET     /api/subscription/orders/:ref/saved-cards  tenant  access="billing"  Cen
 PUT     /api/subscription/renewal  tenant  access="billing"  CenterSubscriptionController.renewal
 DELETE  /api/subscription/saved-cards/:tokenId  tenant  access="billing"  CenterOrdersController.deleteSavedCard
 POST    /api/users  tenant  can=users:manage  UsersController.create
+DELETE  /api/users/:id/avatar  tenant  can=user:update  access="read_only"  UserAvatarController.remove
+GET     /api/users/:id/avatar  tenant  can=user:update  UserAvatarController.get
+PUT     /api/users/:id/avatar  tenant  can=user:update  UserAvatarController.upload
+PUT     /api/users/:id/avatar/consent  tenant  can=user:update  access="read_only"  UserAvatarController.consent
 DELETE  /api/users/:id/devices  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeAll
 GET     /api/users/:id/devices  tenant  can=users:manage  UserDevicesController.list
 DELETE  /api/users/:id/devices/:deviceId  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeOne

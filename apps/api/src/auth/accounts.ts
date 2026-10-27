@@ -104,12 +104,12 @@ export class TenantAccounts implements AccountRepo {
 
   async sessionUser(user: AuthUser): Promise<SessionUser> {
     const [[u], [s]] = await Promise.all([
-      this.db.select({ login: users.login }).from(users).where(eq(users.id, user.id)).limit(1),
+      this.db.select({ login: users.login, avatar: users.avatarPath }).from(users).where(eq(users.id, user.id)).limit(1),
       this.db.select().from(userSettings).where(eq(userSettings.userId, user.id)).limit(1),
     ]);
     return {
       id: user.id, name: user.name, login: u?.login ?? '', kind: 'tenant', isOwner: user.isOwner,
-      roles: user.roles, perms: [...user.perms], teacherId: user.teacherId, settings: normalizeUserSettings(s),
+      roles: user.roles, perms: [...user.perms], teacherId: user.teacherId, avatar: u?.avatar ?? null, settings: normalizeUserSettings(s),
     };
   }
 
@@ -171,7 +171,7 @@ export class PlatformAccounts implements AccountRepo {
     const [a] = await this.db.select({ email: platformAdmins.email, settings: platformAdmins.settings }).from(platformAdmins).where(eq(platformAdmins.id, user.id)).limit(1);
     return {
       id: user.id, name: user.name, login: a?.email ?? '', kind: 'platform', isOwner: user.isOwner, roles: user.roles,
-      perms: [...user.perms], teacherId: null, settings: normalizeUserSettings(a?.settings as Partial<UserSettings> | undefined),
+      perms: [...user.perms], teacherId: null, avatar: null, settings: normalizeUserSettings(a?.settings as Partial<UserSettings> | undefined),
     };
   }
 

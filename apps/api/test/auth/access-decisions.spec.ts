@@ -63,6 +63,9 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'PUT /api/users/:id/roles': 'users',
   // «ECMS Pro» (Phase 8, P8-A1): a kiosk pairing code GIVES a tablet access — closed while read_only
   'POST /api/users/:id/kiosk-pairing': 'a kiosk pairing (a new device)',
+  // «الصورة الشخصية»: a new photo is new storage — it waits for the subscription (removing one and the consent stay open)
+  'PUT /api/me/avatar': 'a new photo (storage)',
+  'PUT /api/users/:id/avatar': 'a new photo (storage)',
   // «الموقع الإلكتروني» (Phase 3, p3-0's skeleton, A5's bodies): the builder is closed while the center is read_only
   'PUT /api/website/settings': 'website settings',
   'POST /api/website/publish': 'publishes the website',
@@ -140,6 +143,12 @@ const ALLOW_READ_ONLY = [
   'DELETE /api/users/:id/devices',
   'DELETE /api/users/:id/devices/:deviceId',
   'DELETE /api/users/:id/kiosk-pairing',
+  // «الصورة الشخصية»: the own name and the portal consent, and taking a photo down (the user's own or an admin's) — a photo
+  // must always be removable, and the consent always withdrawable
+  'PATCH /api/me/profile',
+  'DELETE /api/me/avatar',
+  'DELETE /api/users/:id/avatar',
+  'PUT /api/users/:id/avatar/consent',
   'DELETE /api/portal-admin/contacts/:id',
   'POST /api/portal-admin/blocks',
   'POST /api/portal-admin/erase',
