@@ -22,16 +22,16 @@ import { ENV } from './e2e/helpers/env.js';
  * console-host: the console on admin.ecms.localhost, Caddy's marketing state; Phase 7's tracking and utm (P7-B: the
  * browser tags with stubbed vendors, the fake ad networks behind the API — E2E_ADS_URL, E2E_META_URL); Phase 9's site-learn
  * (L-S1: the public `/learn` pages from ecms-site, center_site mode); Phase 8's mobile-api (P8-A4: the app's well-known files,
- * update gate, find-center, the logo's CORP and preflights through Caddy).
+ * update gate, find-center, the logo's CORP and preflights through Caddy); «الصورة الشخصية»'s my-profile (Caddy serves the
+ * photos from FILES_DIR, as production's does).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn|learning-off|mobile-api)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn|learning-off|mobile-api|my-profile)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the
- * door on the console's own host); Phase 9's admin-learning (L-C1: the console's limits and «التعلّم» settings);
- * «الصورة الشخصية»'s my-profile (at the door, Caddy serves the photos from FILES_DIR).
+ * door on the console's own host); Phase 9's admin-learning (L-C1: the console's limits and «التعلّم» settings).
  */
-const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning|my-profile)\.spec\.ts$/;
+const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning)\.spec\.ts$/;
 
 /** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
 const muteChromium = { args: ['--mute-audio'] };

@@ -8,7 +8,7 @@
  *     teacher's consent «بموافقة المدرس»;
  *  4. in the portal, the guardian sees the teacher's photo in the schedule once consented, and the initials again once
  *     the consent is withdrawn.
- * No console error throughout. Run at the door (front-door project) or on the dev servers:
+ * No console error throughout. Run at the door (front-door project: Caddy serves the photos from FILES_DIR):
  *   E2E_PLATFORM_URL=… E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test --project=front-door e2e/my-profile.spec.ts
  */
 import { mkdirSync } from 'node:fs';
