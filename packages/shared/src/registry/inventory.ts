@@ -20,7 +20,7 @@ export const INV_BARCODE_TYPE_OPTIONS = [
   opt('isbn', 'ISBN', 'ISBN'),
   opt('ean13', 'EAN-13', 'EAN-13'),
   opt('ean8', 'EAN-8', 'EAN-8'),
-  opt('internal', 'باركود داخلي', 'Internal'),
+  opt('internal', 'رمز شريطي داخلي', 'Internal'),
   opt('other', 'كود آخر', 'Other code'),
 ];
 
@@ -73,10 +73,11 @@ export const invItemModel: ModelDef = {
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, maxLen: 200, search: true, list: 'optional', imp: true, exp: true, aliases: ['الاسم بالإنجليزي'] },
     kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: INV_ITEM_KIND_OPTIONS, required: true, default: 'book', filter: true, groupBy: true, list: true, imp: true, exp: true },
     barcode: {
-      type: 'char', label: { ar: 'الباركود', en: 'Barcode' }, maxLen: 40, search: true, sort: true, list: true, imp: true, exp: true,
-      aliases: ['ISBN', 'isbn', 'ردمك', 'رقم الكتاب الدولي', 'باركود'],
+      type: 'char', label: { ar: 'الرمز الشريطي', en: 'Barcode' }, maxLen: 40, search: true, sort: true, list: true, imp: true, exp: true,
+      // import headers as centers write them (the colloquial «باركود» included: an alias is matched, never shown)
+      aliases: ['ISBN', 'isbn', 'ردمك', 'رقم الكتاب الدولي', 'باركود', 'الباركود'],
     },
-    barcodeType: { type: 'selection', label: { ar: 'نوع الباركود', en: 'Barcode type' }, options: INV_BARCODE_TYPE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    barcodeType: { type: 'selection', label: { ar: 'نوع الرمز الشريطي', en: 'Barcode type' }, options: INV_BARCODE_TYPE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     price: { type: 'money', label: { ar: 'السعر', en: 'Price' }, required: true, min: 0, max: 100_000, default: 0, sort: true, list: true, imp: true, exp: true, aliases: ['سعر البيع', 'الثمن'] },
     freeForEnrolled: {
       type: 'bool', label: { ar: 'نسخة مجانية للمشتركين', en: 'Free copy for enrolled students' }, default: false, filter: true, groupBy: true, list: true, imp: true, exp: true,

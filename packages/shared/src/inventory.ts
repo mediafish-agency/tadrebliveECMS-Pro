@@ -667,8 +667,8 @@ export const INV_ERRORS = {
   inv_return_qty: { status: 422, message: { ar: 'الكمية المرتجعة أكبر من الكمية المسلّمة.', en: 'The returned quantity is more than what was delivered.' } },
   /** a walk-in return without payment:refund */
   inv_return_needs_refund: { status: 403, message: { ar: 'رد المبلغ نقدًا يحتاج صلاحية استرداد المبالغ.', en: 'Paying the money back needs the refund permission.' } },
-  inv_barcode_invalid: { status: 422, message: { ar: 'الباركود غير صحيح. راجع الأرقام أو اتركه فارغًا لإنشاء باركود داخلي.', en: 'The barcode is not valid. Check the digits or leave it empty for an internal barcode.' } },
-  inv_barcode_taken: { status: 409, message: { ar: 'هذا الباركود مستخدم لصنف آخر.', en: 'This barcode belongs to another item.' } },
+  inv_barcode_invalid: { status: 422, message: { ar: 'الرمز الشريطي غير صحيح. راجع الأرقام أو اتركه فارغًا لإنشاء رمز شريطي داخلي.', en: 'The barcode is not valid. Check the digits or leave it empty for an internal barcode.' } },
+  inv_barcode_taken: { status: 409, message: { ar: 'هذا الرمز الشريطي مستخدم لصنف آخر.', en: 'This barcode belongs to another item.' } },
   /** an engine delete of an item that has moves, orders or grants; details {itemIds} */
   inv_item_in_use: { status: 409, message: { ar: 'لا يمكن حذف صنف له حركات مخزون أو طلبات. يمكنك أرشفته بدلًا من حذفه.', en: 'An item with stock moves or orders cannot be deleted. Archive it instead.' } },
   inv_free_needs_link: { status: 422, message: { ar: 'الصنف المجاني يجب أن يرتبط بمجموعة أو مادة أو صف دراسي.', en: 'A free item must be linked to a group, a subject or a grade.' } },
