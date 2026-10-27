@@ -24,6 +24,9 @@ import {
   type AnyQuestionResponse, type AnyQuestionType, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuizSettings, type QuizStatus,
   DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
   type PortalPushKind, type PortalPushPrefs,
+  INV_BARCODE_TYPES, INV_CASH_SALE_KINDS, INV_COUNT_STATES, INV_GRANT_STATES, INV_ITEM_KINDS, INV_MOVE_KINDS, INV_ORDER_CHANNELS, INV_ORDER_STATUSES,
+  INV_PAY_MODES, type InvBarcodeType, type InvCashSaleKind, type InvCountState, type InvGrantState, type InvItemKind, type InvMoveKind,
+  type InvOrderChannel, type InvOrderStatus, type InvPayMode,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -2264,4 +2267,267 @@ export const portalNotifications = pgTable('portal_notifications', {
   uniqueIndex('portal_notifications_dedupe_uq').on(t.identityId, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
   check('portal_notifications_kind_chk', appIn('"portal_notifications"."kind"', PORTAL_PUSH_KIND_LIST)),
   check('portal_notifications_params_chk', sql`octet_length(${t.params}::text) <= 1024`),
+]);
+
+/* ------------------------------------------------------------------ «الكتب والمذكرات» (0022_inventory) */
+/*
+ * docs/INVENTORY.md (contracts @ecms/shared inventory.ts). One stock location now (branch-ready: every stock row and move
+ * names its location). The money rules: a paid line is an `extra` installment paid at once by a receipt
+ * (inv_order_lines.installment_id), a free copy an inv_free_grants row, a walk-in sale an inv_cash_sales row. Stock
+ * changes are guarded UPDATEs of inv_stock in item-id order, each with its append-only inv_moves row: on_hand = Σ moves.
+ */
+const qty = () => integer();
+/** a moving-average / received unit cost (4 decimals: an average of whole-pound costs stays exact enough) */
+const unitCost = () => numeric({ precision: 14, scale: 4, mode: 'number' });
+
+export const invLocations = pgTable('inv_locations', {
+  id: id(),
+  nameAr: text().notNull(),
+  nameEn: text(),
+  isDefault: boolean().notNull().default(false),
+  active: boolean().notNull().default(true),
+}, (t) => [uniqueIndex('inv_locations_default_uq').on(t.isDefault).where(sql`${t.isDefault}`)]);
+
+export const invSuppliers = pgTable('inv_suppliers', {
+  id: id(),
+  name: text().notNull(),
+  contactName: text(),
+  phone: text(),
+  notes: text(),
+  active: boolean().notNull().default(true),
+  ...std,
+});
+
+/** «الأصناف»: the barcode is unique (an ISBN / EAN as printed, an internal `29…` EAN-13, or another printed code). */
+export const invItems = pgTable('inv_items', {
+  id: id(),
+  code: text().notNull().unique(),
+  nameAr: text().notNull(),
+  nameEn: text(),
+  kind: text().$type<InvItemKind>().notNull().default('book'),
+  barcode: text().notNull().unique(),
+  barcodeType: text().$type<InvBarcodeType>().notNull(),
+  teacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
+  gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
+  groupId: integer().references(() => groups.id, { onDelete: 'set null' }),
+  price: money().notNull().default(0),
+  /** one free copy per student actively enrolled in a group matching every link (at least one link) */
+  freeForEnrolled: boolean().notNull().default(false),
+  reorderLevel: integer().notNull().default(0),
+  allowNegative: boolean().notNull().default(false),
+  notes: text(),
+  active: boolean().notNull().default(true),
+  searchText: text().generatedAlwaysAs(sql`ecms_norm(code || ' ' || name_ar || ' ' || coalesce(name_en,'') || ' ' || barcode)`),
+  ...std,
+}, (t) => [
+  index('inv_items_group_idx').on(t.groupId),
+  index('inv_items_subject_grade_idx').on(t.subjectId, t.gradeId),
+  check('inv_items_kind_chk', appIn('"inv_items"."kind"', INV_ITEM_KINDS)),
+  check('inv_items_barcode_type_chk', appIn('"inv_items"."barcode_type"', INV_BARCODE_TYPES)),
+  check('inv_items_price_chk', sql`${t.price} >= 0`),
+  check('inv_items_reorder_chk', sql`${t.reorderLevel} >= 0`),
+  check('inv_items_free_link_chk', sql`not ${t.freeForEnrolled} or coalesce(${t.groupId}, ${t.subjectId}, ${t.gradeId}, ${t.teacherId}) is not null`),
+]);
+
+/** The stock of an item at a location: on_hand = Σ its moves; reserved = what ready pre-orders hold. */
+export const invStock = pgTable('inv_stock', {
+  itemId: integer().notNull().references(() => invItems.id, { onDelete: 'restrict' }),
+  locationId: integer().notNull().references(() => invLocations.id, { onDelete: 'restrict' }),
+  onHand: qty().notNull().default(0),
+  reserved: qty().notNull().default(0),
+  /** the moving-average unit cost of what is on hand */
+  avgCost: unitCost().notNull().default(0),
+  /** `stock.low` was sent (cleared when the available stock is above the reorder level again) */
+  lowNotifiedAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.itemId, t.locationId] }),
+  check('inv_stock_reserved_chk', sql`${t.reserved} >= 0`),
+  check('inv_stock_cost_chk', sql`${t.avgCost} >= 0`),
+]);
+
+/** «أذون الاستلام» (GR-YYYY-NNNNNN); its lines are its `receive` moves. */
+export const invReceipts = pgTable('inv_receipts', {
+  id: id(),
+  receiptNo: text().notNull().unique(),
+  supplierId: integer().references(() => invSuppliers.id, { onDelete: 'restrict' }),
+  receiptDate: day().notNull().default(sql`current_date`),
+  reference: text(),
+  note: text(),
+  totalQty: integer().notNull().default(0),
+  totalCost: money().notNull().default(0),
+  ...std,
+}, (t) => [index('inv_receipts_date_idx').on(t.receiptDate)]);
+
+/** «الجرد»: opened with the expected quantities, counted, posted as `count` moves. */
+export const invCounts = pgTable('inv_counts', {
+  id: id(),
+  state: text().$type<InvCountState>().notNull().default('draft'),
+  note: text(),
+  postedAt: ts(),
+  postedBy: integer(),
+  ...std,
+}, (t) => [check('inv_counts_state_chk', appIn('"inv_counts"."state"', INV_COUNT_STATES))]);
+
+export const invCountLines = pgTable('inv_count_lines', {
+  id: id(),
+  countId: integer().notNull().references(() => invCounts.id, { onDelete: 'cascade' }),
+  itemId: integer().notNull().references(() => invItems.id, { onDelete: 'restrict' }),
+  expected: qty().notNull(),
+  counted: qty(),
+  /** posted: counted − on hand at posting */
+  delta: qty(),
+}, (t) => [
+  uniqueIndex('inv_count_lines_uq').on(t.countId, t.itemId),
+  check('inv_count_lines_counted_chk', sql`${t.counted} is null or ${t.counted} >= 0`),
+]);
+
+/**
+ * «الطلبات» (BO-YYYY-NNNNNN): a sale / hand-over at the reception, a pre-order, or a walk-in sale (no student: its money
+ * is inv_cash_sales). The checks allow phase 2's channel `shipping`, pay mode `cod` and statuses from day one; the API
+ * refuses them until then. A walk-in buys at the desk only (pickup, paid).
+ */
+export const invOrders = pgTable('inv_orders', {
+  id: id(),
+  orderNo: text().notNull().unique(),
+  studentId: integer().references(() => students.id, { onDelete: 'restrict' }),
+  walkInName: text(),
+  walkInPhone: text(),
+  channel: text().$type<InvOrderChannel>().notNull().default('pickup'),
+  payMode: text().$type<InvPayMode>().notNull(),
+  status: text().$type<InvOrderStatus>().notNull(),
+  total: money().notNull().default(0),
+  /** the student's receipt that paid the order's charges */
+  paymentId: integer().references(() => payments.id, { onDelete: 'restrict' }),
+  note: text(),
+  idempotencyKey: text().unique(),
+  /** «تسليم» of a pre-order (its own Idempotency-Key) */
+  deliverKey: text().unique(),
+  readyAt: ts(),
+  deliveredAt: ts(),
+  deliveredBy: integer(),
+  cancelledAt: ts(),
+  cancelledBy: integer(),
+  cancelReason: text(),
+  ...std,
+}, (t) => [
+  index('inv_orders_student_idx').on(t.studentId),
+  index('inv_orders_created_idx').on(t.createdAt),
+  index('inv_orders_open_idx').on(t.status, t.id).where(sql`${t.status} in ('awaiting_stock', 'ready')`),
+  check('inv_orders_channel_chk', appIn('"inv_orders"."channel"', INV_ORDER_CHANNELS)),
+  check('inv_orders_pay_mode_chk', appIn('"inv_orders"."pay_mode"', INV_PAY_MODES)),
+  check('inv_orders_status_chk', appIn('"inv_orders"."status"', INV_ORDER_STATUSES)),
+  check('inv_orders_total_chk', sql`${t.total} >= 0`),
+  check('inv_orders_walk_in_chk', sql`${t.studentId} is not null or (${t.channel} = 'pickup' and ${t.payMode} = 'prepaid')`),
+]);
+
+/** One given free copy per (item, student): the partial unique index makes a second hand-over impossible. */
+export const invFreeGrants = pgTable('inv_free_grants', {
+  id: id(),
+  itemId: integer().notNull().references(() => invItems.id, { onDelete: 'restrict' }),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'restrict' }),
+  /** the active group that made the student eligible (the «free copies per group» report) */
+  groupId: integer().references(() => groups.id, { onDelete: 'set null' }),
+  orderId: integer().references(() => invOrders.id, { onDelete: 'restrict' }),
+  state: text().$type<InvGrantState>().notNull().default('given'),
+  givenAt: ts().notNull().defaultNow(),
+  givenBy: integer(),
+  voidedAt: ts(),
+  voidedBy: integer(),
+  voidReason: text(),
+}, (t) => [
+  uniqueIndex('inv_free_grants_given_uq').on(t.itemId, t.studentId).where(sql`${t.state} = 'given'`),
+  index('inv_free_grants_student_idx').on(t.studentId),
+  index('inv_free_grants_group_idx').on(t.groupId),
+  check('inv_free_grants_state_chk', appIn('"inv_free_grants"."state"', INV_GRANT_STATES)),
+  check('inv_free_grants_void_chk', sql`(${t.state} = 'void') = (${t.voidedAt} is not null)`),
+]);
+
+export const invOrderLines = pgTable('inv_order_lines', {
+  id: id(),
+  orderId: integer().notNull().references(() => invOrders.id, { onDelete: 'cascade' }),
+  itemId: integer().notNull().references(() => invItems.id, { onDelete: 'restrict' }),
+  qty: qty().notNull(),
+  unitPrice: money().notNull().default(0),
+  free: boolean().notNull().default(false),
+  /** the moving-average cost when it was issued (null until then) */
+  unitCost: unitCost(),
+  /** the paid line's `extra` charge «اسم الصنف × n» */
+  installmentId: integer().unique().references(() => installments.id, { onDelete: 'restrict' }),
+  grantId: integer().references(() => invFreeGrants.id, { onDelete: 'restrict' }),
+  returnedQty: qty().notNull().default(0),
+}, (t) => [
+  index('inv_order_lines_order_idx').on(t.orderId),
+  index('inv_order_lines_item_idx').on(t.itemId),
+  check('inv_order_lines_qty_chk', sql`${t.qty} > 0`),
+  check('inv_order_lines_returned_chk', sql`${t.returnedQty} >= 0 and ${t.returnedQty} <= ${t.qty}`),
+  check('inv_order_lines_free_chk', sql`not ${t.free} or (${t.qty} = 1 and ${t.unitPrice} = 0 and ${t.installmentId} is null)`),
+  check('inv_order_lines_price_chk', sql`${t.unitPrice} >= 0`),
+]);
+
+/**
+ * Walk-in sales «بيع سريع» (WS-YYYY-NNNNNN): no student, so outside every student balance; in the cashier's «ملخص اليوم».
+ * A return is its own negative row (`kind = 'return'`, return_of = the sale) with its own number.
+ */
+export const invCashSales = pgTable('inv_cash_sales', {
+  id: id(),
+  saleNo: text().notNull().unique(),
+  orderId: integer().notNull().references(() => invOrders.id, { onDelete: 'restrict' }),
+  kind: text().$type<InvCashSaleKind>().notNull().default('sale'),
+  amount: money().notNull(),
+  method: text().notNull().default('cash'),
+  reference: text(),
+  buyerName: text(),
+  buyerPhone: text(),
+  returnOf: integer().references((): AnyPgColumn => invCashSales.id, { onDelete: 'restrict' }),
+  receivedBy: integer(),
+  idempotencyKey: text().unique(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  index('inv_cash_sales_order_idx').on(t.orderId),
+  /** «ملخص اليوم»: a cashier's walk-in sales of a day */
+  index('inv_cash_sales_received_by_created_idx').on(t.receivedBy, t.createdAt),
+  check('inv_cash_sales_kind_chk', appIn('"inv_cash_sales"."kind"', INV_CASH_SALE_KINDS)),
+  check('inv_cash_sales_amount_chk', sql`(${t.kind} = 'sale' and ${t.amount} > 0 and ${t.returnOf} is null) or (${t.kind} = 'return' and ${t.amount} < 0 and ${t.returnOf} is not null)`),
+]);
+
+/** «إرجاع»: delivered lines coming back (restocked or written off) and what that gave back. */
+export const invReturns = pgTable('inv_returns', {
+  id: id(),
+  orderId: integer().notNull().references(() => invOrders.id, { onDelete: 'restrict' }),
+  restock: boolean().notNull(),
+  reason: text().notNull(),
+  /** [{lineId, qty}] */
+  lines: jsonb().$type<{ lineId: number; qty: number }[]>().notNull(),
+  /** a student's paid lines: the money that became their credit */
+  released: money().notNull().default(0),
+  cashSaleId: integer().references(() => invCashSales.id, { onDelete: 'restrict' }),
+  idempotencyKey: text().unique(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [index('inv_returns_order_idx').on(t.orderId), check('inv_returns_released_chk', sql`${t.released} >= 0`)]);
+
+/** Every stock change (append-only: a trigger refuses UPDATE and DELETE). on_hand of an item at a location = Σ qty. */
+export const invMoves = pgTable('inv_moves', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  itemId: integer().notNull().references(() => invItems.id, { onDelete: 'restrict' }),
+  locationId: integer().notNull().references(() => invLocations.id, { onDelete: 'restrict' }),
+  kind: text().$type<InvMoveKind>().notNull(),
+  qty: qty().notNull(),
+  unitCost: unitCost(),
+  orderId: integer().references(() => invOrders.id, { onDelete: 'restrict' }),
+  receiptId: integer().references(() => invReceipts.id, { onDelete: 'restrict' }),
+  countId: integer().references(() => invCounts.id, { onDelete: 'restrict' }),
+  returnId: integer().references(() => invReturns.id, { onDelete: 'restrict' }),
+  note: text(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  index('inv_moves_item_created_idx').on(t.itemId, t.createdAt),
+  index('inv_moves_order_idx').on(t.orderId).where(sql`${t.orderId} is not null`),
+  index('inv_moves_created_idx').on(t.createdAt),
+  check('inv_moves_kind_chk', appIn('"inv_moves"."kind"', INV_MOVE_KINDS)),
+  check('inv_moves_qty_chk', sql`${t.qty} <> 0`),
 ]);

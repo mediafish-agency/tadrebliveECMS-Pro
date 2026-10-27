@@ -10,6 +10,15 @@ export const SEED_SEQUENCES = [
   { code: 'teacher', prefix: 'T', padding: 3, nextValue: 1, reset: 'never' as const },
   /** refund vouchers RF-YYYY-NNNNNN (tenant migration 0009 adds it to existing centers; the receipt-prefix setting never renames it) */
   { code: 'refund', prefix: 'RF', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  /**
+   * «الكتب والمذكرات» (tenant migration 0022 adds them to existing centers): items IT00001, orders BO-YYYY-NNNNNN, goods
+   * receipts GR-…, walk-in sales WS-…, and the internal barcode counter (29 + ten digits; the API adds the EAN check digit)
+   */
+  { code: 'inv_item', prefix: 'IT', padding: 5, nextValue: 1, reset: 'never' as const },
+  { code: 'inv_order', prefix: 'BO', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'inv_receipt', prefix: 'GR', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'inv_sale', prefix: 'WS', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'inv_barcode', prefix: '29', padding: 10, nextValue: 1, reset: 'never' as const },
 ];
 
 export const SEED_GRADES = [
