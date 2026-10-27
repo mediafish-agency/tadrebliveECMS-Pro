@@ -299,11 +299,11 @@ describe.skipIf(!w.up)('the sections\' contents (A1: the seed\'s richest student
     const o = (await get('guardianA', student(S.A1, 'overview'))).body as PortalOverview;
     expect(o.student).toEqual({ id: S.A1, code: 'A7S1', name: 'سارة أحمد', grade: 'الصف الأول الثانوي', via: 'guardian' });
     expect(o).toMatchObject({ attendanceRate: 60, attended: 3, marked: 5 });
-    expect(o.nextSession).toEqual({ date: tomorrow(), startTime: '16:00', endTime: '18:00', group: 'فيزياء أ', subject: 'الفيزياء', teacher: 'أ. أحمد سمير', lessonNo: 9, room: 'قاعة ١' });
+    expect(o.nextSession).toEqual({ date: tomorrow(), startTime: '16:00', endTime: '18:00', group: 'فيزياء أ', subject: 'الفيزياء', teacher: 'أ. أحمد سمير', teacherAvatar: null, lessonNo: 9, room: 'قاعة ١' });
     expect(keyPaths(o)).toEqual([
       '.attendanceRate', '.attended', '.marked',
       '.nextSession', '.nextSession.date', '.nextSession.endTime', '.nextSession.group', '.nextSession.lessonNo', '.nextSession.room', '.nextSession.startTime',
-      '.nextSession.subject', '.nextSession.teacher',
+      '.nextSession.subject', '.nextSession.teacher', '.nextSession.teacherAvatar',
       '.sections', ...SECTIONS.map((s) => `.sections.${s}`),
       '.student', '.student.code', '.student.grade', '.student.id', '.student.name', '.student.via',
     ].sort());
@@ -380,10 +380,54 @@ describe.skipIf(!w.up)('the sections\' contents (A1: the seed\'s richest student
     expect(s.upcoming.map((u) => [u.group, u.lessonNo])).toEqual([['فيزياء أ', 9], ['كيمياء أ', null]]);
     expect(keyPaths(s)).toEqual([
       '.groups', '.groups[].group', '.groups[].slots', '.groups[].slots[].day', '.groups[].slots[].end', '.groups[].slots[].room', '.groups[].slots[].start',
-      '.groups[].startDate', '.groups[].subject', '.groups[].teacher',
+      '.groups[].startDate', '.groups[].subject', '.groups[].teacher', '.groups[].teacherAvatar',
       '.upcoming', '.upcoming[].date', '.upcoming[].endTime', '.upcoming[].group', '.upcoming[].lessonNo', '.upcoming[].room', '.upcoming[].startTime',
-      '.upcoming[].subject', '.upcoming[].teacher',
+      '.upcoming[].subject', '.upcoming[].teacher', '.upcoming[].teacherAvatar',
     ]);
+  });
+
+  it('«الصورة الشخصية»: the teacher\'s photo only with the consent of an ACTIVE linked account (the latest consent wins); never on /s/<token>', async (t) => {
+    need(t);
+    const photo = (aa: string) => `/files/t1/u/${aa}/${aa.repeat(32)}-256.webp`;
+    const staff = async (name: string, path: string) => ((await w.db.execute(sql`insert into users (name, login, password_hash, teacher_id, avatar_path)
+      values (${name}, ${`${name}-${Date.now()}`}, 'x', ${w.seed.teachers.t1}, ${path}) returning id`)).rows[0] as { id: number }).id;
+    const consent = (id: number, ago: string | null) => w.db.execute(ago === null
+      ? sql`update users set avatar_portal_consent_at = null, avatar_portal_consent_by = null where id = ${id}`
+      : sql`update users set avatar_portal_consent_at = now() - ${ago}::interval, avatar_portal_consent_by = ${id} where id = ${id}`);
+    const seen = async () => {
+      const o = (await get('guardianA', student(S.A1, 'overview'))).body as PortalOverview;
+      const s = (await get('guardianA', student(S.A1, 'schedule'))).body as PortalScheduleResponse;
+      expect(forbiddenPortalKeys(o)).toEqual([]);
+      expect(forbiddenPortalKeys(s)).toEqual([]);
+      // the chemistry group's teacher (t2) has no account: always initials
+      expect(s.groups.find((g) => g.group === 'كيمياء أ')!.teacherAvatar).toBeNull();
+      const physics = [o.nextSession!.teacherAvatar, s.groups.find((g) => g.group === 'فيزياء أ')!.teacherAvatar, s.upcoming.find((u) => u.group === 'فيزياء أ')!.teacherAvatar];
+      expect(new Set(physics).size).toBe(1);
+      return physics[0];
+    };
+    const a = await staff('مدرس الفيزياء', photo('ab'));
+    const b = await staff('حساب ثان للمدرس', photo('cd'));
+    try {
+      expect(await seen()).toBeNull();
+      await consent(a, '1 hour');
+      expect(await seen()).toBe(photo('ab'));
+      await w.db.execute(sql`update users set active = false where id = ${a}`);
+      expect(await seen()).toBeNull();
+      await w.db.execute(sql`update users set active = true where id = ${a}`);
+      await consent(b, '1 minute');
+      expect(await seen()).toBe(photo('cd'));
+      await consent(a, '1 second');
+      expect(await seen()).toBe(photo('ab'));
+      await consent(a, null);
+      await consent(b, null);
+      expect(await seen()).toBeNull();
+      // the results tab is the /s/<token> page's whitelist: no photo, ever
+      await consent(a, '1 second');
+      const r = await get('guardianA', student(S.A1, 'results'));
+      expect(JSON.stringify(r.body)).not.toMatch(/teacherAvatar|\/u\/[0-9a-f]{2}\//);
+    } finally {
+      await w.db.execute(sql`delete from users where id in (${a}, ${b})`);
+    }
   });
 
   it('LMS: the current scope\'s subscriptions as month / course / status only (never an account number, an error, another scope)', async (t) => {
