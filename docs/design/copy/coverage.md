@@ -40,6 +40,11 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 29 | Desktop app | `desktop` «قريبًا» have, unchanged | — | — (not released) | — | excluded |
 | 30 | Mobile app | — | 22 held (`apps` gate) | — (paused by the owner, 2026-10-22) | — | excluded |
 | 31 | Platform console | — | — | — (internal) | — | excluded |
+| 32 | «تعديل جماعي» on enrollments (the start date «من» on the selection or every match, ≤ 500; an active enrollment's unpaid dues re-planned) | `students` **expand** (one line) | 28 **expand** (steps 7–8), 27 and 07 **expand** | — (R6: site and help only) | — | closes with R6 (`site-help-r6`) |
+| 33 | Staff name and profile photo («إعداداتي»، «الملف الشخصي»، avatars; the teacher's photo in the portal only with consent, never on `/s/<token>`) | `roles` **expand** (FAQ), `portal` **expand** (one line) | 32 **expand** (step 7; steps 8–9 re-shot), 10, 14, 33 **expand** | — | — | closes with R6 (`site-help-r6`) |
+| 34 | The owner's «إعادة تهيئة بيانات المركز» (`centerReset.owner`) | `import-export` **expand** (FAQ) | 34 `center-reset` **new**, 20 **expand** (link) | — | — | closes with R6 (`site-help-r6`) |
+| 35 | «الكتب والمذكرات» (inventory, phase 1) | its page comes with that release | its help category comes with that release | — | — | pending (another branch; no copy in R6) |
+| 36 | «الشحن (بوسطة)» (inventory, phase 2) | with phase 2 | with phase 2 | — | — | pending (phase 2) |
 
 ## K: the kit and tour columns (package K, 2026-10-24)
 
@@ -66,3 +71,12 @@ pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND Engli
 
 Tour chapters 0–15 cover rows 1–22 and 24, 27, 28 as the «Tour ch.» column says (23, 25, 26 and 29–31 stay out by
 design). After the merge with `p11-int` the kit and the tour use W1's and W2's new shots (docs/CAMPAIGNS.md §3.3).
+
+## R6 (2026-10-27): the features shipped 2026-10-24 → 27
+
+Rows 32–34 close when the branch `site-help-r6` is deployed (the seed, the manifest's 30 new pictures, cms-sync). Rows
+35–36 stay **pending**: inventory («الكتب والمذكرات») brings its own site page and help category with its release, and
+shipping (Bosta) comes in phase 2. Not covered on purpose (internal or behavioural, nothing for a visitor or a staff guide):
+the cookie choice asked before signup, the new-trial alert to the sales phone, the centers' activation tracking, the
+console's «حذف المركز», and Cloudflare in front of the platform.
+

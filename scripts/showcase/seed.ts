@@ -27,7 +27,7 @@ import { putSettings, savePublishPage, publishSite } from '../../e2e/helpers/cen
 import { pdf, WA_QA_MEDIA } from '../../e2e/helpers/wa-qa-media.js';
 import { CENTER, CENTER_URL, CONSOLE_URL, FAKES, OUT, PLATFORM_OWNER, ROOT, SLUG, STAFF_PASSWORD, TWINS, mulberry32, twinUrl, type SeedFacts } from '../../e2e/showcase/lib/world.js';
 import { AREAS, FAMILY, FATHER_FIRST, FEMALE_FIRST, MALE_FIRST, SCHOOLS, STAFF, TOPICS } from './data/names.js';
-import { closeArt, homeworkPng, logoPng } from './lib/art.js';
+import { avatarWebp, closeArt, homeworkPng, logoPng } from './lib/art.js';
 import { lockForReactivation, midPeriod, payOrder, pendingReference, platformPlans, seedLearning } from './learning.js';
 import { seedHelpExtras } from './help-extras.js';
 
@@ -733,6 +733,22 @@ async function main(): Promise<void> {
   elders.push(kids[23]!);
   ['portal.ar-phone', 'portal.en-phone', 'portalFeat.ar-phone', 'portalFeat.en-phone', 'portal.clip'].forEach((key, n) => { facts.students[key] = elders[n]!.id!; });
   facts.students['installments'] = kids.find((k) => k.plan === 'installments')!.id!;
+
+  /* ---------------- R6 (2026-10-27): the owner's center reset offered, as in production; two teachers' photos */
+  step('R6: «إعادة تهيئة بيانات المركز» offered to the owner (centerReset.owner, as production); the math and physics teachers\' photos, shown in the portal with their consent');
+  await setPlatformSetting<{ owner: boolean }>(platform, 'centerReset', (v) => ({ ...v, owner: true }));
+  for (const [n, key] of (['math', 'physics'] as const).entries()) {
+    // «إعداداتي» as the teacher does it: an abstract picture (lib/art.ts, never a face), then «اعرض صورتي للطلاب وأولياء الأمور في البوابة»
+    const me = await Api.login(CENTER_URL, teacherUsers[key]!.login, STAFF_PASSWORD);
+    const { v256, v64 } = await avatarWebp(n);
+    const r = await me.ctx.fetch(API.me.avatar, {
+      method: 'PUT', headers: { Authorization: `Bearer ${me.auth.accessToken}` },
+      multipart: { v256: { name: 'v256.webp', mimeType: 'image/webp', buffer: v256 }, v64: { name: 'v64.webp', mimeType: 'image/webp', buffer: v64 } },
+    });
+    if (!r.ok()) throw new Error(`teacher photo (${key}): ${r.status()} ${await r.text()}`);
+    await me.patch(API.me.profile, { portalPhotoConsent: true });
+    await me.dispose();
+  }
 
   facts.clock = { start: seedStart, end: new Date().toISOString(), steps: stepTimes };
   mkdirSync(OUT, { recursive: true });

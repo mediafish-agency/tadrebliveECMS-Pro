@@ -89,6 +89,10 @@ excerpt_en: Guardians sign in with their mobile number to follow attendance, mar
 
 ![«نظرة عامة» للطالب: نسبة الحضور، والحصة القادمة وتفاصيلها، وتبويبات الحضور والتسميع والواجب](media:help.portal.step8.phone.ar "phone: نظرة عامة على الطالب")
 
+**صورة المدرس:** يظهر بجوار اسم المدرس في «نظرة عامة» و«المواعيد» ومقررات «التعلّم» صورته إذا وافق على عرضها في البوابة، وإلا الحروف الأولى من اسمه. ولا تظهر صور المدرسين في «النتائج» ولا في رابط النتائج. ويوافق المدرس على ذلك من «إعداداتي» (انظر [إعداداتي وأجهزتي وكلمة المرور](/help/admin/my-settings-and-devices)).
+
+![«المواعيد» في البوابة على هاتف ولي الأمر: مجموعتا الطالب، وبجوار اسم كل مدرس صورته التي وافق على عرضها](media:help.portal.step10.phone.ar "phone: صورة المدرس بموافقته")
+
 يبقى ولي الأمر مسجّلًا على جهازه، ويمكنه إضافة البوابة إلى الشاشة الرئيسية للهاتف. ومن «الأجهزة» يرى الأجهزة التي دخل منها، ويضغط «تسجيل الخروج من الأجهزة الأخرى» إن أراد.
 
 > **رقم غير مسجّل:** لا يصل الرمز إلا إلى رقم مرتبط بطالب لدى المركز. فإذا لم يصل الرمز، فتأكد أن الرقم مسجّل في بيانات الطالب.
@@ -178,6 +182,10 @@ The tab opens for users with “Manage portal access for students and guardians�
 ![Students: the guardian’s two children at the center, each with the attendance rate and the next session](media:help.portal.step7.phone.en "phone: 4. pick the student")
 
 ![A student’s overview: the attendance rate, the next session and its details, and the attendance and recitation tabs](media:help.portal.step8.phone.en "phone: the student’s overview")
+
+**The teacher’s photo:** beside the teacher’s name, in the “Overview”, the “Schedule” and the “Learning” courses, the portal shows the teacher’s photo when the teacher has agreed to show it there, and their initials otherwise. Teachers’ photos never show in “Results” or on the results link. Teachers give their consent in “My settings” (see [My settings, my devices and passwords](/help/admin/my-settings-and-devices)).
+
+![The portal’s Schedule on a parent’s phone: the student’s two groups, each teacher’s photo beside their name, shown with their consent](media:help.portal.step10.phone.en "phone: the teacher’s photo, with their consent")
 
 The guardian stays signed in on their device and can add the portal to the phone’s home screen. Under “Devices” they see the devices they signed in on, and can press “Sign out of other devices”.
 

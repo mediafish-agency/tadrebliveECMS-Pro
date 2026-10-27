@@ -3,8 +3,8 @@ slug: my-settings-and-devices
 category: admin
 title_ar: إعداداتي وأجهزتي وكلمة المرور
 title_en: My settings, my devices and passwords
-excerpt_ar: لغة البرنامج والأرقام والوضع الداكن والقوائم، والأجهزة التي دخلت بحسابك، وتغيير كلمة المرور، وما يفعله المالك إذا نسيها، خطوة بخطوة.
-excerpt_en: The interface language, numerals, dark mode and lists, your signed-in devices, changing your password, and what an owner does after forgetting it.
+excerpt_ar: اسمك وصورتك، ولغة البرنامج والأرقام والوضع الداكن والقوائم، والأجهزة التي دخلت بحسابك، وتغيير كلمة المرور، وما يفعله المالك إذا نسيها.
+excerpt_en: Your name and photo, the interface language, numerals, dark mode and lists, your signed-in devices, changing your password, and a forgotten password.
 ---
 
 ## العربية
@@ -57,26 +57,45 @@ excerpt_en: The interface language, numerals, dark mode and lists, your signed-i
 
 ![نافذة «تغيير كلمة المرور»: كلمة المرور الحالية، والجديدة (8 أحرف على الأقل)، وتأكيدها](media:help.my-settings-and-devices.step5.desk.ar "browser: الخطوة 6: «تغيير كلمة المرور»")
 
-### 7. نسيت كلمة المرور؟ (مالك المركز)
+### 7. اسمك وصورتك الشخصية
+
+في أعلى «إعداداتي» اسمك وصورتك، أو الحروف الأولى من اسمك إن لم تضف صورة:
+- **الاسم:** اضغط «تعديل الاسم» (القلم بجوار اسمك)، واكتب اسمًا من 2 إلى 120 حرفًا، ثم اضغط «حفظ الاسم». أما اسم المستخدم ورقم المحمول والأدوار فتعدّلها إدارة المركز.
+- **الصورة:** اضغط «إضافة صورة» أو «تغيير الصورة»، ثم «اختر صورة»: PNG أو JPEG أو WebP حتى 20 ميجابايت. حرّك الإطار أو غيّر حجمه لاختيار الجزء الذي يظهر، ودوّر الصورة إن أردت، ثم اضغط «حفظ الصورة». تُحذف من الصورة البيانات المخفية مثل الموقع ونوع الكاميرا، وتظهر بجوار اسمك في شاشات النظام، مثل أعلى الصفحة وقائمة المستخدمين ومحادثات واتساب والإعلانات.
+- **«إزالة الصورة»:** تُحذف الصورة نهائيًا بعد التأكيد، وتظهر الحروف الأولى من اسمك مكانها.
+
+![«إعداداتي» لمدرس: صورته واسمه و«تعديل الاسم»، و«تغيير الصورة» و«إزالة الصورة»، وتحتها «اعرض صورتي للطلاب وأولياء الأمور في البوابة» مفعّلًا بتاريخ الموافقة](media:help.my-settings-and-devices.step9.desk.ar "browser: الخطوة 7: الاسم والصورة، وموافقة البوابة")
+
+![نافذة «الصورة الشخصية»: الصورة المختارة وإطار القص، وأزرار التدوير و«اختيار صورة أخرى»، وزر «حفظ الصورة»](media:help.my-settings-and-devices.step10.desk.ar "browser: اختر الجزء الذي يظهر، ثم «حفظ الصورة»")
+
+**صورة المدرس في البوابة:** إذا كان حسابك مرتبطًا بمدرس وبوابة الطلاب وأولياء الأمور مفعّلة، يظهر «اعرض صورتي للطلاب وأولياء الأمور في البوابة». فعّله لتظهر صورتك بجوار اسمك في البوابة: في الحصة القادمة، و«المواعيد»، ومقررات «التعلّم»، ويظهر تحته تاريخ موافقتك. ودون هذه الموافقة تظهر في البوابة الحروف الأولى من اسمك، ولا تظهر صورتك أبدًا في رابط النتائج. وعند ظهور صورة في البوابة يصل إشعار «صورة شخصية في البوابة» إلى من يدير المستخدمين، مثل المالك ومدير المركز. وإذا أوقفته: «لم تعد الصورة تظهر في البوابة. لإخفائها نهائيًا غيّر الصورة أو احذفها.»
+
+**لمستخدم آخر («الملف الشخصي»):** يفتح من لديه صلاحية تعديل المستخدمين «إعدادات المركز» ← «المستخدمون»، ويضغط ⋮ بجوار المستخدم، ثم «الملف الشخصي»: يعدّل اسمه، ويضيف صورته أو يغيّرها أو يزيلها. ولمستخدم مرتبط بمدرس يسجّل «بموافقة المدرس: اعرض صورته للطلاب وأولياء الأمور في البوابة» بعد أن يوافق المدرس. والصورة التي تضيفها الإدارة تلغي موافقة البوابة السابقة، فتُسجَّل الموافقة من جديد.
+
+![نافذة «الملف الشخصي» لمدرس: الاسم و«حفظ الاسم»، وصورته، و«بموافقة المدرس: اعرض صورته للطلاب وأولياء الأمور في البوابة» بتاريخ الموافقة ومن سجّلها](media:help.my-settings-and-devices.step11.desk.ar "browser: «الملف الشخصي» لمستخدم آخر")
+
+لا يمكن إضافة صورة جديدة واشتراك المركز «للقراءة فقط»، ويمكن إزالة الصورة الحالية.
+
+### 8. نسيت كلمة المرور؟ (مالك المركز)
 
 1. في صفحة دخول المركز اضغط «نسيت كلمة المرور؟».
 2. أدخل رقم المحمول الذي تسجّل به الدخول، واضغط «إرسال الرمز».
 3. يصلك رمز تحقق من 6 أرقام في رسالة نصية أو عبر واتساب، صالح 10 دقائق. أدخله، ثم اكتب «كلمة المرور الجديدة» و«تأكيد كلمة المرور الجديدة»، واضغط «تغيير كلمة المرور».
 4. سجّل الدخول بكلمة المرور الجديدة.
 
-يُسجَّل خروجك من كل الأجهزة، ويصلك إشعار «تمت إعادة تعيين كلمة المرور». يعمل ذلك لمالك المركز وحده: يطلب بقية المستخدمين كلمة مرور جديدة من إدارة المركز (الخطوة 8).
+يُسجَّل خروجك من كل الأجهزة، ويصلك إشعار «تمت إعادة تعيين كلمة المرور». يعمل ذلك لمالك المركز وحده: يطلب بقية المستخدمين كلمة مرور جديدة من إدارة المركز (الخطوة 9).
 
-![صفحة دخول المركز، و«نسيت كلمة المرور؟» تحت زر «تسجيل الدخول»](media:help.my-settings-and-devices.step6.desk.ar "browser: الخطوة 7: «نسيت كلمة المرور؟»")
+![صفحة دخول المركز، و«نسيت كلمة المرور؟» تحت زر «تسجيل الدخول»](media:help.my-settings-and-devices.step12.desk.ar "browser: الخطوة 8: «نسيت كلمة المرور؟»")
 
-![«نسيت كلمة المرور؟»: رقم محمول المالك، ثم «إرسال الرمز»](media:help.my-settings-and-devices.step7.desk.ar "browser: رقم المحمول، ثم «إرسال الرمز»")
+![«نسيت كلمة المرور؟»: رقم محمول المالك، ثم «إرسال الرمز»](media:help.my-settings-and-devices.step13.desk.ar "browser: رقم المحمول، ثم «إرسال الرمز»")
 
-### 8. كلمة مرور جديدة لمستخدم آخر
+### 9. كلمة مرور جديدة لمستخدم آخر
 
 إذا نسي أحد المستخدمين كلمة مروره، فافتح «إعدادات المركز» ← «المستخدمون»، واضغط ⋮ بجوار المستخدم، ثم «كلمة مرور جديدة»، وأكّد. ينشئ النظام كلمة مرور جديدة تظهر مرة واحدة فقط: انسخها مع اسم المستخدم وأرسلها إليه. وتتوقف كلمة المرور السابقة، ويُسجَّل خروجه من كل الأجهزة.
 
-ومن القائمة نفسها «الأجهزة»: أجهزة المستخدم، و«تسجيل الخروج من كل الأجهزة». ولا تظهر هذه القائمة على صف المالك ولا على صفك.
+ومن القائمة نفسها «الأجهزة»: أجهزة المستخدم، و«تسجيل الخروج من كل الأجهزة»، و«الملف الشخصي»: اسمه وصورته (الخطوة 7). ولا تظهر هذه القائمة على صف المالك ولا على صفك.
 
-![«المستخدمون»: قائمة إجراءات المستخدم مفتوحة: «تعديل الأدوار» و«كلمة مرور جديدة» و«الأجهزة» و«إيقاف الحساب»](media:help.my-settings-and-devices.step8.desk.ar "browser: الخطوة 8: «كلمة مرور جديدة»")
+![«المستخدمون» بصور المستخدمين: قائمة إجراءات مدرس مفتوحة: «الملف الشخصي» و«تعديل الأدوار» و«كلمة مرور جديدة» و«الأجهزة» و«إيقاف الحساب»](media:help.my-settings-and-devices.step14.desk.ar "browser: الخطوتان 7 و9: «الملف الشخصي» و«كلمة مرور جديدة»")
 
 ## English
 
@@ -128,23 +147,42 @@ Press “Change password” at the top of “My settings”, then type the “Cu
 
 ![The Change password window: the current password, the new one (at least 8 characters) and its repeat](media:help.my-settings-and-devices.step5.desk.en "browser: Step 6: “Change password”")
 
-### 7. Forgot your password? (the center’s owner)
+### 7. Your name and profile photo
+
+At the top of “My settings” are your name and your photo, or your initials if you have not added one:
+- **Name:** press “Edit name” (the pencil next to your name), type a name of 2 to 120 characters, then press “Save name”. The login, the mobile number and the roles are changed by the center’s management.
+- **Photo:** press “Add a photo” or “Change photo”, then “Choose a picture”: PNG, JPEG or WebP up to 20 MB. Move or resize the frame to choose the part that shows, rotate the picture if you like, then press “Save photo”. The picture’s hidden data, such as the location and the camera, is removed, and it shows beside your name across the system, such as at the top of the page, in the users list, in WhatsApp chats and in announcements.
+- **“Remove photo”:** the photo is deleted for good once you confirm, and your initials show instead.
+
+![A teacher’s My settings: the photo and name with Edit name, Change photo and Remove photo, and under them Show my photo to students and guardians in the portal, on, with the date of the consent](media:help.my-settings-and-devices.step9.desk.en "browser: Step 7: the name and photo, and the portal consent")
+
+![The Profile photo window: the chosen picture and its crop frame, the rotate buttons and Choose another image, and Save photo](media:help.my-settings-and-devices.step10.desk.en "browser: choose the part that shows, then “Save photo”")
+
+**A teacher’s photo in the portal:** when your account is linked to a teacher and the student and guardian portal is on, “Show my photo to students and guardians in the portal” shows. Turn it on and your photo shows beside your name in the portal: in the next session, the “Schedule” and the “Learning” courses, with the date of your consent under the switch. Without this consent the portal shows your initials, and your photo never shows on the results link. When a photo starts showing in the portal, the notification “A photo in the portal” reaches those who manage users, such as the owner and the administrator. If you turn it off: “The photo no longer shows in the portal. To hide it for good, change or remove it.”
+
+**For another user (“Profile”):** users allowed to edit users open “Center settings” → “Users”, press ⋮ next to the user, then “Profile”: they edit the name, and add, change or remove the photo. For a user linked to a teacher, they record “With the teacher’s consent: show the photo to students and guardians in the portal” once the teacher has agreed. A photo added by the management clears the earlier portal consent, so the consent is recorded again.
+
+![A teacher’s Profile window: the name and Save name, the photo, and With the teacher’s consent: show the photo to students and guardians in the portal, with its date and who recorded it](media:help.my-settings-and-devices.step11.desk.en "browser: “Profile” of another user")
+
+A new photo cannot be added while the center’s subscription is “Read-only”; the current one can still be removed.
+
+### 8. Forgot your password? (the center’s owner)
 
 1. On the center’s sign-in page, press “Forgot your password?”.
 2. Enter the mobile number you sign in with, and press “Send the code”.
 3. A 6-digit verification code reaches you by SMS or WhatsApp, valid for 10 minutes. Enter it, then type the “New password” and “Confirm the new password”, and press “Change the password”.
 4. Sign in with the new password.
 
-You are signed out of every device, and you get the notification “Your password was reset”. This works for the center’s owner only: other users ask the center’s management for a new password (step 8).
+You are signed out of every device, and you get the notification “Your password was reset”. This works for the center’s owner only: other users ask the center’s management for a new password (step 9).
 
-![The center’s sign-in page, with Forgot your password? under the Sign in button](media:help.my-settings-and-devices.step6.desk.en "browser: Step 7: “Forgot your password?”")
+![The center’s sign-in page, with Forgot your password? under the Sign in button](media:help.my-settings-and-devices.step12.desk.en "browser: Step 8: “Forgot your password?”")
 
-![Forgot your password?: the owner’s mobile number, then Send the code](media:help.my-settings-and-devices.step7.desk.en "browser: the mobile number, then “Send the code”")
+![Forgot your password?: the owner’s mobile number, then Send the code](media:help.my-settings-and-devices.step13.desk.en "browser: the mobile number, then “Send the code”")
 
-### 8. A new password for another user
+### 9. A new password for another user
 
 When a user forgets their password, open “Center settings” → “Users”, press ⋮ next to the user, then “New password”, and confirm. The system creates a new password that shows only once: copy it with the user name and send them both. The old password stops working, and the user is signed out of every device.
 
-The same menu has “Devices”: the user’s devices, and “Sign out of all devices”. This menu is not on the owner’s row, nor on your own.
+The same menu has “Devices”: the user’s devices, and “Sign out of all devices”, and “Profile”: their name and photo (step 7). This menu is not on the owner’s row, nor on your own.
 
-![Users: a user’s actions menu open on Edit roles, New password, Devices and Disable account](media:help.my-settings-and-devices.step8.desk.en "browser: Step 8: “New password”")
+![Users, with their photos: a teacher’s actions menu open on Profile, Edit roles, New password, Devices and Disable account](media:help.my-settings-and-devices.step14.desk.en "browser: Steps 7 and 9: “Profile” and “New password”")

@@ -362,15 +362,16 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('12 blog posts and 33 help articles, each in an existing category of its kind', () => {
+  it('12 blog posts and 34 help articles, each in an existing category of its kind', () => {
     // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
     expect(BLOG_POSTS).toHaveLength(12);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
-    // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide)
-    expect(HELP_ARTICLES).toHaveLength(33);
-    expect(SEED_POSTS).toHaveLength(45);
+    // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide); R6: the
+    // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset)
+    expect(HELP_ARTICLES).toHaveLength(34);
+    expect(SEED_POSTS).toHaveLength(46);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

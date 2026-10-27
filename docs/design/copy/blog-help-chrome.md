@@ -105,7 +105,7 @@ Category leads (one line under the category name; the names and slugs are in `he
 | `portal` | تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول. | Turning the portal on, who signs in, what it shows and login links. |
 | `learning` | إعداد المقررات والدروس والاختبارات الإلكترونية وتصحيحها، وأدوات كتابة الدروس، ودليل الطلاب وأولياء الأمور. | Building courses, lessons and online quizzes and grading them, the lesson tools, and the guide for students and guardians. |
 | `subscription` | الدفع عبر فوري، والفواتير، والتجديد، والإلغاء. | Paying with Fawry, invoices, renewals and cancelling. |
-| `admin` | إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية. | Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, and the learning platform. |
+| `admin` | إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية، وإعادة تهيئة بيانات المركز. | Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, the learning platform, and resetting the center’s data. |
 
 ## Article page (`/help/:cat/:slug`)
 

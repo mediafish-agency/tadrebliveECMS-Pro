@@ -22,7 +22,9 @@ excerpt_en: Add your team, give each user the right role and adjust what every r
 - «كلمة المرور» (اختيارية): اتركها فارغة لإنشاء كلمة مرور تلقائيًا.
 - «الأدوار»: اختر دورًا واحدًا على الأقل، ثم اضغط «حفظ».
 
-تظهر كلمة المرور مرة واحدة فقط: انسخها وأرسلها إلى المستخدم. وفي أي وقت: «تعديل الأدوار»، أو «كلمة مرور جديدة»، أو «إيقاف الحساب» ثم «تفعيل الحساب».
+تظهر كلمة المرور مرة واحدة فقط: انسخها وأرسلها إلى المستخدم. وفي أي وقت من ⋮ بجوار المستخدم: «الملف الشخصي» (اسمه وصورته)، أو «تعديل الأدوار»، أو «كلمة مرور جديدة»، أو «إيقاف الحساب» ثم «تفعيل الحساب».
+
+ويعدّل كل مستخدم اسمه وصورته بنفسه من «إعداداتي». ولا تظهر صورة المدرس للطلاب وأولياء الأمور في البوابة إلا بموافقته (انظر [إعداداتي وأجهزتي وكلمة المرور](/help/admin/my-settings-and-devices)).
 
 ![نافذة «إضافة مستخدم»: الاسم ورقم المحمول وكلمة المرور الاختيارية، والأدوار للاختيار منها](media:help.users-and-roles.step2.desk.ar "browser: الخطوة 2: الاسم ورقم المحمول والأدوار")
 
@@ -67,7 +69,9 @@ In the “Add user” window:
 - “Password” (optional): leave it empty to generate one.
 - “Roles”: choose at least one, then press “Save”.
 
-The password is shown once only: copy it and send it to the user. At any time: “Edit roles”, “New password”, or “Disable account” then “Enable account”.
+The password is shown once only: copy it and send it to the user. At any time, from ⋮ next to the user: “Profile” (their name and photo), “Edit roles”, “New password”, or “Disable account” then “Enable account”.
+
+Every user also changes their own name and photo in “My settings”. A teacher’s photo shows to students and guardians in the portal only with the teacher’s consent (see [My settings, my devices and passwords](/help/admin/my-settings-and-devices)).
 
 ![The Add user window: name, mobile, the optional password and the roles to choose from](media:help.users-and-roles.step2.desk.en "browser: Step 2: name, mobile and roles")
 
