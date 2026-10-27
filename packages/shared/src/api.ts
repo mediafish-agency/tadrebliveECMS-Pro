@@ -1036,7 +1036,8 @@ export type ProvisionStep = 'database' | 'migrations' | 'seed' | 'domain';
 export interface ProvisionStatus {
   tenantId: number;
   slug: string;
-  status: 'provisioning' | 'active' | 'suspended' | 'failed' | 'archived';
+  /** `resetting`: a wipe job runs (center-wipe.ts) */
+  status: 'provisioning' | 'active' | 'suspended' | 'failed' | 'archived' | 'resetting';
   steps: { step: ProvisionStep; state: 'pending' | 'running' | 'done' | 'failed' }[];
   error: string | null;
   url: string;

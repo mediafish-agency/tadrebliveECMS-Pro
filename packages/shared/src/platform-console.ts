@@ -229,6 +229,26 @@ export interface PlatformHealthDto {
   jobs: PlatformHealthJob[];
   /** Phase 7 (P7-B): the ad tracking relay and the tag pages' CSP reports; absent from an older API */
   tracking?: PlatformHealthTracking;
+  /** «إعادة تهيئة المركز وحذفه» (center-wipe.ts): the live and failed wipe jobs, the safety dumps kept; absent from an older API */
+  wipes?: PlatformHealthWipes;
+}
+
+/** /admin/health «إعادة تهيئة المراكز وحذفها»: no personal data. */
+export interface PlatformHealthWipes {
+  jobs: {
+    id: number;
+    tenantId: number;
+    slug: string;
+    kind: string;
+    state: string;
+    step: string | null;
+    /** ISO timestamp of the job's last change */
+    updatedAt: string;
+    /** running (or queued) for more than WIPE_STUCK_MINUTES */
+    stuck: boolean;
+  }[];
+  /** safety dumps not deleted yet: how many, their bytes, the next expiry (ISO) */
+  dumps: { count: number; bytes: number; nextExpiry: string | null };
 }
 
 /** GET API.platform.badges: the menu counters (polled; each is 0 for a role that may not read the model). */

@@ -38,6 +38,7 @@ import type {
   SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
   OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState, LearningJobKind, LearningJobStatus,
   LimitKey, PlanEntitlementKey, PlanEntitlements, SaasLineKind, TenantActivityMetrics,
+  TenantWipeKind, TenantWipeResultCounts, TenantWipeState, TenantWipeStep, TenantWipeStepState,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -54,7 +55,11 @@ export const tenants = pgTable('tenants', {
   slug: text().notNull().unique(),
   nameAr: text().notNull(),
   nameEn: text(),
-  status: text().$type<'provisioning' | 'active' | 'suspended' | 'failed' | 'archived'>().notNull().default('provisioning'),
+  /**
+   * no CHECK constraint. `archived`: «حذف المركز» (platform/wipe; only the billing records and this minimal row stay);
+   * `resetting`: a wipe job runs (tenant_wipes, 0020) — the gate answers 503 tenant_resetting
+   */
+  status: text().$type<'provisioning' | 'active' | 'suspended' | 'failed' | 'archived' | 'resetting'>().notNull().default('provisioning'),
   dbName: text().notNull().unique(),
   /** legacy (expand-only): every new row gets 'trial' and nothing reads it; the SaaS plan is the subscription's */
   plan: text().$type<'trial' | 'basic' | 'pro'>().notNull().default('trial'),
@@ -345,8 +350,9 @@ export const otpChallenges = pgTable('otp_challenges', {
   /** Phase 8 (0016): an app request's X-ECMS-Device HMAC (the per-device limits of §2.11, P8-A2); null for the web */
   deviceHash: text(),
 }, (t) => [
-  // platform 0014: + password_reset («نسيت كلمة المرور؟» of a center owner); 0016: + app_find_center (the app's «نسيت عنوان المركز؟»)
-  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login','password_reset','app_find_center')`),
+  // platform 0014: + password_reset («نسيت كلمة المرور؟» of a center owner); 0016: + app_find_center (the app's «نسيت عنوان المركز؟»);
+  // 0020: + center_reset (the owner's «إعادة تهيئة بيانات المركز»)
+  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login','password_reset','app_find_center','center_reset')`),
   check('otp_challenges_route_chk', sql`${t.route} in ('central','center')`),
   check('otp_challenges_channel_chk', sql`${t.channel} is null or ${t.channel} in ('sms','whatsapp')`),
   index('otp_challenges_phone_idx').on(t.phoneHash, sql`${t.createdAt} desc`),
@@ -1300,4 +1306,66 @@ export const tenantActivity = pgTable('tenant_activity', {
   computedAt: ts().notNull().defaultNow(),
 }, (t) => [
   check('tenant_activity_metrics_chk', sql`jsonb_typeof(${t.metrics}) = 'object' and octet_length(${t.metrics}::text) <= 1024`),
+]);
+
+/* ------------------------------------------------------------------ center reset / delete (0020_tenant_wipes) */
+/*
+ * @ecms/shared center-wipe.ts (owner decision 2026-10-27): one row per wipe job of a center — the owner's «إعادة تهيئة
+ * بيانات المركز», the console's «إعادة تهيئة» and «حذف المركز» (platform/wipe/**). The history of what was wiped, by whom
+ * and why; the safety dump's record (its file name only, kept WIPE_DUMP_KEEP_DAYS days); what a resume after a crash or a
+ * failure needs (`step`, `steps`, `collected`). At most one live (queued / running) job per center. `collected` holds no
+ * personal data and no secret: the sequence floors, the token version floor, the owner's user id, the video prefixes (the
+ * reset's owner hash waits in tenants.settings.pendingOwner, as provisioning's does). ecms_site_ro reads none of it.
+ */
+export interface TenantWipeCollected {
+  /** the facts were read */
+  at?: string;
+  /** `<schema>.<sequence>` → last_value of the old database (the new ids start above every old one) */
+  seqFloors?: Record<string, number>;
+  /** max(users.token_version) + 1: the rebuilt owner's token_version */
+  tokenVersionFloor?: number;
+  ownerUserId?: number;
+  /** `lrn/v/<32 hex>/` of the center's videos (their keys carry no center id: read before the drop) */
+  videoPrefixes?: string[];
+  /** the center's database did not exist (a failed center): nothing to dump or drop */
+  missingDb?: boolean;
+}
+
+export const tenantWipes = pgTable('tenant_wipes', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  /** no action on delete: a delete archives the row, never removes it */
+  tenantId: integer().notNull().references(() => tenants.id),
+  kind: text().$type<TenantWipeKind>().notNull(),
+  /** `owner:<userId>` | `admin:<adminId>` */
+  actor: text().notNull(),
+  /** the console's typed reason (2–500); null for the owner's reset */
+  reason: text(),
+  /** the center's status before the job (put back when it fails before the drop; a reset ends in it) */
+  prevStatus: text().notNull(),
+  state: text().$type<TenantWipeState>().notNull().default('queued'),
+  step: text().$type<TenantWipeStep>(),
+  steps: jsonb().$type<{ step: TenantWipeStep; state: TenantWipeStepState; at: string | null }[]>().notNull().default([]),
+  collected: jsonb().$type<TenantWipeCollected>().notNull().default({}),
+  counts: jsonb().$type<TenantWipeResultCounts>().notNull().default({}),
+  /** the safety dump's base name in WIPE_DUMP_DIR (never a path) */
+  dumpFile: text(),
+  dumpBytes: bigint({ mode: 'number' }),
+  dumpExpiresAt: ts(),
+  dumpDeletedAt: ts(),
+  /** the storage purge's re-check (late uploads): the hourly job lists the center's prefixes again after it */
+  recheckAt: ts(),
+  /** the last failure (no personal data) */
+  error: text(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+  finishedAt: ts(),
+}, (t) => [
+  check('tenant_wipes_kind_chk', sql`${t.kind} in ('reset','delete')`),
+  check('tenant_wipes_state_chk', sql`${t.state} in ('queued','running','done','failed')`),
+  check('tenant_wipes_actor_chk', sql`${t.actor} ~ '^(owner|admin):[0-9]{1,10}$'`),
+  check('tenant_wipes_reason_chk', sql`${t.reason} is null or char_length(${t.reason}) between 2 and 500`),
+  check('tenant_wipes_dump_file_chk', sql`${t.dumpFile} is null or ${t.dumpFile} ~ '^ecms_[a-z0-9_]{1,60}[.]w[0-9]{1,10}[.][0-9]{8}T[0-9]{6}Z[.]dump$'`),
+  uniqueIndex('tenant_wipes_live_uq').on(t.tenantId).where(sql`${t.state} in ('queued','running')`),
+  index('tenant_wipes_tenant_idx').on(t.tenantId, sql`${t.id} desc`),
+  index('tenant_wipes_dump_expiry_idx').on(t.dumpExpiresAt).where(sql`${t.dumpFile} is not null and ${t.dumpDeletedAt} is null`),
 ]);

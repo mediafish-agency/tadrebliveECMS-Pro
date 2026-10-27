@@ -37,6 +37,17 @@ export const API = {
       recoveryCodes: '/api/auth/totp/recovery-codes',
     },
   },
+  /**
+   * «إعادة تهيئة بيانات المركز» of the center's OWNER (center-wipe.ts): center hosts, signed in, the owner only, behind the
+   * platform setting `centerReset.owner`. info: GET CenterResetInfo; code: POST CenterResetCodeRequest →
+   * CenterResetCodeResponse (a one-time code to the owner's own mobile); confirm: POST CenterResetConfirmRequest → 202
+   * CenterResetConfirmResponse (the reset starts; every session ends).
+   */
+  centerReset: {
+    info: '/api/center-reset',
+    code: '/api/center-reset/code',
+    confirm: '/api/center-reset/confirm',
+  },
   m: (model: string) => `/api/m/${model}`,
   search: (model: string) => `/api/m/${model}/search`,
   readGroup: (model: string) => `/api/m/${model}/read_group`,
@@ -264,6 +275,15 @@ export const API = {
     tenantDomains: (id: number) => `/api/platform/tenants/${id}/domains`,
     /** GET TenantActivityDto (sales.ts; `tenant:read`): the center's «النشاط» card */
     tenantActivity: (id: number) => `/api/platform/tenants/${id}/activity`,
+    /**
+     * «منطقة الخطر» of a center (center-wipe.ts): GET TenantWipePreview (`tenant:read`); POST TenantWipeRequest → 202
+     * TenantWipeDto (`tenant:wipe`: «إعادة تهيئة» / «حذف المركز»); GET TenantWipeDto[] (`tenant:read`, newest first); POST
+     * resume → TenantWipeDto (`tenant:wipe`: «استكمال» of a job that failed after the drop)
+     */
+    tenantWipePreview: (id: number) => `/api/platform/tenants/${id}/wipe-preview`,
+    tenantWipe: (id: number, kind: 'reset' | 'delete') => `/api/platform/tenants/${id}/${kind}`,
+    tenantWipes: (id: number) => `/api/platform/tenants/${id}/wipes`,
+    tenantWipeResume: (id: number, wipeId: number) => `/api/platform/tenants/${id}/wipes/${wipeId}/resume`,
     verifyDomain: (domainId: number) => `/api/platform/domains/${domainId}/verify`,
     domain: (domainId: number) => `/api/platform/domains/${domainId}`,
     /*

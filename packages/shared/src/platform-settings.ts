@@ -198,6 +198,15 @@ export const SalesSettingsSchema = z.object({
   }).refine((a) => !a.enabled || a.phone !== null, { message: 'sales_phone_required', path: ['phone'] }),
 });
 
+/**
+ * «إعادة تهيئة بيانات المركز» (center-wipe.ts; owner decision 2026-10-27): `owner` — the center owner's own reset in the
+ * center's settings. Off by default, so the console's reset and delete are proven first; the console's actions never
+ * depend on it. No platform migration: a missing row reads as the default.
+ */
+export const CenterResetSettingsSchema = z.object({
+  owner: z.boolean(),
+});
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -215,6 +224,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   apps: AppsSettingsSchema,
   app_release: AppReleaseSettingsSchema,
   sales: SalesSettingsSchema,
+  centerReset: CenterResetSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -267,6 +277,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     notes: null,
   },
   sales: { trialAlert: { enabled: false, phone: SALES_ALERT_DEFAULT_PHONE } },
+  centerReset: { owner: false },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */

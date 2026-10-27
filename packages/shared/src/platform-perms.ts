@@ -25,6 +25,11 @@ export const PLATFORM_SPECIAL_PERMS: Record<string, L> = {
   'dashboard:read': { ar: 'عرض لوحة المؤشرات', en: 'View the dashboard' },
   /** create a center, retry provisioning, run migrations, suspend / activate */
   'tenant:provision': { ar: 'تجهيز المراكز وإدارتها', en: 'Provision and manage centers' },
+  /**
+   * «إعادة تهيئة» and «حذف المركز» (center-wipe.ts): granted to no role, so only the owner (`*`) has it — support keeps
+   * tenant:provision but never wipes a center
+   */
+  'tenant:wipe': { ar: 'إعادة تهيئة المراكز وحذفها', en: 'Reset and delete centers' },
   'subscription:extend_trial': { ar: 'تمديد الفترة التجريبية', en: 'Extend trials' },
   /** every override of §4.6 (complimentary days, founding, plan change, forced state, notes) */
   'subscription:override': { ar: 'تعديل اشتراكات المراكز', en: 'Override center subscriptions' },

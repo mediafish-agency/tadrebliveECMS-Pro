@@ -10,6 +10,8 @@ export const TENANT_STATUS = [
   opt('suspended', 'موقوف', 'Suspended', 'warn'),
   opt('failed', 'فشل', 'Failed', 'bad'),
   opt('archived', 'مؤرشف', 'Archived', 'muted'),
+  // a wipe job runs (center-wipe.ts): the center's hosts answer 503 until it ends
+  opt('resetting', 'جارٍ إعادة التهيئة', 'Resetting', 'info'),
 ];
 
 /* «اشتراك المركز» (commerce.ts) */
