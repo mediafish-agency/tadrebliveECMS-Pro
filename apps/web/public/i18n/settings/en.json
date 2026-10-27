@@ -56,7 +56,12 @@
       "desktopDenied": "Blocked by the browser",
       "desktopDeniedHint": "Allow notifications for this site in the browser settings (the lock icon next to the address), then reload the page.",
       "desktopAsk": "The browser asks for your permission when you turn this on."
-    }
+    },
+    "editName": "Edit name",
+    "nameLabel": "Name",
+    "nameSave": "Save name",
+    "nameSaved": "Name saved",
+    "nameInvalid": "Enter a name of 2 to 120 characters, without hidden characters."
   },
   "center": {
     "title": "Center settings",
@@ -193,7 +198,10 @@
       "rolesSaved": "Roles saved ✓",
       "deactivateConfirm": "This user will not be able to sign in until re-enabled. Continue?",
       "empty": "No users yet",
-      "shareHint": "Share these sign-in details with the user"
+      "shareHint": "Share these sign-in details with the user",
+      "profile": "Profile",
+      "profileTitle": "Profile",
+      "profileHint": "The name and the profile photo. The login, mobile number and roles are edited where they are."
     },
     "roles": {
       "add": "New role",
@@ -388,6 +396,42 @@
       "paired": "Device paired",
       "expired": "The code expired before a device was paired.",
       "again": "New code"
+    }
+  },
+  "avatar": {
+    "change": "Change photo",
+    "add": "Add a photo",
+    "remove": "Remove photo",
+    "removeTitle": "Remove the profile photo",
+    "removeConfirm": "The photo is deleted for good, and the initials of the name show instead.",
+    "removed": "Photo removed",
+    "saved": "Photo saved",
+    "hint": "Shown beside the name across the system. Its hidden data, such as the location and the camera, is removed.",
+    "readOnly": "A new photo can be added once the center’s subscription is renewed. You can still remove the current one.",
+    "consentSelf": "Show my photo to students and guardians in the portal",
+    "consentAdmin": "With the teacher’s consent: show the photo to students and guardians in the portal",
+    "consentNeedsPhoto": "Add a photo first.",
+    "consentOff": "The photo does not show in the portal now; the initials show instead. To hide it for good, change or remove the photo.",
+    "stampSelf": "Consent given by the account holder on",
+    "stampAdmin": "Teacher’s consent recorded by {{name}} on",
+    "consentOn": "The photo now shows in the portal",
+    "consentOffSaved": "The photo no longer shows in the portal. To hide it for good, change or remove it.",
+    "crop": {
+      "title": "Profile photo",
+      "pick": "Choose a picture",
+      "pickHint": "PNG, JPEG or WebP — up to {{size}} MB",
+      "frame": "Image crop frame",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "another": "Choose another image",
+      "hint": "Move or resize the frame to choose the part of the picture that shows.",
+      "save": "Save photo"
+    },
+    "errors": {
+      "unsupported": "This file type is not supported. Choose a PNG, JPEG or WebP image.",
+      "unreadable": "The image could not be read. Choose another file.",
+      "too_large": "The file is larger than 20 MB. Choose a smaller image.",
+      "too_detailed": "The image could not be compressed to 100 KB. Crop part of it or choose another image."
     }
   }
 }
