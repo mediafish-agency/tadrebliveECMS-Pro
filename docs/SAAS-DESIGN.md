@@ -963,6 +963,26 @@ Every override needs the `accounting` or `owner` role and a reason. It is audite
 - acknowledge an alert;
 - edit `billing.testTenantIds` (owner only).
 
+### 4.7 The center's own status (`tenants.status`)
+
+`tenants.status` is the center's life, apart from its subscription (§4.1) and its access mode (§4.3). It has no CHECK
+constraint; the gate (`gateTenant`) answers for it before anything else.
+
+| Status | Set by | The center's hosts | Then |
+|---|---|---|---|
+| `provisioning` | creation (console, signup) | 503 `tenant_provisioning` | `active`, or `failed` |
+| `active` | provisioning, «تفعيل», the end of a reset | served (503 `tenant_upgrading` while a migration is due) | `suspended`, `resetting` |
+| `suspended` | «إيقاف» (admin) | 423 `tenant_suspended` | `active`, `resetting` |
+| `failed` | provisioning's failure (its database dropped) | 404 | `provisioning` («إعادة المحاولة»), `resetting` (a delete) |
+| `resetting` | a wipe job (center-wipe.ts: the owner's «إعادة تهيئة بيانات المركز», the console's «إعادة تهيئة» / «حذف المركز») | 503 `tenant_resetting`; after a failure once something was destroyed, 503 `tenant_reset_failed` until «استكمال» | the previous status (a reset, or any failure before `detach`), `archived` (a delete) |
+| `archived` | «حذف المركز» | 404 | — (the slug stays reserved) |
+
+A delete keeps what the tax law needs: `billing_*`, the subscription (`ended`) and its events, `platform_audit`, and a
+minimal `tenants` row (slug, names, `db_name`; the owner's name and phone, settings and limits scrubbed). Everything else
+— the center's database, its files, domains, website, WhatsApp route — is deleted after a verified safety dump (kept 7
+days, docs/PRIVACY.md R46). The jobs, their steps and the runbook: docs/CONTRACTS.md «إعادة تهيئة المركز وحذفه»,
+docs/OPS.md §18.
+
 ---
 
 ## 5. Marketing site and admin portal
@@ -1373,7 +1393,7 @@ Swap stays at 2 GB with `vm.swappiness=10`.
 ### 8.5 Backups, monitoring, deploy, rollback
 
 - **Backups** (`deploy/ecms-backup.sh`):
-  - Dump every tenant that is not archived (**[v]** today only `active` and `suspended`, `:31`). Filter with `AND EXISTS (SELECT 1 FROM pg_database WHERE datname = tenants.db_name)`, so failed centers whose database was dropped are skipped.
+  - Dump every tenant that is not archived nor being reset (`resetting`: the wipe takes its own safety dump; §4.7) (**[v]** today only `active` and `suspended`, `:31`). Filter with `AND EXISTS (SELECT 1 FROM pg_database WHERE datname = tenants.db_name)`, so failed centers whose database was dropped are skipped.
   - If `pg_dump` still hits a missing database, log a WARN and continue. One bad center never aborts the run.
   - Nightly encrypted `rclone crypt` copy to DigitalOcean Spaces for the dumps and `/var/lib/ecms/files`: 30 daily copies plus 12 monthly copies.
   - A quarterly restore drill.
