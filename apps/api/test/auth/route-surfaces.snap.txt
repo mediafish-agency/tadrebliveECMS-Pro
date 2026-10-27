@@ -169,6 +169,10 @@ GET     /api/m/:model/import/template                         tenant -       -  
 POST    /api/m/:model/name_search                             tenant console -    both  any
 POST    /api/m/:model/read_group                              tenant console -    both  any
 POST    /api/m/:model/search                                  tenant console -    both  any
+DELETE  /api/me/avatar                                        tenant -       -    -     tenant
+PUT     /api/me/avatar                                        tenant -       -    -     tenant
+GET     /api/me/profile                                       tenant -       -    -     tenant
+PATCH   /api/me/profile                                       tenant -       -    -     tenant
 GET     /api/notifications                                    tenant -       -    -     tenant
 DELETE  /api/notifications/:id                                tenant -       -    -     tenant
 POST    /api/notifications/:id/read                           tenant -       -    -     tenant
@@ -428,6 +432,10 @@ GET     /api/subscription/orders/:ref/saved-cards             tenant -       -  
 PUT     /api/subscription/renewal                             tenant -       -    -     tenant
 DELETE  /api/subscription/saved-cards/:tokenId                tenant -       -    -     tenant
 POST    /api/users                                            tenant -       -    -     tenant
+DELETE  /api/users/:id/avatar                                 tenant -       -    -     tenant
+GET     /api/users/:id/avatar                                 tenant -       -    -     tenant
+PUT     /api/users/:id/avatar                                 tenant -       -    -     tenant
+PUT     /api/users/:id/avatar/consent                         tenant -       -    -     tenant
 DELETE  /api/users/:id/devices                                tenant -       -    -     tenant
 GET     /api/users/:id/devices                                tenant -       -    -     tenant
 DELETE  /api/users/:id/devices/:deviceId                      tenant -       -    -     tenant
