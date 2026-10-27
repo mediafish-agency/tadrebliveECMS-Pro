@@ -43,7 +43,7 @@ const PENDING_A: readonly string[] = ['menu:pos'];
 const PENDING_B: readonly string[] = [
   // menu items
   'menu:notifications', 'menu:chat', 'menu:learning', 'menu:attendance', 'menu:reminders', 'menu:lms-subscriptions',
-  'menu:lms-courses', 'menu:lms-settings', 'menu:settings', 'menu:announcements', 'menu:website',
+  'menu:lms-courses', 'menu:website',
   // center-settings sections
   'settings:identity', 'settings:contact', 'settings:whatsapp', 'settings:marks', 'settings:finance', 'settings:academic',
   'settings:domain', 'settings:users', 'settings:roles', 'settings:announcements', 'settings:lms', 'settings:subscription',

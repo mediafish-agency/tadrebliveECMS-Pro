@@ -282,6 +282,11 @@ export const TID = {
     logoFile: 'logo-file', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
     /** academic section: «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» (CenterSettings.selfCheckinBeforeMin) */
     selfCheckinBefore: 'settings-self-checkin-before',
+    /**
+     * the center-settings page (/settings/center/:section): the section list (vertical tabs; a row of chips below 960 px),
+     * one section's tab (by its key), and a field's wrapper in a section (label, box and hint; by the form control's name)
+     */
+    tabs: 'settings-tabs', tab: (key: string) => `settings-tab-${key}`, field: (key: string) => `settings-field-${key}`,
   },
   /** the home page: a KPI tile; the greeting, the KPI row, the shortcuts, «حصص اليوم», the overdue students, the chart */
   dashboard: {

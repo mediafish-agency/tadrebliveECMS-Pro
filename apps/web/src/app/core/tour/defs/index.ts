@@ -7,11 +7,22 @@
 import type { TourDef } from '@ecms/shared';
 import { DASHBOARD_TOUR } from './dashboard';
 import { ENGINE_TOURS } from './engine';
+// Package B (tour-b1): settings, attendance, messages, LMS, data, model forms
+import { ATTENDANCE_TOURS } from './attendance';
+import { DATA_TOURS } from './data';
+import { MODEL_FORM_TOURS } from './forms';
+import { LMS_TOURS } from './lms';
+import { MESSAGES_TOURS } from './messages';
+import { SETTINGS_TOURS } from './settings';
+import { SETTINGS_EXTRA_TOURS } from './settings-extra';
 
 /** Package A: the welcome, the dashboard, the engine list and form, the POS, the «أرني كيف» task tours. */
 const PACKAGE_A: readonly TourDef[] = [DASHBOARD_TOUR, ...ENGINE_TOURS];
 
 /** Package B: every other staff screen (one file per area: attendance.ts, settings.ts, learning.ts, website.ts…). */
-const PACKAGE_B: readonly TourDef[] = [];
+const PACKAGE_B: readonly TourDef[] = [
+  // tour-b1: settings, attendance, messages, LMS, data, model forms
+  ...SETTINGS_TOURS, ...SETTINGS_EXTRA_TOURS, ...ATTENDANCE_TOURS, ...MESSAGES_TOURS, ...LMS_TOURS, ...DATA_TOURS, ...MODEL_FORM_TOURS,
+];
 
 export const STAFF_TOURS: readonly TourDef[] = [...PACKAGE_A, ...PACKAGE_B];

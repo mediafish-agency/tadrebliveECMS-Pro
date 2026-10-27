@@ -176,5 +176,15 @@
       "title": "Students and sessions",
       "text": "“Enrolled students” and “Upcoming sessions” with their date, time and status."
     }
+  },
+  "settings": {
+    "sections": {
+      "title": "Center settings sections",
+      "text": "Pick a section from this list. You see only the sections your permissions allow; each one has its guide under “?”."
+    },
+    "save": {
+      "title": "Save",
+      "text": "After any change, “You have unsaved changes” shows. Press “Save” to save the section, or “Discard” to go back to the saved values."
+    }
   }
 }
