@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, POS_LIMITS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, POS_LIMITS, RECEIPT_PAPERS, TOUR_LIMITS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
@@ -31,6 +31,20 @@ const nav = z.object({
 }).partial().strict();
 
 /**
+ * «الجولة الإرشادية» — a TourStatePatch (@ecms/shared tours.ts), here and in PATCH /api/portal/me/tours: `auto` / `invite`
+ * replace, `seen` merges per tour id (null forgets it). Bounded: at most TOUR_LIMITS.seenMax ids of tour-id shape per
+ * request; ids that are not tours are DROPPED by mergeTourState (not refused: an older page may know a retired id).
+ */
+export const TourStatePatchSchema = z.object({
+  auto: z.boolean(),
+  invite: z.enum(['pending', 'done']),
+  seen: z.record(
+    z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, 'invalid_tour'),
+    z.object({ v: z.number().int().min(1).max(TOUR_LIMITS.versionMax), s: z.enum(['done', 'skipped']) }).strict().nullable(),
+  ).refine((o) => Object.keys(o).length <= TOUR_LIMITS.seenMax, 'too_many_tours'),
+}).partial().strict();
+
+/**
  * PATCH /api/settings/me — partial UserSettings. `listPrefs` merges per model (null removes a model),
  * `notificationPrefs` per field, `nav.open` per key (null removes a key); `nav.pins` replaces the list.
  */
@@ -45,6 +59,7 @@ export const UserSettingsPatchSchema = z.object({
   listPrefs: z.record(z.string().max(64), listPref.nullable()),
   notificationPrefs,
   nav,
+  tours: TourStatePatchSchema,
 }).partial().strict();
 export type UserSettingsPatch = z.infer<typeof UserSettingsPatchSchema>;
 

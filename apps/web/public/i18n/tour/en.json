@@ -80,7 +80,7 @@
       "text": "Ready filters and grouping by any field. Save your search under “Favorites” to apply it in one tap."
     },
     "pin": {
-      "title": "Pin to menu",
+      "title": "Pin to the menu",
       "text": "Pins the list, with its filters, to “Favorites” at the bottom of the side menu, one tap away."
     },
     "new": {
@@ -177,6 +177,212 @@
       "title": "Students and sessions",
       "text": "“Enrolled students” and “Upcoming sessions” with their date, time and status."
     }
+  },
+  "welcome": {
+    "hello": {
+      "title": "Welcome to {{center}}",
+      "text": "A short tour of the system: the side menu, notifications, your account, and the “?” button that replays any tour whenever you like."
+    },
+    "nav-pos": {
+      "title": "Reception screen",
+      "text": "A full screen for the front desk: scan the student’s card, then collect a payment or record attendance and marks."
+    },
+    "nav-chat": {
+      "title": "WhatsApp chats",
+      "text": "Messages from guardians and students on the center’s WhatsApp number, answered in one place."
+    },
+    "nav-learning": {
+      "title": "Learning",
+      "text": "The online courses, lessons and quizzes your students follow in the portal."
+    },
+    "nav-students": {
+      "title": "Students",
+      "text": "Students and their group enrollments, and the “Inquiries” that come from your website."
+    },
+    "nav-groups": {
+      "title": "Groups & attendance",
+      "text": "Groups, their schedules and sessions, “Take attendance” and the “Attendance log”, exams, and “WhatsApp reminders”."
+    },
+    "nav-finance": {
+      "title": "Finance",
+      "text": "Payments, dues, refunds and payment plans."
+    },
+    "nav-master": {
+      "title": "Master data",
+      "text": "Teachers, subjects, grades and rooms — what groups are built on. Add them first."
+    },
+    "nav-lms": {
+      "title": "LMS",
+      "text": "Link the learning platform’s courses to your grades, and follow students’ subscriptions."
+    },
+    "nav-admin": {
+      "title": "Administration",
+      "text": "“Center settings”, users and roles, “Announcements” and the “Website”."
+    },
+    "favorites": {
+      "title": "Favorites",
+      "text": "Pages you pin with “Pin to the menu” show up here, one tap away."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "text": "The center’s alerts and announcements; the bell shows how many are unread."
+    },
+    "display": {
+      "title": "Language and dark mode",
+      "text": "Two buttons at the top of every page: one switches Arabic and English, the other light and dark mode."
+    },
+    "account": {
+      "title": "Your account",
+      "text": "Tap your name for “My settings”: your photo, password and landing page. “Sign out” is here too."
+    },
+    "help": {
+      "title": "The “?” button",
+      "text": "Replays this page’s tour or the welcome tour any time, opens the page’s guide, and turns automatic tours on or off."
+    },
+    "setup": {
+      "title": "Set up your center step by step",
+      "text": "The checklist on the home page: seven steps from your logo to your first payment, each with “Show me how”."
+    }
+  },
+  "pos": {
+    "scan": {
+      "title": "Scan the student’s card",
+      "text": "Scan the card with the reader, or type the code, name or mobile, then press “Search”."
+    },
+    "byName": {
+      "title": "Search by name",
+      "text": "If the student has no card with them, pick them from the list of names to open their card."
+    },
+    "card": {
+      "title": "The student’s card",
+      "text": "After the scan the student’s card shows: due now, overdue, credit, the last receipt, the guardian’s numbers and groups."
+    },
+    "collect": {
+      "title": "Collect",
+      "text": "Tap a quick amount such as “Due” or type it on the keypad, choose the payment method, then “Collect & print”."
+    },
+    "tabs": {
+      "title": "Attendance and marks",
+      "text": "The “Attendance”, “Recitation & homework” and “Exams” tabs record the student’s attendance and marks from the same screen."
+    },
+    "summary": {
+      "title": "Today's summary",
+      "text": "Collected, refunded and net by payment method, and the receipt numbers. Press “Print” at closing time."
+    },
+    "settings": {
+      "title": "Device settings",
+      "text": "Receipt paper, sound, automatic printing and automatic full screen. Kept on this device only."
+    },
+    "fullscreen": {
+      "title": "Full screen",
+      "text": "Show the screen in full on the reception computer. “Back to the system” takes you to the home page."
+    }
+  },
+  "task-logo": {
+    "upload": {
+      "title": "Add your center’s logo",
+      "text": "Press “Choose the logo image or drop it here” and pick a PNG, JPEG or WebP image. It uploads at once."
+    },
+    "done": {
+      "title": "Logo uploaded",
+      "text": "Your logo shows in the top bar, on the sign-in page and on receipts."
+    }
+  },
+  "task-teacher": {
+    "new": {
+      "title": "Add a teacher",
+      "text": "Press “New” to add your center’s first teacher."
+    },
+    "fill": {
+      "title": "The teacher’s details",
+      "text": "Type the “Name (AR)” and “Mobile”, then press “Save”."
+    },
+    "done": {
+      "title": "Teacher added",
+      "text": "Pick this teacher under “Teacher” when you create a group."
+    }
+  },
+  "task-group": {
+    "new": {
+      "title": "Create a group",
+      "text": "Press “New” to create a group."
+    },
+    "fill": {
+      "title": "The group’s details",
+      "text": "Type the “Group name”, choose the “Subject”, “Teacher” and “Grade”, then press “Add a slot”."
+    },
+    "schedule": {
+      "title": "Group schedule",
+      "text": "Choose the day, start and end, add a slot for each day the group meets, then press “Save”."
+    },
+    "generate": {
+      "title": "Generate sessions",
+      "text": "Saving creates the upcoming sessions from the schedule. Press “Generate sessions” to extend them; none is duplicated."
+    }
+  },
+  "task-students": {
+    "choose": {
+      "title": "Add your students",
+      "text": "From “Actions” choose “Import from Excel” to add all your students at once, or press “New” for one student."
+    },
+    "import": {
+      "title": "Import from Excel",
+      "text": "Choose an Excel file, match its columns to the student’s fields, then follow the steps to the end."
+    },
+    "one": {
+      "title": "The student’s details",
+      "text": "Type the “Name (AR)”, the “Guardian mobile” and the rest, then press “Save”."
+    }
+  },
+  "task-cards": {
+    "open": {
+      "title": "Open the group",
+      "text": "Tap the group whose student cards you want to print."
+    },
+    "print": {
+      "title": "Print student cards",
+      "text": "Press “Print student cards”; the cards open in a new page."
+    },
+    "done": {
+      "title": "Print the cards",
+      "text": "On the new page choose “A4 sheet (10 cards)” or “One card per page”, then press “Print”."
+    }
+  },
+  "task-attendance": {
+    "session": {
+      "title": "Pick today’s session",
+      "text": "Tap one of today’s sessions to open its register. If none shows, open the group and press “Generate sessions”."
+    },
+    "mark": {
+      "title": "Take attendance",
+      "text": "Press “All present” or set each student’s status; changes are saved automatically."
+    },
+    "done": {
+      "title": "Saved",
+      "text": "Attendance is saved. From each student’s row you can “Message the guardian on WhatsApp”."
+    }
+  },
+  "task-payment": {
+    "scan": {
+      "title": "Scan the student’s card",
+      "text": "Scan the card, or type the code, name or mobile, then press “Search”."
+    },
+    "collect": {
+      "title": "Collect the payment",
+      "text": "Choose a quick amount or type it on the keypad, pick the payment method, then press “Collect & print”."
+    },
+    "done": {
+      "title": "Collected",
+      "text": "The payment is recorded with its receipt number. Press “Print the receipt again” if needed."
+    }
+  },
+  "setup": {
+    "stepDone": "Step done: {{step}}",
+    "next": "Next step: {{step}}. Press “Show me how” and we’ll guide you.",
+    "allDone": "Setup complete",
+    "allDoneText": "Well done! Your center is ready to work. Run any tour from “?” whenever you like.",
+    "showMe": "Show me how",
+    "later": "Later"
   },
   "settings": {
     "sections": {

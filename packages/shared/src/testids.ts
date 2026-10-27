@@ -80,7 +80,8 @@ export const TID = {
   m2o: { option: (i: number) => `m2o-option-${i}` },
   schedule: { add: 'schedule-add', day: (i: number) => `schedule-day-${i}`, start: (i: number) => `schedule-start-${i}`, end: (i: number) => `schedule-end-${i}`, remove: (i: number) => `schedule-remove-${i}` },
   import: {
-    file: 'import-file', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
+    /** the hidden <input type=file> and its drop zone (shared/ui/file-drop.ts: `<testId>-zone`) */
+    file: 'import-file', fileZone: 'import-file-zone', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
     validate: 'import-validate', validCount: 'import-valid-count', invalidCount: 'import-invalid-count', commit: 'import-commit', done: 'import-done',
     saveTemplate: 'import-save-template', templateName: 'import-template-name', createdCount: 'import-created-count',
     /** the wizard's step row, the file drop zone (its frame; `file` is the input inside it) and «تنزيل نموذج إكسل» */
@@ -299,8 +300,8 @@ export const TID = {
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: {
     save: 'settings-save', lang: 'settings-lang',
-    /** identity section: the logo file input (hidden <input type=file>), its preview and «إزالة الشعار» */
-    logoFile: 'logo-file', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
+    /** identity section: the logo file input (hidden <input type=file>), its drop zone, its preview and «إزالة الشعار» */
+    logoFile: 'logo-file', logoDrop: 'logo-file-zone', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
     /** academic section: «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» (CenterSettings.selfCheckinBeforeMin) */
     selfCheckinBefore: 'settings-self-checkin-before',
     /**

@@ -21,6 +21,7 @@ import type { L, Lang } from './i18n.js';
 import type { LmsSyncStatus } from './lms.js';
 import type { CenterThemeTokens } from './site/themes.js';
 import type { WaMessageStatus } from './whatsapp.js';
+import type { TourState } from './tours-state.js';
 
 /* ------------------------------------------------------------------ limits and constants */
 
@@ -301,6 +302,8 @@ export interface PortalMe {
   notice: { required: number; accepted: number | null };
   /** how many students this phone sees now */
   studentCount: number;
+  /** «الجولة الإرشادية» (tours.ts): this identity's tours — in GET API.portal.me only (not in the sign-in answers) */
+  tours?: TourState;
 }
 
 /** POST API.portal.notice (@PortalApi) — accept the privacy notice of this version (PortalMe). */

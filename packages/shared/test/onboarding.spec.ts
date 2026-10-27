@@ -6,9 +6,9 @@ import { TID } from '../src/testids.js';
 const none = Object.fromEntries(ONBOARDING_STEPS.map((k) => [k, false])) as Record<OnboardingStepKey, boolean>;
 const facts = (over: Partial<OnboardingFacts> = {}): OnboardingFacts => ({ done: { ...none }, groupId: null, dismissed: false, completed: false, ...over });
 
-describe('onboardingStateOf: «ابدأ مركزك في خمس خطوات»', () => {
-  it('the copy deck\'s five steps, in its order', () => {
-    expect(ONBOARDING_STEPS).toEqual(['logo', 'students', 'group', 'cards', 'attendance']);
+describe('onboardingStateOf: «ابدأ مركزك خطوة بخطوة»', () => {
+  it('the copy deck\'s seven steps, in its order (teacher and payment since the guided tours)', () => {
+    expect(ONBOARDING_STEPS).toEqual(['logo', 'teacher', 'group', 'students', 'cards', 'attendance', 'payment']);
   });
 
   it('a new eligible center: visible, nothing done, the steps in order', () => {
@@ -42,5 +42,6 @@ describe('onboardingStateOf: «ابدأ مركزك في خمس خطوات»', ()
   it('routes and test ids', () => {
     expect(API.onboarding).toEqual({ state: '/api/onboarding', dismiss: '/api/onboarding/dismiss', cardsPrinted: '/api/onboarding/cards-printed' });
     expect(TID.onboarding.step('logo')).toBe('onboarding-step-logo');
+    expect(TID.onboarding.showMe('payment')).toBe('onboarding-show-me-payment');
   });
 });
