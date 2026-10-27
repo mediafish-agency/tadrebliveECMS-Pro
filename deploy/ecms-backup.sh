@@ -2,8 +2,9 @@
 # ECMS Pro nightly logical backups. Runs as user ecms (ecms-backup.service).
 # Password comes from /srv/ecms/.pgpass; TLS is verified against the pinned DB cert.
 #
-# Dumps the platform DB and every center that is not archived and whose database exists (a failed center whose
-# database was dropped is skipped). A center whose dump fails is a WARN and the run goes on; the exit status is 1 when
+# Dumps the platform DB and every center that is not archived (nor being reset: its database is being dropped and
+# rebuilt — the wipe took its own safety dump) and whose database exists (a failed center whose database was dropped is
+# skipped). A center whose dump fails is a WARN and the run goes on; the exit status is 1 when
 # the platform DB or a center that still exists could not be dumped (a database dropped meanwhile is skipped), and when
 # the list of centers could not be read (only the platform DB is dumped then).
 #
@@ -90,8 +91,9 @@ DBS=("$PLATFORM_DB")
 # Tenant list; tolerate the tenants table not existing yet (fresh platform DB).
 if HAS=$(platform_sql "select to_regclass('tenants') is not null"); then
   if [ "$HAS" = "t" ]; then
-    # every center but the archived ones, when its database exists (a failed center's may have been dropped)
-    if TENANTS=$(platform_sql "select db_name from tenants where status <> 'archived'
+    # every center but the archived ones and those being reset, when its database exists (a failed center's may have
+    # been dropped)
+    if TENANTS=$(platform_sql "select db_name from tenants where status not in ('archived', 'resetting')
                                  and exists (select 1 from pg_database where datname = tenants.db_name) order by 1"); then
       while IFS= read -r d; do
         [ -z "$d" ] && continue

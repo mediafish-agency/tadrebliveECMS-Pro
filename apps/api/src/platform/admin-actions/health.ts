@@ -11,10 +11,16 @@
  *    clients, whose sessions are never read);
  *  - the last run of each job of this process (platform/job-status.ts);
  *  - Phase 7 (P7-B): the ad tracking relay of this process — sent / failed / retried per provider, its queue — and the
- *    tag pages' CSP violation counts (commerce/analytics/stats.ts; counters only, restarting with the process).
+ *    tag pages' CSP violation counts (commerce/analytics/stats.ts; counters only, restarting with the process);
+ *  - «إعادة تهيئة المراكز وحذفها» (center-wipe.ts): the queued, running and failed wipe jobs — a running one older than
+ *    WIPE_STUCK_MINUTES flagged `stuck` — and the safety dumps not deleted yet (count, bytes, the next expiry). A center
+ *    being reset is in the provisioning queue too (status `resetting`).
  */
 import { Controller, Get, Header, Injectable } from '@nestjs/common';
-import { OTP_PURPOSES, SITE_SCOPE_PLATFORM, cairoToday, type PlatformHealthDto, type PlatformHealthOtp, type PlatformHealthProvisioning } from '@ecms/shared';
+import {
+  OTP_PURPOSES, SITE_SCOPE_PLATFORM, WIPE_STUCK_MINUTES, cairoToday, type PlatformHealthDto, type PlatformHealthOtp, type PlatformHealthProvisioning,
+  type PlatformHealthWipes,
+} from '@ecms/shared';
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { Can, PlatformApi } from '../../auth/decorators.js';
 import { fetchSiteHealth, purgeTarget, sitePurgeStats } from '../../cms/site-purge.js';
@@ -23,7 +29,7 @@ import { otpDeliveryMode } from '../../commerce/otp/otp-delivery.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { env } from '../../config/env.js';
 import { pconn } from '../../core/tenancy/tenant-context.js';
-import { opsAlerts, siteState, tenants } from '../../db/platform.schema.js';
+import { opsAlerts, siteState, tenants, tenantWipes } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { jobStatuses } from '../job-status.js';
 
@@ -50,18 +56,18 @@ const SITE_RO_ROLE = 'ecms_site_ro';
 export class PlatformHealthService {
   async health(now: Date = new Date()): Promise<PlatformHealthDto> {
     const conn = pconn();
-    const [provisioning, otp, renderer, db] = await Promise.all([this.queue(conn), this.otp(conn, now), this.renderer(conn, now), this.db(conn)]);
+    const [provisioning, otp, renderer, db, wipes] = await Promise.all([this.queue(conn), this.otp(conn, now), this.renderer(conn, now), this.db(conn), this.wipes(conn, now)]);
     const e = env();
     return {
       computedAt: now.toISOString(), provisioning, otp, otpDelivery: otpDeliveryMode(), odooEnvironment: e.ODOO_API_URL ? e.ODOO_ENV : null,
       odooHost: odooHostOf(e.ODOO_API_URL),
-      renderer, db, jobs: jobStatuses(), tracking: trackingHealth(),
+      renderer, db, jobs: jobStatuses(), tracking: trackingHealth(), wipes,
     };
   }
 
   private async queue(conn: PlatformConn): Promise<PlatformHealthProvisioning[]> {
     const rows = await conn.select({ id: tenants.id, slug: tenants.slug, status: tenants.status, error: tenants.migrationError, createdAt: tenants.createdAt })
-      .from(tenants).where(or(inArray(tenants.status, ['provisioning', 'failed']), isNotNull(tenants.migrationError)))
+      .from(tenants).where(or(inArray(tenants.status, ['provisioning', 'failed', 'resetting']), isNotNull(tenants.migrationError)))
       .orderBy(desc(tenants.id)).limit(QUEUE_LIMIT);
     return rows.map((r) => ({ tenantId: r.id, slug: r.slug, status: r.status, error: r.error?.slice(0, 500) ?? null, since: r.createdAt.toISOString() }));
   }
@@ -97,6 +103,27 @@ export class PlatformHealthService {
     return {
       up: !!site?.ok, epoch: site?.epoch ?? null, committedEpoch: state?.epoch ?? null, cacheEntries: site?.cacheEntries ?? null,
       cacheBytes: site?.cacheBytes ?? null, ...sitePurgeStats(now), openAlerts: Number(alerts?.n ?? 0),
+    };
+  }
+
+  private async wipes(conn: PlatformConn, now: Date): Promise<PlatformHealthWipes> {
+    const [jobs, dumps] = await Promise.all([
+      conn.select({ id: tenantWipes.id, tenantId: tenantWipes.tenantId, slug: tenants.slug, kind: tenantWipes.kind, state: tenantWipes.state, step: tenantWipes.step, updatedAt: tenantWipes.updatedAt, createdAt: tenantWipes.createdAt })
+        .from(tenantWipes).innerJoin(tenants, eq(tenants.id, tenantWipes.tenantId))
+        // the live jobs, and a failed one while its center is still being reset (it waits for «استكمال»)
+        .where(or(inArray(tenantWipes.state, ['queued', 'running']), and(eq(tenantWipes.state, 'failed'), eq(tenants.status, 'resetting'))))
+        .orderBy(desc(tenantWipes.id)).limit(QUEUE_LIMIT),
+      conn.execute(sql`select count(*)::int as n, coalesce(sum(dump_bytes), 0)::bigint as bytes, min(dump_expires_at) as next
+        from tenant_wipes where dump_file is not null and dump_deleted_at is null`),
+    ]);
+    const stuckBefore = now.getTime() - WIPE_STUCK_MINUTES * 60_000;
+    const d = dumps.rows[0] as { n: number; bytes: string | number; next: Date | string | null };
+    return {
+      jobs: jobs.map((j) => ({
+        id: j.id, tenantId: j.tenantId, slug: j.slug, kind: j.kind, state: j.state, step: j.step ?? null, updatedAt: j.updatedAt.toISOString(),
+        stuck: (j.state === 'running' || j.state === 'queued') && j.createdAt.getTime() < stuckBefore,
+      })),
+      dumps: { count: Number(d.n), bytes: Number(d.bytes), nextExpiry: d.next ? new Date(d.next).toISOString() : null },
     };
   }
 

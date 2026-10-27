@@ -42,6 +42,11 @@ export const OPS_ALERT_KINDS = [
   // Phase 10 review 2: a renewal the issuer refused (no active price — the plan's or a pack's —, an add-on refused, no
   // billing details…): the center would lapse without a way to pay (subject `t:<tenant id>`; once per center and day)
   'billing_renewal_refused',
+  // «إعادة تهيئة المركز وحذفه» (center-wipe.ts; subject `t:<tenant id>`): a wipe job failed once something was destroyed (the
+  // center stays `resetting` until the console's «استكمال»; critical), a purge deleted more files than the nightly off-site
+  // mirror's cap (OFFSITE_MAX_DELETE: its next run stops), a deleted center's billing ops not finished yet (closed by the
+  // hourly upkeep once none is left)
+  'tenant_wipe_failed', 'offsite_delete_cap', 'center_delete_billing_pending',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

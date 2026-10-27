@@ -42,15 +42,15 @@ const up = await admin(async (c) => {
 }).catch(() => false);
 
 const pools: pg.Pool[] = [];
-const open = (database: string): TenantDb => {
+const open = (database: string): TenantDb & { $client: pg.Pool } => {
   const pool = new pg.Pool({ ...conn, database, max: 2 });
   pool.on('error', () => undefined);
   pools.push(pool);
-  return drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' });
+  return Object.assign(drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' }), { $client: pool });
 };
 
 describe.skipIf(!up)('wipe facts and sequence floors (integration)', () => {
-  let old: TenantDb;
+  let old: ReturnType<typeof open>;
   let ownerId = 0;
   let staffId = 0;
   let maxUserId = 0;

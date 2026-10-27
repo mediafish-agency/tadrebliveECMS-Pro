@@ -13,8 +13,8 @@
  *    ended; a live payment reference refuses the delete (409 center_payment_pending).
  * Before any wipe a verified safety dump of the center's database is taken (kept WIPE_DUMP_KEEP_DAYS days, then deleted
  * automatically; restore is the platform's, docs/OPS.md §18). Each run is a `tenant_wipes` row; while it runs the center's
- * status is `resetting` and its hosts answer 503 `tenant_resetting` (`tenant_reset_failed` after a failure past the drop,
- * until the console resumes it).
+ * status is `resetting` and its hosts answer 503 `tenant_resetting` (`tenant_reset_failed` after a failure once something
+ * was destroyed, until the console resumes it).
  */
 import type { L } from './i18n.js';
 
@@ -27,7 +27,8 @@ export type TenantWipeState = (typeof TENANT_WIPE_STATES)[number];
 
 /**
  * The steps, in order. `collect`, `dump` and `billing` destroy nothing (a failure there puts the center back in its
- * previous status); from `drop` on a failure leaves it `resetting` until a resume.
+ * previous status); from `detach` on (the WhatsApp connection and the published site are gone) a failure leaves it
+ * `resetting` until a resume.
  */
 export const TENANT_WIPE_STEPS = ['collect', 'dump', 'billing', 'detach', 'drop', 'storage', 'rebuild', 'cleanup', 'finish'] as const;
 export type TenantWipeStep = (typeof TENANT_WIPE_STEPS)[number];
@@ -39,7 +40,7 @@ export const TENANT_WIPE_PLAN: Readonly<Record<TenantWipeKind, readonly TenantWi
 };
 
 /** The first step that destroys something: a failure at it or after it keeps the center `resetting`. */
-export const TENANT_WIPE_POINT_OF_NO_RETURN: TenantWipeStep = 'drop';
+export const TENANT_WIPE_POINT_OF_NO_RETURN: TenantWipeStep = 'detach';
 
 export const TENANT_WIPE_STEP_LABELS: Readonly<Record<TenantWipeStep, L>> = {
   collect: { ar: 'قراءة بيانات المركز', en: "Reading the center's facts" },
@@ -98,7 +99,7 @@ export interface TenantWipeDto {
   dumpExpiresAt: string | null;
   dumpDeletedAt: string | null;
   error: string | null;
-  /** the job failed after the drop and may be resumed («استكمال») */
+  /** the job failed at or after `detach` (TENANT_WIPE_POINT_OF_NO_RETURN) and may be resumed («استكمال») */
   resumable: boolean;
   createdAt: string;
   updatedAt: string;
