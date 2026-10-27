@@ -1,5 +1,5 @@
 {
-  "id": "e2c72e9d-f552-4f09-ace8-1efd1afbe3a1",
+  "id": "3d68431c-a76e-4008-a7e5-2b03c4050da7",
   "prevId": "71c45d29-f20e-4ab8-ae56-00173d194d2d",
   "version": "7",
   "dialect": "postgresql",
@@ -3249,7 +3249,7 @@
           "name": "barcode",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "barcode_type": {
           "name": "barcode_type",
@@ -3470,6 +3470,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "inv_items_barcode_chk": {
+          "name": "inv_items_barcode_chk",
+          "value": "\"inv_items\".\"barcode\" is not null and \"inv_items\".\"barcode\" <> ''"
+        },
         "inv_items_kind_chk": {
           "name": "inv_items_kind_chk",
           "value": "\"inv_items\".\"kind\" in ('book','handout','other')"

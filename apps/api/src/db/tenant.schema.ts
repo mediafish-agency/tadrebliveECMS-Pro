@@ -2305,7 +2305,11 @@ export const invItems = pgTable('inv_items', {
   nameAr: text().notNull(),
   nameEn: text(),
   kind: text().$type<InvItemKind>().notNull().default('book'),
-  barcode: text().notNull().unique(),
+  /**
+   * Nullable for the engine's validator only (a blank barcode is valid input: the create / update hook gives an internal
+   * one); inv_items_barcode_chk keeps every stored row's barcode set.
+   */
+  barcode: text().unique(),
   barcodeType: text().$type<InvBarcodeType>().notNull(),
   teacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
   subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
@@ -2323,6 +2327,7 @@ export const invItems = pgTable('inv_items', {
 }, (t) => [
   index('inv_items_group_idx').on(t.groupId),
   index('inv_items_subject_grade_idx').on(t.subjectId, t.gradeId),
+  check('inv_items_barcode_chk', sql`${t.barcode} is not null and ${t.barcode} <> ''`),
   check('inv_items_kind_chk', appIn('"inv_items"."kind"', INV_ITEM_KINDS)),
   check('inv_items_barcode_type_chk', appIn('"inv_items"."barcode_type"', INV_BARCODE_TYPES)),
   check('inv_items_price_chk', sql`${t.price} >= 0`),

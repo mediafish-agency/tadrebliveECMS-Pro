@@ -4,8 +4,9 @@
 -- EXPAND-ONLY: thirteen new tables, a widened check and a new column default — the previous release reads none of the
 -- new tables, every existing row satisfies every new check, and the new sequences / roles' permissions mean nothing to
 -- it, so a rollback is the symlink switch (the new tables stay, unused).
---   inv_locations (one default row «المخزن الرئيسي»), inv_suppliers, inv_items (barcode unique; free copies need a
---     link), inv_stock (item × location: on_hand, reserved, the moving-average cost, low_notified_at), inv_moves
+--   inv_locations (one default row «المخزن الرئيسي»), inv_suppliers, inv_items (barcode unique, always set —
+--     inv_items_barcode_chk: the column is nullable only for the engine's validator, the item hook gives a blank one an
+--     internal EAN-13; free copies need a link), inv_stock (item × location: on_hand, reserved, the moving-average cost, low_notified_at), inv_moves
 --     (APPEND-ONLY: trigger inv_moves_append_only through ecms_inv_append_only(); on_hand = Σ moves), inv_receipts
 --     (GR-…), inv_counts + inv_count_lines («جرد»), inv_orders (BO-…; a student or a walk-in; the checks allow phase 2's
 --     channel `shipping`, pay mode `cod` and the statuses `shipping` / `return_pending` from day one — the API refuses
@@ -113,7 +114,7 @@ CREATE TABLE IF NOT EXISTS "inv_items" (
 	"name_ar" text NOT NULL,
 	"name_en" text,
 	"kind" text DEFAULT 'book' NOT NULL,
-	"barcode" text NOT NULL,
+	"barcode" text,
 	"barcode_type" text NOT NULL,
 	"teacher_id" integer,
 	"subject_id" integer,
@@ -132,6 +133,7 @@ CREATE TABLE IF NOT EXISTS "inv_items" (
 	"updated_by" integer,
 	CONSTRAINT "inv_items_code_unique" UNIQUE("code"),
 	CONSTRAINT "inv_items_barcode_unique" UNIQUE("barcode"),
+	CONSTRAINT "inv_items_barcode_chk" CHECK ("inv_items"."barcode" is not null and "inv_items"."barcode" <> ''),
 	CONSTRAINT "inv_items_kind_chk" CHECK ("inv_items"."kind" in ('book','handout','other')),
 	CONSTRAINT "inv_items_barcode_type_chk" CHECK ("inv_items"."barcode_type" in ('isbn','ean13','ean8','internal','other')),
 	CONSTRAINT "inv_items_price_chk" CHECK ("inv_items"."price" >= 0),
