@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   API,
-  type PortalAttendanceResponse, type PortalAuthConfig, type PortalAuthResponse, type PortalBalanceResponse, type PortalChildrenResponse,
+  type PortalAttendanceResponse, type PortalAuthConfig, type PortalAuthResponse, type PortalBalanceResponse, type PortalBooksResponse, type PortalChildrenResponse,
   type PortalExamsResponse, type PortalLmsResponse, type PortalMarksResponse, type PortalMe, type PortalOtpRequest, type PortalOtpRequestResponse,
   type PortalOtpVerifyRequest, type PortalOverview, type PortalReceiptsResponse, type PortalResultsResponse, type PortalScheduleResponse,
   type PortalSessionDto,
@@ -102,6 +102,11 @@ export class PortalApi {
 
   lms(id: number): Promise<PortalLmsResponse> {
     return this.call<PortalLmsResponse>('GET', API.portal.student(id).lms);
+  }
+
+  /** «كتبي» (inventory.ts): prices only while the center shows money */
+  books(id: number): Promise<PortalBooksResponse> {
+    return this.call<PortalBooksResponse>('GET', API.portal.student(id).books);
   }
 
   balance(id: number): Promise<PortalBalanceResponse> {
