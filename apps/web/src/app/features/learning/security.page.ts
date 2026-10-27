@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import {
-  LRN_SECURITY_EVENT_KINDS, LRN_SECURITY_EVENT_LABELS, type LrnPlaySessionRow, type LrnSecurityEventKind, type LrnSecurityEventRow,
+  LRN_SECURITY_EVENT_KINDS, LRN_SECURITY_EVENT_LABELS, LRN_TID, type LrnPlaySessionRow, type LrnSecurityEventKind, type LrnSecurityEventRow,
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -45,14 +45,14 @@ import { normalizeWmCode } from './video-model';
     .live { color: var(--ecms-ok); font: var(--ecms-font-label); }
   `],
   template: `
-    <section class="card stack" data-testid="lrn-security-search">
+    <section class="card stack" [attr.data-testid]="TID.security.search">
       <h2 class="lrn-title">{{ 'learning.security.searchTitle' | transloco }}</h2>
       <p class="hint">{{ 'learning.security.searchHint' | transloco }}</p>
       <form class="search" (submit)="$event.preventDefault(); search()">
         <tui-textfield>
           <label tuiLabel for="lrn-wm-code">{{ 'learning.security.code' | transloco }}</label>
           <input tuiInput id="lrn-wm-code" dir="ltr" autocomplete="off" spellcheck="false" [ngModel]="code()" (ngModelChange)="code.set(normalize($event))" name="code"
-                 data-testid="lrn-security-code" />
+                 [attr.data-testid]="TID.security.code" />
         </tui-textfield>
         <button tuiButton type="submit" size="m" appearance="secondary" iconStart="@tui.search" [disabled]="code().length < 4">{{ 'learning.security.find' | transloco }}</button>
       </form>
@@ -62,7 +62,7 @@ import { normalizeWmCode } from './video-model';
         } @else {
           <ul [attr.aria-label]="'learning.security.sessions' | transloco">
             @for (s of list; track s.id) {
-              <li class="card" data-testid="lrn-security-session">
+              <li class="card" [attr.data-testid]="TID.security.session">
                 <span class="what">
                   <span class="k">
                     @if (s.student; as st) { <a [routerLink]="['/m/student', st.id]">{{ st.name }}</a> <bdi dir="ltr" class="meta">{{ st.code }}</bdi> }
@@ -76,7 +76,7 @@ import { normalizeWmCode } from './video-model';
                 @if (s.live) { <span class="live">{{ 'learning.security.live' | transloco }}</span> }
                 <span class="acts">
                   @if (s.live) {
-                    <button tuiButton type="button" size="s" appearance="secondary-destructive" iconStart="@tui.circle-stop" (click)="revoke(s)" data-testid="lrn-security-revoke">{{ 'learning.security.revoke' | transloco }}</button>
+                    <button tuiButton type="button" size="s" appearance="secondary-destructive" iconStart="@tui.circle-stop" (click)="revoke(s)" [attr.data-testid]="TID.security.revoke">{{ 'learning.security.revoke' | transloco }}</button>
                   }
                   @if (s.student; as st) {
                     <button tuiButton type="button" size="s" appearance="flat" iconStart="@tui.smartphone" (click)="resetDevices(st.id, st.name)">{{ 'learning.security.resetDevices' | transloco }}</button>
@@ -89,7 +89,7 @@ import { normalizeWmCode } from './video-model';
       }
     </section>
 
-    <section class="card stack" data-testid="lrn-security-events">
+    <section class="card stack" [attr.data-testid]="TID.security.events">
       <h2 class="lrn-title">{{ 'learning.security.eventsTitle' | transloco }}</h2>
       <div class="chips" role="group" [attr.aria-label]="'learning.security.filter' | transloco">
         <button type="button" class="chip" [attr.aria-pressed]="kind() === null" (click)="kind.set(null)">{{ 'learning.security.all' | transloco }}</button>
@@ -104,7 +104,7 @@ import { normalizeWmCode } from './video-model';
       } @else {
         <ul>
           @for (e of events(); track e.id) {
-            <li class="card" data-testid="lrn-security-event">
+            <li class="card" [attr.data-testid]="TID.security.event">
               <tui-icon icon="@tui.shield-alert" aria-hidden="true" />
               <span class="what">
                 <span class="k">{{ label(e.kind) }}</span>
@@ -129,6 +129,7 @@ import { normalizeWmCode } from './video-model';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LearningSecurityPage {
+  protected readonly TID = LRN_TID;
   protected readonly i18n = inject(I18nService);
   private readonly video = inject(VideoApi);
   private readonly api = inject(LearningApi);

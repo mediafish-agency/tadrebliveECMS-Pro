@@ -50,7 +50,7 @@ import { WebsiteStore } from './website.store';
       </section>
     }
 
-    <section class="card">
+    <section class="card" [attr.data-testid]="TID.website.area('status')">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.globe" /></span>
         <div class="heads"><h2>{{ 'website.overview.statusTitle' | transloco }}</h2><div class="hint">{{ ('website.stateHint.' + state()) | transloco: { admin: adminPath } }}</div></div>
@@ -94,7 +94,7 @@ import { WebsiteStore } from './website.store';
       }
     </section>
 
-    <section class="card">
+    <section class="card" [attr.data-testid]="TID.website.area('enable')">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.power" /></span>
         <div class="heads"><h2>{{ 'website.enable.title' | transloco }}</h2><div class="hint">{{ 'website.enable.hint' | transloco }}</div></div>

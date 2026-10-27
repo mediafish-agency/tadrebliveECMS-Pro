@@ -27,11 +27,11 @@ import { UserAvatar } from '../../../shared/ui/user-avatar';
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
           @let d = load.data()!;
-          <div class="panel-head"><h2>{{ t('portal.schedule.groups') }}</h2></div>
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead"><h2>{{ t('portal.schedule.groups') }}</h2></div>
           @if (d.groups.length) {
             <div class="groups">
               @for (g of d.groups; track $index) {
-                <article class="box group">
+                <article class="box group" [attr.data-testid]="TID.portal.group">
                   <h3>{{ g.group }}</h3>
                   <p class="row-sub">
                     @if (g.subject) { <span>{{ g.subject }}</span> }
@@ -58,8 +58,8 @@ import { UserAvatar } from '../../../shared/ui/user-avatar';
           }
 
           @if (d.upcoming.length) {
-            <div class="panel-head"><h2>{{ t('portal.schedule.upcoming') }}</h2></div>
-            <ul class="box rows" role="list">
+            <div class="panel-head" [attr.data-testid]="TID.portal.panelHead"><h2>{{ t('portal.schedule.upcoming') }}</h2></div>
+            <ul class="box rows" role="list" [attr.data-testid]="TID.portal.rows">
               @for (n of d.upcoming; track $index) {
                 <li class="row">
                   <div class="row-main">

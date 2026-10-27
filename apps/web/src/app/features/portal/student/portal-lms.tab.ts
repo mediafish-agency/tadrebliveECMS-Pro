@@ -46,9 +46,9 @@ export const LMS_GUARDIAN_STATUS: Readonly<Record<LmsSyncStatus, { key: string; 
         }
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
-          <div class="panel-head"><h2>{{ t('portal.tabs.lms') }}</h2></div>
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead"><h2>{{ t('portal.tabs.lms') }}</h2></div>
           @if (load.data()?.rows?.length) {
-            <ul class="box rows" role="list">
+            <ul class="box rows" role="list" [attr.data-testid]="TID.portal.rows">
               @for (r of load.data()!.rows; track $index) {
                 @let s = status(r.status);
                 <li class="row">
@@ -56,7 +56,7 @@ export const LMS_GUARDIAN_STATUS: Readonly<Record<LmsSyncStatus, { key: string; 
                     <span class="row-title">{{ month(r.month) | appDate: 'month' }}</span>
                     <span class="row-sub">{{ r.course ?? t('portal.lms.noCourse') }}</span>
                   </div>
-                  <div class="row-end"><span class="chip" [class]="'tone-' + s.tone" [attr.data-status]="r.status">{{ t('portal.lms.status.' + s.key) }}</span></div>
+                  <div class="row-end"><span class="chip" [class]="'tone-' + s.tone" [attr.data-status]="r.status" [attr.data-testid]="TID.portal.chip">{{ t('portal.lms.status.' + s.key) }}</span></div>
                 </li>
               }
             </ul>

@@ -105,7 +105,7 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
 
         <fieldset class="lrn-set">
           <legend class="field-label">{{ 'learning.settings.signIn' | transloco }}</legend>
-          <div class="lrn-choices" role="radiogroup" [attr.aria-label]="'learning.settings.signIn' | transloco">
+          <div class="lrn-choices" role="radiogroup" [attr.aria-label]="'learning.settings.signIn' | transloco" [attr.data-testid]="TID.settings.signInModes">
             @for (m of signInModes; track m) {
               <label class="lrn-choice" [class.on]="form().studentSignIn === m">
                 <input tuiRadio type="radio" name="signin" [value]="m" [ngModel]="form().studentSignIn" (ngModelChange)="patch({ studentSignIn: $event })" [attr.data-testid]="TID.settings.signIn + '-' + m" />
@@ -122,7 +122,7 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
             <span class="lrn-hint">{{ 'learning.settings.guardiansCanStudyHint' | transloco }}</span></span>
         </label>
 
-        <fieldset class="lrn-set">
+        <fieldset class="lrn-set" [attr.data-testid]="TID.settings.statuses">
           <legend class="field-label">{{ 'learning.settings.statuses' | transloco }}</legend>
           <div class="checks">
             @for (s of statuses; track s) {

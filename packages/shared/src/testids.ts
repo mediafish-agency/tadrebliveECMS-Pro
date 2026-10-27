@@ -532,6 +532,8 @@ export const TID = {
     nav: (key: string) => `cms-nav-${key}`, newPost: 'cms-new-post', postRow: (id: number) => `cms-post-${id}`, newRedirect: 'cms-new-redirect',
     globalSave: 'cms-global-save', globalPublish: 'cms-global-publish', secret: (key: string) => `cms-secret-${key}`,
     analyticsSave: 'cms-analytics-save', createSystemPage: (kind: string) => `cms-create-${kind}`,
+    /** the editor's panes switch below 1100 px («الأقسام» / «المعاينة» / «الخصائص»; «الجولة الإرشادية») */
+    panes: 'cms-panes',
   },
   /**
    * «الموقع الإلكتروني» — a center's website builder (Phase 3, W5; the page editor itself reuses TID.cms.* through
@@ -549,6 +551,13 @@ export const TID = {
     groupRow: (id: number) => `website-group-${id}`, groupVisible: (id: number) => `website-group-visible-${id}`,
     consent: (path: string) => `website-consent-${path}`, canonical: (domainId: number) => `website-canonical-${domainId}`,
     inquiryRow: (id: number) => `website-inquiry-${id}`, inquiryRegister: 'website-inquiry-register', mediaQuota: 'website-media-quota',
+    /**
+     * «الجولة الإرشادية»: the builder's tab strip; a screen's card or list by key (`website-area-<key>`: status, enable,
+     * gallery, pages, add-pages, teachers, groups, groups-rules, settings-show, settings-contact, settings-domain); a row's
+     * visibility switch and «تعديل» (the same id on every row: the first one is the tour's target); the contrast check
+     */
+    tabs: 'website-tabs', area: (key: string) => `website-area-${key}`, rowShow: 'website-row-show', rowEdit: 'website-row-edit',
+    contrast: 'website-contrast',
   },
   /**
    * «بوابة الطلاب وأولياء الأمور» — the portal's own pages (Phase 4, W6: /portal/**) — Q4's suites and W6's e2e use these.
@@ -563,6 +572,14 @@ export const TID = {
     nextSession: 'portal-next-session', attendanceRate: 'portal-attendance-rate',
     devices: 'portal-devices', device: (id: number) => `portal-device-${id}`, deviceEnd: (id: number) => `portal-device-end-${id}`,
     endOthers: 'portal-end-others', installHint: 'portal-install-hint', devicesLink: 'portal-devices-link',
+    /**
+     * «الجولة الإرشادية»: the home's student cards; a student's switcher, head and tab strip; inside a tab (one tab shows at
+     * a time, so each id is shared by the tabs): its heading row, its list, a row's status chip, a row's score, «عرض
+     * المزيد», a subject card (النتائج), a group card (المواعيد); «الأجهزة»'s list and «تسجيل الخروج من هذا الجهاز»
+     */
+    children: 'portal-children', switcher: 'portal-switcher', head: 'portal-student-head', tabs: 'portal-tabs',
+    panelHead: 'portal-panel-head', rows: 'portal-rows', chip: 'portal-chip', score: 'portal-score', more: 'portal-more',
+    subject: 'portal-subject', group: 'portal-group', deviceList: 'portal-devices-list', logoutHere: 'portal-logout-here',
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's

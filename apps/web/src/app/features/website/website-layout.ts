@@ -45,7 +45,7 @@ const TABS: readonly Tab[] = [
     <div class="page enter">
       <ecms-page-header [title]="'website.title' | transloco" [subtitle]="'website.subtitle' | transloco" />
       <div class="layout">
-        <nav class="tabs" [attr.aria-label]="'website.title' | transloco">
+        <nav class="tabs" [attr.aria-label]="'website.title' | transloco" [attr.data-testid]="TID.website.tabs">
           @for (t of tabs(); track t.key) {
             <a tuiCell class="tab" [routerLink]="t.external ? t.link : (t.link ? base + '/' + t.link : base)" [class.on]="t.key === current()"
                [class.signal-notch]="t.key === current()" [attr.aria-current]="t.key === current() ? 'page' : null" [attr.data-testid]="TID.website.nav(t.key)">

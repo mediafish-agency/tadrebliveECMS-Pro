@@ -51,7 +51,7 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
         <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />
       } @else {
         @if (settings(); as s) {
-          <section class="card state" [class.on]="s.enabled" [attr.data-testid]="TID.overview + '-state'">
+          <section class="card state" [class.on]="s.enabled" [attr.data-testid]="TID.overviewState">
             <tui-icon [icon]="s.enabled ? '@tui.circle-check' : '@tui.circle-pause'" />
             <div>
               <p><strong>{{ (s.enabled ? 'learning.overview.on' : 'learning.overview.off') | transloco }}</strong></p>
@@ -63,7 +63,7 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
           </section>
         }
         <div class="meters">
-          <section class="card meter" [attr.data-testid]="TID.overview + '-storage'">
+          <section class="card meter" [attr.data-testid]="TID.overviewStorage">
             <h2>{{ 'learning.overview.storage' | transloco }}</h2>
             <progress tuiProgressBar size="m" [max]="usage()!.storage.limit" [value]="usage()!.storage.used + (usage()!.storage.reserved ?? 0)"
                       [attr.aria-label]="'learning.overview.storage' | transloco"></progress>
@@ -74,7 +74,7 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
           </section>
         </div>
         @if (access().teach) {
-          <section class="card stack">
+          <section class="card stack" [attr.data-testid]="TID.overviewNext">
             <h2 class="lrn-title">{{ 'learning.overview.next' | transloco }}</h2>
             <div class="links">
               <a tuiButton size="m" appearance="accent" iconStart="@tui.book-open" routerLink="/learning/courses">{{ 'learning.nav.courses' | transloco }}</a>
