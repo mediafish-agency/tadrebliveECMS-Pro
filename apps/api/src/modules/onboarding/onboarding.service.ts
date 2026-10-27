@@ -1,5 +1,5 @@
 /**
- * «ابدأ مركزك في خمس خطوات» (@ecms/shared onboarding.ts; docs/SAAS-DESIGN.md §5.4 step 4): the checklist a new center's
+ * «ابدأ مركزك خطوة بخطوة» (@ecms/shared onboarding.ts; docs/SAAS-DESIGN.md §5.4 step 4): the checklist a new center's
  * owner finds on the home page after the signup handoff. Every step is read from the center's own data in ONE query
  * (a handful of EXISTS probes, each stopping at its first row); its own state lives in
  * `center_settings.extra.onboarding` = {dismissedAt, dismissedBy, cardsPrintedAt, completedAt} (no migration). Whether
@@ -7,7 +7,7 @@
  * center whose subscription is not the free founding one — the founding centers are established, and never pay the
  * probes (their answer is decided before the center's database is read).
  */
-import { onboardingStateOf, type OnboardingFacts, type OnboardingState } from '@ecms/shared';
+import { ONBOARDING_STEPS, onboardingStateOf, type OnboardingFacts, type OnboardingState } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
@@ -15,10 +15,12 @@ import { one } from '../billing/sql.js';
 
 interface FactsRow {
   logo: boolean;
+  teacher: boolean;
   students: boolean;
   group: boolean;
   cards: boolean;
   attendance: boolean;
+  payment: boolean;
   dismissed: boolean;
   completed: boolean;
   groupId: number | null;
@@ -29,10 +31,12 @@ export async function onboardingFacts(conn: TenantConn): Promise<OnboardingFacts
   const r = await one<FactsRow>(conn, sql`
     select
       cs.logo_url is not null as logo,
+      exists (select 1 from teachers) as teacher,
       exists (select 1 from students) as students,
       exists (select 1 from class_sessions) as "group",
       coalesce(cs.extra #>> '{onboarding,cardsPrintedAt}', '') <> '' as cards,
       exists (select 1 from attendance) or exists (select 1 from class_sessions where attendance_taken_at is not null) as attendance,
+      exists (select 1 from payments where state <> 'void') as payment,
       coalesce(cs.extra #>> '{onboarding,dismissedAt}', '') <> '' as dismissed,
       coalesce(cs.extra #>> '{onboarding,completedAt}', '') <> '' as completed,
       (select g.id from groups g left join enrollments e on e.group_id = g.id and e.state = 'active'
@@ -40,7 +44,10 @@ export async function onboardingFacts(conn: TenantConn): Promise<OnboardingFacts
     from (select 1) one left join center_settings cs on cs.id = 1`);
   const f = r!;
   return {
-    done: { logo: !!f.logo, students: !!f.students, group: !!f.group, cards: !!f.cards, attendance: !!f.attendance },
+    done: {
+      logo: !!f.logo, teacher: !!f.teacher, group: !!f.group, students: !!f.students, cards: !!f.cards, attendance: !!f.attendance,
+      payment: !!f.payment,
+    },
     groupId: f.groupId === null ? null : Number(f.groupId),
     dismissed: !!f.dismissed,
     completed: !!f.completed,
@@ -73,7 +80,8 @@ async function writeOnboarding(conn: TenantConn, patch: Record<string, unknown>,
  */
 export async function onboardingState(conn: TenantConn, tenant: Pick<TenantRecord, 'id' | 'source'>, platform: PlatformConn, now: Date = new Date()): Promise<OnboardingState> {
   if (!(await onboardingEligible(tenant, platform))) {
-    return onboardingStateOf({ done: { logo: false, students: false, group: false, cards: false, attendance: false }, groupId: null, dismissed: false, completed: false }, false);
+    const none = Object.fromEntries(ONBOARDING_STEPS.map((k) => [k, false])) as OnboardingFacts['done'];
+    return onboardingStateOf({ done: none, groupId: null, dismissed: false, completed: false }, false);
   }
   const facts = await onboardingFacts(conn);
   const state = onboardingStateOf(facts, true);

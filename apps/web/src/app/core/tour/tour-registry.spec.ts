@@ -34,7 +34,7 @@ const PUBLIC = join(APP, '../../public/i18n');
  * Package A's own screens not written yet (emptied by Package A before it ships). Keys as in coverageTargets():
  * `menu:<item key>`, `settings:<section>`, `portal-tab:<tab>`, `screen:<name>`.
  */
-const PENDING_A: readonly string[] = ['menu:pos'];
+const PENDING_A: readonly string[] = [];
 
 /**
  * Package B's screens (another branch writes them; Package B removes each entry as it covers it, and ends with an
