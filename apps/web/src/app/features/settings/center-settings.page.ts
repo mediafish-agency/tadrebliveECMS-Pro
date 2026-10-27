@@ -188,7 +188,12 @@ export class CenterSettingsPage {
   protected readonly extraComponent = signal<Type<unknown> | null>(null);
   readonly current = computed(() => {
     const list = this.sections();
-    return list.find((s) => s.key === this.section())?.key ?? list[0]?.key ?? null;
+    const want = this.section();
+    if (list.some((s) => s.key === want)) return want;
+    // a link straight to an extra section whose visibility is still on its way (an API answer): nothing yet, no fallback
+    const user = this.auth.user();
+    const waiting = EXTRA_SETTINGS_SECTIONS.some((x) => x.key === want && x.pending && x.allowed(user) && runInInjectionContext(this.injector, () => x.pending!()));
+    return waiting ? null : (list[0]?.key ?? null);
   });
   readonly needsSettings = computed(() => this.sections().some((s) => s.perm === 'settings:center'));
 

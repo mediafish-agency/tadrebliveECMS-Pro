@@ -7,8 +7,13 @@ import {
 } from '@ecms/shared';
 import { PORTAL_PATH } from '../http/public-link';
 
-/** Why the host could not be booted. Values double as i18n keys under `errors.`. */
-export type BootErrorCode = 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'network' | 'boot_failed';
+/**
+ * Why the host could not be booted. Values double as i18n keys under `auth.boot.`. `tenant_resetting` /
+ * `tenant_reset_failed`: the center's data is being reset or deleted (center-wipe.ts; core/context/center-resetting.ts) —
+ * the boot error asks again by itself.
+ */
+export type BootErrorCode =
+  | 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'tenant_resetting' | 'tenant_reset_failed' | 'network' | 'boot_failed';
 
 const PLATFORM_TITLE: L = { ar: 'لوحة تحكم المنصة', en: 'Platform console' };
 const PRODUCT_NAME: L = { ar: 'ECMS Pro', en: 'ECMS Pro' };

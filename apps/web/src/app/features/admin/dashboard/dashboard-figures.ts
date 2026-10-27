@@ -234,12 +234,15 @@ export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
   'billing_paused', 'billing_amount_mismatch', 'billing_overpaid', 'billing_refund_manual', 'billing_callback_forged', 'billing_reconcile',
   'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed', 'billing_card_abuse', 'billing_card_setup',
   'site_payload_full', 'whatsapp_webhook_forged', 'lifecycle_failed', 'learning_storage_overshoot', 'learning_video_stuck', 'billing_renewal_refused',
+  // center reset / delete (center-wipe.ts; subject `t:<id>`): a job stopped after the drop, a purge above the off-site
+  // mirror's nightly delete cap, a deleted center's billing ops still unfinished
+  'tenant_wipe_failed', 'offsite_delete_cap', 'center_delete_billing_pending',
 ]);
 /** kinds whose subject is a center's slug */
 const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);
 
 /** OTP purposes an alert's subject can name (otp_budget, otp_failure_rate). */
-const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center']);
+const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center', 'center_reset']);
 /** billing_paused's own causes (billing-worker.ts: no Phase 2 add-on in the billing system, the lifecycle seam missing) */
 const PAUSE_SUBJECTS: ReadonlySet<string> = new Set(['billing_addon', 'payment_sink_missing']);
 /** billing_card_setup: the billing system refused the card page as its return URL / answered a plugin URL off the allowlist */

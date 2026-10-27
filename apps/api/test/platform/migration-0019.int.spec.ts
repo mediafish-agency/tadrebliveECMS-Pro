@@ -59,14 +59,16 @@ describe.skipIf(!up)('platform migration 0019_tenant_activity (integration)', ()
   const rerun = async () => {
     for (const s of MIGRATION) await db.query(s);
   };
-  // everything but the new table (expand only: nothing else changes)
+  // everything but the new table (expand only: nothing else changes); the objects of LATER migrations are left out too
+  // (`migrateDb` applies them): 0020_tenant_wipes — tenant_wipes and the widened otp_challenges_purpose_chk
+  const OURS = `'tenant_activity', 'tenant_wipes'`;
   const shape = async () => ({
-    tables: await q(`select table_name from information_schema.tables where table_schema = 'public' and table_name <> 'tenant_activity' order by 1`),
+    tables: await q(`select table_name from information_schema.tables where table_schema = 'public' and table_name not in (${OURS}) order by 1`),
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where connamespace = 'public'::regnamespace and conrelid::regclass::text <> 'tenant_activity' order by 1, 2`),
-    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename <> 'tenant_activity' order by 1, 2`),
+      where connamespace = 'public'::regnamespace and conrelid::regclass::text not in (${OURS}) and conname <> 'otp_challenges_purpose_chk' order by 1, 2`),
+    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename not in (${OURS}) order by 1, 2`),
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_schema = 'public' and table_name <> 'tenant_activity' order by 1, 2`),
+      where table_schema = 'public' and table_name not in (${OURS}) order by 1, 2`),
   });
   const own = async () => ({
     cols: await q(`select column_name, data_type, is_nullable, column_default from information_schema.columns where table_name = 'tenant_activity' order by ordinal_position`),

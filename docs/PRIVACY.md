@@ -97,7 +97,7 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R7 | `otp_challenges` | **7 days**, then deleted | retention job |
 | R8 | Odoo OTP delivery rows and redacted billing logs | 90 days **[owner]**; idempotency rows (`mf.ecms.billing.request`) 30 days | Odoo cron (O1) |
 | R9 | `auth_handoffs` | Expire after 120 s; rows deleted after 1 day **[owner]** | retention job |
-| R10 | Tenants, subscriptions, subscription events | For the life of the tenant; a tenant database is **never dropped automatically** (archive candidate after the locked period; dropped only by explicit admin action after a dump) | admin action |
+| R10 | Tenants, subscriptions, subscription events | For the life of the tenant. A tenant database is **never dropped automatically**: only by an explicit action after a verified safety dump (R46) — the owner's «إعادة تهيئة بيانات المركز» (a fresh start: the center, its subscription and invoices and the owner's sign-in stay; everything else goes) or the platform's «إعادة تهيئة» / «حذف المركز» (a reason audited). A deleted center is **archived**: the `tenants` row keeps only its slug, names and database name (the owner's name and phone, settings and limits are scrubbed); its subscription and events stay with the invoices (R11) | owner / admin action (`platform/wipe`) |
 | R11 | Invoices, payments, billing customers | As required by Egyptian tax law (proposed 5 years after the end of the tax year) **[legal]** | Odoo is the book of record |
 | R12 | `_ecms_cid` | **180 days**; **deleted when consent is withdrawn**; the server ignores events without consent | `site.js` + collect endpoint |
 | R30 | `signups.ad_ctx` (Phase 7: the consent cookie at /signup start and the ad ids it allowed; never an IP) | **180 days** after the signup, then set to NULL; the relay stops using it at the same age | retention job (`commerce/retention`) |
@@ -127,9 +127,10 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R43 | «التعلّم», P2: viewing devices (`lrn_devices`) | a released device **30 days** after release; one unused for **12 months** | daily center pass |
 | R44 | «التعلّم»: lesson files in storage (the learning bucket, or the API's private disk) | while used; a deleted file removed from storage; P2: video sources «keep sources» days after processing (default 30); abandoned uploads after 1 day (the bucket aborts multipart after 2) | the file owners' steps of the daily pass; the bucket's lifecycle |
 | R45 | «التعلّم»: usage counters (platform `learning_usage_daily`: per center and day; no personal data) | **400 days** | daily center pass |
+| R46 | Safety dumps of a wiped center (center-wipe.ts: the whole center database as it was just before a reset or a delete; `WIPE_DUMP_DIR` on the API server, 0700 / 0600, never served) | **7 days**, then deleted by the API's hourly prune (`tenant_wipes.dump_deleted_at`); restored only by the platform team into a separate database (docs/OPS.md §18), never selectively to revive deleted personal data. The nightly backups (R16) still hold the center's data up to **12 months** after the wipe | API (`platform/wipe/safety-dump.ts`) |
 
 The learning rules were drafted as R30–R35 in `docs/PHASE9-LMS-PLAN.md`'s first version; R30–R32 were already Phase 7's
-(above), so they are R40–R45 (the same last digit).
+(above), so they are R40–R45 (the same last digit). R46 is the center wipe's (owner decision 2026-10-27).
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.

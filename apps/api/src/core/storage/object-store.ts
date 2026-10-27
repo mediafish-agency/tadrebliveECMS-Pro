@@ -18,11 +18,15 @@
  * never sees half a file), the temp removed on failure, deletion best effort (a missing file is fine; a failure is a
  * warning line, never an error). Keys are checked here too (no `..`, no absolute path, no leaving the root): callers keep
  * their own stricter patterns (REL_RE, the center's directory).
+ *
+ * A center's wipe (platform/wipe/storage-purge.ts, center-wipe.ts) lists and deletes a whole PREFIX: `list(prefix)` and
+ * `deletePrefix(prefix)` take a prefix that ends with `/` (assertObjectPrefix: `t5/` never matches `t50/`), relative, no
+ * `..`; LocalStore walks / removes that directory, SpacesStore pages ListObjectsV2 and DeleteObjects below it.
  */
 import { createReadStream } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { env } from '../../config/env.js';
 import { createSpacesStore } from './spaces-store.js';
@@ -64,6 +68,10 @@ export interface ObjectStore {
   head(key: string): Promise<ObjectHead | null>;
   /** Remove (best effort: a missing object is fine; a failure is logged as a warning, never thrown). */
   delete(keys: readonly string[]): Promise<void>;
+  /** Every object below `prefix` (it ends with `/`; assertObjectPrefix), keys relative to the store. */
+  list(prefix: string): AsyncIterable<{ key: string }>;
+  /** Delete every object below `prefix` (best effort, like delete: list again to be sure); how many there were. */
+  deletePrefix(prefix: string): Promise<number>;
 }
 
 /** Public media are immutable (content-addressed): a year at the CDN and in browsers. */
@@ -75,6 +83,28 @@ const KEY_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,511}$/;
 export function assertObjectKey(key: string): void {
   if (!KEY_RE.test(key) || key.split('/').some((s) => s === '..' || s === '.' || s === '') || key.includes('\\')) {
     throw new Error('object store: bad key');
+  }
+}
+
+/** A prefix a whole-folder operation may name: a key's shape ending with `/` (so `t5/` never matches `t50/…`). */
+export function assertObjectPrefix(prefix: string): void {
+  if (!prefix.endsWith('/') || prefix.length < 2) throw new Error('object store: a prefix ends with /');
+  assertObjectKey(prefix.slice(0, -1));
+}
+
+/** Every file below `dir` (absolute paths, depth first; a missing directory is empty). */
+export async function* walkFiles(dir: string): AsyncGenerator<string> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR') return;
+    throw e;
+  }
+  for (const d of entries) {
+    const abs = join(dir, d.name);
+    if (d.isDirectory()) yield* walkFiles(abs);
+    else yield abs;
   }
 }
 
@@ -163,6 +193,21 @@ export class LocalStore implements ObjectStore {
         console.warn(JSON.stringify({ level: 'warn', msg: 'object not removed', store: `local:${this.visibility}`, key, err: e instanceof Error ? e.message : String(e) }));
       }
     }
+  }
+
+  async *list(prefix: string): AsyncGenerator<{ key: string }> {
+    assertObjectPrefix(prefix);
+    const root = this.root();
+    for await (const abs of walkFiles(this.path(prefix.slice(0, -1)))) yield { key: relative(root, abs).split(sep).join('/') };
+  }
+
+  async deletePrefix(prefix: string): Promise<number> {
+    assertObjectPrefix(prefix);
+    const dir = this.path(prefix.slice(0, -1));
+    let n = 0;
+    for await (const _file of walkFiles(dir)) n++;
+    await rm(dir, { recursive: true, force: true });
+    return n;
   }
 }
 

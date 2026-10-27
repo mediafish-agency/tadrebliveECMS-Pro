@@ -36,6 +36,20 @@
       </ecms-page-header>
       @if (loading()) { <progress tuiProgressBar size="xs" class="loading"></progress> }
 
+      @if (archived()) {
+        <div class="notice archived" role="status" [attr.data-testid]="TID.archivedBanner">
+          <tui-icon icon="@tui.archive" />
+          <div>
+            <div class="strong">{{ 'platform.wipe.archived.title' | transloco }}</div>
+            @if (wipePreview()?.archived; as a) {
+              <span>{{ 'platform.wipe.archived.at' | transloco: { at: (a.at | appDate: 'datetime') } }}</span>
+              @if (a.reason) { <span class="reason"><b>{{ 'platform.wipe.reasonLabel' | transloco }}</b> <bdi>{{ a.reason }}</bdi></span> }
+            }
+            <span class="muted">{{ 'platform.wipe.archived.kept' | transloco }}</span>
+          </div>
+        </div>
+      }
+
       <div class="grid">
         <div class="col">
           <section class="card">
@@ -61,10 +75,10 @@
             }
           </section>
 
-          <ecms-subscription-panel [tenantId]="t.id" [centerName]="t.nameAr" />
+          <ecms-subscription-panel [tenantId]="t.id" [centerName]="t.nameAr" [archived]="archived()" />
 
-          <!-- Phase 9 (L-C1): the center's limits «الحدود» -->
-          <ecms-limits-panel [tenantId]="t.id" [centerName]="t.nameAr" />
+          <!-- Phase 9 (L-C1): the center's limits «الحدود» (a deleted center has none left) -->
+          @if (!archived()) { <ecms-limits-panel [tenantId]="t.id" [centerName]="t.nameAr" /> }
 
           @if (canEdit()) {
           <section class="card">
@@ -99,8 +113,8 @@
         </div>
 
         <div class="col">
-          <!-- sales: did the center start using ECMS Pro in its first days (its activity, read hourly) -->
-          <ecms-activity-panel [tenantId]="t.id" />
+          <!-- sales: did the center start using ECMS Pro in its first days (its activity, read hourly; none once deleted) -->
+          @if (!archived()) { <ecms-activity-panel [tenantId]="t.id" /> }
 
           @if (actions().length) {
             <section class="card">
@@ -119,6 +133,9 @@
               </div>
             </section>
           }
+
+          <!-- «منطقة الخطر» and the center's wipe jobs (center-wipe.ts) -->
+          <ecms-wipe-panel [tenantId]="t.id" [slug]="t.slug" [centerName]="t.nameAr" [status]="t.status" [preview]="wipePreview()" (changed)="load()" />
 
           @if (showProvisioning()) {
             <section class="card">

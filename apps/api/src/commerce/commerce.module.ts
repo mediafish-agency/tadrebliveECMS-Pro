@@ -62,6 +62,6 @@ import { CenterSubscriptionController, PlatformSubscriptionsController } from '.
     InvoiceIssuerRef, OrderIssuerRef, SubscriptionBilling, SubscriptionReminders, LifecycleKicks, LifecyclePaymentSink,
     { provide: SUBSCRIPTION_PAYMENT_SINK, useExisting: LifecyclePaymentSink },
   ],
-  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, ServerEvents, LifecycleService, SUBSCRIPTION_PAYMENT_SINK, LifecyclePaymentSink],
+  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, ServerEvents, LifecycleService, SUBSCRIPTION_PAYMENT_SINK, LifecyclePaymentSink, SubscriptionBilling],
 })
 export class CommerceModule {}

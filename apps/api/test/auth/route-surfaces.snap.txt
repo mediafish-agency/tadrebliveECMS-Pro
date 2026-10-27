@@ -25,6 +25,9 @@ POST    /api/auth/totp/disable                                tenant console -  
 POST    /api/auth/totp/recovery-codes                         tenant console -    both  any
 POST    /api/auth/totp/setup                                  tenant console -    both  any
 GET     /api/boot                                             tenant console site both  any  site-safe  public
+GET     /api/center-reset                                     tenant -       -    -     tenant
+POST    /api/center-reset/code                                tenant -       -    -     tenant
+POST    /api/center-reset/confirm                             tenant -       -    -     tenant
 GET     /api/chat/assignees                                   tenant -       -    -     tenant
 GET     /api/chat/conversations                               tenant -       -    -     tenant
 DELETE  /api/chat/conversations/:id                           tenant -       -    -     tenant
@@ -253,14 +256,19 @@ GET     /api/platform/tenants                                 -      console -  
 POST    /api/platform/tenants                                 -      console -    both  platform
 POST    /api/platform/tenants/:id/activate                    -      console -    both  platform
 GET     /api/platform/tenants/:id/activity                    -      console -    both  platform
+POST    /api/platform/tenants/:id/delete                      -      console -    both  platform
 GET     /api/platform/tenants/:id/domains                     -      console -    both  platform
 POST    /api/platform/tenants/:id/domains                     -      console -    both  platform
 GET     /api/platform/tenants/:id/limits                      -      console -    both  platform
 PUT     /api/platform/tenants/:id/limits                      -      console -    both  platform
 POST    /api/platform/tenants/:id/migrate                     -      console -    both  platform
+POST    /api/platform/tenants/:id/reset                       -      console -    both  platform
 POST    /api/platform/tenants/:id/retry                       -      console -    both  platform
 GET     /api/platform/tenants/:id/status                      -      console -    both  platform
 POST    /api/platform/tenants/:id/suspend                     -      console -    both  platform
+GET     /api/platform/tenants/:id/wipe-preview                -      console -    both  platform
+GET     /api/platform/tenants/:id/wipes                       -      console -    both  platform
+POST    /api/platform/tenants/:id/wipes/:wipeId/resume        -      console -    both  platform
 POST    /api/portal-admin/blocks                              tenant -       -    -     tenant
 DELETE  /api/portal-admin/blocks/:id                          tenant -       -    -     tenant
 POST    /api/portal-admin/contacts                            tenant -       -    -     tenant

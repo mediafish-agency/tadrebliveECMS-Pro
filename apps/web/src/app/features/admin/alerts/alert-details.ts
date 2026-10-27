@@ -28,7 +28,7 @@ const KNOWN = new Set(ALERT_DETAIL_KEYS);
 export const detailLabelName = (key: string): string => key.replace(/\.([a-z])/g, (_, c: string) => c.toUpperCase());
 
 const MAX_ROWS = 40;
-const OTP_PURPOSES: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center']);
+const OTP_PURPOSES: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center', 'center_reset']);
 
 const optionText = (options: readonly SelectionOption[], v: unknown): DisplayText | null => {
   const o = typeof v === 'string' ? options.find((x) => x.value === v) : undefined;

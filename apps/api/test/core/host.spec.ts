@@ -71,6 +71,9 @@ describe('tenant gate', () => {
     expect(gateTenant({ status: 'suspended', schemaVersion: 100 }, latest)).toMatchObject({ status: 423, code: 'tenant_suspended' });
     expect(gateTenant({ status: 'failed', schemaVersion: 0 }, latest)).toMatchObject({ status: 404, code: 'tenant_not_found' });
     expect(gateTenant({ status: 'archived', schemaVersion: 100 }, latest)).toMatchObject({ status: 404 });
+    // a wipe job (center-wipe.ts): 503 while it runs; after a failure once something was destroyed, its own code
+    expect(gateTenant({ status: 'resetting', schemaVersion: 100, migrationError: null }, latest)).toMatchObject({ status: 503, code: 'tenant_resetting' });
+    expect(gateTenant({ status: 'resetting', schemaVersion: 0, migrationError: 'reset_failed' }, latest)).toMatchObject({ status: 503, code: 'tenant_reset_failed' });
     expect(gateTenant(null, latest)).toMatchObject({ status: 404, code: 'tenant_not_found' });
   });
 });

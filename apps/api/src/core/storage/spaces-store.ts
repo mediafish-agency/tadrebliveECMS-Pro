@@ -16,7 +16,8 @@
  * HEAD answers exists / size / ETag / Last-Modified; a positive answer is cached (an LRU: keys are content-addressed, an
  * object never changes meaning; a delete evicts it) — cms/center/snapshot.ts logoFileUrl asks once per process.
  * DELETE is best effort (a warning line, never thrown): a batched DeleteObjects (≤ 1000 keys a request), or one DELETE
- * per key when the endpoint does not answer a DeleteResult. `list()` pages ListObjectsV2 (the media CLIs).
+ * per key when the endpoint does not answer a DeleteResult. `list()` pages ListObjectsV2 (the media CLIs); `deletePrefix()`
+ * lists a prefix ending with `/` and deletes what it found, 1000 keys a request (a center's wipe, platform/wipe).
  *
  * Every request: a timeout (15 s; 30 s for a PUT), redirects refused (`redirect: manual`, a 3xx is an error), one retry
  * after a 5xx / 429 / network failure (every operation is idempotent: content-addressed keys). Errors name the
@@ -46,7 +47,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { AwsClient } from 'aws4fetch';
 import { env, isMediaS3Prefix, type Env } from '../../config/env.js';
-import { assertObjectKey, PUBLIC_CACHE_CONTROL, type MediaVisibility, type ObjectBody, type ObjectHead, type ObjectStore, type PutOptions } from './object-store.js';
+import { assertObjectKey, assertObjectPrefix, PUBLIC_CACHE_CONTROL, type MediaVisibility, type ObjectBody, type ObjectHead, type ObjectStore, type PutOptions } from './object-store.js';
 
 /** The key prefix of each visibility below the store's root (the CDN serves `files/`; `private/` is never public). */
 export const SPACES_PREFIX: Readonly<Record<MediaVisibility, string>> = { public: 'files/', private: 'private/' };
@@ -535,6 +536,15 @@ export class SpacesStore implements ObjectStore {
       const b = Buffer.from(await res.arrayBuffer());
       return res.status === 200 ? b.subarray(start, start + length) : b.subarray(0, length);
     });
+  }
+
+  /** Every object below `prefix` (a folder: it ends with `/`), deleted; how many there were (best effort, like delete). */
+  async deletePrefix(prefix: string): Promise<number> {
+    assertObjectPrefix(prefix);
+    const keys: string[] = [];
+    for await (const o of this.list(prefix)) keys.push(o.key);
+    for (let i = 0; i < keys.length; i += 1000) await this.delete(keys.slice(i, i + 1000));
+    return keys.length;
   }
 
   /** Every object below `prefix` (relative to the store's own prefix), in key order, 1000 a page; never outside it. */

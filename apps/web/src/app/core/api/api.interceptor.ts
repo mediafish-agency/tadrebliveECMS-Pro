@@ -1,7 +1,11 @@
 import { type HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
+import { API } from '@ecms/shared';
 import { AuthService, NoSessionError } from '../auth/auth.service';
+import { AppContext } from '../context/app-context';
+import { ownResetPending, resettingCodeOf, type ResettingCode } from '../context/center-resetting';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { isAccess402 } from '@ecms/client/http/access-402';
 
@@ -10,6 +14,10 @@ import { isAccess402 } from '@ecms/client/http/access-402';
  * A 402 of the «اشتراك المركز» gate (`subscription_read_only` / `subscription_billing_only`) is handed to
  * SubscriptionAccess (a notice, or the paywall) and still reaches the caller as an error. SubscriptionAccess (and the
  * notification service it uses) is a lazy chunk, loaded with the first such 402: the initial bundle stays as it was.
+ * A 503 `tenant_resetting` / `tenant_reset_failed` (center-wipe.ts: the center's data is being reset or deleted, every
+ * session ends with it) signs this tab out locally and shows the boot error on the sign-in page, which asks for the boot
+ * again by itself (core/context/center-resetting.ts) — except in the tab that started the owner's own reset (it waits on
+ * /reset-progress).
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('/api')) return next(req);
@@ -31,9 +39,20 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
     }
     return throwError(() => e);
   };
+  /** the center is being reset: this tab's session is over, the sign-in page waits for the center (never for the boot itself) */
+  const resetting = (e: HttpErrorResponse, code: ResettingCode) => {
+    if (req.url !== API.boot && !ownResetPending()) {
+      injector.get(AppContext, null)?.error.set(code);
+      auth.signOutLocally();
+      void injector.get(Router, null)?.navigateByUrl('/login');
+    }
+    return throwError(() => e);
+  };
   return next(withAuth(auth.accessToken())).pipe(
     catchError((e: HttpErrorResponse) => {
       if (e.status === 402) return gate(e);
+      const resetCode = resettingCodeOf(e);
+      if (resetCode) return resetting(e, resetCode);
       if (e.status !== 401 || req.url.startsWith('/api/auth/') || req.url === '/api/boot') return throwError(() => e);
       return auth.refreshOnce().pipe(
         // no session left (204: no refresh cookie; 401: it ended) → login page; the caller still gets this request's 401.

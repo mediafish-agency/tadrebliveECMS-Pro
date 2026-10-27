@@ -203,6 +203,15 @@
       "boot_failed": {
         "title": "Something went wrong",
         "message": "The system cannot start right now. Please try again shortly."
+      },
+      "tenant_resetting": {
+        "title": "Resetting the center's data",
+        "message": "This center's data is being reset and every session has ended. The sign-in page appears in a few minutes, once it is done.",
+        "waiting": "This page updates by itself…"
+      },
+      "tenant_reset_failed": {
+        "title": "The reset could not finish",
+        "message": "Resetting the center's data cannot finish right now; our support team is on it. Please try again later."
       }
     },
     "hero": {
@@ -217,7 +226,14 @@
       "platformDomains": "Domains and center links",
       "platformHealth": "Keep an eye on every center"
     },
-    "getDesktopApp": "Get the desktop app"
+    "getDesktopApp": "Get the desktop app",
+    "resetProgress": {
+      "title": "Resetting the center's data",
+      "message": "This takes a few minutes. Keep this page open: the sign-in page opens by itself once it is done.",
+      "auto": "This page updates by itself.",
+      "failedTitle": "The reset could not finish"
+    },
+    "centerResetDone": "The center's data was reset. Sign in with the same password."
   },
   "errors": {
     "generic": "Something went wrong, please try again",

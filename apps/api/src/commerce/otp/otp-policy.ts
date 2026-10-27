@@ -30,10 +30,13 @@
  *    (ownerResetSendDecision): per number ON ONE CENTER 3 requests a rolling hour and 60 s between two, per address 10 an
  *    hour (every center), per center 20 an hour — all counted on every request, delivered or not, so a limit never tells
  *    an owner's number from another; no daily budget (only an owner's own number is ever sent a code); 10 minutes and
- *    5 tries per code, every request a NEW challenge (the number's earlier codes on that center stop working).
+ *    5 tries per code, every request a NEW challenge (the number's earlier codes on that center stop working);
+ *  - `center_reset` (the signed-in owner's «إعادة تهيئة بيانات المركز», @ecms/shared center-wipe.ts): the same decision
+ *    with CENTER_RESET_LIMITS — per center (and per number) 3 a rolling hour, 60 s between two, per address 10 an hour;
+ *    10 minutes and 5 tries per code.
  */
 import { randomInt } from 'node:crypto';
-import { MOBILE_LIMITS, OTP_LIMITS, OWNER_RESET_LIMITS, type L, type Lang, type OtpPrefer, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
+import { CENTER_RESET_LIMITS, MOBILE_LIMITS, OTP_LIMITS, OWNER_RESET_LIMITS, type L, type Lang, type OtpPrefer, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
 
 export const CHALLENGE_RESEND_WINDOW_SEC = 15 * 60;
 
@@ -150,9 +153,26 @@ export function resendWaitSec(lastSentAt: Date | null, now: Date = new Date(), c
   return left > 0 ? Math.ceil(left) : 0;
 }
 
-/** How long a new code of `purpose` lives: the platform's `otp.ttlSec`, the owner's password reset its own 10 minutes. */
+/**
+ * How long a new code of `purpose` lives: the platform's `otp.ttlSec`; the owner's password reset and center reset their
+ * own 10 minutes.
+ */
 export const otpTtlSec = (purpose: OtpPurpose, otp: Pick<PlatformSettings['otp'], 'ttlSec'>): number =>
-  purpose === 'password_reset' ? OWNER_RESET_LIMITS.codeTtlSec : otp.ttlSec;
+  purpose === 'password_reset' ? OWNER_RESET_LIMITS.codeTtlSec : purpose === 'center_reset' ? CENTER_RESET_LIMITS.codeTtlSec : otp.ttlSec;
+
+/** The purposes of an owner's own code on one center (ownerResetSendDecision's rules, each with its limits). */
+export type OwnerCodePurpose = 'password_reset' | 'center_reset';
+export const isOwnerCodePurpose = (p: OtpPurpose): p is OwnerCodePurpose => p === 'password_reset' || p === 'center_reset';
+
+/** The hourly limits, the cooldown and the tries of an owner code purpose. */
+export interface OwnerCodeLimits {
+  perPhonePerHour: number;
+  perIpPerHour: number;
+  perCenterPerHour: number;
+  resendCooldownSec: number;
+  maxAttempts: number;
+}
+export const ownerCodeLimits = (purpose: OwnerCodePurpose): OwnerCodeLimits => (purpose === 'center_reset' ? CENTER_RESET_LIMITS : OWNER_RESET_LIMITS);
 
 /** «نسيت كلمة المرور؟» (purpose `password_reset`): what the DB counted for one request, every request alike. */
 export interface OwnerResetCounts {
@@ -171,12 +191,15 @@ export type OwnerResetDecision =
   | { ok: false; code: 'otp_rate_limited' }
   | { ok: false; code: 'otp_resend_too_soon'; retryAfterSec: number };
 
-/** May one more password-reset code be requested now? The hourly limits first, then the 60 s cooldown. */
-export function ownerResetSendDecision(c: OwnerResetCounts, now: Date = new Date()): OwnerResetDecision {
-  if (c.phoneHour >= OWNER_RESET_LIMITS.perPhonePerHour || c.ipHour >= OWNER_RESET_LIMITS.perIpPerHour || c.centerHour >= OWNER_RESET_LIMITS.perCenterPerHour) {
+/**
+ * May one more owner code (a password reset, by default; a center reset with CENTER_RESET_LIMITS) be requested now? The
+ * hourly limits first, then the cooldown.
+ */
+export function ownerResetSendDecision(c: OwnerResetCounts, now: Date = new Date(), limits: OwnerCodeLimits = OWNER_RESET_LIMITS): OwnerResetDecision {
+  if (c.phoneHour >= limits.perPhonePerHour || c.ipHour >= limits.perIpPerHour || c.centerHour >= limits.perCenterPerHour) {
     return { ok: false, code: 'otp_rate_limited' };
   }
-  const wait = resendWaitSec(c.lastSentAt, now, OWNER_RESET_LIMITS.resendCooldownSec);
+  const wait = resendWaitSec(c.lastSentAt, now, limits.resendCooldownSec);
   if (wait > 0) return { ok: false, code: 'otp_resend_too_soon', retryAfterSec: wait };
   return { ok: true, prefer: c.phoneHour > 0 ? 'whatsapp_first' : 'sms_first' };
 }

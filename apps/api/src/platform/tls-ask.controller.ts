@@ -137,7 +137,7 @@ export class TlsAskAnswers {
 async function verifiedDomainExists(domain: string): Promise<boolean> {
   const rows = await platformDb().select({ id: tenantDomains.id }).from(tenantDomains)
     .innerJoin(tenants, eq(tenants.id, tenantDomains.tenantId))
-    .where(and(eq(tenantDomains.domain, domain), isNotNull(tenantDomains.verifiedAt), inArray(tenants.status, ['active', 'suspended', 'provisioning'])))
+    .where(and(eq(tenantDomains.domain, domain), isNotNull(tenantDomains.verifiedAt), inArray(tenants.status, ['active', 'suspended', 'provisioning', 'resetting'])))
     .limit(1);
   return rows.length > 0;
 }

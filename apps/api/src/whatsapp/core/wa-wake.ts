@@ -15,6 +15,7 @@ import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { WA_LIMITS } from '@ecms/shared';
 import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { errorText } from '../../db/migrator.js';
 import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -138,6 +139,17 @@ const MAX_TIMERS = 1000;
 const MIN_DELAY_MS = 250;
 const MAX_DELAY_MS = 6 * 3_600_000;
 const dueTimers = new Map<number, { at: number; t: NodeJS.Timeout }>();
+
+// a wiped center (center-wipe.ts): no wake-up may open its old database again (a later one starts from its new state)
+onTenantWiped('wa-wake', (t) => {
+  const a = timers.get(t.id);
+  if (a) clearTimeout(a.t);
+  timers.delete(t.id);
+  const b = dueTimers.get(t.id);
+  if (b) clearTimeout(b.t);
+  dueTimers.delete(t.id);
+  again.delete(t.id);
+});
 
 /** Wake the center when its next row falls due (one timer per center, the earliest wins; bounded, unref'd). */
 export function scheduleWaWake(tenant: TenantRecord, inMs: number): void {

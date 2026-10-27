@@ -7,6 +7,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenants } from '../../db/platform.schema.js';
 import { tenantPools } from '../../db/tenant-pools.js';
@@ -15,6 +16,8 @@ import type { TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 let dbOverride: ((t: TenantRecord) => TenantDb | null) | null = null;
 const records = new Map<number, { at: number; t: TenantRecord | null }>();
 const RECORD_TTL_MS = 60_000;
+// a wiped center's record is read again (its status changed: the worker and the sweeps must see it at once)
+onTenantWiped('video-centers', (t) => records.delete(t.id));
 
 /** Tests only: the database of a center (their own pools); null = the shared pools again. */
 export function setVideoCenterDbForTests(f: ((t: TenantRecord) => TenantDb | null) | null): void {

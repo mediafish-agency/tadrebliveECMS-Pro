@@ -34,6 +34,7 @@ import { eq, sql } from 'drizzle-orm';
 import { cairoToday, siteScopeForTenant, type CenterSitePayload } from '@ecms/shared';
 import { maybeCtx, runInPlatformTx, runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
 import { recentTenants } from '../../core/tenancy/tenant-activity.js';
+import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { errorText, latestSchemaVersion } from '../../db/migrator.js';
 import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -168,6 +169,14 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
   private readonly availability = new Map<number, string>();
   /** tenantId → the last catalog fingerprint seen (the activity check) */
   private readonly fingerprints = new Map<number, string>();
+
+  constructor() {
+    // a wiped center (center-wipe.ts) starts again from its new state
+    onTenantWiped('site-refresher', (t) => {
+      this.availability.delete(t.id);
+      this.fingerprints.delete(t.id);
+    });
+  }
 
   onApplicationBootstrap(): void {
     // after every module's onModuleInit: the domain hooks are registered, ours wrap them

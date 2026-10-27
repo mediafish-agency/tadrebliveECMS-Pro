@@ -114,7 +114,19 @@ describe('env: Phase 5 keys (media storage, the Graph API)', () => {
     expect(issues({ FILES_DIR: '/srv/files', PRIVATE_MEDIA_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR']);
     expect(issues({ FILES_DIR: '/srv/private/files', PRIVATE_MEDIA_DIR: '/srv/private' })).toEqual(['PRIVATE_MEDIA_DIR']);
     expect(issues({ FILES_DIR: '/srv/files', PRIVATE_MEDIA_DIR: '/srv/files-private' })).toEqual([]);
-    expect(issues({ DATA_DIR: '/srv/files', FILES_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR']);
+    // the default private root and the default safety dumps (DATA_DIR/…) both land inside FILES_DIR
+    expect(issues({ DATA_DIR: '/srv/files', FILES_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR', 'WIPE_DUMP_DIR']);
+  });
+
+  it('the wiped centers\' safety dumps are never in FILES_DIR or the private media root (center-wipe.ts)', () => {
+    const base = { DATA_DIR: '/var/lib/ecms', FILES_DIR: '/var/lib/ecms/files' };
+    expect(issues({ ...base, WIPE_DUMP_DIR: '/var/lib/ecms/safety-dumps' })).toEqual([]);
+    expect(issues({ ...base, WIPE_DUMP_DIR: '/var/lib/ecms/files/dumps' })).toEqual(['WIPE_DUMP_DIR']);
+    expect(issues({ ...base, WIPE_DUMP_DIR: '/var/lib/ecms/files' })).toEqual(['WIPE_DUMP_DIR']);
+    expect(issues({ ...base, WIPE_DUMP_DIR: '/var/lib/ecms/private-media/dumps' })).toEqual(['WIPE_DUMP_DIR']);
+    expect(issues({ ...base, WIPE_DUMP_DIR: '/var/lib' })).toEqual(['WIPE_DUMP_DIR']);
+    expect(issues({ WIPE_PG_BIN_DIR: 'bin' })).toEqual(['WIPE_PG_BIN_DIR']);
+    expect(issues({ WIPE_PG_BIN_DIR: '/usr/lib/postgresql/18/bin' })).toEqual([]);
   });
 });
 

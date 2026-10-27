@@ -24,6 +24,8 @@
  * request is a new challenge); its step 1 (ownerResetStep) also takes the center's lock, counts the hourly limits of
  * OWNER_RESET_LIMITS (ownerResetSendDecision: per number on the center, per address, per center — delivered or not) and
  * ends the number's earlier codes on the center (`consumed_at`) before the new challenge is stored, 10 minutes long.
+ * `center_reset` (the signed-in owner's «إعادة تهيئة بيانات المركز», commerce/center-reset/**) goes the same way with
+ * CENTER_RESET_LIMITS (its own counts: the two purposes never share a limit).
  *
  * Phase 8 (P8-A2): `deviceHash` (an «ECMS Pro» app request's X-ECMS-Device sha256) is stored on the challenge
  * (otp_challenges.device_hash) and counted: a portal code's per-number windows per (number, device), its budget share
@@ -32,7 +34,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { OTP_LIMITS, OWNER_RESET_LIMITS, cairoToday, type Lang, type OtpChallengeInfo, type OtpChannel, type OtpPrefer, type OtpPurpose } from '@ecms/shared';
+import { OTP_LIMITS, cairoToday, type Lang, type OtpChallengeInfo, type OtpChannel, type OtpPrefer, type OtpPurpose } from '@ecms/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -46,8 +48,8 @@ import { getSetting, platformConn } from '../settings/platform-settings.js';
 import { OTP_CENTER_ROUTE, type OtpCenterRoute, type OtpCenterSender } from './otp-center-route.js';
 import { deliverOtp, otpDeliveryAvailable, type OtpDeliveryResult } from './otp-delivery.js';
 import {
-  CHALLENGE_RESEND_WINDOW_SEC, budgetOf, centralFallbackAllowed, generateOtpCode, ipGroupOf, otpSendDecision, otpTtlSec, ownerResetSendDecision, renderSmsText,
-  resendWaitSec, verifyBlock, type OtpRoute, type OtpSendCounts, type OwnerResetCounts,
+  CHALLENGE_RESEND_WINDOW_SEC, budgetOf, centralFallbackAllowed, generateOtpCode, ipGroupOf, isOwnerCodePurpose, otpSendDecision, otpTtlSec, ownerCodeLimits,
+  ownerResetSendDecision, renderSmsText, resendWaitSec, verifyBlock, type OtpRoute, type OtpSendCounts, type OwnerCodePurpose, type OwnerResetCounts,
 } from './otp-policy.js';
 
 export interface OtpSendInput {
@@ -99,11 +101,11 @@ type SendStep =
 const NO_COUNTS: OtpSendCounts = { phone15m: 0, phoneDay: 0, ipHour: 0, purposeToday: 0 };
 
 /**
- * The password reset's counts (OwnerResetCounts; one query): the number's requests on THIS center in the last hour and
+ * An owner code purpose's counts (OwnerResetCounts; one query): the number's requests on THIS center in the last hour and
  * its newest one, the address's requests on every center in the last hour (`ipHashes`: the hashes that can name it over
  * the hour — two across Cairo midnight), the center's requests in the last hour. Σ send_count: a request is one send.
  */
-async function countOwnerResetSends(tx: PlatformConn, ph: string, ipHashes: string[], tenantId: number, now: Date): Promise<OwnerResetCounts> {
+async function countOwnerResetSends(tx: PlatformConn, purpose: OwnerCodePurpose, ph: string, ipHashes: string[], tenantId: number, now: Date): Promise<OwnerResetCounts> {
   const hour = sql`created_at > ${now}::timestamptz - interval '1 hour'`;
   const ips = ipHashes.length ? sql`ip_hash in (${sql.join(ipHashes.map((h) => sql`${h}`), sql`, `)})` : sql`false`;
   const r = await tx.execute(sql`
@@ -113,7 +115,7 @@ async function countOwnerResetSends(tx: PlatformConn, ph: string, ipHashes: stri
       coalesce(sum(send_count) filter (where ${ips} and ${hour}), 0)::int as "ipHour",
       coalesce(sum(send_count) filter (where tenant_id = ${tenantId}::int and ${hour}), 0)::int as "centerHour"
     from otp_challenges
-    where purpose = 'password_reset' and created_at > ${now}::timestamptz - interval '1 day'`);
+    where purpose = ${purpose} and created_at > ${now}::timestamptz - interval '1 day'`);
   const row = r.rows[0] as { phoneHour: number; lastSentAt: Date | string | null; ipHour: number; centerHour: number };
   return {
     phoneHour: Number(row.phoneHour), lastSentAt: row.lastSentAt ? new Date(row.lastSentAt) : null, ipHour: Number(row.ipHour), centerHour: Number(row.centerHour),
@@ -257,7 +259,7 @@ export class OtpService {
   private async send(i: OtpSendInput, resendOf: string | null): Promise<OtpSendResult> {
     const now = new Date();
     if (i.purpose === 'portal_login' && !i.tenantId) throw new Error('otp: a portal_login code needs its tenantId');
-    if (i.purpose === 'password_reset' && (!i.tenantId || resendOf)) throw new Error('otp: a password_reset code needs its tenantId and is never re-sent');
+    if (isOwnerCodePurpose(i.purpose) && (!i.tenantId || resendOf)) throw new Error(`otp: a ${i.purpose} code needs its tenantId and is never re-sent`);
     const otp = await getSetting('otp');
     const ph = phoneHash(i.phoneE164);
     const ih = ipHash(i.ip, now);
@@ -271,7 +273,7 @@ export class OtpService {
 
     const step = await runInPlatformTx(async (tx): Promise<SendStep> => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:${ph}`}))`);
-      if (i.purpose === 'password_reset') return this.ownerResetStep(tx, i, ph, code, expiresAt, now);
+      if (isOwnerCodePurpose(i.purpose)) return this.ownerResetStep(tx, i.purpose, i, ph, code, expiresAt, now);
       let existing: Row | null = null;
       if (resendOf) {
         const [c] = await tx.select().from(otpChallenges).where(eq(otpChallenges.id, resendOf)).for('update');
@@ -356,22 +358,24 @@ export class OtpService {
   }
 
   /**
-   * Step 1 of a password-reset request (inside the send's transaction, after the number's lock): the center's lock too
-   * (its hourly limit counts every number), the limits, then the number's earlier live codes on the center end and the
-   * new challenge is stored (OWNER_RESET_LIMITS.maxAttempts tries, `expiresAt` = 10 minutes).
+   * Step 1 of an owner code request — a password reset or a center reset (inside the send's transaction, after the
+   * number's lock): the center's lock too (its hourly limit counts every number), the purpose's limits, then the number's
+   * earlier live codes of that purpose on the center end and the new challenge is stored (the purpose's maxAttempts tries,
+   * `expiresAt` = 10 minutes).
    */
-  private async ownerResetStep(tx: PlatformConn, i: OtpSendInput, ph: string, code: string, expiresAt: Date, now: Date): Promise<SendStep> {
+  private async ownerResetStep(tx: PlatformConn, purpose: OwnerCodePurpose, i: OtpSendInput, ph: string, code: string, expiresAt: Date, now: Date): Promise<SendStep> {
     const tenantId = i.tenantId!;
+    const limits = ownerCodeLimits(purpose);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp-reset:t${tenantId}`}))`);
     const ipHashes = [...new Set([ipHash(i.ip, now), ipHash(i.ip, new Date(now.getTime() - 3_600_000))].filter((h): h is string => !!h))];
-    const decision = ownerResetSendDecision(await countOwnerResetSends(tx, ph, ipHashes, tenantId, now), now);
+    const decision = ownerResetSendDecision(await countOwnerResetSends(tx, purpose, ph, ipHashes, tenantId, now), now, limits);
     if (!decision.ok) return decision.code === 'otp_resend_too_soon' ? { blocked: decision.code, retryAfterSec: decision.retryAfterSec } : { blocked: decision.code };
     await tx.update(otpChallenges).set({ consumedAt: now })
-      .where(and(eq(otpChallenges.purpose, 'password_reset'), eq(otpChallenges.tenantId, tenantId), eq(otpChallenges.phoneHash, ph), isNull(otpChallenges.consumedAt)));
+      .where(and(eq(otpChallenges.purpose, purpose), eq(otpChallenges.tenantId, tenantId), eq(otpChallenges.phoneHash, ph), isNull(otpChallenges.consumedAt)));
     const id = i.id ?? randomUUID();
     await tx.insert(otpChallenges).values({
-      id, purpose: 'password_reset', tenantId, phoneHash: ph, ipHash: ipHashes[0] ?? null, codeHmac: otpCodeHmac(id, code), attempts: 0,
-      maxAttempts: OWNER_RESET_LIMITS.maxAttempts, expiresAt, sendCount: 1, lastSentAt: now, deliveryStatus: 'pending', channel: null, deliveryReason: null,
+      id, purpose, tenantId, phoneHash: ph, ipHash: ipHashes[0] ?? null, codeHmac: otpCodeHmac(id, code), attempts: 0,
+      maxAttempts: limits.maxAttempts, expiresAt, sendCount: 1, lastSentAt: now, deliveryStatus: 'pending', channel: null, deliveryReason: null,
       route: 'central', createdAt: now,
     });
     return { id, sendCount: 1, budgetAlert: false, counts: NO_COUNTS, route: 'central', fallbackOk: false, prefer: decision.prefer };

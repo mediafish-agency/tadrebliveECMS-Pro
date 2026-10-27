@@ -121,12 +121,12 @@ exit 0
     return { ...r, run, dumps, sql: read('psql.sql'), rclone: read('rclone.log').trim().split('\n').filter(Boolean) };
   }
 
-  it('lists every center but the archived ones, and only when its database exists', () => {
+  it('lists every center but the archived ones and those being reset, and only when its database exists', () => {
     const r = run({ FAKE_TENANTS: 'ecms_t_a ecms_t_b' });
     expect(r.status, r.stdout + r.stderr).toBe(0);
     const list = r.sql.split('\n').find((q) => q.includes('from tenants'))!;
     expect(list.replace(/\s+/g, ' ').trim()).toBe(
-      "select db_name from tenants where status <> 'archived' and exists (select 1 from pg_database where datname = tenants.db_name) order by 1",
+      "select db_name from tenants where status not in ('archived', 'resetting') and exists (select 1 from pg_database where datname = tenants.db_name) order by 1",
     );
     expect(r.dumps).toEqual(['ecms_platform.dump', 'ecms_t_a.dump', 'ecms_t_b.dump']);
   });

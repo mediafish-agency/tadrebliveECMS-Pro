@@ -161,6 +161,8 @@ const SHOWN = 12;
 export class CenterInvoices {
   readonly tenantId = input.required<number>();
   readonly centerName = input('');
+  /** a deleted center (center-wipe.ts): its invoices are listed without «إصدار فاتورة» */
+  readonly readOnly = input(false);
   /** an invoice was issued here (the panel reloads the subscription and its timeline) */
   readonly issued = output<void>();
 
@@ -175,7 +177,7 @@ export class CenterInvoices {
   private destroyRef = inject(DestroyRef);
 
   protected readonly canRead = computed(() => this.access.can('saas-invoice:read'));
-  protected readonly canManage = computed(() => this.access.can('saas-invoice:manage'));
+  protected readonly canManage = computed(() => this.access.can('saas-invoice:manage') && !this.readOnly());
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly invoices = signal<InvoiceRow[]>([]);
   readonly orders = signal<OrderRow[]>([]);

@@ -81,6 +81,11 @@ export class OpenedKeys {
     for (const k of [...this.lru.keys()]) if (k.startsWith(`${dbName}:${mediaId}:`)) this.lru.delete(k);
   }
 
+  /** Drop every attempt of a center's database (center-wipe.ts: the database was dropped). */
+  forgetDb(dbName: string): void {
+    for (const k of [...this.lru.keys()]) if (k.startsWith(`${dbName}:`)) this.lru.delete(k);
+  }
+
   clear(): void {
     this.lru.clear();
   }

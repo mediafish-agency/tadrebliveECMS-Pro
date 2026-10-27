@@ -167,6 +167,47 @@
       </div>
     </section>
   }
+  @if (wipes(); as w) {
+    <section class="card" [attr.data-testid]="TID.health('wipes')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.rotate-ccw" /></span>
+        <div><h2>{{ 'platform.health.wipes.title' | transloco }}</h2><div class="hint">{{ 'platform.health.wipes.hint' | transloco }}</div></div>
+      </header>
+      @if (!w.jobs.length) {
+        <p class="ok-line"><tui-icon icon="@tui.circle-check" />{{ 'platform.health.wipes.none' | transloco }}</p>
+      } @else {
+        <div class="table-wrap stack-sm">
+          <table class="simple">
+            <thead><tr>
+              <th>{{ 'platform.health.center' | transloco }}</th><th>{{ 'platform.health.wipes.kind' | transloco }}</th>
+              <th>{{ 'platform.health.state' | transloco }}</th><th>{{ 'platform.health.wipes.step' | transloco }}</th><th>{{ 'platform.health.wipes.updated' | transloco }}</th>
+            </tr></thead>
+            <tbody>
+              @for (j of w.jobs; track j.id) {
+                <tr [attr.data-state]="j.state">
+                  <td class="c-name"><a class="center" [routerLink]="['/m/tenant', j.tenantId]"><bdi dir="ltr" class="mono">{{ j.slug }}</bdi></a></td>
+                  <td>{{ 'platform.wipe.kind.' + j.kind | transloco }}</td>
+                  <td class="c-state">
+                    <span tuiBadge tuiStatus size="s" [appearance]="j.state === 'failed' ? 'negative' : 'info'">{{ 'platform.wipe.state.' + j.state | transloco }}</span>
+                    @if (j.stuck) { <span tuiBadge tuiStatus size="s" appearance="warning">{{ 'platform.health.wipes.stuck' | transloco }}</span> }
+                  </td>
+                  <td>{{ stepLabel(j.step) }}</td>
+                  <td class="num c-since">{{ j.updatedAt | appDate: 'datetime' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      <p class="hint">
+        @if (w.dumps.count) {
+          {{ 'platform.health.wipes.dumps' | transloco: { n: (w.dumps.count | num), size: dumpSize(w.dumps.bytes), at: (w.dumps.nextExpiry | appDate: 'datetime') } }}
+        } @else {
+          {{ 'platform.health.wipes.noDumps' | transloco }}
+        }
+      </p>
+    </section>
+  }
   @if (tracking(); as tr) {
     <section class="card" [attr.data-testid]="TID.health('tracking')">
       <header class="section-header">

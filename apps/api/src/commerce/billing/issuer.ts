@@ -75,6 +75,15 @@ export const invoiceDescription = (start: string, end: string) => ({
   en: `ECMS Pro subscription ${start} to ${end}`,
 });
 
+/**
+ * A live Pay-at-Fawry reference that may still be paid (no expiry, or not expired yet): a void is refused
+ * (`payment_pending`). Also the delete preflight's rule (platform/wipe/wipe-billing.ts: 409 center_payment_pending).
+ */
+export function invoicePaymentPending(inv: { pendingReference: { expires_at?: string | null } | null }, now: number = Date.now()): boolean {
+  const pending = inv.pendingReference;
+  return !!pending && (!pending.expires_at || Date.parse(pending.expires_at) > now);
+}
+
 @Injectable()
 export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
   constructor(
@@ -180,8 +189,7 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
       await applyVoided(tx, inv, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
       return 'queued';
     }
-    const pending = inv.pendingReference;
-    if (pending && (!pending.expires_at || Date.parse(pending.expires_at) > Date.now())) return 'payment_pending';
+    if (invoicePaymentPending(inv)) return 'payment_pending';
     if (inv.state === 'pending') {
       // never sent to Odoo yet: nothing exists there, so the void is local (the op is withdrawn before any attempt).
       // `attempts = 0` alone is not proof: «مزامنة» / requeueOp() reset the attempts of a dead op that may have reached

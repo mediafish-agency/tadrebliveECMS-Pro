@@ -15,6 +15,11 @@
 .col { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
 .link-row { display: flex; align-items: center; gap: 4px; a { overflow-wrap: anywhere; text-align: start; } }
 .mig { margin-block-start: var(--ecms-space-4); .mono { overflow-wrap: anywhere; } }
+/* a deleted center (center-wipe.ts): when, why, what stays */
+.archived {
+  > div { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+  .reason { overflow-wrap: anywhere; b { font-weight: 600; } }
+}
 .actions-list {
   display: flex;
   flex-direction: column;
