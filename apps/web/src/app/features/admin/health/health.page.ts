@@ -5,7 +5,8 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { API, TENANT_STATUS, type PlatformAlertItem, type PlatformHealthDto } from '@ecms/shared';
+import { API, TENANT_STATUS, TENANT_WIPE_STEP_LABELS, type PlatformAlertItem, type PlatformHealthDto, type TenantWipeStep } from '@ecms/shared';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -17,6 +18,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { AlertsCard } from '../dashboard/alerts-card';
 import { alertFromRecord, sortAlerts } from '../dashboard/dashboard-figures';
 import { PLATFORM_SCOPE } from '../platform-api';
+import { sizeText } from '../centers/wipe-view';
 
 /**
  * GET /api/platform/health answered "no such route" earlier in this session: the page does not ask again (one 404 per
@@ -38,7 +40,8 @@ interface QueueRow {
  * provisioning queue (centers being provisioned or failed), the open alerts, and from GET API.platform.health
  * (PlatformHealthDto, A3) the OTP sends against their daily budgets, the site renderer's cache and purges, the platform
  * DB connections and the periodic jobs. An older API without that route: each part says it is not exposed, and the
- * queue comes from the engine.
+ * queue comes from the engine. «إعادة تهيئة المراكز وحذفها» (center-wipe.ts; PlatformHealthDto.wipes, absent from an older
+ * API): the live and failed wipe jobs (a job running for over 30 minutes is flagged «متوقفة») and the safety copies kept.
  */
 @Component({
   selector: 'ecms-health-page',
@@ -68,6 +71,9 @@ export class HealthPage {
   protected readonly jobs = computed(() => this.health()?.jobs ?? []);
   /** Phase 7 (P7-B): the ad tracking relay's counters and the tag pages' CSP reports (absent from an older API) */
   protected readonly tracking = computed(() => this.health()?.tracking ?? null);
+  /** the wipe jobs and the safety copies (absent from an older API) */
+  protected readonly wipes = computed(() => this.health()?.wipes ?? null);
+  private readonly i18n = inject(I18nService);
   protected readonly dbUse = computed(() => {
     const db = this.health()?.db;
     return db && db.max ? Math.round((db.total / db.max) * 100) : null;
@@ -138,6 +144,17 @@ export class HealthPage {
   /** OTP_DELIVERY values with their own words (platform.health.delivery.*) */
   protected knownDelivery(mode: string): boolean {
     return mode === 'off' || mode === 'log' || mode === 'odoo';
+  }
+
+  /** a wipe job's step in words (an unknown one as it is) */
+  protected stepLabel(step: string | null): string {
+    if (!step) return '—';
+    const l = TENANT_WIPE_STEP_LABELS[step as TenantWipeStep];
+    return l ? this.i18n.l(l) : step;
+  }
+
+  protected dumpSize(bytes: number): string {
+    return sizeText(bytes, this.i18n.lang());
   }
 
   protected otpPct(sent: number, budget: number | null): number {

@@ -8988,3 +8988,160 @@ the migrated schema.
 - e2e at the door (stack on 3478 / 3578 / 3678, door 4478, `ecms_platform_sales_e2e`): admin-console 8 / 8 (the new
   «sales» test included; 0 console errors), admin-learning 5 / 5, signup 5 / 5.
 - Local note: the shared dev DB `ecms_platform` is still at platform 0018 (not migrated by this work package).
+
+## إعادة تهيئة المركز وحذفه — the center reset and delete (`center-wipe`, from origin/main ecc47ae9; worktree `~/ecms-wt/s-wipe`)
+
+Owner decisions of 2026-10-27 (the plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md`): a center OWNER
+can wipe the center's data and start fresh (warnings, the typed slug, a one-time code; owner only); a platform admin can
+**reset** or **delete** a center, even with invoices, to free the shared database server. One asynchronous engine
+(`apps/api/src/platform/wipe/`), three entry points. Ports 3480 / 4480, fake mediafish 4481; throw-away DBs only
+(`ecms_platform_t_*`, `ecms_platform_m0020_*`, `ecms_platform_wipe_e2e`, `ecms_t_wipe*` / `ecms_t_cwh*` / `ecms_t_wf*` /
+`ecms_t_wg*` / `ecms_t_b1*`), all dropped. Runbook: docs/OPS.md §18; privacy: docs/PRIVACY.md R10, R46; the status
+lifecycle: docs/SAAS-DESIGN.md §4.7.
+
+### Shared (`@ecms/shared`)
+- **`center-wipe.ts`** (new): `TENANT_WIPE_KINDS` (reset | delete), `TENANT_WIPE_STATES` (queued | running | done |
+  failed), `TENANT_WIPE_STEPS` and `TENANT_WIPE_PLAN` (reset: collect, dump, detach, drop, storage, rebuild, finish;
+  delete: collect, dump, billing, detach, drop, storage, cleanup, finish), `TENANT_WIPE_POINT_OF_NO_RETURN` = `detach`,
+  `TENANT_WIPE_STEP_LABELS`, `WIPE_DUMP_KEEP_DAYS` 7, `WIPE_STUCK_MINUTES` 30, `WIPE_OFFSITE_DELETE_CAP` 1000; the DTOs
+  `CenterWipeCounts`, `TenantWipeDto` (`resumable`), `TenantWipePreview`, `TenantWipeRequest` {slug, reason 2–500},
+  `CenterResetInfo`, `CenterResetCode*`, `CenterResetConfirm*`; `CENTER_RESET_LIMITS` (3 an hour per center and number,
+  60 s between two, 10 per address, 10 minutes, 5 tries); `CENTER_RESET_ERRORS`, `TENANT_WIPE_ERRORS`; the gate's
+  `TENANT_RESETTING_MESSAGE` / `TENANT_RESET_FAILED_MESSAGE`; `CENTER_RESET_STARTED_MESSAGE` / `CENTER_RESET_DONE_MESSAGE`.
+- `tenants.status` gains `resetting` (`ProvisionStatus`, TENANT_STATUS «جارٍ إعادة التهيئة»); `OTP_PURPOSES` +
+  `center_reset`; the platform permission **`tenant:wipe`** (granted to no role: the owner's `*` only); the platform
+  setting **`centerReset`** `{owner: boolean}` (default off; no migration); `API.centerReset.{info,code,confirm}`,
+  `API.platform.tenantWipe{Preview,,s,Resume}`; `TID.centerReset.*`, `TID.admin.{dangerZone,wipe*,archivedBanner,
+  centerReset*}`; `PlatformHealthDto.wipes`; the tenant registry's filters `not_archived` (default) and `archived`
+  «المحذوفة».
+
+### Database: platform `0020_tenant_wipes.sql` (+ schema `tenantWipes` + snapshot + journal)
+Expand-only; otp_challenges (ACCESS EXCLUSIVE) and tenants (SHARE ROW EXCLUSIVE) taken TOGETHER with NOWAIT and retried
+(a half-held set would have blocked the codes' readers while waiting for tenants — the spec caught it); idempotent.
+`otp_challenges_purpose_chk` + `center_reset`; `tenant_wipes` (id, tenant_id → tenants NO ACTION, kind, actor
+`owner|admin:<id>`, reason 2–500, prev_status, state, step, steps, collected {seqFloors, tokenVersionFloor, ownerUserId,
+videoPrefixes, missingDb}, counts, dump_file (`^ecms_…[.]w<id>[.]<stamp>Z[.]dump$`), dump_bytes, dump_expires_at,
+dump_deleted_at, recheck_at, error, timestamps); `tenant_wipes_live_uq` (one queued / running job per center), the
+tenant and dump-expiry indexes; REVOKE from ecms_site_ro (also scripts/dev/site-ro-grants.sql).
+
+### API
+- **The drop guard** (`wipe/db-guard.ts`): `assertTenantDbName` (db_name = tenantDbName(slug), under TENANT_DB_PREFIX
+  which starts with `ecms_`, never PLATFORM_DB, `^ecms_[a-z0-9_]+$`) before any SQL; `dropTenantDatabase` (the guard →
+  the pool ended → `DROP DATABASE IF EXISTS … WITH (FORCE)` outside a transaction; 42501 retried).
+  `ProvisioningService.fail()` drops through it. Provisioning (no behaviour change): `createDatabase` exported,
+  `buildTenantDb(admin, t, owner, {floors, step})`, `seedTenant`'s owner `tokenVersion`, `PROVISION_LOCK` exported.
+- **The facts** (`wipe/wipe-facts.ts`): `readWipeFacts` (read-only on a short connection: the owner by ownerByMobile's
+  rules — the signed-in owner's own id, else the registered owner phone, else the oldest owner with both marks —, the
+  highest token_version, every `public` sequence's last_value, the `lrn/v/<hex>/` video prefixes, the counts),
+  `readWipeCounts`, `applySeqFloors` (`setval(greatest(floor, current))`: never lowers).
+- **The safety dump** (`wipe/safety-dump.ts`): the disk check (size + 1 GiB), `nice -n 10 pg_dump -Fc -Z6 --no-owner`
+  with the connection in PG* variables only (TLS as the API's), WIPE_PG_BIN_DIR, 30 minutes (the process group killed),
+  `pg_restore --list` must list a table, fsync / 0600 / rename into WIPE_DUMP_DIR (0700; production default
+  /var/lib/ecms/safety-dumps; config/env.ts refuses it under FILES_DIR or the private media root); `pruneSafetyDumps`
+  (hourly: expired dumps deleted and marked; temp files past the timeout and unknown dumps past the keep deleted; every
+  path a plain file of the two name shapes whose real path is inside the folder).
+- **The storage purge** (`wipe/storage-purge.ts`): public and private media `t<id>/`, learning `[up/]doc|src/t<id>/`,
+  the video prefixes, `IMPORT_DIR/<slug>/` — each deleted, then listed again and required empty
+  (`StoragePurgeError`). New `list` / `deletePrefix` (a folder prefix ending with `/`: `assertObjectPrefix`) on
+  LocalStore, SpacesStore and the learning stores (`assertLearnPrefix`: a center folder only).
+- **Forgetting a center** (`wipe/forget.ts` + `core/tenancy/tenant-wiped.ts`): the resolver (the center and its hosts),
+  the TLS «no», the user cache, the limits, the WhatsApp routes and listeners, the badges, the LMS catalog, the
+  notification streams (`bye suspended`), the activity sweep; `onTenantWiped` hooks in the learning embeds, the video
+  worker's records and opened keys (`OpenedKeys.forgetDb`), the push and WhatsApp wake-ups, the site refresher, today's
+  sessions.
+- **The engine** (`wipe/wipe.service.ts`): `request` (tenants FOR UPDATE; owner reset from `active`, console reset from
+  `active` / `suspended`, delete from `active` / `suspended` / `failed`; 409 `wipe_in_progress` / `tenant_bad_state`;
+  the typed slug compared in the transaction, 422 `wipe_confirm_mismatch`; a delete's billing preflight; the job row,
+  status `resetting` and the audit row — the console's `consoleAudit`, the owner's a platform_audit row with the user id
+  and no ip — in ONE transaction → 202); the runner (one drain loop per process, `pg_try_advisory_lock(727003, id)`, the
+  steps saved as they go, each safe to re-run; the provisioning lock 727002 around the drop and around the rebuild);
+  `resume`; `list`; `recheckStorage`. The steps as in the plan; a failure before `detach` puts the status back (and
+  clears the parked owner), from `detach` on the center stays `resetting` with migration_error `reset_failed`, a
+  critical `tenant_wipe_failed` alert, and «استكمال»; a failure of `finish` alone (the center is rebuilt / archived)
+  leaves it open and is resumable (a warning).
+- **Billing on delete** (`wipe/wipe-billing.ts`): the preflight reads the live invoice / order (`invoicePaymentPending`,
+  `orderPaymentPending`: the issuers' own rules, now exported and used by their `void`); the step voids every live kind
+  (`voidLive`, reason `admin`, the deleting admin as the actor; a payment started meanwhile fails the step before the
+  point of no return) then `SubscriptionsService.endForDeletion` (ended — free and founding too —, timers, pending
+  period, next price and cancellation cleared, a `state_changed` event reason `center_deleted`, the access following);
+  the watch raises / closes `center_delete_billing_pending` while a cancel op is unfinished. CommerceModule exports
+  SubscriptionBilling.
+- **The upkeep** (`wipe/wipe.jobs.ts`, job `wipe-upkeep`): the boot resume (20 s after start), hourly: prune, re-check,
+  the billing watch.
+- **Console** (`wipe/wipe.controller.ts`, `wipe/wipe-preview.ts`): `GET :id/wipe-preview`, `GET :id/wipes` (`tenant`
+  read), `POST :id/reset|delete` (`tenant:wipe`, 202), `POST :id/wipes/:wipeId/resume` (`tenant:wipe`).
+- **Owner** (`commerce/center-reset/**`, center hosts, the owner only — `is_owner` and ownerByMobile of their own
+  number —, behind `centerReset.owner`): `GET /api/center-reset`, `POST code` (X-ECMS + same origin; the slug; the code
+  to the mobile of the owner's own user row), `POST confirm` (the newest code, single use; then the engine → 202).
+  OtpService's owner step is generalized by purpose (`isOwnerCodePurpose`, `ownerCodeLimits`, `ownerResetSendDecision`'s
+  limits, `otpTtlSec`).
+- **Status readers**: the gate (`resetting` → 503 `tenant_resetting`, with migration_error → `tenant_reset_failed`),
+  tls-ask (a resetting center keeps its certificate), /admin/health (`resetting` in the provisioning queue; `wipes`: the
+  live and failed-resumable jobs, `stuck` past 30 minutes, the kept dumps; `center_reset` codes shown on a day they were
+  sent), `deploy/ecms-backup.sh` (skips `resetting`). Already right: the migrator, find-center, wa-routes, reminders,
+  the billing jobs, site/db.ts (they read `active` / `suspended` only).
+- New ops alert kinds: `tenant_wipe_failed`, `offsite_delete_cap`, `center_delete_billing_pending` (subject `t:<id>`).
+  New env keys (optional): `WIPE_DUMP_DIR`, `WIPE_PG_BIN_DIR` (deploy/api.env.example).
+
+### Web
+- Console (`features/admin/centers`): «منطقة الخطر» (`tenant:wipe`) with «إعادة تهيئة» / «حذف المركز»; the dialog (a
+  question title, the preview's warnings — counts, website, WhatsApp, for a delete the billing facts and a blocking
+  line for a live reference —, the reason, the slug typed in the ConfirmService style); the job panel (every 2 s:
+  steps, files, «نسخة الأمان متاحة حتى …», the error, «استكمال»); an archived center's banner (date, reason), its
+  actions hidden and its subscription / invoices read-only (the panel reloads once archived); /admin/health's wipes; the
+  settings card «إعادة تهيئة بيانات المركز لمالكي المراكز» (`centerReset.owner`) in «دورة اشتراك المركز».
+- Owner: the settings section `reset` (EXTRA_SETTINGS_SECTIONS, shown when GET info answers 200; a link straight to
+  `/settings/center/reset` waits for that answer — `ExtraSettingsSection.pending`), its three-step dialog (the counts and
+  two required checkboxes; the slug; forgot-password's OtpInput, countdown and error mapping); after the 202 the tab
+  signs out locally and waits on `/reset-progress` (polls /api/boot) → `/login?centerReset=1`; the boot errors
+  `tenant_resetting` (retried every 5 s) and `tenant_reset_failed` (every minute); a 503 with either signs any other
+  staff tab out (api.interceptor).
+
+### Decisions / deviations from the plan
+- **The point of no return is `detach`, not `drop`**: `detach` already deletes the WhatsApp route (its sealed secret)
+  and takes the website down, so putting the center back after a later failure would leave it without them. A failure
+  at `collect`, `dump` or `billing` restores the status; from `detach` on the center stays `resetting` until «استكمال».
+- **The provisioning lock 727002** is held around the drop and around the rebuild, not across the storage purge between
+  them: a long purge (thousands of bucket deletes) would otherwise hold every signup's provisioning. Nothing provisions
+  this center's database name meanwhile (provisioning only runs centers in `provisioning`).
+- **A failure of `finish` alone** (the center is rebuilt or archived already) leaves the center open; the job is
+  resumable and the alert is a warning.
+- **The delete preflight reads** the live invoice / order with the issuers' own rules (exported predicates) instead of
+  a rolled-back dry run of `voidLive`: a void's after-commit hooks would run after the request's commit even for a
+  rolled-back savepoint.
+- **A delete of a `failed` center whose database is gone**: `collect` records `missingDb`, `dump` and `drop` are skipped;
+  the files, billing and cleanup run as for any delete. A reset needs the database (`database_missing`).
+- **The owner's reset info has no live-job field**: once a job runs, the gate answers 503 for every center call.
+- **The owner's sign-in after a reset is `/login?centerReset=1`** (`?reset=1` is the password reset's line).
+- **The owner's section is an EXTRA_SETTINGS_SECTIONS entry** (shown when GET info answers 200) rather than a fixed
+  `{perm: 'owner'}` section: the platform setting decides it, not a permission. The console's switch sits in «دورة
+  اشتراك المركز».
+- **`WIPE_PG_BIN_DIR`** (not in the plan): the pg_dump / pg_restore of the server's major version when PATH has another.
+- **The help article for owners is not written here**: the CMS seed's pattern for a feature that ships off is a gated
+  article (a deck file under docs/design/copy/help, screenshots, a new SeedGate that cms-sync opens when
+  `centerReset.owner` is on). Left for the content pass once the owner turns the setting on.
+- **The gate run leaves out** the specs wired to the shared dev databases (`ecms_platform` / `ecms_t_a4` …:
+  auth/subscription-access-http, auth/access-jobs, whatsapp/auto-hooks, core/migration-0003): this work package touches
+  no database it did not create.
+
+### Gates (code HEAD d6734a05; this docs commit changes no code)
+- `npm run build:shared`; `tsc -p apps/api/tsconfig.json` (specs included), `apps/api/tsconfig.site.json`,
+  `e2e/tsconfig.json`, `ngc -p apps/web/tsconfig.app.json` — clean. Production `ng build`: no warning, initial 1.02 MB /
+  248.27 kB transfer (sales: 1.02 MB / 247.89 kB).
+- vitest (`--maxWorkers=4`; platform, platform-admin, commerce, auth, site, storage, core, center-site, learning,
+  whatsapp, push, billing-saas, cms, cms-seed, mobile, packages/shared/test, scripts/test, apps/web/src; the four specs
+  wired to shared dev databases left out, above; git's safe.directory per process): **512 files passed, 1 skipped; 5,454
+  tests passed, 113 skipped, 0 failed** (585 s). New specs: `platform/migration-0020.int` (6), `platform/wipe/db-guard`
+  (4) and `db-guard.int` (3), `safety-dump.int` (5: a fake pg_dump — its arguments and PG* env, a low disk, a failed
+  verify / pg_dump / timeout; the prune inside the folder only), `storage-purge` (5: `t5/` vs `t50/` vs `p/` on disk and in
+  the fake buckets), `wipe-facts.int` (3), `tenant-wiped` (4), `wipe-reset.int` (8: the reset end to end with the real
+  pg_dump; a failure at every step and «استكمال»), `wipe-delete.int` (12: an open invoice and an order get their cancel
+  ops, a live reference 409 and nothing changes, mediafish down → the alert until the ops finish, a failure at every
+  step), `center-wipe-http.int` (4: the console's routes and permissions; the owner's, a staff member's access tokens,
+  the refresh cookie and a portal token all 401 after a reset; the owner's OTP flow; a console delete), `otp-policy` (+2),
+  `core/host` gate (+2), `core/env` (+1), web `wipe-view` and `center-reset` specs (33 tests) and `api.interceptor` (+).
+  The first full run's 7 failures were this branch's own (fixed in d6734a05) and one environment item
+  (`desktop-manifest`: git's dubious-ownership check without safe.directory — passes with it, as on origin/main).
+- e2e on e2e/helpers/billing-stack.sh (API 3480, ng serve 4480, fake mediafish 4481, `ecms_platform_wipe_e2e`):
+  **center-reset 2 / 2, admin-center-wipe 2 / 2, owner-password-reset 2 / 2, admin-console 6 / 6** (its two door-only
+  tests skipped on this stack); 0 unexpected console errors.

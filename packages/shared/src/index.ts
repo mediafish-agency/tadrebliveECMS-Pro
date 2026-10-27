@@ -7,6 +7,7 @@ export * from './perms.js';
 export * from './import.js';
 export * from './api.js';
 export * from './owner-reset.js';
+export * from './center-wipe.js';
 export * from './receipt.js';
 export * from './marks.js';
 export * from './pos.js';

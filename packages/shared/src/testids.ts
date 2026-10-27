@@ -18,6 +18,14 @@ export const TID = {
     /** the error line of either step; the success line on the login page after a reset */
     error: 'forgot-error', done: 'login-reset-done', back: 'forgot-back',
   },
+  /** «إعادة تهيئة بيانات المركز» of a center owner (the settings section, its dialog, /reset-progress; center-wipe.ts) */
+  centerReset: {
+    section: 'center-reset-section', open: 'center-reset-open', dialog: 'center-reset-dialog', count: (key: string) => `center-reset-count-${key}`,
+    /** step 1: the two required checkboxes; step 2: the typed slug; step 3: the code */
+    ackExport: 'center-reset-ack-export', ackFinal: 'center-reset-ack-final', next: 'center-reset-next', slug: 'center-reset-slug',
+    sendCode: 'center-reset-send-code', code: 'center-reset-code', resend: 'center-reset-resend', confirm: 'center-reset-confirm',
+    error: 'center-reset-error', progress: 'center-reset-progress', done: 'login-center-reset-done',
+  },
   shell: {
     sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,
     /** an accordion section of the side menu (its toggle button), by MenuSection key */
@@ -454,6 +462,12 @@ export const TID = {
     salesAlert: 'admin-sales-alert', salesAlertSave: 'admin-sales-alert-save', salesAlertEnabled: 'admin-sales-alert-enabled',
     salesAlertPhone: 'admin-sales-alert-phone', activityPanel: 'admin-activity-panel', activityRow: (key: string) => `admin-activity-${key}`,
     activation: 'admin-activation',
+    /* «منطقة الخطر» of a center (center-wipe.ts): the card, its actions, the dialog, the job panel, the archived banner */
+    dangerZone: 'admin-danger-zone', wipeAction: (kind: string) => `admin-wipe-${kind}`, wipeReason: 'admin-wipe-reason',
+    wipeSlug: 'admin-wipe-slug', wipeConfirm: 'admin-wipe-confirm', wipeJob: 'admin-wipe-job', wipeStep: (step: string) => `admin-wipe-step-${step}`,
+    wipeResume: 'admin-wipe-resume', wipeDump: 'admin-wipe-dump', archivedBanner: 'admin-archived-banner',
+    /* «إعادة تهيئة بيانات المركز» in the platform settings (`centerReset.owner`) */
+    centerResetSetting: 'admin-center-reset-setting', centerResetOwner: 'admin-center-reset-owner', centerResetSave: 'admin-center-reset-save',
   },
   /** the CMS editor (W2): outline, preview, inspector, top bar, media library */
   cms: {

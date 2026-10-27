@@ -18,6 +18,11 @@ export interface OwnerSeed {
    * Absent = the column default `ar` (console centers, signups from before 0004).
    */
   lang?: Lang;
+  /**
+   * The owner's users.token_version (center-wipe.ts: a reset rebuilds the owner above the old database's highest one, so no
+   * access token of the old center verifies). Absent = the column default 0 (a new center).
+   */
+  tokenVersion?: number;
 }
 
 export interface SeedInput {
@@ -35,7 +40,10 @@ export async function seedTenant(db: TenantDb, input: SeedInput): Promise<{ seed
     const [ownerRole] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.key, 'owner')).limit(1);
 
     const login = e164ToLocal(input.owner.phone);
-    await tx.insert(users).values({ name: input.owner.name, login, phone: input.owner.phone, passwordHash: input.owner.passwordHash, isOwner: true }).onConflictDoNothing();
+    await tx.insert(users).values({
+      name: input.owner.name, login, phone: input.owner.phone, passwordHash: input.owner.passwordHash, isOwner: true,
+      ...(input.owner.tokenVersion ? { tokenVersion: input.owner.tokenVersion } : {}),
+    }).onConflictDoNothing();
     const [owner] = await tx.select({ id: users.id }).from(users).where(eq(users.login, login)).limit(1);
     if (!owner || !ownerRole) throw new Error('seed: owner user/role missing');
     await tx.insert(userRoles).values({ userId: owner.id, roleId: ownerRole.id }).onConflictDoNothing();

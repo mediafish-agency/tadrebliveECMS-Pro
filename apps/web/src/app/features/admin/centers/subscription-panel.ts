@@ -125,7 +125,7 @@ interface SubscriptionRecord {
               </div>
             }
 
-            <ecms-center-invoices [tenantId]="tenantId()" [centerName]="centerName()" (issued)="load()" />
+            <ecms-center-invoices [tenantId]="tenantId()" [centerName]="centerName()" [readOnly]="archived()" (issued)="load()" />
 
             @if (!readOnly()) {
               <h3 class="tl-title" id="subscription-timeline-title">{{ 'platform.subscription.timeline' | transloco }}</h3>
@@ -223,6 +223,8 @@ interface SubscriptionRecord {
 export class SubscriptionPanel {
   readonly tenantId = input.required<number>();
   readonly centerName = input('');
+  /** a deleted center (center-wipe.ts): its subscription and invoices are read, never changed (no override, no issue) */
+  readonly archived = input(false);
 
   protected readonly TID = ADMIN_TID;
   protected readonly stateOptions = SUBSCRIPTION_STATE_OPTIONS;
@@ -248,7 +250,7 @@ export class SubscriptionPanel {
   protected readonly events = computed(() => this.detail()?.events ?? []);
   protected readonly actions = computed(() => {
     const s = this.sub();
-    return s ? overrideActions(s, (p) => this.access.can(p)) : [];
+    return s && !this.archived() ? overrideActions(s, (p) => this.access.can(p)) : [];
   });
   protected readonly countdown = computed(() => {
     const s = this.sub();
@@ -276,6 +278,8 @@ export class SubscriptionPanel {
   constructor() {
     effect(() => {
       const id = this.tenantId();
+      // a delete ends the subscription (center-wipe.ts): read again once the center is archived
+      this.archived();
       untracked(() => void this.load(id));
     });
   }

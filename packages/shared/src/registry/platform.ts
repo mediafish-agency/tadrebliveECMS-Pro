@@ -10,6 +10,8 @@ export const TENANT_STATUS = [
   opt('suspended', 'موقوف', 'Suspended', 'warn'),
   opt('failed', 'فشل', 'Failed', 'bad'),
   opt('archived', 'مؤرشف', 'Archived', 'muted'),
+  // a wipe job runs (center-wipe.ts): the center's hosts answer 503 until it ends
+  opt('resetting', 'جارٍ إعادة التهيئة', 'Resetting', 'info'),
 ];
 
 /* «اشتراك المركز» (commerce.ts) */
@@ -133,6 +135,7 @@ export const tenantModel: ModelDef = {
   label: { one: { ar: 'مركز', en: 'Center' }, many: { ar: 'المراكز', en: 'Centers' } },
   rec: 'nameAr', order: 'id desc', exportable: true,
   crud: { create: false, delete: false },
+  defaultFilters: ['not_archived'],
   fields: {
     slug: { type: 'char', label: { ar: 'المعرّف', en: 'Slug' }, readonly: true, search: true, sort: true, list: true, exp: true },
     nameAr: { type: 'char', label: { ar: 'اسم المركز', en: 'Name (AR)' }, required: true, search: true, sort: true, list: true, exp: true },
@@ -163,6 +166,9 @@ export const tenantModel: ModelDef = {
     { key: 'active', group: 'status', label: { ar: 'نشط', en: 'Active' }, domain: ['status', '=', 'active'] },
     { key: 'suspended', group: 'status', label: { ar: 'موقوف', en: 'Suspended' }, domain: ['status', '=', 'suspended'] },
     { key: 'failed', group: 'status', label: { ar: 'فشل', en: 'Failed' }, domain: ['status', '=', 'failed'] },
+    // «حذف المركز» (center-wipe.ts) archives the center: the list hides the deleted ones by default; «المحذوفة» shows them
+    { key: 'not_archived', group: 'archive', label: { ar: 'غير المحذوفة', en: 'Not deleted' }, domain: ['status', '!=', 'archived'] },
+    { key: 'archived', group: 'archive', label: { ar: 'المحذوفة', en: 'Deleted' }, domain: ['status', '=', 'archived'] },
     { key: 'trialing', group: 'subscription', label: { ar: 'فترة تجريبية', en: 'Trial' }, domain: ['subscriptionState', '=', 'trialing'] },
     { key: 'past_due', group: 'subscription', label: { ar: 'متأخر في السداد', en: 'Past due' }, domain: ['subscriptionState', '=', 'past_due'] },
     { key: 'activated', group: 'activation', label: TENANT_ACTIVATION_LABELS.activated, domain: ['activation', '=', 'activated'] },

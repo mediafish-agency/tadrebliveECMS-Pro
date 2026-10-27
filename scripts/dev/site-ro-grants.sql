@@ -49,4 +49,8 @@ BEGIN
 	IF to_regclass('public.tenant_activity') IS NOT NULL THEN
 		REVOKE ALL ON "tenant_activity" FROM ecms_site_ro;
 	END IF;
+	-- center reset / delete (platform migration 0020): nothing of the wipe jobs
+	IF to_regclass('public.tenant_wipes') IS NOT NULL THEN
+		REVOKE ALL ON "tenant_wipes" FROM ecms_site_ro;
+	END IF;
 END $$;

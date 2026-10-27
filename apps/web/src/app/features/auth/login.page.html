@@ -67,6 +67,11 @@
                 <tui-icon icon="@tui.circle-check" /><span>{{ 'auth.resetDone' | transloco }}</span>
               </div>
             }
+            @if (centerResetDone() && !error()) {
+              <div class="notice ok" role="status" [attr.data-testid]="TID.centerReset.done">
+                <tui-icon icon="@tui.circle-check" /><span>{{ 'auth.centerResetDone' | transloco }}</span>
+              </div>
+            }
             @if (error(); as msg) {
               <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
                 <tui-icon icon="@tui.circle-alert" /><span>{{ msg }}</span>

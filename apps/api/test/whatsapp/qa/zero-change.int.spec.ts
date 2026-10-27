@@ -205,6 +205,9 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // «ECMS Pro» (Phase 8, P8-A3): the portal's app routes — notifications and push preferences (@PortalApi: a STAFF token
   // is 401 at the portal's gate; production has no route, 404)
   { why: '«ECMS Pro»: GET /api/portal/notifications and /api/portal/push/prefs (a staff token: 401)', test: (d) => /GET \/api\/portal\/(notifications|push\/prefs)$/.test(d.key) },
+  // «إعادة تهيئة بيانات المركز» (center-wipe.ts): the owner's info route — new, production has none (404); with the platform
+  // setting `centerReset.owner` off every user gets 403 (owner_only, or center_reset_off for the owner)
+  { why: '«إعادة تهيئة بيانات المركز»: GET /api/center-reset (new route; production 404)', test: (d) => d.key.endsWith('GET /api/center-reset') },
   // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
   // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
   {

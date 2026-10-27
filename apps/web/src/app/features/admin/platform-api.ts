@@ -3,7 +3,10 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantActivityDto, type TenantDomainInfo } from '@ecms/shared';
+import {
+  API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantActivityDto, type TenantDomainInfo, type TenantWipeDto,
+  type TenantWipeKind, type TenantWipePreview, type TenantWipeRequest,
+} from '@ecms/shared';
 
 export const PLATFORM_SCOPE = provideTranslocoScope('platform');
 
@@ -70,6 +73,22 @@ export class PlatformApi {
   /** the center's «النشاط» card (sales.ts; tenant:read) */
   activity(tenantId: number): Observable<TenantActivityDto> {
     return this.http.get<TenantActivityDto>(API.platform.tenantActivity(tenantId));
+  }
+  /** «منطقة الخطر» (center-wipe.ts; tenant:read): the counts, billing facts, the live job and the archive facts */
+  wipePreview(tenantId: number): Observable<TenantWipePreview> {
+    return this.http.get<TenantWipePreview>(API.platform.tenantWipePreview(tenantId));
+  }
+  /** the center's wipe jobs, newest first (tenant:read) */
+  wipes(tenantId: number): Observable<TenantWipeDto[]> {
+    return this.http.get<TenantWipeDto[]>(API.platform.tenantWipes(tenantId));
+  }
+  /** «إعادة تهيئة» / «حذف المركز» (tenant:wipe): 202 with the queued job */
+  wipe(tenantId: number, kind: TenantWipeKind, body: TenantWipeRequest): Observable<TenantWipeDto> {
+    return this.http.post<TenantWipeDto>(API.platform.tenantWipe(tenantId, kind), body);
+  }
+  /** «استكمال» of a job that failed after the drop (tenant:wipe) */
+  resumeWipe(tenantId: number, wipeId: number): Observable<TenantWipeDto> {
+    return this.http.post<TenantWipeDto>(API.platform.tenantWipeResume(tenantId, wipeId), {});
   }
 }
 

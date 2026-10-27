@@ -633,8 +633,10 @@ export interface FindCenterVerifyResponse {
  * (OTP_LIMITS.perPhonePer15Min / perPhonePerDay), per address in a group of its own (perIpPerHourAppFind) and per device
  * (perDevicePerHourAppFind, counted on `otp_challenges.device_hash`: P8-A2). Delivered only when the phone matches a
  * center (the owner's, or the directory's when on); the same answer and timing for every phone.
+ * `center_reset` (center-wipe.ts, «إعادة تهيئة بيانات المركز»; platform migration 0020 widens the CHECK): the signed-in
+ * owner's code to their OWN mobile before a reset — no daily budget, CENTER_RESET_LIMITS per center, number and address.
  */
-export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center'] as const;
+export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center', 'center_reset'] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
 export const OTP_CHANNELS = ['sms', 'whatsapp'] as const;

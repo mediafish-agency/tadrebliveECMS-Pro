@@ -4,8 +4,11 @@
  *   migrations tenant drizzle migrations
  *   seed       roles, owner, settings, grades, plans, sequences (one transaction)
  *   domain     primary '<slug>.<TENANT_BASE_DOMAIN>' (verified) → status active
- * On failure: DROP DATABASE … WITH (FORCE), status 'failed' + error; POST …/retry runs it again.
+ * On failure: DROP DATABASE … WITH (FORCE) through the drop guard (wipe/db-guard.ts: only this center's own database),
+ * status 'failed' + error; POST …/retry runs it again.
  * Owner credentials wait in tenants.settings.pendingOwner (hash only) until the seed commits.
+ * buildTenantDb() is the four steps on their own: the wipe engine's `rebuild` (center-wipe.ts) creates a reset center's
+ * database with them, its sequences above the old database's (applySeqFloors) and the owner kept.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import type { ProvisionStatus, ProvisionStep } from '@ecms/shared';
@@ -22,9 +25,12 @@ import type { pg } from '../db/pg.js';
 import { platformAuditLog } from './audit.js';
 import { forgetTlsDenial } from './tls-ask.controller.js';
 import { seedTenant, type OwnerSeed } from './tenant-seed.js';
+import { dropTenantDatabase } from './wipe/db-guard.js';
+import { applySeqFloors } from './wipe/wipe-facts.js';
 
 export const PROVISION_STEPS: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'domain'];
-const PROVISION_LOCK = 727002;
+/** The advisory lock serializing provisioning — and a wipe's drop and rebuild (platform/wipe) — on the platform database. */
+export const PROVISION_LOCK = 727002;
 
 type Steps = ProvisionStatus['steps'];
 type StepState = Steps[number]['state'];
@@ -33,6 +39,43 @@ export const initialSteps = (): Steps => PROVISION_STEPS.map((step) => ({ step, 
 
 export interface TenantSettings extends Record<string, unknown> {
   pendingOwner?: OwnerSeed;
+}
+
+/** CREATE DATABASE (when missing; over `admin`, a connection to the platform database) + REVOKE ALL FROM PUBLIC. */
+export async function createDatabase(admin: pg.Client, dbName: string): Promise<void> {
+  const ident = admin.escapeIdentifier(dbName);
+  const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
+  if (!exists.rowCount) {
+    await admin.query(`CREATE DATABASE ${ident} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8'`);
+  }
+  await admin.query(`REVOKE ALL ON DATABASE ${ident} FROM PUBLIC`);
+}
+
+/** Runs one step of buildTenantDb (provisioning records each in tenants.provision_steps). */
+export type BuildStepRunner = <T>(step: ProvisionStep, fn: () => Promise<T>) => Promise<T>;
+
+/**
+ * A center's database from nothing, each step safe to re-run: `database` (createDatabase) → `migrations` (the tenant
+ * migrations) → `seed` (the sequences raised to `floors` first, when given; then seedTenant: roles, the owner, settings,
+ * grades, plans, sequences — one transaction, skipped when it already ran) → `domain` (the primary subdomain, verified;
+ * kept when it exists). Resolves with the schema version.
+ */
+export async function buildTenantDb(
+  admin: pg.Client, t: Pick<TenantRecord, 'id' | 'slug' | 'dbName' | 'nameAr' | 'nameEn'>, owner: OwnerSeed,
+  o: { floors?: Record<string, number>; step?: BuildStepRunner } = {},
+): Promise<number> {
+  const step: BuildStepRunner = o.step ?? ((_s, fn) => fn());
+  await step('database', () => createDatabase(admin, t.dbName));
+  const version = await step('migrations', () => migrateDb(t.dbName, 'tenant'));
+  await step('seed', async () => {
+    const db = tenantPools().get(t.dbName).db;
+    if (o.floors) await applySeqFloors(db, o.floors);
+    return seedTenant(db, { nameAr: t.nameAr, nameEn: t.nameEn, owner });
+  });
+  const domain = primaryDomainFor(t.slug, env().TENANT_BASE_DOMAIN);
+  await step('domain', () => platformDb().insert(tenantDomains)
+    .values({ tenantId: t.id, domain, kind: 'subdomain', isPrimary: true, verifiedAt: new Date() }).onConflictDoNothing());
+  return version;
 }
 
 @Injectable()
@@ -68,11 +111,7 @@ export class ProvisioningService {
     let current: ProvisionStep = 'database';
     try {
       if (!owner) throw new Error('owner credentials are missing; recreate the center');
-      await this.step(t.id, steps, (current = 'database'), () => this.createDatabase(admin, t.dbName));
-      const version = await this.step(t.id, steps, (current = 'migrations'), () => migrateDb(t.dbName, 'tenant'));
-      await this.step(t.id, steps, (current = 'seed'), () => seedTenant(tenantPools().get(t.dbName).db, { nameAr: t.nameAr, nameEn: t.nameEn, owner }));
-      await this.step(t.id, steps, (current = 'domain'), () => platformDb().insert(tenantDomains)
-        .values({ tenantId: t.id, domain, kind: 'subdomain', isPrimary: true, verifiedAt: new Date() }).onConflictDoNothing());
+      const version = await buildTenantDb(admin, t, owner, { step: (s, fn) => this.step(t.id, steps, (current = s), fn) });
       const { pendingOwner: _done, ...settings } = t.settings as TenantSettings;
       const [done] = await platformDb().update(tenants).set({
         status: 'active', schemaVersion: version, migratedAt: new Date(), migrationError: null, settings, provisionSteps: steps, updatedAt: new Date(),
@@ -86,15 +125,6 @@ export class ProvisioningService {
       await this.fail(admin, t, steps, current, e);
       throw e;
     }
-  }
-
-  private async createDatabase(admin: pg.Client, dbName: string): Promise<void> {
-    const ident = admin.escapeIdentifier(dbName);
-    const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
-    if (!exists.rowCount) {
-      await admin.query(`CREATE DATABASE ${ident} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8'`);
-    }
-    await admin.query(`REVOKE ALL ON DATABASE ${ident} FROM PUBLIC`);
   }
 
   private async step<T>(tenantId: number, steps: Steps, step: ProvisionStep, fn: () => Promise<T>): Promise<T> {
@@ -113,8 +143,7 @@ export class ProvisioningService {
   private async fail(admin: pg.Client, t: TenantRecord, steps: Steps, step: ProvisionStep, e: unknown): Promise<void> {
     const error = errorText(e);
     this.logger.error({ msg: 'provisioning step failed', slug: t.slug, step, err: error });
-    await tenantPools().evictNow(t.dbName);
-    await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(t.dbName)} WITH (FORCE)`)
+    await dropTenantDatabase(admin, t)
       .catch((dropErr: unknown) => this.logger.error({ msg: 'drop after failed provisioning failed', slug: t.slug, err: errorText(dropErr) }));
     const failed = steps.map((s) => (s.step === step ? { ...s, state: 'failed' as const } : s));
     await platformDb().update(tenants).set({ status: 'failed', migrationError: error, provisionSteps: failed, updatedAt: new Date() }).where(eq(tenants.id, t.id));

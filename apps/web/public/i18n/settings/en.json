@@ -76,7 +76,8 @@
       "lms": "LMS",
       "portal": "Student & guardian portal",
       "whatsapp-business": "WhatsApp Business",
-      "app": "Mobile app"
+      "app": "Mobile app",
+      "reset": "Reset data"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -92,7 +93,8 @@
       "lms": "Automatic subscriptions to LMS courses",
       "portal": "Guardians and students follow attendance and marks",
       "whatsapp-business": "Connect the center’s number, direct sending and chats",
-      "app": "The ECMS Pro app and a printable poster"
+      "app": "The ECMS Pro app and a printable poster",
+      "reset": "Start afresh with empty data"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",
@@ -285,6 +287,57 @@
       "posterStep2": "Get the ECMS Pro app and open it.",
       "posterStep3": "Sign in with the mobile number the center has for you.",
       "posterAddress": "Or add the center by typing its address:"
+    },
+    "reset": {
+      "title": "Reset the center's data",
+      "hint": "Start afresh with empty data",
+      "lead": "A reset deletes all the center's data for good, and the center starts afresh as if it were created today. Use it when the current data is a trial, or when you want a fresh start.",
+      "goesTitle": "Deleted for good",
+      "goes": {
+        "students": "Students and their guardians' details",
+        "groups": "Groups and sessions",
+        "staff": "Users (besides the owner) and their roles",
+        "attendance": "Attendance",
+        "fees": "Payments, dues and receipts",
+        "marks": "Marks and exams",
+        "learning": "Learning content and videos",
+        "website": "The website's pages and images",
+        "whatsapp": "WhatsApp chats and the WhatsApp Business connection"
+      },
+      "staysTitle": "What stays",
+      "stays": "The center, its link and domains, the center's subscription and invoices, and your sign-in with the same mobile number and password.",
+      "export": "Export what you need first: use “Export” on each list, such as the",
+      "exportLink": "students list",
+      "open": "Reset the center's data",
+      "unavailable": "Resetting the center's data is not available right now.",
+      "counts": {
+        "students": "Students: {{n}}",
+        "groups": "Groups: {{n}}",
+        "staff": "Users besides the owner: {{n}}",
+        "payments": "Payments: {{n}}",
+        "lessons": "Lessons: {{n}}",
+        "videos": "Videos: {{n}}"
+      },
+      "dialog": {
+        "title": "Reset the center's data?",
+        "warnLead": "All of the following will be deleted for good and cannot be recovered:",
+        "site": "The center's website is published; it will be taken down and its pages and images deleted.",
+        "whatsapp": "A WhatsApp Business number is connected; it will be disconnected and its chats deleted.",
+        "ackExport": "I have exported the data I need",
+        "ackFinal": "I understand the deletion is final",
+        "next": "Next",
+        "slugLead": "To confirm, type the center's slug exactly.",
+        "codeTo": "The verification code will go to the mobile number registered to your account:",
+        "send": "Send code",
+        "codeSent": "A verification code was sent to:",
+        "code": "Verification code",
+        "codeHint": "Enter the 6-digit code you received by text message or on WhatsApp.",
+        "resendIn": "Resend the code in {{time}}",
+        "resend": "Resend the code",
+        "last": "After “Reset”, the system stops for a few minutes; then sign in with the same password.",
+        "attemptsLeft": "Tries left: {{n}}",
+        "confirm": "Reset"
+      }
     }
   },
   "devices": {

@@ -2265,3 +2265,131 @@ queued for a day (queueNotification's rule for a template mediafish said it lack
 - Rollback: the previous release ignores `tenant_activity`; the table stays (expand-only).
 - **The media buyer's funnel** (`scripts/campaign/media-buyer/funnel.mjs`) reads `tenant_activity`: install the new script
   on the server only after this release's migration ran (the lead does it after the deploy).
+
+## 18. «إعادة تهيئة المركز وحذفه»: resetting and deleting a center
+
+Owner decision 2026-10-27 (docs/CONTRACTS.md «إعادة تهيئة المركز وحذفه», @ecms/shared center-wipe.ts). One wipe engine
+in the API (`platform/wipe/`), three entry points:
+- the console's center page «منطقة الخطر» (`tenant:wipe`: the owner role only): **«إعادة تهيئة»** (a fresh start: the
+  center, its address and domains, its subscription and invoices and the owner's sign-in stay; everything else goes) and
+  **«حذف المركز»** (the center is archived: only the billing records, the subscription and its events, the audit trail
+  and a minimal `tenants` row stay). The slug typed and a reason (audited); no TOTP step;
+- the owner's own **«إعادة تهيئة بيانات المركز»** in the center's settings (the slug typed and a one-time code to the
+  owner's mobile), behind the platform setting `centerReset.owner` — **off** until the owner turns it on (§18.7).
+Before anything is deleted the job takes a **verified safety dump** of the center's database, kept **7 days**
+(docs/PRIVACY.md R46). While a job runs the center is `resetting` (its hosts answer 503); /admin/health «إعادة تهيئة
+المراكز وحذفها» lists the jobs and the kept dumps.
+
+### 18.1 Setup (once, before the first wipe)
+
+1. **The dump folder** (the API unit's `ReadWritePaths=/var/lib/ecms` already allows it):
+   `install -d -m700 -o ecms -g ecms /var/lib/ecms/safety-dumps`. `WIPE_DUMP_DIR` in `/etc/ecms/api.env` only to put it
+   elsewhere (never under `FILES_DIR` or the private media root: the API refuses to start).
+2. **pg_dump's version**: `pg_dump --version` on the VPS must be the database server's major version or newer
+   (`psql … -Atc 'show server_version'`). An older client refuses to dump (the job fails at `dump`, nothing deleted).
+   Another installed version: `WIPE_PG_BIN_DIR=/usr/lib/postgresql/<major>/bin` in api.env (then restart the API).
+3. **The disk**: the job refuses to dump unless the folder's disk has the database's size + 1 GiB free (`df -h
+   /var/lib/ecms`; a center's size: `select pg_size_pretty(pg_database_size('ecms_t_<slug>'))`).
+4. **The backup script**: install this release's `deploy/ecms-backup.sh` (§6.1): it skips a center being reset.
+
+### 18.2 A reset or a delete from the console
+
+Open the center (`/admin/centers/<id>`) → «منطقة الخطر» → «إعادة تهيئة» or «حذف المركز»: the dialog shows what the
+center holds (students, groups, staff, payments, lessons, videos; a published website; a WhatsApp connection) and, for a
+delete, the billing facts. Type the reason and the slug → the job panel follows the steps (every 2 s).
+- **A delete with a live payment reference** (Pay at Fawry, not expired) is refused (409 «لدى المركز رقم مرجعي…»): cancel
+  the reference first («إلغاء الرقم المرجعي» on the invoice / order) or wait for it to expire. The open invoice / order is
+  voided and the subscription ended (`center_deleted`); mediafish's cancellations are queued and retried —
+  `center_delete_billing_pending` stays open while one is unfinished (the hourly upkeep closes it).
+- **Refunds are manual**: a paid but unused period is not refunded automatically.
+- Steps: `collect` → `dump` → (delete) `billing` → `detach` (queued learning jobs, the WhatsApp route, the published
+  site, the app directory, the activity row) → `drop` → `storage` (`t<id>/` of the media, the WhatsApp files, the learning
+  files, the video prefixes, the import folder — each listed again and required empty) → (reset) `rebuild` (a new
+  database: the owner kept, every id above the old ones) / (delete) `cleanup` (domains, the site state, learning jobs and
+  usage, the center's open alerts; the row archived and scrubbed) → `finish`.
+- Every old session ends with the database; old access tokens name nobody (the new ids start above the old ones).
+
+### 18.3 Restoring a safety dump
+
+The dumps are `/var/lib/ecms/safety-dumps/ecms_t_<slug>.w<job>.<UTC stamp>.dump` (0600, user `ecms`); the job panel and
+`tenant_wipes.dump_file` name it, `dump_expires_at` says until when. Restore only into a **new** database — never over a
+live center:
+
+```bash
+# as ecms on the VPS, the API's own connection (api.env), TLS as §6
+set -a; . /etc/ecms/api.env; set +a
+export PGHOST=$DB_HOST PGPORT=$DB_PORT PGUSER=$DB_USER PGPASSWORD=$DB_PASSWORD PGSSLMODE=verify-ca PGSSLROOTCERT=/etc/ecms/db-ca.pem
+psql -d ecms_platform -c "CREATE DATABASE ecms_restore_<slug> TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8'"
+psql -d ecms_platform -c "REVOKE ALL ON DATABASE ecms_restore_<slug> FROM PUBLIC"
+pg_restore --no-owner --exit-on-error -d ecms_restore_<slug> /var/lib/ecms/safety-dumps/<file>.dump
+psql -d ecms_restore_<slug> -Atc "select count(*) from students"   # look, export what is needed
+psql -d ecms_platform -c "DROP DATABASE ecms_restore_<slug> WITH (FORCE)"   # when done
+```
+(`CREATE DATABASE` goes through `ecms_platform`: the role may only connect to `ecms_*` databases.) The **restore drill**
+is exactly this on the throw-away center of §18.8.
+
+**Undoing a reset** (the owner's decision, the same day — the files are NOT in the dump):
+1. Suspend the center in the console («إيقاف»: users get 423).
+2. Restore the dump into `ecms_restore_<slug>` (above).
+3. `psql -d ecms_platform -c "ALTER DATABASE ecms_t_<slug> RENAME TO ecms_discard_<slug>"` then `"ALTER DATABASE
+   ecms_restore_<slug> RENAME TO ecms_t_<slug>"` — a rename needs no connection on it: if one is held, restart the API
+   (`systemctl restart ecms-api`, never the database server) and run the two lines at once.
+4. The files: the purge deleted the center's `t<id>/` media, WhatsApp files and learning files; they are in last night's
+   off-site mirror (`files/changed/<date>`, `media/changed/<date>`, `learning/changed/<date>`: 30 nights, §6) — copy back
+   the center's paths with rclone. Videos in the learning bucket are not mirrored: re-upload them.
+5. The console «ترحيل» on the center (applies any newer migration), then «تفعيل». The WhatsApp connection and the
+   published website were detached: the owner connects WhatsApp again and publishes the site again.
+6. Later: `DROP DATABASE ecms_discard_<slug> WITH (FORCE)` (through `ecms_platform`).
+A **delete is not undone** (its subscription ended, its domains are gone): the dump is for reading and exporting only.
+
+### 18.4 A job that failed
+
+- **Before `detach`** (`collect`, `dump`, `billing`): nothing was deleted; the center is back in its status, the job
+  `failed` (its error on the panel). Fix the cause (disk, pg_dump's version, a payment that started) and start again.
+- **From `detach` on**: the center stays `resetting` and answers 503 «تتعذّر إعادة تهيئة بيانات المركز الآن…»
+  (`tenant_reset_failed`); a **critical** ops alert `tenant_wipe_failed` (subject `t:<id>`) names the step. Fix the cause
+  (`journalctl -u ecms-api | grep 'wipe step failed'`), then the job panel's **«استكمال»**: the same job goes on from the
+  failed step (every step is safe to re-run). The alert closes with the resume.
+- An API restart in the middle of a job: the job goes on by itself 20 s after the API starts (the boot resume).
+- /admin/health flags a job running for more than 30 minutes.
+
+### 18.5 After a wipe
+
+- **The off-site mirror's cap**: a purge of more than `OFFSITE_MAX_DELETE` files (1000) raises `offsite_delete_cap`; the
+  next night's mirror stops at the cap (§6, exit 1). Run it once with a higher cap: `OFFSITE_MAX_DELETE=<n>` in
+  `/etc/ecms/backup.env` (the unit's environment file), `systemctl start ecms-backup`, then remove the line.
+- **The CDN**: public media are cached up to a year at the CDN (immutable, content-addressed); a deleted file may still be
+  served from a CDN edge until it expires — purge `files/t<id>/*` in DigitalOcean's CDN settings if it matters.
+- **Late uploads**: the hourly upkeep lists the center's prefixes again 3 hours after the purge (presigned upload URLs
+  outlive the drop) and deletes what arrived.
+- **The dumps** are deleted 7 days later by the hourly upkeep (`wipe-upkeep` in /admin/health).
+- **The nightly backups** still hold the center for up to 12 months (R16): never restore them selectively to revive it.
+
+### 18.6 Releasing a deleted center's slug
+
+An archived center keeps its slug (and `db_name`) so its invoices keep their name and nobody takes its address. To free
+the slug (the owner's decision only), rename the archived row out of the way — one statement, through `ecms_platform`:
+`update tenants set slug = 'zz-deleted-' || id, db_name = 'ecms_t_zz_deleted_' || id, updated_at = now() where id =
+<id> and status = 'archived'`. The invoices keep the center's name (`name_ar`).
+
+### 18.7 Rollback, and the owner's switch
+
+- **Never roll the release back while a job is live** (/admin/health «إعادة تهيئة المراكز وحذفها» empty, no center
+  `resetting`): the previous release does not know `resetting` (its gate answers 404 for it) and has no runner to finish
+  the job. Platform migration 0020 is expand-only: the previous release runs on it.
+- **The owner's own reset** stays off until the console path is proven (§18.8). Then «إعدادات المنصة» › «دورة اشتراك
+  المركز» › «إعادة تهيئة بيانات المركز لمالكي المراكز» → on, «حفظ». Every center's owner then sees «إعادة تهيئة
+  البيانات» in the center's settings; staff never do.
+
+### 18.8 The first run in production (with the owner's OK)
+
+On a **new throw-away center** `wipetest-<date>` only (never alnour-center, the showcase or a real center):
+1. Add data (a student, a group, a payment), a file (the logo) and publish its website.
+2. Console «إعادة تهيئة» → the job to `done`; the owner signs in with the same password to an empty center; the logo's
+   `t<id>/` is gone from the media store; the dump is in the folder.
+3. Turn `centerReset.owner` on for the check, run the owner's reset with a real code to the test mobile, then off again
+   (or leave it on: §18.7).
+4. The restore drill (§18.3) into `ecms_restore_wipetest_<date>`, then drop it.
+5. Console «حذف المركز» → archived: `select 1 from pg_database where datname = 'ecms_t_wipetest_<date>'` is empty, the
+   center's `t<id>/` listing is empty, its billing rows are there, the centers list shows it under «المحذوفة».
+6. Watch /admin/health (`wipe-upkeep`, the jobs, the dumps), the ops alerts, and the next night's backup log.
