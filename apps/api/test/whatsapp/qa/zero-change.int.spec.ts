@@ -206,7 +206,7 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // is 401 at the portal's gate; production has no route, 404)
   { why: '«ECMS Pro»: GET /api/portal/notifications and /api/portal/push/prefs (a staff token: 401)', test: (d) => /GET \/api\/portal\/(notifications|push\/prefs)$/.test(d.key) },
   // «إعادة تهيئة بيانات المركز» (center-wipe.ts): the owner's info route — new, production has none (404); with the platform
-  // setting `centerReset.owner` off every user gets 403 (owner_only, or center_reset_off for the owner)
+  // setting `centerReset.owner` off a non-owner gets 403 owner_only and the owner 200 {enabled: false}
   { why: '«إعادة تهيئة بيانات المركز»: GET /api/center-reset (new route; production 404)', test: (d) => d.key.endsWith('GET /api/center-reset') },
   // «الصورة الشخصية» (people.ts, tenant migration 0021): the user's own profile and an admin's «الملف الشخصي» — new routes,
   // production has none (404); a user without a photo adds only null keys: SessionUser.avatar, the user record's
