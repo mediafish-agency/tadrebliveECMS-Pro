@@ -3,6 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { CHAT_TID, type ChatMessageDto } from '@ecms/shared';
 import { CHAT_PIPES } from './chat-format';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { ChatMedia } from './chat-media';
 import { TICK_ICON, bubbleParts, mapLink, type ReactionChip } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
@@ -23,7 +24,7 @@ export interface ChatQuote {
  */
 @Component({
   selector: 'ecms-chat-bubble',
-  imports: [TranslocoPipe, TuiButton, TuiIcon, ChatMedia, ...CHAT_PIPES],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, ChatMedia, UserAvatar, ...CHAT_PIPES],
   providers: [CHAT_SCOPE],
   host: { '[class.out]': "m().direction === 'out'", '[class.first]': 'first()', '[class.bare]': "m().kind === 'sticker'" },
   template: `
@@ -60,7 +61,7 @@ export interface ChatQuote {
       @if (parts.text; as text) { <p class="text" dir="auto">{{ text }}</p> }
       <div class="meta">
         @if (msg.direction === 'out') {
-          @if (msg.sentBy) { <bdi class="who">{{ msg.sentBy.name }}</bdi> }
+          @if (msg.sentBy; as by) { <span class="who"><ecms-user-avatar size="xs" [name]="by.name" [src]="by.avatar" /><bdi>{{ by.name }}</bdi></span> }
           @else if (parts.source; as s) { <span class="who">{{ ('chat.msg.source.' + s) | transloco }}</span> }
         }
         <time class="time" [attr.datetime]="msg.at">{{ msg.at | chatTime }}</time>

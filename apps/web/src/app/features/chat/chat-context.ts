@@ -9,6 +9,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { CHAT_ASSIGNEES_PATH } from '@ecms/client/chat/chat-api';
 import { CHAT_PIPES, chatFormat } from './chat-format';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 import { avatarName, contactName, contextActions, initials, type ChatAction } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
@@ -22,7 +23,7 @@ import { ChatStore } from './chat.store';
  */
 @Component({
   selector: 'ecms-chat-context',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiChevron, CopyButton, ...CHAT_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiChevron, CopyButton, UserAvatar, ...CHAT_PIPES],
   providers: [CHAT_SCOPE],
   templateUrl: './chat-context.html',
   styleUrl: './chat-context.scss',

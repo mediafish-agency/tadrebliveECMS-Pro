@@ -59,7 +59,9 @@
         <div class="fact">
           <dt>{{ 'chat.context.assignee' | transloco }}</dt>
           <dd>
-            @if (c.assignedTo; as a) { <bdi>{{ a.name }}</bdi>@if (isMe(a)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> } }
+            @if (c.assignedTo; as a) {
+              <ecms-user-avatar size="xs" class="person" [name]="a.name" [src]="a.avatar" /><bdi>{{ a.name }}</bdi>@if (isMe(a)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> }
+            }
             @else { {{ 'chat.context.unassigned' | transloco }} }
           </dd>
         </div>
@@ -85,7 +87,7 @@
             <tui-data-list [attr.aria-label]="'chat.context.assignTo' | transloco">
               @for (u of store.assigneeOptions(); track u.id) {
                 <button tuiOption type="button" [class.on]="u.id === c.assignedTo?.id" (click)="assign(u.id)" [attr.data-testid]="TID2.assignee(u.id)">
-                  <bdi>{{ u.name }}</bdi>@if (isMe(u)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> }
+                  <ecms-user-avatar size="xs" class="person" [name]="u.name" [src]="u.avatar" /><bdi>{{ u.name }}</bdi>@if (isMe(u)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> }
                   @if (u.id === c.assignedTo?.id) { <tui-icon icon="@tui.check" class="opt-check" /> }
                 </button>
               }

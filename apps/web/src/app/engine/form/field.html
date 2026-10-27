@@ -17,6 +17,9 @@
                 }
               </ul>
             } @else { <span class="muted">—</span> }
+          } @else if (f.widget === 'avatar') {
+            <!-- «الصورة الشخصية» (users.avatarPath): read-only here, changed from «إعداداتي» / «الملف الشخصي» -->
+            <ecms-user-avatar size="l" [name]="$any(store.record())?.['name']" [src]="$any(displayValue())" />
           } @else if (f.widget === 'icon') {
             @if (displayValue()) {
               <span class="icon-value"><tui-icon [icon]="'@tui.' + displayValue()" /><bdi dir="ltr">{{ displayValue() }}</bdi></span>

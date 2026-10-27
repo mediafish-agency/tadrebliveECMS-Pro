@@ -12,6 +12,7 @@ import { learnStarted, minutesOf } from './learn-model';
 import { LearnPin } from './learn-pin';
 import { LearnState } from './learn-state';
 import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 
 /**
  * OWNER: L-W3. /portal/learn/s/:id «مقرراتي» (docs/PHASE9-LMS-PLAN.md §9.2): «تابع من حيث توقفت» (the last lesson), the
@@ -20,7 +21,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
  */
 @Component({
   selector: 'ecms-learn-courses',
-  imports: [RouterLink, TranslocoDirective, TuiButton, TuiDialog, TuiIcon, TuiProgress, TuiSkeleton, LearnBack, LearnPin, LearnProblemView, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoDirective, TuiButton, TuiDialog, TuiIcon, TuiProgress, TuiSkeleton, LearnBack, LearnPin, LearnProblemView, UserAvatar, ...I18N_PIPES],
   template: `
     <section class="page enter" *transloco="let t" [attr.data-testid]="TID.courses.page">
       @if (back(); as b) { <ecms-learn-back [link]="b.link" [label]="t(b.label)" /> }
@@ -65,7 +66,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
                       @if (c.coverUrl) { <img class="cover" [src]="c.coverUrl" alt="" loading="lazy" /> }
                       <span class="course-main">
                         <span class="course-title">{{ c.title | l }}</span>
-                        @if (c.teacherName) { <span class="muted small">{{ c.teacherName | l }}</span> }
+                        @if (c.teacherName) { <span class="muted small teacher"><ecms-user-avatar size="xs" [name]="c.teacherName | l" [src]="c.teacherAvatar" />{{ c.teacherName | l }}</span> }
                         <span class="muted small">
                           {{ t('portal.learn.lessons', { n: (c.lessons | num) }) }}
                           @if (minutes(c.durationSec); as m) { · {{ t('portal.learn.minutes', { n: (m | num) }) }} }
@@ -114,7 +115,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
                     <span class="lock-ico" aria-hidden="true"><tui-icon icon="@tui.lock" /></span>
                     <span class="course-main">
                       <span class="course-title">{{ c.title | l }}</span>
-                      @if (c.teacherName) { <span class="muted small">{{ c.teacherName | l }}</span> }
+                      @if (c.teacherName) { <span class="muted small teacher"><ecms-user-avatar size="xs" [name]="c.teacherName | l" [src]="c.teacherAvatar" />{{ c.teacherName | l }}</span> }
                       <span class="muted small">{{ t('portal.learn.lockedHint') }}</span>
                     </span>
                   </li>
@@ -147,6 +148,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
     a.course:focus-visible, .resume:focus-visible, .row:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .cover { flex: none; inline-size: 72px; block-size: 72px; object-fit: cover; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); }
     .course-main { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
+    .teacher { display: inline-flex; align-items: center; gap: 6px; }
     .course-title { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
     .ring { position: relative; flex: none; display: grid; place-items: center; }
     .pct { position: absolute; font-size: 11px; font-weight: 600; }

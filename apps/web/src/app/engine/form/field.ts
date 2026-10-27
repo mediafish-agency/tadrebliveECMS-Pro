@@ -30,6 +30,7 @@ import { planFeatureRows } from './json-widget-validators';
 import { PlanFeaturesInput } from './plan-features-input';
 import { ScheduleEditor } from './schedule-editor';
 import { LabelFor } from './label-for';
+import { UserAvatar } from '../../shared/ui/user-avatar';
 
 type Widget =
   | 'char' | 'textarea' | 'number' | 'money' | 'bool' | 'date' | 'time' | 'selection' | 'm2o' | 'tags'
@@ -49,7 +50,7 @@ const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits
     ReactiveFormsModule, TranslocoPipe, LabelPipe,
     TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiNumberFormat, TuiTextfield,
     TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiSelect, TuiSwitch, TuiTextarea,
-    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor, BilingualInput, PlanFeaturesInput, IconInput,
+    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor, BilingualInput, PlanFeaturesInput, IconInput, UserAvatar,
   ],
   // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
   providers: [provideTranslocoScope('engine')],

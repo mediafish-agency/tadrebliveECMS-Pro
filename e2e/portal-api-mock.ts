@@ -104,7 +104,7 @@ export function demoStudents(origin: string): PortalStudentFixture[] {
     child: { id: 101, code: 'S-1042', name: l('أحمد محمد عبد الله'), grade: l('الثالث الثانوي'), via: 'guardian' },
     overview: {
       attendanceRate: 91.6, attended: 22, marked: 24,
-      nextSession: { date: day(1), startTime: '16:00', endTime: '18:00', group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), lessonNo: 25, room: l('القاعة 2') },
+      nextSession: { date: day(1), startTime: '16:00', endTime: '18:00', group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), teacherAvatar: null, lessonNo: 25, room: l('القاعة 2') },
     },
     attendance: attendance(l('رياضيات الثالث الثانوي (أ)'), l('الرياضيات')),
     marks: {
@@ -144,14 +144,14 @@ export function demoStudents(origin: string): PortalStudentFixture[] {
     },
     schedule: {
       groups: [
-        { group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), startDate: day(-60),
+        { group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), teacherAvatar: null, startDate: day(-60),
           slots: [{ day: 6, start: '16:00', end: '18:00', room: l('القاعة 2') }, { day: 2, start: '16:00', end: '18:00', room: l('القاعة 2') }] },
-        { group: l('فيزياء الثالث الثانوي'), subject: l('الفيزياء'), teacher: l('أ. منى عبد الله'), startDate: day(-40),
+        { group: l('فيزياء الثالث الثانوي'), subject: l('الفيزياء'), teacher: l('أ. منى عبد الله'), teacherAvatar: null, startDate: day(-40),
           slots: [{ day: 1, start: '18:30', end: '20:00', room: null }] },
       ],
       upcoming: [
-        { date: day(1), startTime: '16:00', endTime: '18:00', group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), lessonNo: 25, room: l('القاعة 2') },
-        { date: day(3), startTime: '18:30', endTime: '20:00', group: l('فيزياء الثالث الثانوي'), subject: l('الفيزياء'), teacher: l('أ. منى عبد الله'), lessonNo: 9, room: null },
+        { date: day(1), startTime: '16:00', endTime: '18:00', group: l('رياضيات الثالث الثانوي (أ)'), subject: l('الرياضيات'), teacher: l('أ. أحمد سمير'), teacherAvatar: null, lessonNo: 25, room: l('القاعة 2') },
+        { date: day(3), startTime: '18:30', endTime: '20:00', group: l('فيزياء الثالث الثانوي'), subject: l('الفيزياء'), teacher: l('أ. منى عبد الله'), teacherAvatar: null, lessonNo: 9, room: null },
       ],
     },
     lms: {

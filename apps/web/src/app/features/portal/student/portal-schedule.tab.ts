@@ -9,6 +9,7 @@ import { PortalApi } from '@ecms/client/portal/portal-api';
 import { PortalProblem } from '../ui/portal-problem';
 import { SectionLoad } from './section-load';
 import { SECTION_STYLES } from './section-styles';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 
 /**
  * OWNER: W6 (Phase 4). «المواعيد»: the student's groups with their weekly appointments (the day, «4:00 م – 6:00 م», the
@@ -16,7 +17,7 @@ import { SECTION_STYLES } from './section-styles';
  */
 @Component({
   selector: 'ecms-portal-schedule-tab',
-  imports: [TranslocoDirective, TuiIcon, TuiSkeleton, PortalProblem, ...I18N_PIPES],
+  imports: [TranslocoDirective, TuiIcon, TuiSkeleton, PortalProblem, UserAvatar, ...I18N_PIPES],
   template: `
     <div class="panel" *transloco="let t" [attr.data-testid]="TID.portal.section('schedule')">
       @switch (load.state()) {
@@ -34,7 +35,7 @@ import { SECTION_STYLES } from './section-styles';
                   <h3>{{ g.group }}</h3>
                   <p class="row-sub">
                     @if (g.subject) { <span>{{ g.subject }}</span> }
-                    @if (g.teacher) { <span>{{ g.teacher }}</span> }
+                    @if (g.teacher) { <span class="person"><ecms-user-avatar size="xs" [name]="g.teacher" [src]="g.teacherAvatar" />{{ g.teacher }}</span> }
                   </p>
                   @if (g.slots.length) {
                     <ul class="slots" role="list">
@@ -85,6 +86,7 @@ import { SECTION_STYLES } from './section-styles';
     .group { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
     .group h3 { margin: 0; font: var(--ecms-font-heading); }
     .group .row-sub { margin: 0; }
+    .person { display: inline-flex; align-items: center; gap: 6px; }
     .slots { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .slots li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); }
     .day { font-weight: 600; min-inline-size: 4.5em; }

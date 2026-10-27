@@ -16,6 +16,7 @@ import { isolate } from '@ecms/client/notifications/notification-text';
 import { CheckChips, type CheckChipOption } from '../../../core/ui/check-chips';
 import { ROLE_FIELDS, roleLabel, type RoleRow } from './roles.model';
 import { SettingsSection } from './settings-section';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 
 const buildForm = (fb: NonNullableFormBuilder) =>
   fb.group({
@@ -34,7 +35,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
   selector: 'ecms-announcements-section',
   imports: [
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChip, TuiError, TuiIcon, TuiInput, TuiLabel, TuiProgress, TuiSegmented,
-    TuiSkeleton, TuiTextarea, TuiTextfield, AppDatePipe, NumPipe, CheckChips, SettingsSection,
+    TuiSkeleton, TuiTextarea, TuiTextfield, AppDatePipe, NumPipe, CheckChips, SettingsSection, UserAvatar,
   ],
   template: `
     <ecms-settings-section icon="megaphone" [title]="'settings.center.sections.announcements' | transloco"
@@ -101,7 +102,9 @@ const buildForm = (fb: NonNullableFormBuilder) =>
             <p class="hist-body"><bdi>{{ a.body }}</bdi></p>
             <div class="hist-meta">
               <span tuiChip size="xs" appearance="neutral" class="aud"><tui-icon [icon]="audienceIcon(a)" />{{ audienceLabel(a) }}</span>
-              @if (a.actorName) { <span>{{ 'settings.center.announce.sender' | transloco: { name: isolate(a.actorName) } }}</span> }
+              @if (a.actorName) {
+                <span class="sender"><ecms-user-avatar size="xs" [name]="a.actorName" [src]="a.actorAvatar" />{{ 'settings.center.announce.sender' | transloco: { name: isolate(a.actorName) } }}</span>
+              }
               <span class="reads">
                 <span>{{ 'settings.center.announce.read' | transloco: { n: (a.read | num) } }}</span>
                 <span aria-hidden="true">/</span>
@@ -140,6 +143,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
     .when { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .hist-body { margin: 0; color: var(--ecms-text-2); white-space: pre-line; overflow-wrap: anywhere; }
     .hist-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+    .sender { display: inline-flex; align-items: center; gap: 6px; }
     .aud { gap: 4px; }
     .aud tui-icon { font-size: 14px; }
     .reads { display: inline-flex; gap: 4px; }

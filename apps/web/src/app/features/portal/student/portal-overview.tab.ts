@@ -4,6 +4,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TID, type PortalOverview } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { SECTION_STYLES } from './section-styles';
+import { UserAvatar } from '../../../shared/ui/user-avatar';
 
 /**
  * OWNER: W6 (Phase 4). «نظرة عامة»: the attendance rate of the results period (own groups; attended / marked) and the
@@ -12,7 +13,7 @@ import { SECTION_STYLES } from './section-styles';
  */
 @Component({
   selector: 'ecms-portal-overview-tab',
-  imports: [TranslocoDirective, TuiIcon, ...I18N_PIPES],
+  imports: [TranslocoDirective, TuiIcon, UserAvatar, ...I18N_PIPES],
   template: `
     <div class="panel" *transloco="let t" [attr.data-testid]="TID.portal.section('overview')">
       <dl class="kpis">
@@ -49,7 +50,10 @@ import { SECTION_STYLES } from './section-styles';
           <dl class="facts">
             <div><dt>{{ t('portal.fields.group') }}</dt><dd>{{ n.group }}</dd></div>
             @if (n.subject) { <div><dt>{{ t('portal.fields.subject') }}</dt><dd>{{ n.subject }}</dd></div> }
-            @if (n.teacher) { <div><dt>{{ t('portal.fields.teacher') }}</dt><dd>{{ n.teacher }}</dd></div> }
+            @if (n.teacher) {
+              <!-- the teacher's photo only with their consent (teacherAvatar), else the initials -->
+              <div><dt>{{ t('portal.fields.teacher') }}</dt><dd class="person"><ecms-user-avatar size="s" [name]="n.teacher" [src]="n.teacherAvatar" />{{ n.teacher }}</dd></div>
+            }
             @if (n.room) { <div><dt>{{ t('portal.fields.room') }}</dt><dd>{{ n.room }}</dd></div> }
             @if (n.lessonNo !== null) { <div><dt>{{ t('portal.fields.lesson') }}</dt><dd class="num">{{ n.lessonNo | num }}</dd></div> }
             <div><dt>{{ t('portal.fields.date') }}</dt><dd>{{ n.date | appDate }}</dd></div>
@@ -76,6 +80,7 @@ import { SECTION_STYLES } from './section-styles';
     .facts div { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
     .facts dt { font: var(--ecms-font-caption); }
     .facts dd { font-weight: 500; overflow-wrap: anywhere; }
+    .facts dd.person { display: flex; align-items: center; gap: 8px; }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
