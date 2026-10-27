@@ -110,8 +110,10 @@ export interface WipeRequest {
 export interface WipeBillingSide {
   /** Throws 409 center_payment_pending when a live payment reference would refuse the void; changes nothing. */
   preflight(tx: PlatformConn, tenantId: number): Promise<void>;
-  /** Void the live offer and end the subscription (one transaction); the facts for the job's counts. */
+  /** Void the live offer and end the subscription (one transaction); the facts for the log. */
   run(tenantId: number, actor: WipeActor): Promise<Record<string, unknown>>;
+  /** After the delete: the alert `center_delete_billing_pending` raised while a cancellation is unfinished; how many are. */
+  check(tenantId: number, slug: string): Promise<number>;
 }
 
 export const initialWipeSteps = (kind: TenantWipeKind): WipeRow['steps'] => TENANT_WIPE_PLAN[kind].map((step) => ({ step, state: 'pending' as TenantWipeStepState, at: null }));
@@ -487,6 +489,8 @@ export class WipeService implements OnModuleDestroy {
     await platformAuditLog(job.kind === 'reset' ? 'tenant.reset_done' : 'tenant.deleted', t.id, {
       wipeId: job.id, slug: t.slug, actor: job.actor, ...(job.reason ? { reason: job.reason } : {}), counts: job.counts, dump: job.dumpFile,
     });
+    // a delete's cancellations go to mediafish after the commit: watched until none is left (WipeJobs, hourly)
+    if (job.kind === 'delete' && this.billing) await this.billing.check(t.id, t.slug).catch((e: unknown) => this.log.warn({ msg: 'billing check failed', err: errorText(e) }));
     const files = job.counts.files ?? 0;
     if (files > WIPE_OFFSITE_DELETE_CAP) {
       // the nightly off-site mirror stops above OFFSITE_MAX_DELETE: the operator runs it once with a higher cap (OPS §18)

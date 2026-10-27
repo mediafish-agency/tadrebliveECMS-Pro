@@ -128,6 +128,8 @@ export const runSlug = (tag: string): string => `b1${tag}${Date.now().toString(3
 export interface HarnessOptions {
   /** called on the configured app before it listens (cart payments' PCI spec: a spy after the body parsers) */
   beforeListen?: (app: NestExpressApplication) => void;
+  /** more modules (center-wipe's delete spec: TenantWipeModule) */
+  imports?: unknown[];
 }
 
 export async function startBillingHarness(opts: HarnessOptions = {}) {
@@ -139,7 +141,7 @@ export async function startBillingHarness(opts: HarnessOptions = {}) {
   let port = 0;
   const boot = async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, PlatformConsoleModule, SaasBillingModule],
+      imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, PlatformConsoleModule, SaasBillingModule, ...((opts.imports ?? []) as never[])],
     }).overrideProvider(SUBSCRIPTION_PAYMENT_SINK).useValue(sink).compile();
     sink.delegate = moduleRef.get(LifecyclePaymentSink, { strict: false });
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true, logger: ['error'] }));

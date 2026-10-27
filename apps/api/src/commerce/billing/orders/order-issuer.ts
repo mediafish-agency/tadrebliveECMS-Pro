@@ -79,6 +79,16 @@ export function cairoEndOfDayIso(date: string): string {
 /** The backstop Odoo expires an order at: the end of the Cairo day `due + 90 days` (SAAS_ORDER_LIMITS.orderExpiryDays). */
 export const orderExpiresAt = (dueDate: string): string => cairoEndOfDayIso(addDays(dueDate, SAAS_ORDER_LIMITS.orderExpiryDays));
 
+/**
+ * The order's attempt may still bring money: starting (in flight), the money in but not booked yet (O2), or a reference
+ * that may still be paid — a void is refused (`payment_pending`). Also the delete preflight's rule
+ * (platform/wipe/wipe-billing.ts: 409 center_payment_pending).
+ */
+export function orderPaymentPending(o: Pick<OrderRow, 'attempt'>, now: number = Date.now()): boolean {
+  const a = o.attempt;
+  return !!a && (a.state === 'starting' || a.state === 'done' || ((a.state === 'pending' || a.state === 'draft') && !!a.reference && !!a.expires_at && Date.parse(a.expires_at) > now));
+}
+
 @Injectable()
 export class SaasOrderIssuerService implements SaasOrderIssuer {
   constructor(
@@ -250,11 +260,7 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
       await applyOrderVoided(tx, o, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
       return 'queued';
     }
-    const a = o.attempt;
-    // starting (in flight), the money in but not booked yet (O2), or a reference that may still be paid
-    if (a && (a.state === 'starting' || a.state === 'done' || ((a.state === 'pending' || a.state === 'draft') && a.reference && a.expires_at && Date.parse(a.expires_at) > Date.now()))) {
-      return 'payment_pending';
-    }
+    if (orderPaymentPending(o)) return 'payment_pending';
     if (o.state === 'draft') {
       // never sent to Odoo yet: nothing exists there, so the void is local (the create withdrawn before any attempt). An
       // attempt that got no answer always leaves `last_error`; a deferral before sending never does

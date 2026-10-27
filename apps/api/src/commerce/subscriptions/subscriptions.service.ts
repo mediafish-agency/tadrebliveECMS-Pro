@@ -977,6 +977,23 @@ export class SubscriptionsService {
     return true;
   }
 
+  /**
+   * «حذف المركز» (center-wipe.ts; platform/wipe/wipe-billing.ts, after the voids, in the same transaction): the subscription
+   * ENDS — free and founding ones too —, its timers, a paid pending period, the next price and a cancellation at the period
+   * end cleared, one `state_changed` event (reason `center_deleted`), the center's access following. The row and its events
+   * are kept (the invoices name them). null when the center has no subscription; nothing changes when it is ended already.
+   */
+  async endForDeletion(tx: PlatformConn, tenantId: number, actor: SubscriptionActor): Promise<{ from: SubscriptionState } | null> {
+    const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).for('update');
+    if (!s) return null;
+    if (s.state === 'ended') return { from: 'ended' };
+    await this.write(tx, s, {
+      state: 'ended', cancelAtPeriodEnd: false, nextPriceId: null, pendingPlanId: null, pendingFrom: null, payOfferedAt: null, ...CLEARED_TIMERS,
+    });
+    await writeEvent(tx, s, { kind: 'state_changed', from: s.state, to: 'ended', actor, reason: 'center_deleted', details: { billingMode: s.billingMode } });
+    return { from: s.state };
+  }
+
   /** Update a locked row (version + 1); a state change sets the tenant's access mode (a no-op when it is already right). */
   private async write(tx: PlatformConn, s: SubscriptionRow, patch: Patch): Promise<void> {
     await tx.update(saasSubscriptions).set({ ...patch, version: sql`${saasSubscriptions.version} + 1`, updatedAt: new Date() }).where(eq(saasSubscriptions.id, s.id));
