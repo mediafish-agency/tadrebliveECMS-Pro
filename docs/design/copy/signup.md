@@ -135,20 +135,24 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 
 The owner's home page, under the greeting (`dashboard.onboarding.*` in `public/i18n/dashboard/*.json`; @ecms/shared
 onboarding.ts). Each step is detected from the center's data; a step is a link whose second line is its action (a
-verbal noun, ARABIC-STYLE rule 2) or «تمت».
+verbal noun, ARABIC-STYLE rule 2) or «تمت». Beside every step left, «أرني كيف» starts its guided task tour
+(docs/TOURS.md «Task tours»). The title has no number, so it never goes out of date when a step is added.
 
 | Key | AR | EN |
 |---|---|---|
-| title | ابدأ مركزك في خمس خطوات | Get your center started in five steps |
+| title | ابدأ مركزك خطوة بخطوة | Set up your center step by step |
 | lead | يُحدَّث التقدم تلقائيًا كلما أكملت خطوة. | Your progress updates on its own as you complete each step. |
 | progress | {{done}} من {{total}} | {{done}} of {{total}} |
 | progressLabel (the bar's name) | الخطوات المكتملة | Steps completed |
 | 1 `logo` | أضف شعار مركزك | Add your center’s logo |
-| 2 `students` | استورد طلابك من ملف إكسل | Import your students from Excel |
+| 2 `teacher` | أضف أول مدرس | Add your first teacher |
 | 3 `group` | أنشئ مجموعة وولّد حصصها | Create a group and generate its sessions |
-| 4 `cards` | اطبع بطاقات الطلاب | Print the student cards |
-| 5 `attendance` | سجّل حضور أول حصة | Take your first session’s attendance |
-| action.logo / students / group / groupOpen / cards / attendance | رفع الشعار / استيراد الطلاب / إنشاء مجموعة / فتح المجموعة / طباعة البطاقات / تسجيل الحضور | Upload the logo / Import students / Create a group / Open the group / Print the cards / Take attendance |
+| 4 `students` | أضف طلابك أو استوردهم من إكسل | Add your students or import them from Excel |
+| 5 `cards` | اطبع بطاقات الطلاب | Print the student cards |
+| 6 `attendance` | سجّل حضور أول حصة | Take your first session’s attendance |
+| 7 `payment` | حصّل أول دفعة | Collect your first payment |
+| action.logo / teacher / group / groupOpen / students / cards / attendance / payment | رفع الشعار / إضافة مدرس / إنشاء مجموعة / فتح المجموعة / استيراد الطلاب / طباعة البطاقات / تسجيل الحضور / تحصيل دفعة | Upload the logo / Add a teacher / Create a group / Open the group / Import students / Print the cards / Take attendance / Collect a payment |
+| showMe (the button beside a step left; its screen-reader name `showMeLabel` adds the step) | أرني كيف · أرني كيف: {{step}} | Show me how · Show me how: {{step}} |
 | done | تمت | Done |
 | next (screen readers, before the current step's action) | الخطوة التالية | Next step |
 | dismiss | إخفاء القائمة | Hide this list |
