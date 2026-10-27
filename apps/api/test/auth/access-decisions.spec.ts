@@ -17,6 +17,8 @@ import { apiRoutes, routeKey, type ScannedRoute } from './routes-of.js';
 /** The untagged writes: 402 `subscription_read_only` in read_only, 402 `subscription_billing_only` in billing_only. */
 const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/announcements': 'sends an announcement to the staff',
+  'POST /api/center-reset/code': 'the owner\'s «إعادة تهيئة بيانات المركز»: its one-time code (center-wipe.ts)',
+  'POST /api/center-reset/confirm': 'the owner\'s «إعادة تهيئة بيانات المركز»: wipes the center (center-wipe.ts)',
   'POST /api/exams': 'creates an exam',
   'DELETE /api/exams/:id/publish': 'unpublishes results',
   'POST /api/exams/:id/publish': 'publishes results',

@@ -136,7 +136,8 @@ export const SYSTEM_NOTE_REASONS = ['plan_migrated', 'learning_grace', 'plan_cha
  */
 export const EVENT_REASONS: Readonly<Record<string, readonly string[]>> = {
   trial_started: ['created'],
-  state_changed: ['created', ...SUBSCRIPTION_EVENTS],
+  // `center_deleted`: «حذف المركز» ended the subscription (center-wipe.ts, SubscriptionsService.endForDeletion)
+  state_changed: ['created', ...SUBSCRIPTION_EVENTS, 'center_deleted'],
   shadow_transition: SUBSCRIPTION_EVENTS,
   invoice_issued: SAAS_INVOICE_KINDS,
   paid: SAAS_INVOICE_KINDS,

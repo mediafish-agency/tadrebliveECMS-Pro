@@ -18,7 +18,8 @@ describe('assertTenantDbName', () => {
 
   it('refuses the platform database, postgres and the templates', () => {
     refused({ slug: 'demo', dbName: 'ecms_platform' });
-    refused({ slug: 'platform', dbName: 'ecms_platform' }, { TENANT_DB_PREFIX: 'ecms_', PLATFORM_DB: 'ecms_platform' });
+    // a prefix that lets a slug make the platform database's own name
+    refused({ slug: 'main-db', dbName: 'ecms_main_db' }, { TENANT_DB_PREFIX: 'ecms_', PLATFORM_DB: 'ecms_main_db' });
     refused({ slug: 'demo', dbName: 'postgres' });
     refused({ slug: 'demo', dbName: 'template1' });
   });

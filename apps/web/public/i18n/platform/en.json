@@ -453,6 +453,7 @@
     },
     "reasons": {
       "created": "When the center was created",
+      "center_deleted": "The center was deleted and its subscription ended",
       "paid": "After a payment",
       "trial_end": "The trial ended unpaid",
       "period_end": "The period ended without a renewal",
@@ -1908,7 +1909,7 @@
     },
     "dumpUntil": "Safety copy available until {{at}}",
     "dumpDeleted": "The safety copy was deleted",
-    "failedAfterDrop": "The job stopped after the database was deleted; the center stays unavailable until it is resumed.",
+    "failedAfterDrop": "The job stopped after the data started being deleted; the center stays closed until it is resumed.",
     "failedRestored": "The job stopped before anything was deleted; the center is back in its previous status.",
     "resume": "Resume",
     "resumed": "The job was resumed",

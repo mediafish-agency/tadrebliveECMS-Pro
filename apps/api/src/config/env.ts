@@ -330,11 +330,9 @@ const EnvSchema = z.object({
   }
   // the safety dumps hold a whole center's database: never where Caddy serves files, nor in the private media root
   const dumps = resolve(wipeDumpDirOf(e));
-  for (const [root, what] of [[files, 'FILES_DIR (Caddy serves it)'], [priv, 'the private media root']] as const) {
-    if (dumps === root || dumps.startsWith(root + sep) || root.startsWith(dumps + sep)) {
-      ctx.addIssue({ code: 'custom', path: ['WIPE_DUMP_DIR'], message: `WIPE_DUMP_DIR must be outside ${what}` });
-    }
-  }
+  const clash = ([[files, 'FILES_DIR (Caddy serves it)'], [priv, 'the private media root']] as const)
+    .find(([root]) => dumps === root || dumps.startsWith(root + sep) || root.startsWith(dumps + sep));
+  if (clash) ctx.addIssue({ code: 'custom', path: ['WIPE_DUMP_DIR'], message: `WIPE_DUMP_DIR must be outside ${clash[1]}, and not around it` });
   // OTP codes, Odoo secrets and the site purge / preview keys are all derived from ECMS_SECRET_KEY (HKDF)
   const needsKey = e.OTP_DELIVERY !== 'off' ? 'OTP_DELIVERY' : e.ODOO_API_URL ? 'ODOO_API_URL' : e.SITE_DATABASE_URL ? 'SITE_DATABASE_URL' : null;
   if (needsKey && !e.ECMS_SECRET_KEY) {
