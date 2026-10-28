@@ -63,6 +63,8 @@ reception screen and the student and guardian portal, plus the guided setup «ا
 | `anchors` | `data-testid` values from the TID registries (`TID`, `CHAT_TID`, `WA_TID`, `LRN_TID`, `LEARN_TID`, `PEOPLE_TID`…). The first VISIBLE one is the target. The runner waits up to 1.5 s, then skips the step. None = a centered card |
 | `title` / `text` | i18n keys; default `<tourId>.<stepId>.title` / `.text`. `{model}` is replaced by the engine model (`list.intro.{model}`), with `fallbackText` when the model has no line |
 | `placement` | `auto` (default: the side with room), `top`, `bottom`, `start`, `end` (mirrored in RTL), `center` |
+| `orCenter` | when no anchor shows, a centered card instead of skipping the step (e.g. «بطاقة الطالب» on the POS before any scan) |
+| `at` | task steps: the step's page (a route pattern); a step whose `at` does not match the address is skipped at once (the owner took the other path), and «استكمال الجولة» goes back there |
 | `before` | `open-drawer`, `close-drawer`, `open-group:<section>` (side-menu accordion, opens the drawer on a phone), `close-overlays`, `click:<testid>` (e.g. open a tab) |
 | `advanceOn` | task steps only: `click` (inside the anchor), `route:<pattern>` (`:id` = digits, `*` = any segment), `visible:<testid>` |
 | `perms` | any of these permissions, through the menu's check `navCan` (a teacher-limited user never gets money, website, LMS or WhatsApp steps, whatever their roles say) |
@@ -124,8 +126,10 @@ always replays the current version.
 
 ## Task tours («أرني كيف»)
 
-One per `ONBOARDING_STEPS` key (`task-<key>`): logo, teacher, group, students, cards, attendance, payment. A task step
-waits for the user's own action (`advanceOn`); the dim layer lets clicks reach the target. Leaving the path pauses
+One per `ONBOARDING_STEPS` key (`task-<key>`): logo, teacher, group, students, cards, attendance, payment. The engine
+opens the task's first page (`TASK_START` in `core/tour/tour-engine.ts`) and the steps whose `at` does not match are
+skipped. A task step waits for the user's own action (`advanceOn`); the dim layer lets every click through and the card
+docks in a bottom corner, away from the form. Leaving the path pauses
 the tour and shows the «استكمال الجولة» chip (`TID.tour.resume`); Esc ends it. When the onboarding check passes, the
 checklist ticks the step and a notice names the next one.
 

@@ -1,11 +1,11 @@
 /**
- * «ابدأ مركزك في خمس خطوات» (OnboardingController + onboarding.service.ts) against a throw-away platform database
+ * «ابدأ مركزك خطوة بخطوة» (OnboardingController + onboarding.service.ts) against a throw-away platform database
  * (test/platform/platform-test-db.ts: tenants and their subscriptions) and a throw-away center database (`ecms_t_onb…`,
  * migrated and seeded like a new center), both dropped afterwards:
  *  - who gets it: a self-serve center and a console center on a trial do; a founding center and a center without a
  *    subscription do not (`established`, their database never read);
- *  - each step from the center's own data: the logo, a student, a session, the cards printed, an attendance mark; the
- *    group the steps open (the most members, else the newest);
+ *  - each step from the center's own data: the logo, a teacher, a session, a student, the cards printed, an attendance
+ *    mark, a payment that is not voided; the group the steps open (the most members, else the newest);
  *  - the owner only (403 owner_only); «إخفاء القائمة» for good; the cards step needs student:read;
  *  - completion is kept: deleting data afterwards never brings the card back.
  */
@@ -95,7 +95,7 @@ describe.skipIf(!up)('onboarding checklist «ابدأ مركزك في خمس خ�
     const s = await asUser(selfServe, owner, () => ctl.state());
     expect(s).toEqual({
       visible: true, hiddenBy: null, groupId: null,
-      steps: [{ key: 'logo', done: false }, { key: 'students', done: false }, { key: 'group', done: false }, { key: 'cards', done: false }, { key: 'attendance', done: false }],
+      steps: ['logo', 'teacher', 'group', 'students', 'cards', 'attendance', 'payment'].map((key) => ({ key, done: false })),
     });
   });
 
@@ -135,11 +135,11 @@ describe.skipIf(!up)('onboarding checklist «ابدأ مركزك في خمس خ�
     await db.execute(sql`insert into enrollments (student_id, group_id) values (${st!.id}, ${g1})`);
     let s = await asUser(selfServe, owner, () => ctl.state());
     expect(s.groupId).toBe(g1);
-    expect(doneKeys(s)).toEqual(['logo', 'students']);
+    expect(doneKeys(s)).toEqual(['logo', 'teacher', 'students']);
 
     const [session] = (await db.execute(sql`
       insert into class_sessions (group_id, date, start_time, end_time) values (${g1}, current_date, '16:00', '18:00') returning id`)).rows as { id: number }[];
-    expect(doneKeys(await asUser(selfServe, owner, () => ctl.state()))).toEqual(['logo', 'students', 'group']);
+    expect(doneKeys(await asUser(selfServe, owner, () => ctl.state()))).toEqual(['logo', 'teacher', 'group', 'students']);
 
     // «طباعة» on the cards page: any user who may print cards (student:read, the route's @Can — route-inventory.snap.txt)
     await asUser(selfServe, roleUser('secretary', 9003), () => ctl.cardsPrinted());
@@ -148,19 +148,23 @@ describe.skipIf(!up)('onboarding checklist «ابدأ مركزك في خمس خ�
     await asUser(selfServe, owner, () => ctl.cardsPrinted()); // later prints keep the first time
     expect(((await db.execute(sql`select extra #>> '{onboarding,cardsPrintedAt}' as at from center_settings`)).rows[0] as { at: string }).at).toBe(printedAt);
     s = await asUser(selfServe, owner, () => ctl.state());
-    expect(doneKeys(s)).toEqual(['logo', 'students', 'group', 'cards']);
+    expect(doneKeys(s)).toEqual(['logo', 'teacher', 'group', 'students', 'cards']);
     expect(s.visible).toBe(true);
 
-    // the first attendance mark completes the list: hidden, and for good
     await db.execute(sql`insert into attendance (session_id, student_id, group_id, session_date, status) values (${session!.id}, ${st!.id}, ${g1}, current_date, 'present')`);
+    expect(doneKeys(await asUser(selfServe, owner, () => ctl.state()))).toEqual(['logo', 'teacher', 'group', 'students', 'cards', 'attendance']);
+    // a voided payment does not count; the first one that stands completes the list: hidden, and for good
+    await db.execute(sql`insert into payments (receipt_no, student_id, amount, state) values ('R-ONB-1', ${st!.id}, 100, 'void')`);
+    expect((await asUser(selfServe, owner, () => ctl.state())).visible).toBe(true);
+    await db.execute(sql`insert into payments (receipt_no, student_id, amount) values ('R-ONB-2', ${st!.id}, 100)`);
     s = await asUser(selfServe, owner, () => ctl.state());
     expect(s).toMatchObject({ visible: false, hiddenBy: 'complete' });
-    expect(doneKeys(s)).toHaveLength(5);
+    expect(doneKeys(s)).toHaveLength(7);
     await db.execute(sql`delete from attendance`);
     await db.execute(sql`update center_settings set logo_url = null where id = 1`);
     s = await asUser(selfServe, owner, () => ctl.state());
     expect(s).toMatchObject({ visible: false, hiddenBy: 'complete' });
-    expect(doneKeys(s)).toEqual(['students', 'group', 'cards']);
+    expect(doneKeys(s)).toEqual(['teacher', 'group', 'students', 'cards', 'payment']);
   });
 
   it('«إخفاء القائمة»: hidden for good, who and when kept; other center settings untouched', async () => {
