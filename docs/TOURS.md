@@ -116,6 +116,9 @@ always replays the current version.
   الإرشادية» invitation and the «؟» button, no automatic screen tours.
 - Each screen's tour runs by itself once while «تشغيل الجولات تلقائيًا» is on, after the page's `ready` anchor shows.
 - At most one automatic tour per page view; never while a dialog is open or a collection is in progress at the POS.
+- A browser driven by automation (`navigator.webdriver`: Playwright, the showcase shots) gets no automatic tour — they
+  would cover every other suite's pages — unless it sets `localStorage['ecms.tours.automation'] = 'on'`
+  (`e2e/tour.spec.ts` does). «؟» works everywhere.
 - «تخطي الجولة» and «عدم إظهار الجولات تلقائيًا» are on every card. «؟» (`TID.tour.help`) replays the page's tour or
   the welcome tour, opens the page's guide, and switches automatic tours.
 
