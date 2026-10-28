@@ -53,7 +53,8 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 31 | `31-center-domain.md` | website | رابط المركز والنطاق الخاص | The center link and your own domain |
 | 32 | `32-my-settings-and-devices.md` | admin | إعداداتي وأجهزتي وكلمة المرور | My settings, my devices and passwords |
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
-| 34 | `34-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
+| 34 | `34-center-reset.md` | admin | إعادة تهيئة بيانات المركز | Reset your center’s data |
+| 35 | `35-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -94,3 +95,13 @@ the gate `video` is open in production (see above). Article 21 links to 24, 25 a
 tabs, the center link and a custom domain, personal settings and devices, and the learners' and guardians' guide; each
 step has its numbered picture (`help.<slug>.step<n>`, `e2e/showcase/shots/help-c.ts`). Article 20 links every other
 section of «إعدادات المركز» to its guide.
+
+**R6 (2026-10-27): the features shipped 2026-10-24 → 27.** A new article 34 «إعادة تهيئة بيانات المركز» (`admin`,
+`help.center-reset.step1`–`step6`): the owner's reset in «إعدادات المركز» ← «إعادة تهيئة البيانات» — who sees it, what goes
+and what stays (the wipe engine's truth: `apps/api/src/platform/wipe/`), the export first, the typed slug, the code to the
+owner's own mobile, the progress page; 20 links it. Article 28 gains steps 7–8 (the selection bar, «إجراءات» and
+«تعديل جماعي» of the enrollments' start date); 27 and 07 say what a new start date does to the dues. Article 32 gains step 7
+«اسمك وصورتك الشخصية» (the name, the photo, the portal consent, an admin's «الملف الشخصي»); its steps 8 and 9 (were 7 and 8)
+have new pictures with the new ring numbers (`help.my-settings-and-devices.step9`–`step14`; the old `step6`–`step8` stay in
+the manifest, unused). 10, 14 and 33 say where a teacher's photo shows (the portal only with the teacher's consent, never on
+the results link; `help.portal.step10`, `e2e/showcase/shots/help-d.ts`).

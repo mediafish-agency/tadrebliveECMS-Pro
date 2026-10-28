@@ -63,6 +63,7 @@ excerpt_en: The center’s name and logo, the contact details on the receipt, it
 - «المنصة التعليمية»: [ربط المنصة التعليمية](/help/admin/learning-platform).
 - «بوابة الطلاب وأولياء الأمور»: [تفعيل بوابة الطلاب وأولياء الأمور](/help/portal/portal).
 - «اشتراك المركز»: [اشتراك المركز والدفع عبر فوري](/help/subscription/subscription-and-payment).
+- «إعادة تهيئة البيانات» (لمالك المركز وحده): [إعادة تهيئة بيانات المركز](/help/admin/center-reset).
 
 ## English
 
@@ -120,3 +121,4 @@ Every other section has its own guide in the help center:
 - “LMS”: [Connecting your learning platform](/help/admin/learning-platform).
 - “Student & guardian portal”: [Turn on the student and guardian portal](/help/portal/portal).
 - “Center subscription”: [Your center’s subscription and paying with Fawry](/help/subscription/subscription-and-payment).
+- “Reset data” (the center’s owner only): [Reset your center’s data](/help/admin/center-reset).

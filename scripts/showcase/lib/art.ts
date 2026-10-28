@@ -38,6 +38,39 @@ export async function logoPng(): Promise<Buffer> {
   return buf;
 }
 
+/**
+ * R6: a staff member's «الصورة الشخصية» as the browser's avatar editor sends it (people.ts AVATAR_LIMITS): the exact
+ * 256 × 256 and 64 × 64 WebP squares, drawn on a canvas — an ABSTRACT picture (overlapping discs and a ring on a
+ * gradient, its colours by `variant`), never a person's face.
+ */
+export async function avatarWebp(variant: number): Promise<{ v256: Buffer; v64: Buffer }> {
+  const palettes = [['#0F5363', '#2A9D8F', '#F2B544'], ['#4A2C6F', '#C0587E', '#F4D35E'], ['#1D3557', '#457B9D', '#E9C46A']];
+  const [a, b, c] = palettes[variant % palettes.length]!;
+  const { ctx, page: p } = await page(64, 64);
+  // plain text, not a function: the TypeScript loader would add helpers (`__name`) the page does not have
+  const out = (await p.evaluate(`(() => {
+    const draw = (px) => {
+      const cv = document.createElement('canvas');
+      cv.width = px; cv.height = px;
+      const g = cv.getContext('2d');
+      const s = px / 256;
+      const bg = g.createLinearGradient(0, 0, px, px);
+      bg.addColorStop(0, ${JSON.stringify(a)}); bg.addColorStop(1, ${JSON.stringify(b)});
+      g.fillStyle = bg; g.fillRect(0, 0, px, px);
+      g.globalAlpha = 0.85; g.fillStyle = ${JSON.stringify(c)};
+      g.beginPath(); g.arc(92 * s, 104 * s, 58 * s, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.55; g.fillStyle = '#FFFFFF';
+      g.beginPath(); g.arc(170 * s, 160 * s, 46 * s, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1; g.strokeStyle = '#FFFFFF'; g.lineWidth = 10 * s;
+      g.beginPath(); g.arc(128 * s, 128 * s, 104 * s, 0.2 * Math.PI, 1.1 * Math.PI); g.stroke();
+      return cv.toDataURL('image/webp', 0.9).split(',')[1];
+    };
+    return { v256: draw(256), v64: draw(64) };
+  })()`)) as { v256: string; v64: string };
+  await ctx.close();
+  return { v256: Buffer.from(out.v256, 'base64'), v64: Buffer.from(out.v64, 'base64') };
+}
+
 /** A guardian's phone photo of a math homework page (1024 × 768 PNG). */
 export async function homeworkPng(): Promise<Buffer> {
   const lines = ['واجب الرياضيات — التكامل غير المحدد', '١) ∫ (3x² + 2x) dx = x³ + x² + c', '٢) ∫ cos x dx = sin x + c', '٣) ∫ 4 eˣ dx = 4 eˣ + c',

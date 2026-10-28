@@ -47,6 +47,7 @@ ALLOW = {
     ('*', '«تاريخ بداية الاشتراك»'): 'the enroll dialog field of a group (apps/web/public/i18n/groups: enroll.startDate) — a group enrollment, which the glossary calls «الاشتراك»',
     ('*', '«الاشتراك التلقائي في المنصة»'): 'the LMS settings switch (apps/web/public/i18n/lms: enabled), quoted as the app shows it — a learning-platform enrollment, not the center’s subscription',
     ('*', '«الاشتراكات»'): 'the menu item «الطلاب» ← «الاشتراكات» and its import list (apps/web/public/i18n: nav.enrollments) — group enrollments, quoted as the app shows them',
+    ('*', 'غير المسددة للاشتراكات المستمرة من التاريخ الجديد'): 'the note of «تعديل جماعي» on enrollments (apps/web/public/i18n/engine: list.massEditDuesNote), quoted as the app shows it — group enrollments',
 }
 
 def lint(root):

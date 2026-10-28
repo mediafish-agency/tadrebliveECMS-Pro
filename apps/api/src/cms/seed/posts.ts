@@ -1,5 +1,5 @@
 /**
- * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 33 help articles in 11
+ * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 35 help articles in 11
  * categories (docs/design/copy/help/README.md) and the 12 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
@@ -40,8 +40,8 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'subscription', sort: 10, icon: 'credit-card', name: l('اشتراك المركز', 'Center subscription'),
     description: l('الدفع عبر فوري، والفواتير، والتجديد، والإلغاء.', 'Paying with Fawry, invoices, renewals and cancelling.') },
   { kind: 'help', slug: 'admin', sort: 11, icon: 'shield-check', name: l('الإدارة', 'Administration'),
-    description: l('إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية.',
-      'Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, and the learning platform.') },
+    description: l('إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية، وإعادة تهيئة بيانات المركز.',
+      'Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, the learning platform, and resetting the center’s data.') },
   { kind: 'blog', slug: 'news', sort: 1, icon: 'megaphone', name: l('أخبار ECMS Pro', 'ECMS Pro news'), description: noText() },
   { kind: 'blog', slug: 'guides', sort: 2, icon: 'book-open', name: l('أدلة عملية', 'Practical guides'), description: noText() },
 ];

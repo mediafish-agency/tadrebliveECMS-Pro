@@ -26,6 +26,7 @@ excerpt_en: How each student’s dues are worked out, when an installment become
 - «المستحقات» في قسم «الحسابات» تعرض كل البنود: «مدفوع»، و«مستحق»، و«جزئي»، و«متأخر في السداد»، و«قادم».
 - يصبح القسط «متأخرًا في السداد» بعد «أيام السماح قبل التأخير» من «إعدادات المركز» ← «المالية».
 - في صفحة الطالب ← «خطة الدفع والمدفوعات» ترى في الأعلى: «المستحق حتى اليوم»، و«متأخرات»، و«الرصيد»، و«الاستحقاق القادم».
+- **إذا تغيّر تاريخ «من»، أي بداية اشتراك الطالب في مجموعته،** وحالة اشتراكه «مشترك»، من صفحة الطالب أو بالاستيراد أو بـ«تعديل جماعي»، تُعاد مستحقاته من التاريخ الجديد بالخطة والخصم نفسيهما: تُلغى الشهور التي قبل شهر البداية الجديد ويصبح ما دُفع فيها رصيدًا، وإذا جاء التاريخ الجديد أبكر تُضاف في الخطة الشهرية الشهور التي بينه وبين التاريخ السابق، حتى الشهر الحالي. ثم يُخصم الرصيد من أقدم المستحقات المفتوحة. ولا يضيع أي مبلغ مدفوع: ما دُفع زيادةً على المستحق الجديد يصبح رصيدًا للطالب. وإذا كانت حالة اشتراكه غير ذلك، يتغير التاريخ وحده.
 
 ![صفحة الطالب ← «خطة الدفع والمدفوعات»: المستحق حتى اليوم والمتأخرات والرصيد والاستحقاق القادم، وخطط الدفع المعيّنة له](media:help.plans-credit-refunds.step2.desk.ar "browser: الخطوة 2: مستحقات الطالب في نظرة واحدة")
 
@@ -75,6 +76,7 @@ A plan is linked to a group and applies to every student enrolled in it. You can
 - “Dues” under “Finance” lists every item: paid, due, partial, overdue and upcoming.
 - An installment becomes overdue after the “Grace days before overdue” set under “Center settings” → “Finance”.
 - On the student’s page → “Plan & payments” you see at the top what is due until today, what is overdue, the credit and the next due date.
+- **When an enrollment’s start date “From” changes** while its status is “Active”, on the student’s page, by an import or with “Mass edit”, its dues are recalculated from the new date with the same plan and discount: the months before the new start’s month are cancelled and what was paid on them becomes credit, and when the new date is earlier, a monthly plan gains the months between it and the previous date, up to the current month. The credit then pays the oldest open dues. No paid amount is lost: whatever was paid beyond the new amount becomes the student’s credit. For an enrollment with any other status, only the date changes.
 
 ![The student page → Plan & payments: due until today, overdue, credit and the next due date, with the plans assigned to the student](media:help.plans-credit-refunds.step2.desk.en "browser: Step 2: a student’s dues at a glance")
 

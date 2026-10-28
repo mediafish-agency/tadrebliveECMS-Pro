@@ -48,6 +48,7 @@ excerpt_en: Everything about a student on one page: their details and guardian, 
 - ينبهك النظام إذا كان الطالب غير مستمر، أو كان صفه الدراسي غير صف المجموعة، ويُسجَّل الطالب مع ذلك.
 - يُسجَّل الطالب بخطة الدفع الخاصة بالمجموعة. ولتسجيل عدة طلاب في مجموعة بتاريخ بداية وخطة دفع وخصم، استخدم «تسجيل طلاب» في صفحة المجموعة (انظر [إعداد المجموعات والمواعيد](/help/getting-started/groups-and-schedules)).
 - **للانسحاب من مجموعة:** اضغط صف المجموعة في التبويب، واختر الحالة «منسحب»، واكتب «إلى» و«سبب الانسحاب» إن أردت، ثم اضغط «حفظ». تتوقف مستحقات الطالب في هذه المجموعة من اليوم.
+- **لتغيير تاريخ بداية الاشتراك في مجموعة:** اضغط صف المجموعة في التبويب، وغيّر «من»، ثم اضغط «حفظ». إذا كانت حالته «مشترك»، تُعاد مستحقاته غير المسددة من التاريخ الجديد (انظر [خطط الدفع والمستحقات والرصيد والاسترداد](/help/payments/plans-credit-refunds)). ولتغييره في اشتراكات كثيرة مرة واحدة، استخدم «تعديل جماعي» في «الطلاب» ← «الاشتراكات» (انظر [القوائم: البحث والتصفية والتجميع والمفضلة والتصدير](/help/admin/lists-filters-export)).
 
 ### 5. «الحضور»
 
@@ -123,6 +124,7 @@ In the “Add the student to a group” window, choose the “Group”: how many
 - The system warns you when the student is not active, or when their grade differs from the group’s, and enrolls them anyway.
 - The enrollment takes the group’s payment plan. To enroll several students at once with a start date, a payment plan and a discount, use “Enroll students” on the group’s page (see [Set up groups and schedules](/help/getting-started/groups-and-schedules)).
 - **To withdraw from a group:** press the enrollment in the tab, choose the status “Withdrawn”, fill in “To” and “Withdraw reason” if you like, then press “Save”. That enrollment’s dues stop from today.
+- **To change an enrollment’s start date:** press the enrollment in the tab, change “From”, then press “Save”. When the enrollment’s status is “Active”, its unpaid dues are recalculated from the new date (see [Payment plans, dues, credit and refunds](/help/payments/plans-credit-refunds)). To change it on many enrollments at once, use “Mass edit” on “Students” → “Enrollments” (see [Lists: search, filters, group by, favorites, export](/help/admin/lists-filters-export)).
 
 ### 5. “Attendance”
 

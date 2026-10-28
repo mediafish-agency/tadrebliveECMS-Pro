@@ -9321,6 +9321,6 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
 
 ### Docs, help, e2e
 - **Docs:** `docs/INVENTORY.md`; the BILLING appendix, POS-SETUP §٧ب, the PRIVACY line on the walk-in buyer.
-- **Help:** article 34 «الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال» (category `reception`, with its
+- **Help:** article 35 «الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال» (category `reception`, with its
   copy-deck mirror).
 - **e2e:** `e2e/books.spec.ts`.

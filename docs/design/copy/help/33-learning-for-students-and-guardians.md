@@ -36,7 +36,7 @@ excerpt_en: The student’s and the guardian’s guide to “Learning”: the PI
 
 ### 4. «مقرراتي»
 
-تظهر مقررات الطالب، لكل منها عدد دروسه ومدته ونسبة الإتمام، وتحتها «اختبارات متاحة». ويظهر «تابع من حيث توقفت» إذا كان لك درس لم تكمله. ومن الصفحة نفسها «تغيير الرقم السري»، إذا دخلت بالكود.
+تظهر مقررات الطالب، لكل منها عدد دروسه ومدته ونسبة الإتمام واسم مدرسه، وصورته إن وافق المدرس على عرضها، وتحتها «اختبارات متاحة». ويظهر «تابع من حيث توقفت» إذا كان لك درس لم تكمله. ومن الصفحة نفسها «تغيير الرقم السري»، إذا دخلت بالكود.
 
 ![«مقرراتي» على الهاتف: مقررا الفيزياء والرياضيات بنسبة الإتمام وعدد الدروس، و«اختبارات متاحة»](media:help.learning-for-students-and-guardians.step4.phone.ar "phone: الخطوة 4: المقررات ونسبة الإتمام")
 
@@ -114,7 +114,7 @@ At the first sign-in, the “Learning privacy notice” appears: read it, then p
 
 ### 4. “My courses”
 
-The student’s courses appear, each with its number of lessons, its length and how much is done, with “Available quizzes” under them. “Continue where you stopped” shows when a lesson is left unfinished. The same page has “Change PIN” when you signed in with a code.
+The student’s courses appear, each with its number of lessons, its length, how much is done and its teacher’s name, with the teacher’s photo when the teacher agreed to show it, and “Available quizzes” under them. “Continue where you stopped” shows when a lesson is left unfinished. The same page has “Change PIN” when you signed in with a code.
 
 ![My courses on a phone: the physics and mathematics courses with how much is done and their lessons, and Available quizzes](media:help.learning-for-students-and-guardians.step4.phone.en "phone: Step 4: the courses and how much is done")
 
