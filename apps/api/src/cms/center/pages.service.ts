@@ -311,7 +311,7 @@ export class CenterPagesService {
       await siteAudit(tx, 'site-page', page.id, 'update', { publishedVersionNo: [page.publishedVersionId ? Number(next) - 1 : null, version!.versionNo] });
       const site = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
       // SEO-B: the search engines that take IndexNow hear of the page at once (after the commit; indexnow.ts)
-      if (site.published) {
+      if (site.published && !doc.seo.noindex) {
         const paths = langs.map((l) => centerPagePath({ kind: page.kind, slug: meta.slug }, l)).filter((x): x is string => !!x);
         pingCenterAfterCommit(t.id, siteUrl(t, await liveCanonical(pconn(), t.id, settings.canonicalDomain)), paths);
       }

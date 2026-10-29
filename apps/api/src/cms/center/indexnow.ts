@@ -2,10 +2,11 @@
  * SEO-B: the IndexNow call site of a center publish (Bing, Yandex, Seznam, Naver learn of a changed page at once; Google
  * reads the sitemap). A tiny seam: the publishes (pages.service.ts) name the URLs that changed — a page's Arabic and
  * English addresses, the home page for «نشر الموقع» and a rollback — on the site's canonical origin; WHO sends them is
- * plugged in once at start-up (setCenterIndexNow). SEO-A's shared helper (its key file on every center host, its
- * production-only gate, its batching and its timeouts) is that sender at integration; until then — and in every test —
- * nothing is sent: no network here, ever. A ping is queued after the commit (a rolled-back publish pings nothing) and
- * can never fail a publish (a thrown or rejected ping is logged and dropped).
+ * plugged in once at start-up (setCenterIndexNow): CenterSiteModule plugs in SEO-A's queue (cms/indexnow.ts
+ * queueIndexNow: its key file on every center host, its production-only gate, its per-host batching, debounce and
+ * backoff, off under the test runner). Nothing here opens the network; without a sender (a spec, a CLI) nothing is
+ * sent. A ping is queued after the commit (a rolled-back publish pings nothing) and can never fail a publish (a thrown
+ * or rejected ping is logged and dropped).
  */
 import { queueAfterCommit } from '../../core/tenancy/tenant-context.js';
 

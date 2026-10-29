@@ -32,7 +32,7 @@ import { settingsWriteSchema } from '../../src/cms/center/schemas.js';
 import { CenterSeoService } from '../../src/cms/center/seo.service.js';
 import { governorateName } from '../../src/cms/center/seo-facts.js';
 import { CenterStatusService } from '../../src/cms/center/status.js';
-import { rebuildSnapshotData } from '../../src/cms/center/snapshot.js';
+import { rebuildSnapshotData, refreshSnapshotData } from '../../src/cms/center/snapshot.js';
 import { loadSettings } from '../../src/cms/center/settings.service.js';
 import { buildStarterSite } from '../../src/cms/center/starter.js';
 import { runInTx, tdb } from '../../src/core/tenancy/tenant-context.js';
@@ -140,6 +140,41 @@ describe('the snapshot carries what SEO-B reads', () => {
     await asAdmin(() => profiles.saveGroup(g, { slug: 'physics-sec3' }));
     const data = await asAdmin(async () => rebuildSnapshotData(tdb(), await payload(), await loadSettings(tdb()), env.platform));
     expect(data.redirects).toEqual(expect.arrayContaining([{ from: '/courses/physics', to: '/courses/physics-sec3' }]));
+  });
+});
+
+describe('a data refresh that changes nothing keeps the stamp (redirects in the payload)', () => {
+  it('unchanged: no write — version, published_at, data_refreshed_at and updated_at stay; a real change moves them', async () => {
+    if (!env.up) return;
+    const row = async () => (await env.platform.select().from(sitePublications).where(eq(sitePublications.tenantId, c.tenant.id)))[0]!;
+    const rebuild = async () => {
+      const r = await row();
+      return { r, data: await asAdmin(async () => rebuildSnapshotData(tdb(), r.payload!, await loadSettings(tdb()), env.platform)) };
+    };
+    // bring the snapshot up to date with what the earlier specs changed (a rename since the last publish)
+    const first = await rebuild();
+    await refreshSnapshotData(c.tenant.id, first.data, first.r.updatedAt, new Date(Date.now() + 60_000));
+    // the same data again: nothing to write
+    const { r: fresh, data } = await rebuild();
+    expect(fresh.payload!.redirects?.length).toBeGreaterThan(0);
+    expect(data.redirects).toEqual(fresh.payload!.redirects);
+    expect(await refreshSnapshotData(c.tenant.id, data, fresh.updatedAt, new Date(Date.now() + 120_000))).toBe('unchanged');
+    const after = await row();
+    expect(after.version).toBe(fresh.version);
+    expect(after.publishedAt!.getTime()).toBe(fresh.publishedAt!.getTime());
+    expect(after.dataRefreshedAt!.getTime()).toBe(fresh.dataRefreshedAt!.getTime());
+    expect(after.updatedAt.getTime()).toBe(fresh.updatedAt.getTime());
+    expect(after.payload).toEqual(fresh.payload);
+    // a change of the redirects alone (the catalog as it was): a real change — the stamp moves, the version does not
+    await c.db.execute(sql`insert into site_redirects (from_path, to_path) values ('/teachers/ahmed-old', '/teachers/ahmed-samir')`);
+    const cur = await rebuild();
+    expect(cur.data.catalog).toEqual(cur.r.payload!.catalog);
+    const at = new Date(Date.now() + 180_000);
+    expect(await refreshSnapshotData(c.tenant.id, cur.data, cur.r.updatedAt, at)).toBe('refreshed');
+    const moved = await row();
+    expect(moved.version).toBe(cur.r.version);
+    expect(moved.dataRefreshedAt!.getTime()).toBe(at.getTime());
+    expect(moved.payload!.redirects).toEqual(expect.arrayContaining([{ from: '/teachers/ahmed-old', to: '/teachers/ahmed-samir' }]));
   });
 });
 

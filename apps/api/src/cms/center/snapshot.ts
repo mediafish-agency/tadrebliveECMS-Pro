@@ -27,9 +27,10 @@
  *    current one kept as the previous (so a second rollback undoes the first); pages archived since stay out, and the
  *    data (catalog, media, visibility) and the canonical domain are today's — a hidden group or a withdrawn photo
  *    consent never comes back with it;
- *  - refreshSnapshotData: the data refresher — catalog, media, the catalog's visibility settings and `portalOpen` only
- *    (switching the portal on / off queues the center's refresh), SAME version, `dataRefreshedAt`; skipped when a
- *    publish wrote the row after the refresher read it.
+ *  - refreshSnapshotData: the data refresher — catalog, media, the catalog's visibility settings, `portalOpen` (switching
+ *    the portal on / off queues the center's refresh), `learn` and (SEO-B) `redirects` only, SAME version,
+ *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it; a refresh that changes
+ *    nothing writes nothing (the stamp stays: ecms-site's caches stay warm).
  * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
  * is walked with forbiddenPublicKeys() before it is written: any hit fails the write (500) — a leak never reaches the
  * renderer (the cta-band's own link is `whatsappLink`, never a forbidden key).
@@ -370,10 +371,9 @@ export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUp
       ...row.payload, catalog: data.catalog, media: data.media,
       settings: { ...row.payload.settings, showFees: data.showFees, showSeats: data.showSeats }, dataRefreshedAt: now.toISOString(),
     }, data.portalOpen), data.learn), data.redirects);
-    if (dataOf(next) === dataOf(row.payload)) {
-      await tx.update(sitePublications).set({ dataRefreshedAt: now }).where(eq(sitePublications.tenantId, tenantId));
-      return 'unchanged';
-    }
+    // a refresh that changes nothing (the redirects included) writes nothing: the stamp ecms-site revalidates with
+    // (version, published, publishedAt, dataRefreshedAt) stays, so its payload and HTML caches stay warm (SEO-A's rule)
+    if (dataOf(next) === dataOf(row.payload)) return 'unchanged';
     const payloadBytes = assertPublishable(next);
     await tx.update(sitePublications).set({ payload: next, payloadBytes, dataRefreshedAt: now, updatedAt: sql`now()` })
       .where(eq(sitePublications.tenantId, tenantId)).catch(mapCheck);

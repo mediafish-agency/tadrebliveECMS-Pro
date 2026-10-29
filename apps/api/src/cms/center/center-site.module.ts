@@ -1,6 +1,8 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { registerDailyCenterHook } from '../../modules/billing/monthly-billing.job.js';
+import { queueIndexNow } from '../indexnow.js';
 import { CENTER_PREVIEW_RENDERER } from './contracts.js';
+import { setCenterIndexNow } from './indexnow.js';
 import { SiteInquiryController } from './inquiry.controller.js';
 import { purgeOldInquiries, registerInquiryHooks, SiteInquiriesService } from './inquiries.service.js';
 import { CenterMediaService } from './media.service.js';
@@ -38,5 +40,8 @@ export class CenterSiteModule implements OnModuleInit {
   onModuleInit(): void {
     registerInquiryHooks();
     registerDailyCenterHook(inquiryRetention);
+    // SEO-B: a center publish's changed URLs go to SEO-A's IndexNow queue (cms/indexnow.ts: per host, debounced, off
+    // without INDEXNOW_KEY, outside production and under the test runner — the key file answers on every center host)
+    setCenterIndexNow({ ping: (p) => queueIndexNow(p.urls) });
   }
 }

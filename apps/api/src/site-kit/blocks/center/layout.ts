@@ -9,6 +9,7 @@
  */
 import { API, PORTAL_PATHS, POWERED_BY_TEXT, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, poweredByHref, type Lang, type SiteClientConfig, type SitePageType } from '@ecms/shared';
 import { mediaSrc } from '../../context.js';
+import { imagePreload, mediaPreconnect } from '../../head.js';
 import { attrs, html, join, trusted, type SafeHtml } from '../../html.js';
 import { icon, spriteFor } from '../../icons.js';
 import { jsonLdScript, scriptJson } from '../../jsonld.js';
@@ -157,27 +158,6 @@ function favicon(ctx: CenterCtx): SafeHtml {
   return html`<link rel="icon" href="${`data:image/svg+xml,${encodeURIComponent(svg)}`}">`;
 }
 
-/**
- * SEO-B: the media CDN's connection opened early (its origin only; nothing while the files are same-origin). The seam
- * SEO-A's shared helper replaces at integration (the platform's layout uses the same rule).
- */
-export function mediaPreconnect(mediaBase: string | null): SafeHtml {
-  if (!mediaBase) return html``;
-  let origin: string;
-  try {
-    origin = new URL(mediaBase).origin;
-  } catch {
-    return html``;
-  }
-  return /^https?:\/\//.test(origin) ? html`<link rel="preconnect" href="${origin}"><link rel="dns-prefetch" href="${origin}">` : html``;
-}
-
-/** SEO-B: the page's LCP image preloaded with its srcset (the browser picks the same candidate as the `<img>`). */
-function lcpPreload(ctx: CenterCtx): SafeHtml {
-  const l = ctx.lcp;
-  return l ? html`<link rel="preload" as="image" href="${l.src}" imagesrcset="${l.srcset}" imagesizes="${l.sizes}" fetchpriority="high">` : html``;
-}
-
 export function renderCenterDocument(d: CenterDocumentInput, now: Date = new Date()): string {
   const { ctx } = d;
   const { lang, m } = ctx;
@@ -197,7 +177,7 @@ export function renderCenterDocument(d: CenterDocumentInput, now: Date = new Dat
   const themeAttrs = m.theme.attrs;
   const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${mediaPreconnect(ctx.mediaBase)}${
     centerHeadSeo(ctx, d.seo)}<meta name="theme-color" content="${themeColor(m.theme.tokens)}">${favicon(ctx)}${
-    fonts.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`)}${lcpPreload(ctx)}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
+    fonts.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`)}${imagePreload(ctx.lcp)}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
     jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
   const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
     scriptJson(centerClientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CENTER_CLIENT_API)}</script>`);
