@@ -508,6 +508,9 @@ Performance, LCP, CLS, before → after (accessibility, best practices and SEO 1
 | `/help/attendance/take-attendance` | 99 → 100 | **2178 → 1803** | 0 → 0 | 100 → 100 | 464 → 422 | 0 → 0 |
 
 The budgets (§8) failed three times before (two mobile LCPs over 2.0 s, the desktop CLS) and pass everywhere after.
+Re-measured after the merge with main df60b7e5 (books content, the pricing icons, the guided tours, the Facebook link in
+the footer): the five pages within ±23 ms of the table, and the new `/features/books` (mobile 100, LCP 1727 ms; desktop
+100, 382 ms) and `/help/getting-started/guided-tours` (mobile 100, 1802 ms; desktop 100, 462 ms), CLS 0, every budget met.
 site.css 22.3 → 14.3 KB gzipped (site-mocks.css ≈ 8 KB, only on pages with a mock screen); site.js 10.3 KB; TBT ≤ 22 ms.
 A phone's LCP on a first visit is the consent banner's text (shown by site.js), so it follows how soon the stylesheet
 and the script arrive.
