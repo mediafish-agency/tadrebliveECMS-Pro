@@ -168,8 +168,9 @@ describe('vendor bills', () => {
     expect(received).toBeGreaterThan(33);
     // before the fix the payment cleared only the written cost (33): the no-cost line's value stayed in 2105 for good
     expect(net(await entriesOf(w, 'inv_receipt', g))).toEqual({ inventory: received, cash_main: -33, price_variance: round2(33 - received) });
+    // the grni check finds nothing wrong with this receipt (center-wide it may list other suites' receipts: the shared DB)
     const r = await w.inTenant(() => reconcile(tdb()));
-    expect(r.checks.find((c) => c.key === 'grni')).toMatchObject({ ok: true, diff: 0, details: [] });
+    expect(r.checks.find((c) => c.key === 'grni')!.details.map((d) => d.id)).not.toContain(g);
   });
 
   it('one live bill per vendor invoice number: a second is refused (whatever its case or spaces), another vendor\'s or after a void is fine (fix 8)', async (t) => {

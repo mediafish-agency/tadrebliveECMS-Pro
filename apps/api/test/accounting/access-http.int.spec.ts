@@ -28,6 +28,8 @@ import type { PlatformDb } from '../../src/db/types.js';
 import { pgArray } from '../../src/modules/billing/sql.js';
 import { RegistryModule } from '../../src/registry/registry.module.js';
 import { AccountingModule } from '../../src/accounting/accounting.module.js';
+import { drainQueue } from '../../src/accounting/queue.js';
+import type { TenantConn } from '../../src/db/types.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
 import { DB_NAME, RUN, TEST_TENANT, keepActive, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
 
@@ -258,6 +260,8 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     const item = ((await db.execute(sql`insert into inv_items (code, name_ar, kind, barcode, barcode_type) values (${`IT${RUN}`.slice(0, 20)}, ${`كتاب ${RUN}`}, 'book', ${`29${Date.now()}`.slice(0, 13)}, 'internal') returning id`)).rows[0] as { id: number }).id;
     const gr = { receiptId: ((await db.execute(sql`insert into inv_receipts (receipt_no, supplier_id, total_qty, total_cost) values (${`GR-T-${RUN}`}, ${vendor}, 4, 100) returning id`)).rows[0] as { id: number }).id };
     await db.execute(sql`insert into inv_moves (item_id, location_id, kind, qty, unit_cost, receipt_id) values (${item}, (select id from inv_locations where is_default), 'receive', 4, 25, ${gr.receiptId})`);
+    await db.execute(sql`insert into inv_stock (item_id, location_id, on_hand, avg_cost) values (${item}, (select id from inv_locations where is_default), 4, 25)`);
+    await drainQueue(db as unknown as TenantConn, { maxRounds: 5 }); // the moves' 2105 credit posted, as receiveGoods' flush would
     const asClerk = (await call('GET', API.acc.vendorOpen(vendor), { token: clerkTok })).json as VendorOpenItems;
     expect(asClerk.receipts.find((r) => r.id === gr.receiptId)).toMatchObject({ totalCost: null, grni: null });
     const asAccountant = (await call('GET', API.acc.vendorOpen(vendor), { token: tok['accountant'] })).json as VendorOpenItems;

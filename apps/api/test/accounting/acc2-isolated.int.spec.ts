@@ -297,6 +297,8 @@ describe('«الميزانية» and the reconciliation', () => {
     expect(bs2.totals.assets).toBe(bs.totals.assets);
     const r = await w.inTenant(() => reconcile(tdb()));
     expect(r.checks.find((c) => c.key === 'ap_vendors')).toMatchObject({ ok: true, diff: 0 });
+    // 2105 on a database only these specs write: every goods receipt as it should be (fix round 5)
+    expect(r.checks.find((c) => c.key === 'grni')).toMatchObject({ ok: true, diff: 0, details: [] });
     await expectLedgerBalanced(w);
   });
 });
