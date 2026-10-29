@@ -9621,3 +9621,18 @@ Menu «الحسابات» + «الموردون وفواتيرهم» (`/accountin
 `/accounting/vendor-bills/new` and `/accounting/vendor-payments/new` (the lists' «+ جديد»); the «التفاصيل» panel on
 `vendor-bill` / `vendor-payment` records; the trial balance says a failed reconciliation; the shift report and the POS
 show «سداد الموردين».
+
+### ACC-2 review fixes (fix round, 2026-10-30)
+- **Errors:** `acc_lock_queue_pending` 409 {count, lockDate}, `acc_lock_busy` 409, `acc_opening_unbilled_receipts` 422
+  {vendorId, receipts}, `acc_vendor_ref_duplicate` 422 {billNo, reference}; a forward lock while not live is the existing
+  `acc_not_live` (422 — its status unchanged: ACC-1 documents it so for every accounting write).
+- **DTOs:** `PeriodLockState.checks.queuedInPeriod` / `live`; `OpeningState.vendors[].unbilled`; `VendorSummary.due` (due
+  date ≤ today) beside `overdue` (< today); `isDue` / `isOverdue`; `VendorPaymentDto.ownerSide`; the receipts' costs
+  (`UnbilledReceipt.totalCost` / `grni`, `VendorSummary.unbilled`, `VendorBillDto.grni` / `variance` / `receipts[].grni`)
+  are `null` without report:finance; `AccCheck.key` + `grni`; `parseMoney` returns null for an ambiguous comma.
+- **API:** `setPeriodLock` (forward) needs `live`, no queued posting dated in the period (`queuedThrough`) and takes `LOCK
+  TABLE acc_entries IN SHARE ROW EXCLUSIVE MODE` (5 s); `postReceiptPaid` clears 2105 at the received value (± 5104); a
+  bill's void re-applies the vendor's advances; the reconciliation's `grni` check; `@CanAny('expense:create',
+  'vendor-bill:create')` on `POST attachments` (PermissionsGuard: `a|b` = any one); `@AllowReadOnly` on `POST
+  shifts/:id/close` and `POST reconcile`.
+- **Migration 0026:** grants ACC-2's defaults only to the admin / accountant system roles still holding `acc:read`.
