@@ -3,7 +3,7 @@
  * features/settings/center/logo-prepare.ts): the browser decodes the file (createImageBitmap: EXIF orientation
  * applied), scales it to at most MEDIA_LIMITS.maxEdgePx (2560) on its longer side and re-encodes it — which drops
  * every byte of metadata the original carried — then makes
- *  - WebP variants at MEDIA_LIMITS.variantWidths (640 / 1280 / 1920; only the widths the image actually reaches), and
+ *  - WebP variants at MEDIA_LIMITS.variantWidths (320 / 640 / 1280 / 1920; only the widths the image actually reaches), and
  *  - the 1200×630 JPEG Open Graph crop (WhatsApp / Facebook previews), cut around the focal point.
  * Each file stays within MEDIA_LIMITS.maxVariantBytes (the quality steps down until it fits). The server checks the
  * bytes again (magic bytes, dimensions, metadata) and stores them content-addressed; it never trusts this step.
@@ -62,7 +62,7 @@ export function variantWidths(width: number): number[] {
   return MEDIA_LIMITS.variantWidths.filter((w) => w < width);
 }
 
-/** The multipart field of a variant (A2's media endpoint: `w640`, `w1280`, `w1920`). */
+/** The multipart field of a variant (A2's media endpoint: `w320`, `w640`, `w1280`, `w1920`). */
 export const variantField = (w: number): string => CMS_MEDIA_UPLOAD_FIELDS.variant(w);
 
 export interface CropRect {

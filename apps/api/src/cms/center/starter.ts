@@ -30,6 +30,7 @@ import type { PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/ty
 import { loadCenter, type CenterRow } from '../../modules/billing/sql.js';
 import { jsonChanges, siteAudit, uid } from './common.js';
 import { createPage } from './pages.service.js';
+import { starterDescriptionOf } from './seo-facts.js';
 import { loadSettings, settingsDto, themeChoice } from './settings.service.js';
 
 /** The kinds the starter writes, in menu order. */
@@ -134,7 +135,7 @@ const isBlankL = (v: L | null | undefined) => !v || (!v.ar.trim() && !v.en.trim(
  * (`fresh`: no page was kept — nothing of an old look to keep; the theme already saved keeps the center's colours).
  */
 function starterSettings(
-  s: CenterSiteSettingsDto, center: CenterRow, name: L, theme: SiteThemeKey, o: { pristine: boolean; overwrite: boolean; fresh: boolean },
+  s: CenterSiteSettingsDto, center: CenterRow, name: L, theme: SiteThemeKey, o: { pristine: boolean; overwrite: boolean; fresh: boolean }, description: L,
 ): Partial<CenterSiteSettingsDto> {
   const out: Partial<CenterSiteSettingsDto> = {};
   if (o.pristine || o.overwrite || (o.fresh && s.themeKey !== theme)) {
@@ -152,12 +153,9 @@ function starterSettings(
       address: l(center.address?.trim().slice(0, 300) ?? '', ''),
     };
   }
-  if (isBlankL(s.seoDefaults.description)) {
-    out.seoDefaults = {
-      ...s.seoDefaults,
-      description: l(`${name.ar}: مجموعات دراسية لمختلف الصفوف مع متابعة مستمرة للطلاب.`.slice(0, 160), `${name.en || name.ar}: study groups for many grades with regular follow-up.`.slice(0, 160)),
-    };
-  }
+  // SEO-B: a description of THIS center (its name, governorate and subjects: seo-facts.ts), never one text shared by
+  // every starter site; the builder's check card asks the center to rewrite it in its own words
+  if (isBlankL(s.seoDefaults.description)) out.seoDefaults = { ...s.seoDefaults, description };
   return out;
 }
 
@@ -187,7 +185,7 @@ export async function buildStarterSite(tx: TenantConn, t: Pick<TenantRecord, 'na
   }
   const settings = await loadSettings(tx, true);
   const dto = settingsDto(settings);
-  const next = starterSettings(dto, center, name, theme, { pristine: settings.draftRev === 1, overwrite, fresh: out.kept.length === 0 });
+  const next = starterSettings(dto, center, name, theme, { pristine: settings.draftRev === 1, overwrite, fresh: out.kept.length === 0 }, await starterDescriptionOf(tx, name, center.governorate));
   const changes = jsonChanges(dto as unknown as Record<string, unknown>, next as Record<string, unknown>);
   if (Object.keys(changes).length) {
     await tx.update(siteSettings).set({ ...next, draftRev: sql`${siteSettings.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: uid() }).where(eq(siteSettings.id, 1));

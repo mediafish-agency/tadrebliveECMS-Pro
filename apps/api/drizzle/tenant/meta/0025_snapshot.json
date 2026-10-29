@@ -1,6 +1,6 @@
 {
-  "id": "ef2c2edb-fe48-49a9-8046-8cb3b42c63bd",
-  "prevId": "050f3cf7-78e8-485a-85b7-8222aacb65fc",
+  "id": "20f3c73f-ac72-4a06-bfba-4638cb20ccd9",
+  "prevId": "747363f1-70b4-4535-8725-1e547e0c2c5f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3734,6 +3734,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "seo": {
+          "name": "seo",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -16171,6 +16177,82 @@
       },
       "isRLSEnabled": false
     },
+    "public.site_redirects": {
+      "name": "site_redirects",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "site_redirects_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "from_path": {
+          "name": "from_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_path": {
+          "name": "to_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "site_redirects_fromPath_unique": {
+          "name": "site_redirects_fromPath_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "from_path"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "site_redirects_path_chk": {
+          "name": "site_redirects_path_chk",
+          "value": "\"site_redirects\".\"from_path\" ~ '^/(p|courses|teachers)/[a-z0-9]+(-[a-z0-9]+)*$' and \"site_redirects\".\"to_path\" ~ '^/(p|courses|teachers)/[a-z0-9]+(-[a-z0-9]+)*$' and length(\"site_redirects\".\"from_path\") <= 80 and length(\"site_redirects\".\"to_path\") <= 80"
+        },
+        "site_redirects_kind_chk": {
+          "name": "site_redirects_kind_chk",
+          "value": "split_part(\"site_redirects\".\"from_path\", '/', 2) = split_part(\"site_redirects\".\"to_path\", '/', 2)"
+        },
+        "site_redirects_loop_chk": {
+          "name": "site_redirects_loop_chk",
+          "value": "\"site_redirects\".\"from_path\" <> \"site_redirects\".\"to_path\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.site_settings": {
       "name": "site_settings",
       "schema": "",
@@ -16256,14 +16338,14 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"\u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u062a\u064a \u062a\u0628\u062d\u062b \u0639\u0646\u0647\u0627 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f\u0629. \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0631\u0627\u0628\u0637 \u0623\u0648 \u0627\u0631\u062c\u0639 \u0625\u0644\u0649 \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
+          "default": "'{\"ar\":\"الصفحة التي تبحث عنها غير موجودة. تأكد من الرابط أو ارجع إلى الصفحة الرئيسية.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
         },
         "unavailable_text": {
           "name": "unavailable_text",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"\u0645\u0648\u0642\u0639 \u0627\u0644\u0645\u0631\u0643\u0632 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d \u0627\u0644\u0622\u0646. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0644\u0627\u062d\u0642\u064b\u0627.\",\"en\":\"The center\u2019s website is not available right now. Please try again later.\"}'::jsonb"
+          "default": "'{\"ar\":\"موقع المركز غير متاح الآن. حاول مرة أخرى لاحقًا.\",\"en\":\"The center’s website is not available right now. Please try again later.\"}'::jsonb"
         },
         "show_fees": {
           "name": "show_fees",
@@ -17354,6 +17436,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "seo": {
+          "name": "seo",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",

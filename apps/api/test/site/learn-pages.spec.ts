@@ -220,7 +220,7 @@ describe('/learn/<slug>', () => {
     const ld = jsonLd((await page('/learn/math-sec3-online')).body);
     expect(ld[0]).toEqual({
       '@type': 'Course', name: 'الرياضيات البحتة أونلاين – الثالث الثانوي', description: 'شرح كامل للتفاضل والتكامل مع اختبارات بعد كل وحدة.', url: `${ORIGIN}/learn/math-sec3-online`, inLanguage: 'ar',
-      provider: { '@type': 'EducationalOrganization', '@id': `${ORIGIN}/#org`, name: 'مركز النور التعليمي', url: `${ORIGIN}/` },
+      provider: { '@type': ['EducationalOrganization', 'LocalBusiness'], '@id': `${ORIGIN}/#org`, name: 'مركز النور التعليمي', url: `${ORIGIN}/` },
       about: 'الرياضيات', educationalLevel: 'الثالث الثانوي',
       hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'online', instructor: { '@type': 'Person', name: 'أ. أحمد عبد الرحمن' } },
     });
@@ -288,12 +288,12 @@ describe('English, errors, caching', () => {
     expect((await ask('/learn', { method: 'HEAD' }))!.status).toBe(200);
   });
 
-  it('the sitemap lists /learn and every course, in both languages', async () => {
+  it('the sitemap lists /learn and every course, in both languages — SEO-B: English only for a course with an English title', async () => {
     const r = await page('/sitemap.xml');
-    for (const p of ['/learn', '/learn/math-sec3-online', '/learn/chem-sec2-online', '/learn/physics-sec1-online']) {
-      expect(r.body).toContain(`<loc>${ORIGIN}${p}</loc>`);
-      expect(r.body).toContain(`hreflang="en" href="${ORIGIN}/en${p}"`);
-    }
+    for (const p of ['/learn', '/learn/math-sec3-online', '/learn/chem-sec2-online', '/learn/physics-sec1-online']) expect(r.body).toContain(`<loc>${ORIGIN}${p}</loc>`);
+    for (const p of ['/learn', '/learn/math-sec3-online', '/learn/physics-sec1-online']) expect(r.body).toContain(`hreflang="en" href="${ORIGIN}/en${p}"`);
+    // «الكيمياء أونلاين» has no English title: no English page, no English entry
+    expect(r.body).not.toContain('/en/learn/chem-sec2-online');
     // without a catalog: as before
     setup(demoPayload());
     expect((await page('/sitemap.xml')).body).not.toContain('/learn');

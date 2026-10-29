@@ -8,12 +8,12 @@
  *    `?error=`), with a honeypot and the consent box, and progressively with it (site.js: the time trap token, JSON
  *    post, inline errors, the success message in place).
  */
-import { API, EG_LANDLINE_RE, EG_MOBILE_RE, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, formatEgPhone, toLocalEgPhone, type SiteLink } from '@ecms/shared';
+import { API, EG_LANDLINE_RE, EG_MOBILE_RE, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, formatEgPhone, realCoords, toLocalEgPhone, type SiteLink } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../../html.js';
 import { fill } from '../../i18n.js';
 import { icon } from '../../icons.js';
 import { num, numText } from '../../num.js';
-import { CT, ct } from './i18n.js';
+import { CT, DAYS, WEEK_ORDER, ct, timeRange } from './i18n.js';
 import type { CenterBlockRenderer, CenterCtx } from './types.js';
 import { courseTitle } from './catalog.js';
 import { button, inlineLink, lt, sectionHead, sectionOpen, titleId } from './ui.js';
@@ -49,12 +49,28 @@ export function waHref(phone: string | null, text?: string): string | null {
 
 /* ------------------------------------------------------------------ contact */
 
+/**
+ * SEO-B: the structured opening hours as lines («السبت – الخميس: 2:00 م – 10:00 م»; days not in a row listed), shown
+ * when the free-text hours are empty — what visitors read and what the JSON-LD says stay the same.
+ */
+export function openingHoursLines(ctx: CenterCtx): SafeHtml[] {
+  const { lang } = ctx;
+  return (ctx.m.settings.contact.openingHours ?? []).map((r) => {
+    const idx = r.days.map((d) => WEEK_ORDER.indexOf(d)).sort((a, b) => a - b);
+    const run = idx.length > 2 && idx.every((v, i) => i === 0 || v === idx[i - 1]! + 1);
+    const names = idx.map((i) => DAYS[WEEK_ORDER[i]!]![lang]);
+    const days = run ? `${names[0]} – ${names[names.length - 1]}` : names.length > 1 ? `${names.slice(0, -1).join('، ')}${lang === 'ar' ? ' و' : ' & '}${names[names.length - 1]}` : names[0] ?? '';
+    return html`<span class="hours-row">${days}: ${timeRange(r.opens, r.closes, lang)}</span>`;
+  });
+}
+
 /** The contact details list (the contact block's and the footer's). */
 export function contactList(ctx: CenterCtx, o: { hours: boolean }): SafeHtml {
   const c = ctx.m.settings.contact;
   const { lang } = ctx;
   const address = lt(ctx, c.address);
   const hours = o.hours ? lt(ctx, c.hours) : '';
+  const hourRows = o.hours && !hours ? openingHoursLines(ctx) : [];
   const phones = c.phones.flatMap((p) => {
     const href = telHref(p);
     return href ? [html`<a class="phone" href="${href}" dir="ltr">${num(phoneText(p))}</a>`] : [num(phoneText(p))];
@@ -64,7 +80,7 @@ export function contactList(ctx: CenterCtx, o: { hours: boolean }): SafeHtml {
     address ? item('map-pin', CT.address[lang], html`<p>${numText(address)}</p>`) : '',
     phones.length ? item('phone', CT.phones[lang], html`<p class="phones">${phones}</p>`) : '',
     c.email ? item('mail', CT.email[lang], html`<p><a class="link" href="mailto:${c.email}" dir="ltr">${c.email}</a></p>`) : '',
-    hours ? item('clock', CT.hours[lang], html`<p class="pre">${numText(hours)}</p>`) : '',
+    hours ? item('clock', CT.hours[lang], html`<p class="pre">${numText(hours)}</p>`) : hourRows.length ? item('clock', CT.hours[lang], html`<p class="hours">${hourRows}</p>`) : '',
   ].filter((r) => r !== '');
   return rows.length ? html`<ul class="contact-list" role="list">${rows}</ul>` : html``;
 }
@@ -73,10 +89,12 @@ export function contactList(ctx: CenterCtx, o: { hours: boolean }): SafeHtml {
 function mapFacade(ctx: CenterCtx): SafeHtml {
   const map = ctx.m.settings.contact.map;
   if (!map) return html``;
-  ctx.needs.map = true;
-  const q = `${map.lat.toFixed(6)},${map.lng.toFixed(6)}`;
-  const open = map.url ?? `https://www.google.com/maps?q=${q}`;
-  return html`<div class="map-facade" data-map="${q}" data-map-title="${ct('mapTitle', ctx.lang, { name: ctx.name })}"><div class="map-art" aria-hidden="true"><span class="map-pin">${icon('map-pin')}</span></div><div class="map-actions"><button type="button" class="btn btn-secondary btn-s" data-map-load hidden>${
+  // SEO-B: the embed only with real coordinates (never 0,0: the ocean); a link without any → the facade links out only
+  // (site.js shows the button for a `lat,lng` data-map alone)
+  const point = realCoords(map.lat, map.lng) ? `${map.lat!.toFixed(6)},${map.lng!.toFixed(6)}` : '';
+  if (point) ctx.needs.map = true;
+  const open = map.url ?? `https://www.google.com/maps?q=${point}`;
+  return html`<div class="map-facade" data-map="${point}" data-map-title="${ct('mapTitle', ctx.lang, { name: ctx.name })}"><div class="map-art" aria-hidden="true"><span class="map-pin">${icon('map-pin')}</span></div><div class="map-actions"><button type="button" class="btn btn-secondary btn-s" data-map-load hidden>${
     icon('map-pin')}<span>${CT.mapShow[ctx.lang]}</span></button><a class="link" href="${open}" rel="noopener" target="_blank">${CT.mapOpen[ctx.lang]}</a><p class="map-note">${CT.mapNote[ctx.lang]}</p></div></div>`;
 }
 

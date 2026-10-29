@@ -8,8 +8,9 @@
  * (WeakMap) — ecms-site keeps the payload in its LRU, the preview builds one per render.
  */
 import {
-  CENTER_PAGE_KINDS, DEFAULT_CENTER_SITE_SETTINGS, SEAT_BUCKETS, emptySeo, isAllowedImageSrc, isCenterSlug, isSafeHref, siteSeoSchema,
-  type CenterPageKind, type CenterSiteContact, type CenterSiteFooter, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView,
+  CENTER_LOGO_ICON_SIZES, CENTER_PAGE_KINDS, CENTER_SEO_LIMITS, DEFAULT_CENTER_SITE_SETTINGS, GOVERNORATES, SEAT_BUCKETS, emptySeo, hasItemSeo, isAllowedImageSrc,
+  isCenterSlug, isSafeHref, mapCoords, openingHoursOf, realCoords, siteSeoSchema,
+  type CenterItemSeo, type CenterLogoIcons, type CenterPageKind, type CenterSiteContact, type CenterSiteFooter, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView,
   type CenterSiteSeoDefaults, type CenterSiteSocial, type CenterThemeTokens, type CmsPageNav, type L, type Lang, type PublicCourse,
   type PublicCourseFee, type PublicScheduleSlot, type PublicTeacher, type SeatBucket, type SiteLink, type SiteSeo, type SiteThemeKey,
 } from '@ecms/shared';
@@ -49,6 +50,10 @@ export interface CenterModel {
   dataRefreshedAt: string | null;
   name: L;
   logoUrl: string | null;
+  /** SEO-B: the logo's square PNG icons (favicon, apple-touch-icon, the header's logo), all three of THIS center's files, or null */
+  logoIcons: CenterLogoIcons | null;
+  /** SEO-B: the center's governorate (its name in both languages: JSON-LD addressRegion / areaServed), or null */
+  governorate: L | null;
   canonicalDomain: string | null;
   /** 'ar' always first; 'en' only when the center turned English on */
   langs: Lang[];
@@ -72,6 +77,8 @@ export interface CenterModel {
   grades: { id: number; name: L; sequence: number }[];
   subjects: { id: number; name: L }[];
   media: ReadonlyMap<number, CenterSiteMediaView>;
+  /** SEO-B: slug-change redirects (Arabic-site path → Arabic-site path; the writer collapses chains) */
+  redirects: ReadonlyMap<string, string>;
 }
 
 /* ------------------------------------------------------------------ coercion helpers */
@@ -136,6 +143,7 @@ function build(p: Rec): CenterModel {
     if (m) media.set(m.id, m);
   }
   const canonical = str(p['canonicalDomain'], 253).toLowerCase();
+  const gov = GOVERNORATES.find((g) => g.value === str(center['governorate'], 40));
   return {
     tenantId,
     slug: str(p['slug'], 63),
@@ -144,6 +152,8 @@ function build(p: Rec): CenterModel {
     dataRefreshedAt: isoTs(p['dataRefreshedAt']),
     name: lText(center['name'], 200),
     logoUrl: logo && isAllowedImageSrc(logo) ? logo : null,
+    logoIcons: logo && isAllowedImageSrc(logo) ? logoIconsOf(center['logoIcons'], tenantId) : null,
+    governorate: gov ? { ar: gov.label.ar, en: gov.label.en } : null,
     canonicalDomain: /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(canonical) ? canonical : null,
     langs,
     theme,
@@ -158,7 +168,43 @@ function build(p: Rec): CenterModel {
     pages: arr(p['pages']).map(centerPageModel).filter((x): x is CenterPageModel => !!x),
     ...catalogOf(rec(p['catalog'])),
     media,
+    redirects: redirectsOf(p['redirects']),
   };
+}
+
+/** The three icons, each a PNG of THIS center's directory; anything less → null (the raw logo, as before). */
+function logoIconsOf(v: unknown, tenantId: number): CenterLogoIcons | null {
+  const r = rec(v);
+  const out: Record<string, string> = {};
+  for (const size of CENTER_LOGO_ICON_SIZES) {
+    const path = str(r[String(size)], 400);
+    if (!isAllowedImageSrc(path) || !path.startsWith(`/files/t${tenantId}/`) || !path.endsWith(`-${size}.png`)) return null;
+    out[String(size)] = path;
+  }
+  return out as CenterLogoIcons;
+}
+
+const REDIRECT_PATH_RE = /^\/(p|courses|teachers)\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** The snapshot's redirects: well-formed, same kind on both sides, never to itself; the first of a duplicate wins. */
+function redirectsOf(v: unknown): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const x of arr(v).slice(0, CENTER_SEO_LIMITS.redirectsMax)) {
+    const r = rec(x);
+    const from = str(r['from'], 80);
+    const to = str(r['to'], 80);
+    const a = REDIRECT_PATH_RE.exec(from);
+    const b = REDIRECT_PATH_RE.exec(to);
+    if (a && b && a[1] === b[1] && from !== to && !out.has(from)) out.set(from, to);
+  }
+  return out;
+}
+
+/** An item's SEO from the snapshot (texts capped, the description at the one limit), or undefined when it says nothing. */
+function itemSeoOf(v: unknown): CenterItemSeo | undefined {
+  const r = rec(v);
+  const seo: CenterItemSeo = { title: lText(r['title'], 200), description: lText(r['description'], 400), noindex: r['noindex'] === true };
+  return hasItemSeo(seo) ? seo : undefined;
 }
 
 /** An uploaded image of THIS center (`/files/t<tenantId>/…` only), with the fields the renderer reads. */
@@ -202,9 +248,11 @@ function settingsOf(s: Rec): CenterSettingsModel {
   const footer = rec(s['footer']);
   const contact = rec(s['contact']);
   const map = rec(contact['map']);
-  const lat = typeof map['lat'] === 'number' && Number.isFinite(map['lat']) && Math.abs(map['lat']) <= 90 ? map['lat'] : null;
-  const lng = typeof map['lng'] === 'number' && Number.isFinite(map['lng']) && Math.abs(map['lng']) <= 180 ? map['lng'] : null;
   const mapUrl = httpsUrl(map['url']);
+  // SEO-B: coordinates only when real — a link without any used to store 0,0 (fixed here, never rewritten): the link's
+  // own coordinates when it carries them, else none (the facade then only links out, JSON-LD has no geo)
+  const coords = realCoords(map['lat'], map['lng']) ? { lat: map['lat'] as number, lng: map['lng'] as number } : mapCoords(mapUrl);
+  const city = lText(contact['city'], CENTER_SEO_LIMITS.cityMax);
   const social = rec(s['social']);
   const seo = rec(s['seoDefaults']);
   const email = str(contact['email'], 254);
@@ -221,15 +269,18 @@ function settingsOf(s: Rec): CenterSettingsModel {
       phones: arr(contact['phones']).map((x) => str(x, 30).trim()).filter((x) => /^\+?[0-9][0-9 -]{4,24}$/.test(x)).slice(0, 6),
       whatsapp: /^\+?[0-9][0-9 -]{7,24}$/.test(whatsapp) ? whatsapp : null,
       email: /^[^@\s<>"']{1,64}@[^@\s<>"']{1,190}\.[^@\s<>"']{2,}$/.test(email) ? email : null,
-      map: lat !== null && lng !== null ? { lat, lng, url: mapUrl } : null,
+      map: coords || mapUrl ? { lat: coords?.lat ?? null, lng: coords?.lng ?? null, url: mapUrl } : null,
       hours: lText(contact['hours'], 400),
+      ...(city.ar.trim() || city.en.trim() ? { city } : {}),
+      openingHours: openingHoursOf(contact['openingHours']),
     },
     social: {
       facebook: httpsUrl(social['facebook']), instagram: httpsUrl(social['instagram']), youtube: httpsUrl(social['youtube']),
       tiktok: httpsUrl(social['tiktok']), x: httpsUrl(social['x']),
     },
     seoDefaults: {
-      description: lText(seo['description'], 320),
+      // the stored text (≤ 400 before SEO-B); the head clips it to the one limit at a word (clipDescription)
+      description: lText(seo['description'], 400),
       ogImageMediaId: posInt(seo['ogImageMediaId']),
       verification: arr(seo['verification']).map((x) => ({ name: str(rec(x)['name'], 60), value: str(rec(x)['value'], 120) })),
     },
@@ -322,8 +373,14 @@ function courseOf(v: unknown): PublicCourse | null {
     seats: typeof seats === 'string' && (SEAT_BUCKETS as readonly string[]).includes(seats) ? (seats as SeatBucket) : null,
     coverMediaId: posInt(r['coverMediaId']),
     sort: int(r['sort']) ?? 0,
+    ...withSeo(r['seo']),
   };
 }
+
+const withSeo = (v: unknown): { seo?: CenterItemSeo } => {
+  const seo = itemSeoOf(v);
+  return seo ? { seo } : {};
+};
 
 function teacherOf(v: unknown): PublicTeacher | null {
   const r = rec(v);
@@ -340,6 +397,7 @@ function teacherOf(v: unknown): PublicTeacher | null {
     yearsExperience: years !== null && years >= 0 && years <= 80 ? years : null,
     subjects: arr(r['subjects']).map((q) => lText(q, 120)).slice(0, 12),
     sort: int(r['sort']) ?? 0,
+    ...withSeo(r['seo']),
   };
 }
 

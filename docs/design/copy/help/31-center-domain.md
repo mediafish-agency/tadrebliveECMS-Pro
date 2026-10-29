@@ -58,7 +58,7 @@ excerpt_en: Your center’s link on ecms.tadreb.live, and how to connect your ow
 
 ### 6. اجعله النطاق الأساسي للموقع
 
-بعد التحقق من النطاق اضغط «تعيينه نطاقًا أساسيًا للموقع» في «النطاق الأساسي للموقع الإلكتروني» أسفل الصفحة، ثم «نشر الموقع». يصبح هذا النطاق هو العنوان الذي تعتمده محركات البحث لموقع المركز، ولا يُحوَّل الزائر من رابط إلى آخر. وللرجوع إلى رابط المركز اضغط «إلغاء» بجوار النطاق. انظر [إنشاء موقع المركز ونشره](/help/website/center-website).
+بعد التحقق من النطاق اضغط «تعيينه نطاقًا أساسيًا للموقع» في «النطاق الأساسي للموقع الإلكتروني» أسفل الصفحة، ثم «نشر الموقع». يصبح هذا النطاق هو العنوان الذي تعتمده محركات البحث لموقع المركز، ومن يفتح صفحات الموقع على رابط المركز يُحوَّل إليه تلقائيًا. أما «/admin» وبوابة الطلاب وأولياء الأمور وشاشة الاستقبال وروابط النتائج فتبقى على رابط المركز. وللرجوع إلى رابط المركز اضغط «إلغاء» بجوار النطاق. انظر [إنشاء موقع المركز ونشره](/help/website/center-website).
 
 ### إزالة نطاق
 
@@ -115,7 +115,7 @@ The whole center opens on the live domain: its website, its student and guardian
 
 ### 6. Make it the website’s main domain
 
-Once the domain is verified, press “Make it the website’s main domain” under “The website’s main domain” at the bottom of the page, then “Publish the site”. That domain becomes the address search engines use for the center’s website; visitors are not redirected from one address to the other. To go back to the center link, press “Remove” next to the domain. See [Build and publish your center’s website](/help/website/center-website).
+Once the domain is verified, press “Make it the website’s main domain” under “The website’s main domain” at the bottom of the page, then “Publish the site”. That domain becomes the address search engines use for the center’s website, and anyone who opens the site’s pages on the center link is sent to it automatically. “/admin”, the student and guardian portal, the reception screen and the results links stay on the center link. To go back to the center link, press “Remove” next to the domain. See [Build and publish your center’s website](/help/website/center-website).
 
 ### Removing a domain
 

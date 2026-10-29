@@ -21,6 +21,7 @@ import type { CenterPageDoc, CenterPageKind } from './center-blocks.js';
 import type { CenterThemeTokens, SiteThemeChoice, SiteThemeKey } from './themes.js';
 import type { LrnDocMedia } from '../learning/content.js';
 import type { LrnEmbed } from '../learning/embed.js';
+import type { CenterItemSeo, CenterLogoIcons, CenterOpeningHours, CenterSiteRedirect } from './center-seo.js';
 
 /* ------------------------------------------------------------------ the public catalog (the whitelist) */
 
@@ -82,6 +83,11 @@ export interface PublicCourse {
   seats: SeatBucket | null;
   coverMediaId: number | null;
   sort: number;
+  /**
+   * SEO-B: the course page's own SEO (group_public.seo_*), ONLY when the center set any of it — absent otherwise, so
+   * every payload before it stays byte for byte; `noindex` keeps the page out of the sitemap and search
+   */
+  seo?: CenterItemSeo;
 }
 
 /** A public teacher profile (`teacher_profiles.visible`). Never a phone, WhatsApp, share or note. */
@@ -98,6 +104,8 @@ export interface PublicTeacher {
   /** the subjects of their published courses */
   subjects: L[];
   sort: number;
+  /** SEO-B: the teacher page's own SEO (teacher_profiles.seo_*), only when set (see PublicCourse.seo) */
+  seo?: CenterItemSeo;
 }
 
 /** The whitelisted data of a center's site (built by A5's public-catalog.ts at publish and on every refresh). */
@@ -150,9 +158,22 @@ export interface CenterSiteContact {
   /** a mobile for wa.me click-to-chat, or null */
   whatsapp: string | null;
   email: string | null;
-  /** the map facade's target (lat / lng and an https Google Maps link) */
-  map: { lat: number; lng: number; url: string | null } | null;
+  /**
+   * the map facade's target (lat / lng and an https Google Maps link). SEO-B: the coordinates are null when the link
+   * carries none (a short `maps.app.goo.gl` link) — never 0,0 (older rows may hold 0,0: read as «none», see realCoords)
+   */
+  map: { lat: number | null; lng: number | null; url: string | null } | null;
   hours: L;
+  /**
+   * SEO-B: the city or district «المدينة أو الحي» (JSON-LD addressLocality, areaServed); absent = none (every row
+   * before it). The governorate (addressRegion) is the center's own (center_settings.governorate, in the snapshot).
+   */
+  city?: L;
+  /**
+   * SEO-B: the structured opening hours (JSON-LD openingHoursSpecification; shown as text when `hours` is empty);
+   * absent / [] = none. `hours` stays the text visitors read when written.
+   */
+  openingHours?: CenterOpeningHours[];
 }
 
 export interface CenterSiteSocial {
@@ -397,6 +418,13 @@ export interface CenterSiteStatus {
   availability: CenterSiteAvailability;
   /** the canonical domain while it is still a verified custom domain of this center; null = the subdomain */
   canonicalDomain: string | null;
+  /**
+   * SEO-B: the logo's icons (favicon / apple-touch-icon): `ok` stored for the current logo, `missing` (the builder makes
+   * them — PUT API.website.logoIcons — before a publish), `none` (no logo). Absent from an older API = unknown.
+   */
+  logoIcons?: 'ok' | 'missing' | 'none';
+  /** SEO-B: the current logo's address (sha256) while its icons are `missing` — PUT logoIcons names it */
+  logoSha?: string;
 }
 
 export interface CenterMediaQuota {
@@ -435,6 +463,8 @@ export interface TeacherProfileDto {
   qualifications: L[];
   yearsExperience: number | null;
   sort: number;
+  /** SEO-B: the teacher page's SEO title / description / noindex */
+  seo: CenterItemSeo;
   updatedAt: string | null;
 }
 export type TeacherProfileWrite = Partial<Omit<TeacherProfileDto, 'teacherId' | 'name' | 'photoConsentAt' | 'photoConsentBy' | 'updatedAt'>>;
@@ -452,6 +482,8 @@ export interface GroupPublicDto {
   /** null = inherit site_settings.show_fees */
   showFee: boolean | null;
   sort: number;
+  /** SEO-B: the course page's SEO title / description / noindex */
+  seo: CenterItemSeo;
   updatedAt: string | null;
 }
 export type GroupPublicWrite = Partial<Omit<GroupPublicDto, 'groupId' | 'name' | 'updatedAt'>>;
@@ -491,7 +523,17 @@ export interface CenterSitePayload {
   /** ISO timestamps */
   publishedAt: string;
   dataRefreshedAt: string;
-  center: { name: L; logoUrl: string | null };
+  center: {
+    name: L;
+    logoUrl: string | null;
+    /** SEO-B: center_settings.governorate (a GOVERNORATES value: JSON-LD addressRegion, areaServed); absent = none */
+    governorate?: string;
+    /**
+     * SEO-B: the logo's square PNG icons (`/files/t<id>/<aa>/<logo sha>-<size>.png`: favicon 128 / 256,
+     * apple-touch-icon 180, the header's logo) — all three or absent (the raw logo as before)
+     */
+    logoIcons?: CenterLogoIcons;
+  };
   canonicalDomain: string | null;
   langs: Lang[];
   theme: { key: SiteThemeKey; tokens: CenterThemeTokens };
@@ -511,6 +553,12 @@ export interface CenterSitePayload {
    * payload before it is byte for byte unchanged (a spec pins it). ≤ LEARN_CATALOG_LIMITS.bytes of the payload.
    */
   learn?: PublicLearnCatalog;
+  /**
+   * SEO-B: slug-change redirects (tenant `site_redirects`: a page, course or teacher renamed) — answered with a 301
+   * before the 404 when the old path no longer resolves and the new one does; chains collapsed by the writer. ABSENT
+   * when there is none (every payload before it, byte for byte); at most CENTER_SEO_LIMITS.redirectsMax, newest first.
+   */
+  redirects?: CenterSiteRedirect[];
 }
 
 export const CENTER_PAYLOAD_VERSION = 1 as const;
@@ -675,5 +723,7 @@ export const CENTER_SITE_ERROR_CODES = [
   'not_implemented',
   /** inquiries: 422 invalid body, 429 limits (counted in the DB), 403 a foreign Origin, 400 the honeypot / time trap */
   'inquiry_invalid', 'inquiry_rate_limited', 'inquiry_origin', 'form_rejected',
+  /** SEO-B: 409 the logo changed while its icons were made (PUT logoIcons: make them again from the new logo) */
+  'site_logo_changed',
 ] as const;
 export type CenterSiteErrorCode = (typeof CENTER_SITE_ERROR_CODES)[number];

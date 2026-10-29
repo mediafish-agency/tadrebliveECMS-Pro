@@ -263,6 +263,15 @@ export const API = {
     mediaItem: (id: number) => `/api/website/media/${id}`,
     /** POST CmsYoutubePosterRequest (CenterMediaDto) */
     youtubePoster: '/api/website/media/youtube-poster',
+    /**
+     * SEO-B: GET the bytes of an item's narrowest stored variant at least CENTER_THUMB_WIDTH wide (site:edit; same-origin
+     * for the builder's canvas) · POST multipart `w320` (CenterMediaDto): the 320 px WebP of an item uploaded before it existed
+     */
+    mediaThumb: (id: number) => `/api/website/media/${id}/thumb`,
+    /** SEO-B: PUT multipart `i128` / `i180` / `i256` + field `logoSha` (204): the logo's PNG icons; 409 site_logo_changed */
+    logoIcons: '/api/website/logo-icons',
+    /** SEO-B: GET (CenterSeoReadiness): the builder's «جاهزية محركات البحث» card (site:read) */
+    seo: '/api/website/seo',
     /** GET: every teacher with its public profile state (TeacherProfileDto[]) */
     teachers: '/api/website/teachers',
     /** GET|PUT TeacherProfileWrite (TeacherProfileDto): teacher:update + site:edit */

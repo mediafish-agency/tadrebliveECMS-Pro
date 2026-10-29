@@ -134,7 +134,10 @@ describe('a published center', () => {
     // be verified by someone else), its live pages must not keep naming it as their canonical URL, sitemap or OG origin
     src.publish(7, demoPayload({ canonicalDomain: 'www.alnour-center.example' }));
     payloads.delete(7);
-    expect(text((await ask('/'))!.body)).toContain('<link rel="canonical" href="https://www.alnour-center.example/">');
+    const custom = { host: 'www.alnour-center.example', hostHeader: 'www.alnour-center.example' };
+    expect(text((await ask('/', custom))!.body)).toContain('<link rel="canonical" href="https://www.alnour-center.example/">');
+    // SEO-B: while it is the center's, the subdomain sends its pages there
+    expect((await ask('/'))!.headers['Location']).toBe('https://www.alnour-center.example/');
     src.hosts.delete('www.alnour-center.example'); // removed from tenant_domains
     src.hosts.set('www.alnour-center.example', { tenantId: 8, slug: 'other', status: 'active', access: 'full' }); // and claimed by center 8
     // a minute later (the host cache's TTL): a new handler over the same rows
@@ -142,7 +145,10 @@ describe('a published center', () => {
       pool: undefined as never, payloads: new PayloadCache(), html: new HtmlCache(8 * 1024 * 1024), assets, production: true, platformHost: BASE, tenantBaseDomain: BASE,
       log: () => undefined, source: src, now: () => clock,
     });
-    const home = text((await ask('/'))!.body);
+    const answer = (await ask('/'))!;
+    // never a redirect to a domain the center does not hold
+    expect(answer.status).toBe(200);
+    const home = text(answer.body);
     expect(home).toContain('<link rel="canonical" href="https://nour.ecms.tadreb.live/">');
     expect(home).not.toContain('alnour-center.example');
     expect(text((await ask('/robots.txt'))!.body)).toContain('Sitemap: https://nour.ecms.tadreb.live/sitemap.xml');

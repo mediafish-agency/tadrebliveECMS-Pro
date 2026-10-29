@@ -7,6 +7,7 @@ import {
   type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterSiteSettingsWrite,
   type CenterSiteStatus, type CenterSitePublishRequest, type CenterStarterRequest, type CenterStarterResponse, type CmsMediaUploadMeta, type CmsPreviewTokenResponse, type CmsSaveDraftResponse,
   type CmsVersionDto, type CmsYoutubePosterRequest, type GroupPublicDto, type GroupPublicWrite, type TeacherProfileDto, type TeacherProfileWrite,
+  type CenterSeoReadiness,
 } from '@ecms/shared';
 import { mediaFormData, type PreparedMedia } from '../../shared/site-editor/image-prepare';
 
@@ -103,6 +104,29 @@ export class WebsiteApi {
   }
   youtubePoster(youtubeId: string): Observable<CenterMediaDto> {
     return this.http.post<CenterMediaDto>(API.website.youtubePoster, { youtubeId } satisfies CmsYoutubePosterRequest);
+  }
+
+  /* ------------------------------------------------------------------ SEO-B: search engines */
+
+  /** «جاهزية محركات البحث» */
+  seo(): Observable<CenterSeoReadiness> {
+    return this.http.get<CenterSeoReadiness>(API.website.seo);
+  }
+  /** the logo's PNG icons (`i128` / `i180` / `i256`) made from the logo `logoSha`; 409 site_logo_changed */
+  saveLogoIcons(form: FormData): Observable<unknown> {
+    return this.http.put(API.website.logoIcons, form);
+  }
+  /** an older media item's narrowest variant ≥ 320 px (same-origin bytes for the canvas) */
+  mediaThumbSource(id: number): Observable<Blob> {
+    return this.http.get(API.website.mediaThumb(id), { responseType: 'blob' });
+  }
+  /** its 320 px WebP (`w320`) */
+  addMediaThumb(id: number, form: FormData): Observable<CenterMediaDto> {
+    return this.http.post<CenterMediaDto>(API.website.mediaThumb(id), form);
+  }
+  /** the center's logo as uploaded (the public, same-origin copy) */
+  logo(): Observable<Blob> {
+    return this.http.get(API.publicLogo, { responseType: 'blob' });
   }
 
   /* ------------------------------------------------------------------ teachers and groups (the public catalog) */

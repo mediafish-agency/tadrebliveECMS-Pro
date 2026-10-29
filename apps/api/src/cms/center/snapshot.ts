@@ -16,6 +16,9 @@
  *   learn       Phase 9 (L-S1, public-learn.ts): the public course catalog of `/learn` — only while «التعلّم» is OPEN
  *               for the center and it has a public course, within its share of the payload (learnBudget: the pages
  *               always win); ABSENT otherwise (the payload of before, byte for byte); refreshed with the data
+ *   SEO-B       `center.governorate` (center_settings, JSON-LD addressRegion) and `center.logoIcons` (the logo's PNG
+ *               icons, when the builder stored them for the current logo), `redirects` (site_redirects: refreshed with
+ *               the data, a course / teacher rename goes live with it) — each ABSENT when there is none
  *
  * Writes (one runInPlatformTx each; the row locked, so publishes of one center never interleave; the `t:<id>` epoch
  * bumped in the same transaction and ecms-site purged after the commit through cms/site-purge.ts):
@@ -24,9 +27,10 @@
  *    current one kept as the previous (so a second rollback undoes the first); pages archived since stay out, and the
  *    data (catalog, media, visibility) and the canonical domain are today's — a hidden group or a withdrawn photo
  *    consent never comes back with it;
- *  - refreshSnapshotData: the data refresher — catalog, media, the catalog's visibility settings and `portalOpen` only
- *    (switching the portal on / off queues the center's refresh), SAME version, `dataRefreshedAt`; skipped when a
- *    publish wrote the row after the refresher read it.
+ *  - refreshSnapshotData: the data refresher — catalog, media, the catalog's visibility settings, `portalOpen` (switching
+ *    the portal on / off queues the center's refresh), `learn` and (SEO-B) `redirects` only, SAME version,
+ *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it; a refresh that changes
+ *    nothing writes nothing (the stamp stays: ecms-site's caches stay warm).
  * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
  * is walked with forbiddenPublicKeys() before it is written: any hit fails the write (500) — a leak never reaches the
  * renderer (the cta-band's own link is `whatsappLink`, never a forbidden key).
@@ -34,9 +38,9 @@
 import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
+  CENTER_LOGO_ICON_SIZES, CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, GOVERNORATES, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
   type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
-  type CenterLearnTrim, type L, type Lang, type PublicCatalog, type PublicLearnCatalog,
+  type CenterLearnTrim, type CenterLogoIcons, type CenterSiteRedirect, type L, type Lang, type PublicCatalog, type PublicLearnCatalog,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
@@ -54,6 +58,7 @@ import { canonicalJson } from './common.js';
 import { siteError } from './errors.js';
 import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
 import { buildPublicLearn, learnBudget, siteLearnOpen } from './public-learn.js';
+import { siteRedirects, withRedirects } from './redirects.js';
 import { centerEmbedHosts } from '../../learning/authoring/embeds.js';
 import { storedCenterDoc } from './schemas.js';
 import type { SettingsRow } from './settings.service.js';
@@ -84,18 +89,45 @@ export const payloadBytesOf = (p: unknown): number => Buffer.byteLength(JSON.str
  * Spaces store caches (spaces); a failed check writes it again (idempotent: content-addressed).
  */
 export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<string | null> {
+  return (await logoFile(conn, tenantId))?.url ?? null;
+}
+
+/** The center's current logo as the media check accepts it (metadata stripped) and its address (sha256), or null. */
+export async function currentLogo(conn: TenantConn): Promise<{ bytes: Buffer; mime: CmsMediaMime; sha: string } | null> {
   const [logo] = await conn.select({ data: centerLogo.data, mime: centerLogo.mime }).from(centerLogo).where(eq(centerLogo.id, 1));
   if (!logo) return null;
   // only a logo the media check accepts (metadata stripped): never the stored bytes as they came
   const checked = checkMediaImage(logo.data);
   if (!checked.ok) return null;
-  const bytes = checked.bytes;
-  const mime = checked.image.mime as CmsMediaMime;
-  const sha = createHash('sha256').update(bytes).digest('hex');
-  const rel = centerMediaRelPath(tenantId, sha, 'logo', mime);
+  return { bytes: checked.bytes, mime: checked.image.mime as CmsMediaMime, sha: createHash('sha256').update(checked.bytes).digest('hex') };
+}
+
+/** logoFileUrl, with the logo's address (its icons are named after it). */
+export async function logoFile(conn: TenantConn, tenantId: number): Promise<{ url: string; sha: string } | null> {
+  const logo = await currentLogo(conn);
+  if (!logo) return null;
+  const rel = centerMediaRelPath(tenantId, logo.sha, 'logo', logo.mime);
   const exists = await centerMediaFileExists(tenantId, rel).catch(() => false);
-  if (!exists) await writeCenterMediaFile(tenantId, rel, bytes);
-  return centerMediaPublicPath(rel);
+  if (!exists) await writeCenterMediaFile(tenantId, rel, logo.bytes);
+  return { url: centerMediaPublicPath(rel), sha: logo.sha };
+}
+
+/** SEO-B: the rel path of one of the logo's PNG icons (`t<id>/<aa>/<logo sha>-<size>.png`: a variant of the logo item). */
+export const logoIconRel = (tenantId: number, logoSha: string, size: number): string => centerMediaRelPath(tenantId, logoSha, size, 'image/png');
+
+/**
+ * SEO-B: the public paths of the logo's three icons when all are stored (PUT API.website.logoIcons writes them for the
+ * logo of that moment, named after its sha256: a new logo has none until the builder makes them), else null.
+ */
+export async function logoIcons(tenantId: number, logoSha: string | null | undefined): Promise<CenterLogoIcons | null> {
+  if (!logoSha) return null;
+  const out: Record<string, string> = {};
+  for (const size of CENTER_LOGO_ICON_SIZES) {
+    const rel = logoIconRel(tenantId, logoSha, size);
+    if (!(await centerMediaFileExists(tenantId, rel).catch(() => false))) return null;
+    out[String(size)] = centerMediaPublicPath(rel);
+  }
+  return out as CenterLogoIcons;
 }
 
 /** The live media rows of `ids` as the renderer needs them. */
@@ -200,6 +232,9 @@ export async function buildSitePayload(
   const live = new Set(media.map((m) => m.id));
   const at = now.toISOString();
   const portalOpen = await sitePortalOpen(conn, t.id, pconn);
+  const logo = await logoFile(conn, t.id);
+  const icons = await logoIcons(t.id, logo?.sha);
+  const governorate = GOVERNORATES.some((g) => g.value === center.governorate) ? center.governorate! : null;
   const base = withPortalOpen({
     v: CENTER_PAYLOAD_VERSION,
     tenantId: t.id,
@@ -209,7 +244,10 @@ export async function buildSitePayload(
     dataRefreshedAt: at,
     center: {
       name: { ar: center.nameAr || t.nameAr, en: center.nameEn?.trim() || t.nameEn?.trim() || center.nameAr || t.nameAr },
-      logoUrl: await logoFileUrl(conn, t.id),
+      logoUrl: logo?.url ?? null,
+      // SEO-B: the keys only when known (every earlier payload keeps its bytes)
+      ...(governorate ? { governorate } : {}),
+      ...(icons ? { logoIcons: icons } : {}),
     },
     canonicalDomain: await liveCanonical(pconn, t.id, settings.canonicalDomain),
     langs,
@@ -230,7 +268,8 @@ export async function buildSitePayload(
     catalog,
     media,
   }, portalOpen);
-  return withLearn(base, await learnFor(conn, pconn, base, learnTrims));
+  const withRedirectsBase = withRedirects(base, await siteRedirects(conn));
+  return withLearn(withRedirectsBase, await learnFor(conn, pconn, withRedirectsBase, learnTrims));
 }
 
 /** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */
@@ -310,12 +349,14 @@ export interface SnapshotData {
   portalOpen?: boolean;
   /** Phase 9: the learn catalog (CenterSitePayload.learn); undefined = none */
   learn?: PublicLearnCatalog;
+  /** SEO-B: the slug-change redirects (CenterSitePayload.redirects); undefined = none */
+  redirects?: CenterSiteRedirect[];
 }
 
 export type RefreshOutcome = 'refreshed' | 'unchanged' | 'unpublished' | 'stale';
 
 /** The data part of a payload (what a refresh compares). */
-const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats, p.portalOpen === true, p.learn ?? null]);
+const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats, p.portalOpen === true, p.learn ?? null, p.redirects ?? null]);
 
 /**
  * The data refresher's write: `data` into the published payload of `tenantId` when the row is still the one read at
@@ -326,14 +367,13 @@ export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUp
     const [row] = await tx.select().from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).for('update');
     if (!row || !row.published || !row.payload) return 'unpublished';
     if (row.updatedAt.getTime() !== readUpdatedAt.getTime()) return 'stale';
-    const next: CenterSitePayload = withLearn(withPortalOpen({
+    const next: CenterSitePayload = withRedirects(withLearn(withPortalOpen({
       ...row.payload, catalog: data.catalog, media: data.media,
       settings: { ...row.payload.settings, showFees: data.showFees, showSeats: data.showSeats }, dataRefreshedAt: now.toISOString(),
-    }, data.portalOpen), data.learn);
-    if (dataOf(next) === dataOf(row.payload)) {
-      await tx.update(sitePublications).set({ dataRefreshedAt: now }).where(eq(sitePublications.tenantId, tenantId));
-      return 'unchanged';
-    }
+    }, data.portalOpen), data.learn), data.redirects);
+    // a refresh that changes nothing (the redirects included) writes nothing: the stamp ecms-site revalidates with
+    // (version, published, publishedAt, dataRefreshedAt) stays, so its payload and HTML caches stay warm (SEO-A's rule)
+    if (dataOf(next) === dataOf(row.payload)) return 'unchanged';
     const payloadBytes = assertPublishable(next);
     await tx.update(sitePublications).set({ payload: next, payloadBytes, dataRefreshedAt: now, updatedAt: sql`now()` })
       .where(eq(sitePublications.tenantId, tenantId)).catch(mapCheck);
@@ -357,6 +397,10 @@ export async function rebuildSnapshotData(
   const media = await mediaViews(conn, ids);
   // the learn catalog's share is measured on the payload this data goes into
   const next = withPortalOpen({ ...payload, catalog, media, settings: { ...payload.settings, showFees: settings.showFees, showSeats: settings.showSeats } }, portalOpen);
-  const learn = await learnFor(conn, pconn ?? platformConn(), next);
-  return { catalog, media, showFees: settings.showFees, showSeats: settings.showSeats, ...(portalOpen ? { portalOpen } : {}), ...(learn ? { learn } : {}) };
+  const redirects = await siteRedirects(conn);
+  const learn = await learnFor(conn, pconn ?? platformConn(), withRedirects(next, redirects));
+  return {
+    catalog, media, showFees: settings.showFees, showSeats: settings.showSeats, ...(portalOpen ? { portalOpen } : {}), ...(learn ? { learn } : {}),
+    ...(redirects.length ? { redirects } : {}),
+  };
 }

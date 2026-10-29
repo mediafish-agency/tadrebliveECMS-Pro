@@ -9,10 +9,12 @@
  * teacher:update / group:update besides site:edit (the controller), are audited (`teacher-profile` / `group-public`) and
  * mark the published site for the data refresher after the commit: they go live within about a minute, without a
  * publish (they are data, like the groups themselves). Slugs are unique (409 cms_slug_taken).
+ * SEO-B: each also carries its page's SEO (title, description, noindex: `seo`, null = none), and a changed public slug
+ * keeps the old address alive (redirects.ts: `site_redirects`, published with the data).
  */
 import { Injectable } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { isCenterSlug, type GroupPublicDto, type L, type TeacherProfileDto } from '@ecms/shared';
+import { emptyItemSeo, hasItemSeo, isCenterSlug, type CenterItemSeo, type GroupPublicDto, type L, type TeacherProfileDto } from '@ecms/shared';
 import { currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { groupPublic, groups, siteMedia, teacherProfiles, teachers } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
@@ -20,6 +22,7 @@ import { pgError } from '../../registry/write/pg-errors.js';
 import { cmsError } from '../errors.js';
 import { jsonChanges, siteAudit } from './common.js';
 import { markSiteDirtyAfterCommit } from './dirty.js';
+import { dropRedirectFrom, recordSlugChange } from './redirects.js';
 import type { GroupPublicInput, TeacherProfileInput } from './schemas.js';
 import { loadSettings } from './settings.service.js';
 
@@ -29,6 +32,9 @@ type GroupRow = typeof groups.$inferSelect;
 type GroupPublicRow = typeof groupPublic.$inferSelect;
 
 const emptyL = (): L => ({ ar: '', en: '' });
+/** A stored item SEO as the DTO's (never null there), and back (null when it says nothing). */
+const seoOut = (v: CenterItemSeo | null | undefined): CenterItemSeo => (v ? { title: v.title ?? emptyL(), description: v.description ?? emptyL(), noindex: v.noindex === true } : emptyItemSeo());
+const seoIn = (v: CenterItemSeo): CenterItemSeo | null => (hasItemSeo(v) ? v : null);
 const PREFIX: Record<string, L> = { mr: { ar: 'أ. ', en: 'Mr. ' }, ms: { ar: 'أ. ', en: 'Ms. ' }, dr: { ar: 'د. ', en: 'Dr. ' } };
 
 /** A latin slug from a name, when it makes one (else null). */
@@ -57,6 +63,7 @@ function teacherDto(t: TeacherRow, p: ProfileRow | null): TeacherProfileDto {
     qualifications: p?.qualifications ?? [],
     yearsExperience: p?.yearsExperience ?? null,
     sort: p?.sort ?? 0,
+    seo: seoOut(p?.seo),
     updatedAt: p?.updatedAt.toISOString() ?? null,
     name: { ar: t.nameAr, en: t.nameEn?.trim() || t.nameAr },
   };
@@ -76,6 +83,7 @@ function groupDto(g: Pick<GroupRow, 'id' | 'name' | 'state'>, p: GroupPublicRow 
     coverMediaId: p?.coverMediaId ?? null,
     showFee: p?.showFee ?? null,
     sort: p?.sort ?? 0,
+    seo: seoOut(p?.seo),
     updatedAt: p?.updatedAt.toISOString() ?? null,
     name: g.name,
   };
@@ -130,6 +138,7 @@ export class CenterProfilesService {
         qualifications: input.qualifications ?? base.qualifications,
         yearsExperience: input.yearsExperience !== undefined ? input.yearsExperience : base.yearsExperience,
         sort: input.sort ?? base.sort,
+        seo: seoIn(input.seo ?? base.seo),
       };
       if (next.visible && !next.displayName.ar.trim()) throw cmsError('cms_invalid_section', { issues: [{ path: 'displayName.ar', code: 'required' }] });
       await assertMedia(tx, next.photoMediaId, 'photoMediaId');
@@ -142,6 +151,9 @@ export class CenterProfilesService {
       const values = { ...next, ...stamp, updatedAt: new Date(), updatedBy: by };
       if (old) await tx.update(teacherProfiles).set(values).where(eq(teacherProfiles.teacherId, id)).catch((e) => slugTaken(e, 'teacher_profiles_slug_unique', next.slug));
       else await tx.insert(teacherProfiles).values({ teacherId: id, ...values }).catch((e) => slugTaken(e, 'teacher_profiles_slug_unique', next.slug));
+      // SEO-B: a profile that had a public address keeps it alive under the new slug; a new one frees its address
+      if (old) await recordSlugChange(tx, 'teachers', old.slug, next.slug, by);
+      else await dropRedirectFrom(tx, 'teachers', next.slug);
       const changes = jsonChanges(old ? { ...old, photoConsentAt: old.photoConsentAt?.toISOString() ?? null } as Record<string, unknown> : null,
         { ...next, photoConsentAt: stamp.photoConsentAt?.toISOString() ?? null });
       await siteAudit(tx, 'teacher-profile', id, old ? 'update' : 'create', changes);
@@ -185,11 +197,15 @@ export class CenterProfilesService {
         coverMediaId: input.coverMediaId !== undefined ? input.coverMediaId : base.coverMediaId,
         showFee: input.showFee !== undefined ? input.showFee : base.showFee,
         sort: input.sort ?? base.sort,
+        seo: seoIn(input.seo ?? base.seo),
       };
       await assertMedia(tx, next.coverMediaId, 'coverMediaId');
       const values = { ...next, updatedAt: new Date(), updatedBy: by };
       if (old) await tx.update(groupPublic).set(values).where(eq(groupPublic.groupId, id)).catch((e) => slugTaken(e, 'group_public_slug_unique', next.slug));
       else await tx.insert(groupPublic).values({ groupId: id, ...values }).catch((e) => slugTaken(e, 'group_public_slug_unique', next.slug));
+      // SEO-B: the course's public address before (its row's slug, or `group-<id>` while auto-publish showed it) stays alive
+      if (old || base.visible) await recordSlugChange(tx, 'courses', base.slug, next.slug, by);
+      else await dropRedirectFrom(tx, 'courses', next.slug);
       await siteAudit(tx, 'group-public', id, old ? 'update' : 'create', jsonChanges(old as Record<string, unknown> | null ?? null, next));
       markSiteDirtyAfterCommit(tenantId, 'group-public');
       return this.group(id, tx);

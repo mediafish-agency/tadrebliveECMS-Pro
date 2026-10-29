@@ -385,8 +385,11 @@ export type CmsMediaSource = (typeof CMS_MEDIA_SOURCES)[number];
 export const MEDIA_LIMITS = {
   /** the browser resizes to at most this edge before upload */
   maxEdgePx: 2560,
-  /** WebP variants the browser makes */
-  variantWidths: [640, 1280, 1920] as const,
+  /**
+   * WebP variants the browser makes. SEO-B: 320 for avatars and thumbnails shown at ≤ 160 px (a center site's teacher
+   * cards, testimonials, gallery thumbnails); an older item gets it lazily from the center builder (API.website.mediaThumb)
+   */
+  variantWidths: [320, 640, 1280, 1920] as const,
   /** the Open Graph JPEG crop (WhatsApp / Facebook) */
   og: { width: 1200, height: 630 },
   /** bytes per variant (checked by magic bytes and dimensions on the server) */
@@ -520,7 +523,7 @@ export interface CmsMediaUploadMeta {
 export const CMS_MEDIA_UPLOAD_FIELDS = {
   /** the image itself, at most MEDIA_LIMITS.maxEdgePx on its longer side (PNG / JPEG / WebP; required) */
   original: 'original',
-  /** WebP variants `w640`, `w1280`, `w1920` (MEDIA_LIMITS.variantWidths; each only when narrower than the original) */
+  /** WebP variants `w320`, `w640`, `w1280`, `w1920` (MEDIA_LIMITS.variantWidths; each only when narrower than the original) */
   variant: (w: number) => `w${w}`,
   /** the 1200×630 JPEG Open Graph crop (optional) */
   og: 'og',

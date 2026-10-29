@@ -17,7 +17,7 @@ import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../ui/empty-state';
 import { BlockCatalogDialog, type BlockChoice } from './block-catalog.dialog';
 import { sectionCaption } from './doc-ops';
-import { SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG } from './editor-api';
+import { SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG, SITE_EDITOR_ORIGIN } from './editor-api';
 import { PublishChip, SaveStateLine } from './editor-ui';
 import { HistoryDialog, type HistoryDialogData } from './history.dialog';
 import { Inspector } from './inspector';
@@ -180,8 +180,13 @@ export class SiteEditor {
   private readonly confirm = inject(ConfirmService);
   private readonly media = inject(MediaStore);
   private readonly injector = inject(Injector);
-  /** the public site's origin (the inspector's SEO preview): the marketing origin on the console (Phase 7), the center's own on a center */
-  protected readonly siteOrigin = inject(AppContext).siteOrigin;
+  /**
+   * the public site's origin (the inspector's SEO preview): the marketing origin on the console (Phase 7); SEO-B: on a
+   * center, its canonical address (SITE_EDITOR_ORIGIN: the custom domain or the subdomain), not the host in use
+   */
+  private readonly originOf = inject(SITE_EDITOR_ORIGIN, { optional: true });
+  private readonly appOrigin = inject(AppContext).siteOrigin;
+  protected readonly siteOrigin = computed(() => this.originOf?.() || this.appOrigin());
   /** where this host serves the draft preview: a share link's path resolves against it (a console share link comes absolute) */
   protected readonly origin = inject(DOCUMENT).location.origin;
 

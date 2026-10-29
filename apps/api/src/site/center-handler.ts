@@ -20,14 +20,19 @@
  *    lists them;
  *  - every page from the HTML LRU when the query does not change it (key: tenant + language + path + allowlisted query
  *    + snapshot version; utm_* / fbclid / gclid never reach it), with a weak ETag and 304s;
- *  - ANY failure (the DB, a render, a bug) → logged and null: fail-open, a renderer problem never breaks a center's `/`.
+ *  - ANY failure (the DB, a render, a bug) → logged and null: fail-open, a renderer problem never breaks a center's `/`;
+ *  - SEO-B (production): a published site with a verified canonical domain answers its pages, robots.txt and
+ *    sitemap.xml on every OTHER host of the center (its `<slug>` subdomain, `www` / apex, another verified domain) with
+ *    a 301 to the same path and query on the canonical host — staff, portal, POS, results and `/api` paths are no
+ *    SITE_PATHS, never reach this handler and never move; an unknown page whose old address was renamed
+ *    (`redirects` of the snapshot, site_redirects) is a 301 to the new one before the 404.
  * NEVER a tenant database, never an API call: rendering reads the snapshot only (0 tenant pools on a crawl).
  */
 import { LRUCache } from 'lru-cache';
 import { CENTER_PAYLOAD_VERSION, LEARN_SITE_PATHS, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, matchesAnyPath, type CenterSitePayload, type Lang } from '@ecms/shared';
 import type { pg } from '../db/pg.js';
 import { centerModel, type CenterModel } from '../site-kit/blocks/center/model.js';
-import { centerSitemapEntries, isCenterSitePath, pageOf, pageOffered, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
+import { centerSitemapEntries, isCenterSitePath, pageOf, pageOffered, redirectFor, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
 import { renderCenterPage, renderCenterView, type CenterView, type RenderResult } from '../site-kit/center-api.js';
 import { learnModel } from '../site-kit/learn/model.js';
 import { learnSitemapEntries, renderLearnView, resolveLearnRoute } from '../site-kit/learn/render.js';
@@ -177,18 +182,25 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
   };
 
   /**
-   * The site's origin: the canonical domain of the snapshot only while it is still a verified domain of THIS center
-   * (the snapshot keeps the one of its publish: a domain removed since — and maybe verified by another center — must
-   * never stay the canonical URL, the sitemap's or the OG origin of these pages), else the `<slug>` subdomain.
+   * The canonical domain of the snapshot only while it is still a verified domain of THIS center (the snapshot keeps
+   * the one of its publish: a domain removed since — and maybe verified by another center — must never stay the
+   * canonical URL, the sitemap's or the OG origin of these pages, nor where its other hosts send visitors), else null.
    */
+  const canonicalHostOf = async (m: CenterModel): Promise<string | null> => {
+    if (!m.canonicalDomain) return null;
+    const owner = await hosts.fetch(m.canonicalDomain).catch(() => undefined);
+    return owner && 'center' in owner && owner.center.tenantId === m.tenantId ? m.canonicalDomain : null;
+  };
+  /** The site's origin: the canonical domain (above), else the `<slug>` subdomain; development: the Host as requested. */
   const originOf = async (m: CenterModel, hostHeader: string): Promise<string> => {
     if (!deps.production) return `http://${hostHeader}`;
-    if (m.canonicalDomain) {
-      const owner = await hosts.fetch(m.canonicalDomain).catch(() => undefined);
-      if (owner && 'center' in owner && owner.center.tenantId === m.tenantId) return `https://${m.canonicalDomain}`;
-    }
-    return `https://${m.slug}.${deps.tenantBaseDomain}`;
+    const canonical = await canonicalHostOf(m);
+    return canonical ? `https://${canonical}` : `https://${m.slug}.${deps.tenantBaseDomain}`;
   };
+  /** A 301 to `location` (revalidated: a canonical domain or a slug may change back; never stored). */
+  const moved = (location: string): CenterAnswer => ({
+    status: 301, headers: { ...TEXT, Location: location, 'Cache-Control': REVALIDATE, [SITE_RENDERER_HEADER]: SITE_RENDERER_VALUE }, body: '',
+  });
   const platformOrigin = deps.production ? `https://${deps.platformHost}` : `http://${deps.platformHost}`;
 
   /** A cacheable 200 from the HTML LRU (or rendered and stored); 304 when the client has it; never-stored otherwise. */
@@ -238,10 +250,15 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     const learn = learnModel(payload);
     if (matchesAnyPath(LEARN_SITE_PATHS, path) && !learn) return null;
     const origin = await originOf(m, req.hostHeader);
+    const query = req.search ? `?${req.search}` : '';
 
-    if (trailing) {
-      return { status: 301, headers: { ...TEXT, Location: path + (req.search ? `?${req.search}` : ''), 'Cache-Control': REVALIDATE, [SITE_RENDERER_HEADER]: SITE_RENDERER_VALUE }, body: '' };
+    // SEO-B: one address per page — any other host of the center (the subdomain, www / apex, another verified domain)
+    // sends the site's paths to the canonical domain (the same path, without a trailing slash, and the same query)
+    if (deps.production) {
+      const canonical = await canonicalHostOf(m);
+      if (canonical && req.host !== canonical) return moved(`https://${canonical}${path}${query}`);
     }
+    if (trailing) return moved(path + query);
     // the origin is in the key: the pages name it (canonical, sitemap, OG), and it changes when the canonical domain goes
     const keyBase = `c|${deps.production ? `t${m.tenantId}|${origin}` : req.hostHeader}|v${site.stamp.version}:${site.stamp.dataRefreshedAt ?? ''}`;
     if (path === '/robots.txt') {
@@ -271,9 +288,9 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
 
     const route = resolveCenterRoute(m, path);
     if (!route || route.kind === 'robots' || route.kind === 'sitemap') return null;
-    const query = parseQuery(req.search);
+    const parsed = parseQuery(req.search);
     const q: Record<string, string> = {};
-    for (const k of PAGE_QUERY_KEYS) if (Object.hasOwn(query, k)) q[k] = query[k]!.slice(0, k === 'learn' ? 60 : 40);
+    for (const k of PAGE_QUERY_KEYS) if (Object.hasOwn(parsed, k)) q[k] = parsed[k]!.slice(0, k === 'learn' ? 60 : 40);
 
     // «التعلّم» (L-S1): the catalog `/learn` and a course `/learn/<slug>` (English under `/en`) from the snapshot's
     // `learn` only; a slug it does not hold (or a deeper path) is the center's 404 page, never stored
@@ -294,6 +311,9 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
       });
     }
     if (route.kind === 'not-found') {
+      // SEO-B: an old address of a renamed page / course / teacher → its new one (only when that is a page)
+      const to = redirectFor(m, path);
+      if (to) return moved(to + query);
       // never stored per path: random paths must not fill the cache
       return respond(req, null, () => {
         const r = view(route.lang, { kind: 'not-found' }, path);

@@ -10,13 +10,24 @@ import { attrs, html, type SafeHtml } from '../../html.js';
 import { icon } from '../../icons.js';
 import { numText } from '../../num.js';
 import { AUDIENCE, CT, DAYS, WEEK_ORDER, ct, dateText, experienceText, feeText, seatLabel, timeRange } from './i18n.js';
+import { courseOffered, teacherOffered } from './routes.js';
 import type { CenterBlockRenderer, CenterCtx } from './types.js';
 import { avatar, centerLangPath, image, inlineLink, itemHeading, keepDash, lt, sectionHead, sectionOpen, titleId } from './ui.js';
 
 /* ------------------------------------------------------------------ shared pieces */
 
-export const coursePath = (ctx: CenterCtx, slug: string): string => centerLangPath(`/courses/${slug}`, ctx.lang);
-export const teacherPath = (ctx: CenterCtx, slug: string): string => centerLangPath(`/teachers/${slug}`, ctx.lang);
+/**
+ * The course / teacher page in the page's language — SEO-B: on the English site, the Arabic page of an item without
+ * English text (its English page is the 404: courseOffered / teacherOffered), so a card never links to a 404.
+ */
+export function coursePath(ctx: CenterCtx, slug: string): string {
+  const c = ctx.m.courses.find((x) => x.slug === slug);
+  return centerLangPath(`/courses/${slug}`, c && !courseOffered(ctx.m, c, ctx.lang) ? 'ar' : ctx.lang);
+}
+export function teacherPath(ctx: CenterCtx, slug: string): string {
+  const t = ctx.m.teachers.find((x) => x.slug === slug);
+  return centerLangPath(`/teachers/${slug}`, t && !teacherOffered(ctx.m, t, ctx.lang) ? 'ar' : ctx.lang);
+}
 
 /** The course's title in this language (its subject + grade when the title is empty). */
 export function courseTitle(ctx: CenterCtx, c: PublicCourse): string {

@@ -173,3 +173,10 @@ export interface SiteEditorAccess {
 }
 
 export const SITE_EDITOR_ACCESS = new InjectionToken<() => SiteEditorAccess>('SITE_EDITOR_ACCESS');
+
+/**
+ * SEO-B: the public site's origin the SEO previews show (Google's result, the share cards) — a center's canonical
+ * address (its custom domain when it is the main one, else its subdomain), never the host the builder happens to run
+ * on. Optional: without it the editor shows AppContext.siteOrigin (the marketing origin on the console).
+ */
+export const SITE_EDITOR_ORIGIN = new InjectionToken<() => string>('SITE_EDITOR_ORIGIN');
