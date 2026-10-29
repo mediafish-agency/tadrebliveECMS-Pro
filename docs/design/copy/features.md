@@ -29,6 +29,7 @@ below are printed from the seed, so they stay in step).
 
 | Group | Slug | AR card (title — one line) | EN card (title — one line) |
 |---|---|---|---|
+| new | `accounting` | الحسابات «جديد» — قيود تلقائية من كل عملية، ووردية الصندوق في الاستقبال، وقائمة الدخل. | Accounting (new) — Automatic entries from every operation, cash shifts at the front desk and the income statement. |
 | new | `books` | الكتب والمذكرات «جديد» — أصناف برموزها الشريطية، وبيع ونسخ مجانية من شاشة الاستقبال. | Books and handouts (new) — Items with barcodes, and sales and free copies at the reception. |
 | new | `whatsapp-business` | واتساب للأعمال «جديد» — رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة. | WhatsApp Business (new) — The center’s messages from its own number, with delivered and read ticks. |
 | new | `whatsapp-chat` | محادثات واتساب «جديد» — ردود أولياء الأمور في صندوق واحد لفريقك. | WhatsApp chats (new) — Parents’ replies in one inbox for your team. |
@@ -57,6 +58,7 @@ export (whose card takes the home bento's former import tile text, as the roles 
 gave their place to the dashboard and the groups), and the admin group keeps the roles and the center address (two by two).
 2026-10-29: «الكتب والمذكرات» (`books`, «جديد») opens the new group, now three by row (five cards); the reminders card takes
 the home bento's former reminders tile text (the tile gave its place to the books).
+2026-10-29 (acc-content): «الحسابات» (`accounting`, «جديد») opens the new group, before the books: six cards, three by row.
 
 ---
 
@@ -98,7 +100,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 - **إيصال حراري يُطبع فورًا** — على طابعة 80 مم أو 58 مم أو على ورق A5، دون نافذة الطباعة عند تجهيز المتصفح بوضع الطباعة الصامتة. كل إيصال مرقّم، ويحمل رمز QR يفتح نسخة الإيصال على هاتف الطالب أو ولي الأمر.
 - **ملخص اليوم** — يرى كل موظف ما حصّله اليوم بطرق الدفع، والمسترد والصافي وأرقام الإيصالات، ويطبعه عند الإغلاق ليوقّع المستلم.
 - **تبويب لكل عمل** — بعد مسح البطاقة: «تحصيل»، و«الحضور» لتسجيل حضور الطالب في حصة اليوم أو تغييره إلى متأخر أو إضافته إلى حصة مجموعة أخرى، و«التسميع والواجب» بعد تسجيل حضوره، و«الاختبارات» لدرجته في اختبارات مجموعاته خلال آخر 21 يومًا، مع «غائب» وملاحظة. ويرى كل موظف التبويبات التي تسمح بها صلاحياته. [دليل تبويبات شاشة الاستقبال](/help/reception/reception-tabs)
-- **FAQ:** «ماذا لو انقطع الاتصال أثناء التحصيل؟» — تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. / «هل يمكن إعادة طباعة إيصال؟» — نعم، من الشاشة نفسها أو من صفحة الطالب. / «هل أحتاج إلى طابعة حرارية؟» — لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.
+- **مسح بالكاميرا دون قارئ** — لا يوجد قارئ رموز؟ اضغط «مسح بالكاميرا» بجوار خانة البحث ووجّه كاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول إلى بطاقة الطالب، فيقرأ رمز QR أو الرمز الشريطي ويفتح بطاقته. ويقرأ في تبويب «الكتب» الرموز الشريطية للكتب. وتبدّل بين الكاميرات، وتشغّل الكشاف إن كان في الجهاز، على رابط المركز الآمن في أحدث إصدار من Chrome أو Safari.
+- **FAQ:** «ماذا لو انقطع الاتصال أثناء التحصيل؟» — تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. / «هل يمكن إعادة طباعة إيصال؟» — نعم، من الشاشة نفسها أو من صفحة الطالب. / «هل أحتاج إلى طابعة حرارية؟» — لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال. / «هل أحتاج إلى قارئ رموز؟» — لا. اضغط «مسح بالكاميرا» لتقرأ البطاقة بكاميرا الجهاز، أو اكتب الكود أو الاسم أو رقم المحمول، والقارئ يجعل المسح أسرع في وقت الزحام.
 
 **EN**
 
@@ -110,7 +113,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 - **A thermal receipt, printed at once** — On an 80 mm or 58 mm printer or on A5 paper, with no print dialog once the browser is set up for silent printing. Every receipt is numbered and carries a QR code that opens a copy on the student’s or parent’s phone.
 - **Today’s summary** — Each staff member sees what they collected today by payment method, with refunds, the net and the receipt numbers, and prints it at closing for the receiver to sign.
 - **A tab for every task** — After the scan: “Collect”, “Attendance” to check the student in to today’s session, change them to late or add them to another group’s session, “Recitation & homework” once they are checked in, and “Exams” for their score in their groups’ exams of the last 21 days, with “Absent” and a note. Each staff member sees the tabs their permissions allow. [The reception screen’s tabs](/help/reception/reception-tabs)
-- **FAQ:** “What if the connection drops while collecting?” — The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. / “Can I reprint a receipt?” — Yes, from the reception screen or the student’s page. / “Do I need a thermal printer?” — No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.
+- **Scan with the camera, no scanner** — No scanner? Press “Scan with camera” beside the search box and point the camera of a phone, a tablet or a laptop at the student’s card: it reads the QR code or the barcode and opens their card. In the “Books” tab it reads the books’ barcodes too. You switch between cameras and turn the torch on where the device has one, on the center’s secure link in a current Chrome or Safari.
+- **FAQ:** “What if the connection drops while collecting?” — The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. / “Can I reprint a receipt?” — Yes, from the reception screen or the student’s page. / “Do I need a thermal printer?” — No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk. / “Do I need a scanner?” — No. Press “Scan with camera” to read the card with the device’s camera, or type the code, name or mobile number; a scanner just makes it faster at busy times.
 
 ## 3. Payments, installments and refunds (`/features/payments`)
 
@@ -596,6 +600,45 @@ offered). In both plans (no plan gate). Editor order 19.
 - **Orders, returns and reports** — Pre-order an item that is out of stock and it is held for the student with the next goods, then tell the guardian with a ready WhatsApp message. Take returns back into stock and their money becomes the student’s credit, paid out with a refund. Reports of the stock and its value, sales and free copies per group, and parents follow their orders in “My books”. [Book orders and returns](/help/books/books-orders-and-returns)
 - **FAQ:** “Can I use the barcode printed on the book?” — Yes: enter the ISBN or EAN printed on the item, or scan it. When an item has none, such as the handouts your center prints, the system creates an internal code that you print on its labels. / “Does book money mix with the student’s dues?” — No. What is paid for books pays the books only: none of it goes to old dues, and the student’s credit never pays for books. The student’s usual receipt prints “item name × quantity”. / “Do I need a scanner?” — No. Search for the item by name or code, or press it among the student’s group items; a scanner just makes selling faster. / “Are books and handouts in both plans?” — Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.
 
+
+---
+
+## 20. Accounting (`/features/accounting`) — «جديد» (2026-10-29)
+
+«الحسابات», ACC-1 (live, docs/ACCOUNTING.md): the double-entry ledger posted from every operation, cash shifts at the
+reception, the reception's «إيرادات ومصروفات أخرى», expenses with the per-cashier daily limit and approval, treasuries and
+transfers, manual journals, the chart of accounts and the reports. Checked against `apps/api/src/accounting`,
+`features/accounting`, the POS shift and cash panel, the i18n `accounting` / `pos` labels and help 40–45. Not claimed:
+supplier bills or vendor balances, aging, the balance sheet, a period-lock screen, teacher settlements. In both plans (no
+plan gate). The hero is the INTERACTIVE mock screen `accounting` (the shift's close, «إيرادات ومصروفات أخرى», «قائمة
+الدخل», «ميزان المراجعة» behind tabs; site-kit/mocks/accounting.ts). Editor order 20.
+
+**AR**
+
+- **h1:** الحسابات
+- **lead:** حسابات مركزك تُسجَّل وحدها: كل تحصيل واسترداد وبيع ومصروف قيدٌ مزدوج في الدفاتر، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، والتقارير المالية جاهزة متى أردتها.
+- **mock:** `accounting` (interactive: four screens behind tabs, «جديد»)
+- **قيد مزدوج من كل عملية** — كل إيصال واسترداد ومستحق وبيع كتاب واستلام بضاعة ومصروف وإيراد يُسجَّل قيدًا مزدوجًا تلقائيًا، مدينه يساوي دائنه، على شجرة حسابات جاهزة على النمط المصري تضيف إليها حساباتك الفرعية. ولا تُعدَّل القيود ولا تُحذف: يُصحَّح الخطأ بإلغاء المستند نفسه أو بقيد عكسي، وللمحاسب القيود اليدوية. [دليل شجرة الحسابات والقيود](/help/accounting/chart-of-accounts-and-journal)
+- **وردية الصندوق في شاشة الاستقبال** — يفتح موظف الاستقبال ورديته برصيد البداية، فتُحسب على صندوقها كل نقدية يسجلها. وعند الإغلاق يكتب ما عدّه، فيعرض النظام النقدية المتوقعة والفرق زيادةً أو عجزًا بسببه، ويطبع تقرير الوردية بدل «ملخص اليوم». ويستطيع المركز أن يشترط فتح وردية قبل تحصيل النقدية. [دليل وردية الصندوق](/help/accounting/cash-shifts)
+- **إيرادات ومصروفات أخرى من الاستقبال** — لوحة في شاشة الاستقبال لـ«إيراد متنوع» مثل تصوير المستندات، و«مصروف» مع صورة فاتورته، و«إيداع نقدية» و«سحب نقدية»، ولكل عملية إذن مطبوع برقمه على طابعة الإيصالات. [دليل إيرادات ومصروفات أخرى](/help/accounting/other-income-and-expenses)
+- **حد يومي للمصروفات واعتماد** — لكل كاشير حد يومي للمصروفات (1000 جنيه في البداية، ويغيره المركز): ما يتجاوزه ينتظر اعتماد صاحب المركز أو المحاسب، وتخرج نقديته من الصندوق عهدةً باسم من سجّله حتى يُعتمد أو يُرفض. ولا يعتمد أحد مصروفًا سجّله بنفسه. [دليل المصروفات وحد الاعتماد](/help/accounting/expenses-and-approval)
+- **الخزائن والتحويلات** — الخزينة الرئيسية وصناديق الاستقبال والحساب البنكي والمحفظة الإلكترونية، ولكل طريقة دفع خزينتها: فودافون كاش إلى المحفظة وإنستاباي إلى البنك. والتحويل بين الخزائن بإذن مطبوع، ولكل خزينة «دفتر النقدية» برصيدها بعد كل حركة. [دليل الخزائن والتحويلات](/help/accounting/treasuries-and-transfers)
+- **تقارير مالية جاهزة** — «ميزان المراجعة»، و«دفتر الأستاذ»، و«دفتر النقدية»، و«تقرير النقدية اليومي»، و«قائمة الدخل» بجوار الفترة السابقة، و«المصروفات حسب البند»، و«الإيرادات حسب المصدر» لكل مجموعة أو مدرس أو مادة، مع التصدير إلى إكسل والطباعة. ويرى صاحب المركز على الصفحة الرئيسية صافي ربح الشهر والنقدية في الخزائن. [دليل التقارير المالية](/help/accounting/financial-reports)
+- **FAQ:** «هل الحسابات في الباقتين؟» — نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية. / «هل تغني «الحسابات» عن المحاسب؟» — لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية. / «مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟» — نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك». / «هل يرى المدرس الحسابات؟» — لا. لا يرى المدرس شيئًا من الحسابات، ويسجّل موظف الاستقبال المصروفات والإيرادات على صندوق ورديته فقط، والتقارير لمن تسمح له صلاحياته.
+
+**EN**
+
+- **h1:** Accounting
+- **lead:** Your center’s books keep themselves: every payment, refund, sale and expense is posted as a double entry, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, and the financial reports are ready whenever you want them.
+- **mock:** `accounting` (interactive: four screens behind tabs, «جديد»)
+- **A double entry from every operation** — Every receipt, refund, charge, book sale, goods receipt, expense and income is posted automatically as a double entry, its debit equal to its credit, on a ready Egyptian-style chart of accounts you add your own sub-accounts to. Entries are never edited or deleted: a mistake is corrected by voiding the document itself or with a reversal, and the accountant posts manual journals. [The chart of accounts and journal entries](/help/accounting/chart-of-accounts-and-journal)
+- **Cash shifts at the reception screen** — The front desk opens its shift with the opening float, and every cash amount it records counts on that drawer. At the close it enters what it counted: the system shows the expected cash and the difference, over or short, with its reason, and prints the shift report instead of “Today’s summary”. The center can require an open shift before cash is taken. [Cash shifts at the reception screen](/help/accounting/cash-shifts)
+- **Other income and expenses at the front desk** — A reception-screen panel for “Other income” such as photocopying, an “Expense” with a photo of its invoice, “Cash in” and “Cash out”, each with a numbered voucher printed on the receipt printer. [Other income and expenses at the reception](/help/accounting/other-income-and-expenses)
+- **A daily expense limit, and approval** — Each cashier has a daily expense limit (1,000 pounds at first; the center changes it): anything over it waits for the owner’s or the accountant’s approval, and its cash leaves the drawer as an advance in the name of whoever recorded it until it is approved or rejected. Nobody approves an expense they recorded. [Expenses and the approval limit](/help/accounting/expenses-and-approval)
+- **Treasuries and transfers** — The main treasury, the reception drawers, the bank account and the e-wallet, and a treasury for each payment method: Vodafone Cash to the wallet, InstaPay to the bank. Transfers between treasuries come with a printed voucher, and every treasury has its cash book with the balance after each movement. [Treasuries, transfers and payment methods](/help/accounting/treasuries-and-transfers)
+- **Financial reports, ready** — The trial balance, the account ledger, the cash book, the daily cash report, the income statement beside the previous period, expenses by category and revenue by source for each group, teacher or subject, with Excel export and printing. The owner sees this month’s net profit and the cash in the treasuries on the home page. [Financial reports](/help/accounting/financial-reports)
+- **FAQ:** “Is accounting in both plans?” — Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee. / “Does accounting replace my accountant?” — No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it. / “My center has been running for a while: does its history come in?” — Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account. / “Can teachers see the accounts?” — No. Teachers see nothing of the accounts, the front desk records expenses and income on its own shift’s drawer only, and the reports are for those whose permissions allow them.
+
 ---
 
 ## CTA band (every feature page)
@@ -677,7 +720,7 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 
 | Key | AR | EN |
 |---|---|---|
-| lead | شاشة الاستقبال بعد مسح البطاقة، وملخص اليوم عند الإغلاق، والتحصيل من صفحة الطالب، كما تظهر في ECMS Pro. | The reception screen after a card scan, today’s summary at closing and collecting from the student page, as they look in ECMS Pro. |
+| lead | شاشة الاستقبال بعد مسح البطاقة، وملخص اليوم عند الإغلاق، والتحصيل من صفحة الطالب، والمسح بالكاميرا، كما تظهر في ECMS Pro. | The reception screen after a card scan, today’s summary at closing, collecting from the student page and scanning with the camera, as they look in ECMS Pro. |
 | `feat.reception.card` (desk, loop `clip.reception-collect`) | **بطاقة الطالب بعد المسح** — يمسح الموظف البطاقة، فتظهر المستحقات الآن والمتأخرات والرصيد وآخر إيصال وحصص اليوم، ولوحة الأرقام جاهزة للتحصيل. | **The student’s card after a scan** — Staff scan the card: what is due now, overdue amounts, credit, the last receipt and today’s sessions show, with the keypad ready to collect. |
 | ✓ | طرق الدفع التي يقبلها مركزك. | The payment methods your center accepts. |
 | ✓ | «الباقي بعد الدفع» قبل التأكيد. | What remains after the payment, before you confirm. |
@@ -687,6 +730,8 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | `feat.reception.attendance` (desk) | **تبويب «الحضور»** — حصة الطالب اليوم ووقت حضوره، و«تغيير إلى متأخر»، و«حصة مجموعة أخرى» لإضافته إلى حصة غير حصته. | **The “Attendance” tab** — The student’s session today and their check-in time, “Change to late”, and “Another group’s session” to add them to a session other than their own. |
 | `feat.reception.marks` (desk) | **تبويب «التسميع والواجب»** — درجتا التسميع والواجب من الدرجة العظمى لحصة اليوم، ثم «حفظ». | **The “Recitation & homework” tab** — Today’s recitation and homework marks out of their maximum, then “Save”. |
 | `feat.reception.exams` (desk) | **تبويب «الاختبارات»** — اختبارات مجموعات الطالب الأخيرة بدرجته في كل منها، و«غائب» وملاحظة، و«النتائج منشورة» لما نُشرت نتيجته. | **The “Exams” tab** — The recent exams of the student’s groups with their score in each, “Absent” and a note, and “Results published” where the results are out. |
+| `feat.reception.camera` (desk) | **«مسح بالكاميرا» في خانة البحث** — زر الكاميرا بجوار خانة البحث، حيث يتيح المتصفح الكاميرا: على الهاتف والجهاز اللوحي والكمبيوتر المحمول. | **“Scan with camera” in the search box** — The camera button beside the search box, wherever the browser offers a camera: on a phone, a tablet or a laptop. |
+| `feat.reception.camera-scan` (phone) | **البطاقة أمام الكاميرا** — وجّه الكاميرا إلى رمز QR أو الرمز الشريطي على بطاقة الطالب، فتُفتح بطاقته. ومعها «تبديل الكاميرا» و«إلغاء». | **The card in front of the camera** — Point the camera at the QR code or the barcode on the student’s card and their card opens, with “Switch camera” and “Cancel”. |
 | guide | التحصيل والإيصالات وملخص اليوم | Collecting payments, receipts and today’s summary |
 | guide lead | الخطوات الأولى من دليل «التحصيل والإيصالات وملخص اليوم» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Collecting payments, receipts and today’s summary” guide in the help center, numbered as in the pictures. |
 | tab `help.collect-and-receipts.step1` | امسح البطاقة — **1. بطاقة الطالب بعد المسح** — امسح بطاقة الطالب، أو اكتب الكود أو الاسم أو رقم المحمول. | Scan the card — **1. The student’s card after the scan** — Scan the student’s card, or type the code, name or mobile number. |
@@ -970,3 +1015,22 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | tab `help.books-and-handouts.step2` | الرمز الشريطي — **2. رقم ISBN أو EAN، أو رمز داخلي** — اسم الصنف ونوعه وسعره، ثم الرمز الشريطي المطبوع عليه إن وُجد. | The barcode — **2. An ISBN or EAN, or an internal code** — The item’s name, kind and price, then the barcode printed on it, if any. |
 | tab `help.books-and-handouts.step3` | النسخة المجانية — **3. «نسخة مجانية للمشتركين»** — واربط الصنف بمجموعة أو مادة أو صف أو مدرس: نسخة واحدة لكل طالب مشترك. | The free copy — **3. “Free copy for enrolled students”** — Link it to a group, subject, grade or teacher: one copy for every enrolled student. |
 | tab `help.books-and-handouts.step6` | الملصقات — **6. «طباعة الملصقات» من «المخزون»** — على ورق A4 أو طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي. | Labels — **6. “Print labels” from “Stock”** — On A4 or a label printer, with the item’s name, price and barcode. |
+
+### `/features/accounting` (2026-10-29)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | الوردية وتقريرها في شاشة الاستقبال، و«إيرادات ومصروفات أخرى»، والمصروفات واعتمادها، والتقارير المالية، كما تظهر في ECMS Pro. | The shift and its report at the reception screen, “Other income and expenses”, expenses and their approval, and the financial reports, as they look in ECMS Pro. |
+| `feat.accounting.pos-shift` (desk) | **تقرير الوردية في أي وقت** — رصيد البداية والإيصالات النقدية والإيرادات والمصروفات والإيداع والسحب حتى النقدية المتوقعة، والتحصيل حسب طريقة الدفع، وكل عملية برقمها ووقتها. | **The shift report at any time** — The opening float, cash receipts, income, expenses, cash in and out up to the expected cash, collections by payment method, and every operation with its number and time. |
+| `feat.accounting.close` (desk) | **إغلاق الوردية بعدّ الصندوق** — النقدية المعدودة بجوار المتوقعة، والفرق زيادةً أو عجزًا وسببه، والمسلَّم للخزينة الرئيسية، والباقي رصيد بداية الوردية التالية. | **Closing the shift with a count** — The counted cash beside the expected, the difference over or short and its reason, the handover to the main treasury, and the rest as the next shift’s float. |
+| `feat.accounting.cash-panel` (desk) | **مصروف من الاستقبال** — البند والمبلغ والمستفيد وصورة الإيصال، ويُنبَّه الموظف قبل الحفظ إن تجاوز مصروفه الحد اليومي فانتظر الاعتماد. | **An expense at the front desk** — The category, amount, payee and the receipt’s photo, and a notice before saving when the expense passes the daily limit and waits for approval. |
+| `feat.accounting.expenses` (desk) | **المصروفات واعتمادها** — كل مصروف برقمه وتاريخه وبنده ومبلغه وخزينته وحالته، والمنتظر منها يعتمده صاحب المركز أو المحاسب. | **Expenses and their approval** — Every expense with its number, date, category, amount, treasury and status; the waiting ones are approved by the owner or the accountant. |
+| `feat.accounting.income-statement` (desk) | **قائمة الدخل** — إيرادات الفترة ومصروفاتها حسابًا حسابًا بجوار الفترة السابقة، وصافي الربح. | **The income statement** — The period’s revenue and expenses account by account beside the previous period, and the net profit. |
+| `feat.accounting.trial-balance` (desk) | **ميزان المراجعة** — رصيد أول المدة والحركة ورصيد آخر المدة لكل حساب، ومجاميع الحسابات الرئيسية، والميزان متوازن دائمًا. | **The trial balance** — Each account’s opening balance, movement and closing balance, the headings’ totals, and a balance that always balances. |
+| `feat.accounting.dashboard` (desk) | **على الصفحة الرئيسية** — صافي ربح هذا الشهر بإيراداته ومصروفاته، والنقدية في الخزائن والمصروفات المنتظرة، لمن يرى التقارير المالية. | **On the home page** — This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports. |
+| guide | وردية الصندوق في شاشة الاستقبال | Cash shifts at the reception screen |
+| guide lead | الخطوات الأولى من دليل «وردية الصندوق في شاشة الاستقبال» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Cash shifts at the reception screen” guide in the help center, numbered as in the pictures. |
+| tab `help.cash-shifts.step1` | افتح الوردية — **1. الصندوق ورصيد البداية** — يقترح النظام المفروض وجوده في الصندوق، وأي فرق يُكتب سببه. | Open the shift — **1. The drawer and the opening float** — The system suggests what the drawer should hold; any difference needs its reason. |
+| tab `help.cash-shifts.step2` | حصّل — **2. الوردية المفتوحة في أعلى الشاشة** — رقمها والنقدية المتوقعة الآن، وكل تحصيل نقدي يُحسب عليها. | Collect — **2. The open shift at the top of the screen** — Its number and the expected cash now; every cash payment counts on it. |
+| tab `help.cash-shifts.step3` | تقرير الوردية — **3. «تقرير الوردية» بدل «ملخص اليوم»** — كل بند من بنود النقدية حتى النقدية المتوقعة، وعمليات الوردية. | The shift report — **3. The shift report instead of “Today’s summary”** — Every cash line up to the expected cash, and the shift’s operations. |
+| tab `help.cash-shifts.step4` | أغلق الوردية — **4. المعدود والفرق وسببه** — اكتب النقدية المعدودة وسبب الفرق، وما تسلّمه للخزينة الرئيسية. | Close the shift — **4. The count, the difference and its reason** — Enter the counted cash, the reason for any difference and what you hand to the main treasury. |

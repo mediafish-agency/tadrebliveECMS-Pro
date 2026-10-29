@@ -56,7 +56,7 @@
       "seconds": 96.89,
       "bpm": null,
       "instrumental": "yes (bass, drums, melodic; no vocals)",
-      "offsets": [8, 20, 32, 44],
+      "offsets": [8, 20, 32, 44, 56],
       "contentId": "Mixkit publishes no per-track Content ID flag; its licence forbids every user to register the track on a rights-management service and asks that any claim be forwarded to team@mixkit.co."
     },
     {
@@ -77,7 +77,7 @@
       "seconds": 95.14,
       "bpm": null,
       "instrumental": "yes (bass, drums; no vocals)",
-      "offsets": [0, 5, 10, 15, 20],
+      "offsets": [0, 5, 10, 15, 20, 25],
       "contentId": "Mixkit publishes no per-track Content ID flag; its licence forbids every user to register the track on a rights-management service and asks that any claim be forwarded to team@mixkit.co."
     },
     {
@@ -98,7 +98,7 @@
       "seconds": 96.0,
       "bpm": null,
       "instrumental": "yes (bass, drums, melodic; no vocals)",
-      "offsets": [16, 26, 36, 46],
+      "offsets": [16, 26, 36, 46, 56],
       "contentId": "Mixkit publishes no per-track Content ID flag; its licence forbids every user to register the track on a rights-management service and asks that any claim be forwarded to team@mixkit.co."
     }
   ]

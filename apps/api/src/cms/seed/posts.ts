@@ -1,6 +1,6 @@
 /**
  * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 46 help articles in 13
- * categories (docs/design/copy/help/README.md) and the 12 blog posts in 2 categories (blog-help-chrome.md), with their
+ * categories (docs/design/copy/help/README.md) and the 14 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
  * description is the excerpt.
@@ -93,7 +93,9 @@ export const seedPostSeo = (p: Pick<SeedPost, 'seo' | 'ogKey'>, media: SeedMedia
  * and the guardian portal), then the launch post and the two launch guides.
  */
 const BLOG_ORDER = [
-  // Phase 10: the «باقة التعلّم» announcement, newest (and so the featured post)
+  // ACC-1: the accounting guides, newest (the center's accounts the featured post, then the cash drawer shift)
+  'accounting-for-education-centers', 'cash-drawer-shift',
+  // Phase 10: the «باقة التعلّم» announcement
   'learning-plan',
   // Phase 7 (P7-E): the search guides
   'choosing-a-center-management-system', 'attendance-with-qr-cards', 'collecting-fees-and-receipts',
@@ -113,6 +115,9 @@ const blogRank = (slug: string): number => {
  */
 /** Phase 7 (P7-E): each blog post's share image — the feature page picture of its subject (none: the site's default). */
 const BLOG_OG: Readonly<Record<string, string>> = {
+  // ACC-1: the accounting guides — the share image of /features/accounting
+  'accounting-for-education-centers': 'og.feat.accounting',
+  'cash-drawer-shift': 'og.feat.accounting',
   // Phase 10: «باقة التعلّم» — the share image of /features/learning
   'learning-plan': 'og.feat.learning',
   'whatsapp-business-for-centers': 'og.feat.whatsapp-business',

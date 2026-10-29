@@ -15,6 +15,8 @@
  *   og.<name>                           wide Open Graph pictures (1200 × 630)                 (shots/og.ts)
  *   feat.learning.*, feat.subscription.* Phase 10: «التعلّم» and the two plans               (shots/learning.ts)
  *   feat.books.*, help.books-*.step<n>  «الكتب والمذكرات» (2026-10-29), og.*.books          (shots/books.ts)
+ *   feat.accounting.*, help 40–45's steps, blog.<slug>.cover, feat.reception.camera*  «الحسابات» and «مسح بالكاميرا»
+ *                                       (2026-10-29), og.*.accounting                       (shots/accounting.ts)
  *
  * A shot (lib/shot-kit.ts): who looks (`role`), where (`host` + `path`), what to do first (`prepare`), what to wait for
  * (`wait`), what to keep (`crop`: the viewport, the full page or one element), what to point at (`highlights`: a red
@@ -22,6 +24,7 @@
  * docs/ARABIC-STYLE.md).
  */
 import type { Shot } from './lib/shot-kit.js';
+import { ACCOUNTING_SHOTS } from './shots/accounting.js';
 import { BOOKS_SHOTS } from './shots/books.js';
 import { FEATURE_SHOTS } from './shots/features.js';
 import { FEATURE_SHOTS_B } from './shots/features-b.js';
@@ -36,7 +39,7 @@ import { OG_SHOTS } from './shots/og.js';
 export type { Shot, ShotKit } from './lib/shot-kit.js';
 
 export const SHOTS: readonly Shot[] = [
-  ...FEATURE_SHOTS, ...FEATURE_SHOTS_B, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...HELP_SHOTS_D, ...BOOKS_SHOTS, ...HELP_SHOTS_E, ...OG_SHOTS,
+  ...FEATURE_SHOTS, ...FEATURE_SHOTS_B, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...HELP_SHOTS_D, ...BOOKS_SHOTS, ...HELP_SHOTS_E, ...ACCOUNTING_SHOTS, ...OG_SHOTS,
 ];
 
 /** The manifest key of a shot in a view (§C.5): `<key>.<desk|phone>.<ar|en>`; an `og.*` shot keeps its key. */

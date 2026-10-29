@@ -44,6 +44,8 @@ export const SEED_PLAN_FEATURES: SaasPlanFeature[] = [
   // 2026-10-29: «الكتب والمذكرات» (every center; cms-sync never writes plans: production's row is the owner's, /admin/plans)
   { icon: 'book', text: l('الكتب والمذكرات: المخزون والبيع والنسخ المجانية', 'Books and handouts: stock, sales and free copies') },
   { icon: 'banknote', text: l('المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds') },
+  // 2026-10-29: «الحسابات» (every center; production's row is the owner's to change in /admin/plans)
+  { icon: 'calculator', text: l('الحسابات: قيود تلقائية ووردية الصندوق وقائمة الدخل', 'Accounting: automatic entries, cash shifts and the income statement') },
   { icon: 'graduation-cap', text: l('الدرجات والاختبارات ورابط النتائج', 'Marks, exams and the results link') },
   { icon: 'message-circle', text: l('رسائل واتساب والإشعارات', 'WhatsApp messages and notifications') },
   { icon: 'messages-square', text: l('واتساب للأعمال من رقم مركزك ومحادثات واتساب', 'WhatsApp Business from your own number, and WhatsApp chats') },

@@ -20,9 +20,9 @@
  *  - CSVs: docs/campaigns/*.csv parse (RFC 4180), their headers, a cell per column, and they equal what docs.ts
  *    generates (and so do the generated blocks of docs/CAMPAIGNS.md);
  *  - `--kit`: the rendered kit's manifest — every expected file present and passing its spec check (`--concept <name>`:
- *    one concept's files only, for a concept added to a released kit).
+ *    one concept's files only, for a concept added to a released kit; `a,b,c` for several).
  *
- *   npx tsx scripts/campaign/check.ts [--kit [--concept <name>]]
+ *   npx tsx scripts/campaign/check.ts [--kit [--concept <name>[,<name>…]]]
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -33,7 +33,7 @@ import {
 import { CSV_HEADERS, csvFiles, differences, len, parseCsv } from './docs.js';
 import { COMMON, CONCEPTS, CUTS, KIT, LANGS, ROOT, VIDEO_FORMATS } from './kit.js';
 import { musicProblems } from './music.js';
-import { FEATURES_OVERVIEW, featureSlugs } from './pages.js';
+import { FEATURES_OVERVIEW, featureSlugs, landingPaths } from './pages.js';
 import { PRICE_NUMBERS } from './prices.js';
 import { tourStoryboardProblems } from './tour-board.js';
 import { tourDeckProblems, tourTexts } from './tour-deck.js';
@@ -183,9 +183,11 @@ export function lengthProblems(): string[] {
 /**
  * Where an ad may land: the fixed pages and, Phase 11, every live feature page of the CMS seed (pages.ts: the «قريبًا»
  * desktop page is not one) and the features overview — read from the seed, so a page W1 adds joins by itself.
+ * 2026-10-29: the ad landings `/p/*` are read from the seed too (pages.ts `landingPaths`): a concept whose landing is
+ * not seeded yet (e.g. /p/accounting before its page lands) fails here instead of sending ads to a 404.
  */
 export const ALLOWED_PATHS = new Set(
-  ['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video', '/p/books', FEATURES_OVERVIEW, ...featureSlugs().map((s) => `/features/${s}`)]
+  ['/', '/pricing', '/signup', '/demo', ...landingPaths(), FEATURES_OVERVIEW, ...featureSlugs().map((s) => `/features/${s}`)]
     .flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]),
 );
 const MEDIUM_OF: Record<Source, Medium[]> = { facebook: ['paid_social'], instagram: ['paid_social'], google: ['cpc'], tiktok: ['paid_video'] };
@@ -312,14 +314,15 @@ export function csvProblems(): string[] {
 
 /* ------------------------------------------------------------------------------------------------ the rendered kit */
 
-/** `--concept <id>`: the kit check of one concept's files only (a concept added to a released kit, zip.ts --concept). */
+/** `--concept <name>[,<name>…]`: the kit check of those concepts' files only (concepts added to a released kit, zip.ts --concept). */
 export function kitProblems(concept?: string): string[] {
   const p: string[] = [];
   const path = resolve(KIT, 'manifest.json');
   if (!existsSync(path)) return ['.tmp/campaign/kit/manifest.json is missing (run scripts/campaign/run.sh)'];
   const rows = JSON.parse(readFileSync(path, 'utf8')) as { file: string; kind: string; checks: string; audio: string; music: string }[];
   const byFile = new Map(rows.map((r) => [r.file, r]));
-  for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((x) => !concept || x[2] === concept)) {
+  const only = concept ? concept.split(',') : [];
+  for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((x) => !only.length || only.includes(x[2]!))) {
     const f = r[0]!;
     const m = byFile.get(f);
     if (!m) p.push(`kit: ${f} was not rendered`);
@@ -341,7 +344,7 @@ function main(): void {
   const kit = process.argv.includes('--kit');
   const ci = process.argv.indexOf('--concept');
   const concept = ci >= 0 ? process.argv[ci + 1] : undefined;
-  if (concept && !CONCEPTS.some((c) => c.name === concept)) throw new Error(`--concept ${concept}: no such concept (${CONCEPTS.map((c) => c.name).join(', ')})`);
+  for (const n of concept?.split(',') ?? []) if (!CONCEPTS.some((c) => c.name === n)) throw new Error(`--concept ${n}: no such concept (${CONCEPTS.map((c) => c.name).join(', ')})`);
   const p = allProblems(kit, concept);
   const counts = { rsa: AD_GROUPS.length, headlines: AD_GROUPS.reduce((a, g) => a + g.headlines.length, 0), keywords: KEYWORDS.length, negatives: NEGATIVES.length, metaAds: META_ADS.length, tiktokAds: TIKTOK_ADS.length, urls: urlTable().length };
   const spend = projectedSpend();

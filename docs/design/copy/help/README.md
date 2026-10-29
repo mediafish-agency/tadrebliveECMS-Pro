@@ -151,3 +151,9 @@ free): the cash shift at the reception, the reception's «إيرادات ومص�
 and transfers, the chart of accounts and journal entries, and the financial reports — the API's truth
 (`docs/ACCOUNTING.md`, `apps/api/src/accounting/`), without pictures yet (a later content pass adds the shots). The deck's
 lint forbids «إقفال»: the articles say «إغلاق الوردية» and «فترة مغلقة».
+
+**acc-content (2026-10-29): the pictures of 40–45.** Every numbered section has its step picture (`help.<slug>.step<n>`,
+desk, Arabic and English; `e2e/showcase/shots/accounting.ts`, on the showcase seed's accounting step) — except 44's
+sections 3 («متى يصبح المستحق إيرادًا», a rule) and 6 («الفترات المغلقة»: no screen yet). 43's step 6 shows «بدء الحسابات»
+as a center with history sees it (the showcase center put back to stage `opening` for that one picture). The category's
+share image `og.help.accounting` exists now (the treasuries page).

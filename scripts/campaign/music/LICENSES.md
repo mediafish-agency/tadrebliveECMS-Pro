@@ -19,9 +19,9 @@ an ad.
 | Role | Track | Artist | Used by | Offsets (s) | Length | sha256 |
 |---|---|---|---|---|---|---|
 | tour | «Your Breath» | Eugenio Mininni | the ~3-minute tour (docs/design/copy/tour.md): the 1080p master and the site's copy | 0 | 3:56 | `8b837348a9c5b61f359fa458af832bfe957f3da461039af3ba0ba6c6f467ed0e` |
-| ads-a | «Pop Track 03» | Lily J | the ad videos of wa, fees, marks, team | 8, 20, 32, 44 | 1:37 | `0bb90793c71a07e6d698afdd434b32ffb4fe93dbbdb0577d3e71a4de80b0337b` |
-| ads-b | «Close Up» | Michael Ramir C. | the ad videos of attend, site, chat, groups, books | 0, 5, 10, 15, 20 | 1:35 | `a7f05a29d07a84d38072ccd2b35204bca812db86e75b2a837e71cc144d3e739b` |
-| ads-c | «Uplifting Bass» | Lily J | the ad videos of portal, trial, learn, allinone | 16, 26, 36, 46 | 1:36 | `6cdd3514fb6ce919f7b9e8984d9c11c3e2a7de9b39ec0e2658be0c64e69fd5e0` |
+| ads-a | «Pop Track 03» | Lily J | the ad videos of wa, fees, marks, team, accounting | 8, 20, 32, 44, 56 | 1:37 | `0bb90793c71a07e6d698afdd434b32ffb4fe93dbbdb0577d3e71a4de80b0337b` |
+| ads-b | «Close Up» | Michael Ramir C. | the ad videos of attend, site, chat, groups, books, start | 0, 5, 10, 15, 20, 25 | 1:35 | `a7f05a29d07a84d38072ccd2b35204bca812db86e75b2a837e71cc144d3e739b` |
+| ads-c | «Uplifting Bass» | Lily J | the ad videos of portal, trial, learn, allinone, camera | 16, 26, 36, 46, 56 | 1:36 | `6cdd3514fb6ce919f7b9e8984d9c11c3e2a7de9b39ec0e2658be0c64e69fd5e0` |
 
 ### tour: «Your Breath» — Eugenio Mininni
 

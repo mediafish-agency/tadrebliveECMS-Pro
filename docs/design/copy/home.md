@@ -105,6 +105,10 @@ row is the dashboard (7, drawn with the `kpis` mock screen) and the groups and s
 import tiles left for them — both pages stay on `/features`, whose cards carry those two tiles' texts.
 2026-10-29: «الكتب والمذكرات» (`/features/books`, «جديد», an icon tile) took the reminders tile's place; `/features/reminders`
 stays on `/features`, whose reminders card carries that tile's text (the M1.1 mock's).
+2026-10-29 (acc-content): «الحسابات» (`/features/accounting`, «جديد», an icon tile) took the WhatsApp chats tile's place — the
+least the page loses: the chats are told three more times on the home page (the pairs' «المحادثات في صندوق واحد», the
+«الجديد» showcase's chat screen and the product tour's second tab); `/features/whatsapp-chat` keeps its `/features` card and
+its footer link. Accounting's interactive screen is the «الجديد» showcase's first row (below).
 
 | Key | AR | EN |
 |---|---|---|
@@ -121,8 +125,8 @@ stays on `/features`, whose reminders card carries that tile's text (the M1.1 mo
 | marks.text | التسميع والواجب في كشف الحضور، واختبارات تُنشر نتائجها، ورابط نتائج خاص بكل طالب يصل إلى ولي الأمر عبر واتساب بعد كل حصة. | Recitation and homework on the attendance register, exams with results you publish, and a private results link for every student that reaches the parent on WhatsApp after each session. |
 | whatsapp-business.title «جديد» | واتساب للأعمال | WhatsApp Business |
 | whatsapp-business.text | رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف. | The center’s messages from its own number, with delivered and read ticks, or automatically once the register is saved. |
-| whatsapp-chat.title «جديد» | محادثات واتساب | WhatsApp chats |
-| whatsapp-chat.text | ردود أولياء الأمور في صندوق واحد، يرد منه فريقك برقم المركز. | Parents’ replies in one inbox, answered by your team with the center’s number. |
+| accounting.title «جديد» | الحسابات | Accounting |
+| accounting.text | قيود تلقائية من كل عملية، ووردية الصندوق في الاستقبال، وقائمة الدخل كل شهر. | Automatic entries from every operation, cash shifts at the front desk and the income statement every month. |
 | center-website.title «جديد» | موقع المركز | Center website |
 | center-website.text | المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم. | Courses and their schedules, teachers and a sign-up form, in four designs. |
 | portal.title «جديد» | بوابة الطلاب وأولياء الأمور | Student and guardian portal |
@@ -139,12 +143,19 @@ stays on `/features`, whose reminders card carries that tile's text (the M1.1 mo
 ## «الجديد في ECMS Pro» (showcase rows, `#new`)
 
 Four alternating rows, each with its mock screen (`wa-status`, `chat`, `center-site`, `portal`), the «جديد» badge,
-up to four checks and a link to the feature page.
+up to four checks and a link to the feature page. 2026-10-29: «الحسابات» first, five rows — its screen `accounting` is
+INTERACTIVE: four screens of the app behind tabs the visitor picks (the shift's close, «إيرادات ومصروفات أخرى», «قائمة
+الدخل», «ميزان المراجعة»; a radio group, no script).
 
 | Key | AR | EN |
 |---|---|---|
 | h2 | الجديد في ECMS Pro | New in ECMS Pro |
-| lead | واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية. | WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee. |
+| lead | الحسابات ووردية الصندوق، وواتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية. | Accounting and cash shifts, WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee. |
+| 0.title (mock `accounting`, interactive) | الحسابات: كل جنيه في مكانه | Accounting: every pound in its place |
+| 0.text | كل تحصيل ومصروف قيدٌ مزدوج يُسجَّل وحده، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والتقارير المالية جاهزة. اضغط التبويبات لترى الشاشات. | Every payment and expense is posted as a double entry by itself, the front desk’s cash runs in shifts closed with a count, and the financial reports are ready. Press the tabs to see the screens. |
+| 0.points | وردية الصندوق: النقدية المتوقعة والمعدودة والفرق وسببه. / «إيرادات ومصروفات أخرى» من الاستقبال، بإذن مطبوع لكل عملية. / حد يومي لمصروفات كل كاشير، وما يتجاوزه ينتظر الاعتماد. / قائمة الدخل وميزان المراجعة ودفتر النقدية متى أردت. | Cash shifts: the expected and counted cash, and the difference with its reason. / “Other income and expenses” at the front desk, with a printed voucher for each. / A daily expense limit per cashier; anything over it waits for approval. / The income statement, the trial balance and the cash book whenever you want. |
+| 0.link | تفاصيل الحسابات | More about accounting |
+| 0.screen tabs (the interactive screen) | اختر شاشة: الوردية · إيرادات ومصروفات أخرى · قائمة الدخل · ميزان المراجعة | Pick a screen: The shift · Other income and expenses · Income statement · Trial balance |
 | 1.title | رسائل المركز من رقمه على واتساب للأعمال | The center’s messages from its own WhatsApp Business number |
 | 1.text | اربط رقم مركزك، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، دون فتح واتساب على أي جهاز. | Connect your center’s number, and absence, dues, marks and exam-result messages go out in one tap from the center’s number, without opening WhatsApp on any device. |
 | 1.points | حالة كل رسالة: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. / إرسال تلقائي اختياري بعد حفظ الكشف أو الدرجات أو نشر النتائج. / رموز الدخول إلى البوابة من رقم المركز نفسه. / حسابك لدى Meta باسم مركزك، ولا يضيف ECMS Pro أي رسوم على الرسائل. | Every message’s status: sent, then delivered, then read. / Optional automatic sends once the register or the marks are saved, or results published. / Portal sign-in codes from the center’s own number. / Your Meta account in your center’s name; ECMS Pro adds no fee for messages. |
@@ -288,7 +299,9 @@ list is what both plans include; «تفاصيل الأسعار» leads to both p
 |---|---|---|
 | h2 | باقتان بسعر ثابت لكل مركز | Two plans, a flat price per center |
 | lead | كل ما تراه هنا في الباقتين، وتضيف باقة التعلّم إليه المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب. | Everything listed here is in both plans, and the Learning plan adds online courses and quizzes for your students. Monthly or yearly, including 14% VAT, with no per-student fees. |
-| list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور / رسائل التذكير والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp Business and WhatsApp chats / The center website and the parent portal / Reminders and notifications / Roles and permissions |
+| list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والاسترداد والحسابات / الدرجات والاختبارات والنتائج / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور / رسائل التذكير والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, refunds and accounting / Marks, exams and results / WhatsApp Business and WhatsApp chats / The center website and the parent portal / Reminders and notifications / Roles and permissions |
+
+2026-10-29: the third line names «الحسابات» (eight lines is the list's limit: payments and accounting share one).
 | plan.name | باقة التعلّم | Learning plan |
 | plan.trialTag | تجربة {{days}} مجانًا | {{n}}-day free trial |
 | {{days}} of plan.trialTag (rule 10 forms) | يوم واحد · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة 14 يومًا مجانًا» | — |

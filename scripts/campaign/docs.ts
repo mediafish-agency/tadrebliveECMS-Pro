@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
   AD_GROUPS, AUDIENCE_LIST, BUDGET, BUDGET_PLAN, GOOGLE_ASSETS, KEYWORDS, MACROS, META_ADS, META_COPY, META_LIVE_COPY, MONTH, NEGATIVES, RSA_LIMITS,
-  SITE, TIKTOK_ADS, campaignName, daily, landing, metaPath, urlTable, utmUrl,
+  SITE, TIKTOK_ADS, adName, campaignName, daily, landing, metaPath, urlTable, utmUrl,
 } from './copy.js';
 import { CONCEPTS, CUTS, ROOT, STATIC_FORMATS, VIDEO_FORMATS, videoConcepts } from './kit.js';
 import { AD_BEDS, MUSIC_SRC, licensesMd, musicRecord } from './music.js';
@@ -138,6 +138,43 @@ export function csvFiles(): Map<string, string> {
 const mdCell = (s: unknown) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const table = (header: string[], rows: unknown[][]) => [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`)].join('\n');
 
+/** The concepts whose live Meta ads CAMPAIGNS.md §13.5–13.6 prints (a `gen:meta-live-<id>` block each). */
+export const LIVE_CONCEPTS = ['books', 'accounting', 'camera', 'start'] as const;
+
+/**
+ * One concept's live Meta ads (§13.2's pattern): the video ad (1:1 15 s in the feeds, 9:16 15 s in Stories / Reels,
+ * text 1) and the image ad (4:5 in the feeds, 9:16 in Stories / Reels, text 2), their names (= utm_content), the four
+ * Arabic files, the final URLs in the leads campaign that runs now, and the copy in both languages.
+ */
+export function metaLiveBlock(id: (typeof LIVE_CONCEPTS)[number]): string {
+  const live = META_LIVE_COPY[id];
+  if (!live) throw new Error(`META_LIVE_COPY has no ${id}`);
+  const c = CONCEPTS.find((x) => x.id === id)!;
+  const quote = (t: string) => t.split('\n').map((x) => (x ? `> ${x}` : '>')).join('\n');
+  const path = landing(id, 'ar');
+  const url = (content: string) => utmUrl(path, { source: 'facebook', medium: 'paid_social', campaign: campaignName('leads', 'owners'), content });
+  const video = adName(id, 'v15', 'ar');
+  const image = adName(id, 'img', 'ar');
+  return [
+    table(['Ad (= utm_content)', 'Kind', 'Feeds', 'Stories / Reels', 'Copy', 'Final URL'], [
+      [video, 'video ad', `${c.name}_ar_1080x1080_15s.mp4`, `${c.name}_ar_1080x1920_15s.mp4`, 'text 1, headline 1, description 1', url(video)],
+      [image, 'image ad', `${c.name}_ar_1080x1350.png`, `${c.name}_ar_1080x1920.png`, 'text 2, headline 2, description 2', url(image)],
+    ]),
+    '',
+    `CTA «Sign up» (SIGN_UP), display link \`${new URL(SITE).host}\`, landing \`${path}\` (\`${landing(id, 'en')}\` for the English copy).`,
+    ...(['ar', 'en'] as const).flatMap((l) => [
+      '',
+      `**${l === 'ar' ? 'Arabic' : 'English'}** — text 1 (the video ad), headline «${live[l].headline1}», description «${live[l].description1}»:`,
+      '',
+      quote(live[l].text1),
+      '',
+      `Text 2 (the image ad), headline «${live[l].headline2}», description «${live[l].description2}»:`,
+      '',
+      quote(live[l].text2),
+    ]),
+  ].join('\n');
+}
+
 export function mdBlocks(): Map<string, string> {
   const b = new Map<string, string>();
   b.set('meta-copy', table(['Concept', 'Lang', 'Headline', 'Primary text', 'Description', 'Landing'], CONCEPTS.flatMap((c) => (['ar', 'en'] as const).map((l) => {
@@ -183,29 +220,9 @@ export function mdBlocks(): Map<string, string> {
     `${Math.floor(t.seconds / 60)}:${String(Math.round(t.seconds % 60)).padStart(2, '0')}`, t.downloaded,
   ])));
   // 2026-10-29: §13.5 — the live ads of «الكتب والمذكرات»: text 1 (the video ad) and text 2 (the image ad), each with its
-  // headline and description, the landing with its UTM and the four files to upload (check.ts lints every word)
-  const live = META_LIVE_COPY.books!;
-  const quote = (t: string) => t.split('\n').map((x) => (x ? `> ${x}` : '>')).join('\n');
-  const url = (content: string) => utmUrl('/p/books', { source: 'facebook', medium: 'paid_social', campaign: campaignName('leads', 'owners'), content });
-  const books = CONCEPTS.find((c) => c.id === 'books')!;
-  b.set('meta-live-books', [
-    table(['Ad (= utm_content)', 'Kind', 'Feeds', 'Stories / Reels', 'Copy', 'Final URL'], [
-      ['books-v15_1x1_v1', 'video ad', `${books.name}_ar_1080x1080_15s.mp4`, `${books.name}_ar_1080x1920_15s.mp4`, 'text 1, headline 1, description 1', url('books-v15_1x1_v1')],
-      ['books-img_4x5_v1', 'image ad', `${books.name}_ar_1080x1350.png`, `${books.name}_ar_1080x1920.png`, 'text 2, headline 2, description 2', url('books-img_4x5_v1')],
-    ]),
-    '',
-    `CTA «Sign up» (SIGN_UP), display link \`${new URL(SITE).host}\`, landing \`/p/books\` (\`/en/p/books\` for the English copy).`,
-    ...(['ar', 'en'] as const).flatMap((l) => [
-      '',
-      `**${l === 'ar' ? 'Arabic' : 'English'}** — text 1 (the video ad), headline «${live[l].headline1}», description «${live[l].description1}»:`,
-      '',
-      quote(live[l].text1),
-      '',
-      `Text 2 (the image ad), headline «${live[l].headline2}», description «${live[l].description2}»:`,
-      '',
-      quote(live[l].text2),
-    ]),
-  ].join('\n'));
+  // headline and description, the landing with its UTM and the four files to upload (check.ts lints every word);
+  // §13.6 — the same for «الحسابات», «مسح بالكاميرا» and «ابدأ مركزك خطوة بخطوة»
+  for (const id of LIVE_CONCEPTS) b.set(`meta-live-${id}`, metaLiveBlock(id));
   b.set('storyboards', table(['Concept', 'Lang', 'Cut', 'Scenes (seconds: what shows · caption)'], CUTS.flatMap((c) => c.langs.map((l) => [
     CONCEPTS.find((x) => x.id === c.concept)!.name, l, `${c.seconds} s`,
     c.scenes.map((s) => (s.kind === 'hook' ? `${s.dur}: «${s.title[l]}»` : s.kind === 'end' ? `${s.dur}: end card${s.price ? ' + price' : ''}` : `${s.dur}: ${s.pic.src.replace('clip:', 'clip ')} · ${s.caps.map((cp) => `«${cp.text[l]}»`).join(' ')}`)).join(' → '),

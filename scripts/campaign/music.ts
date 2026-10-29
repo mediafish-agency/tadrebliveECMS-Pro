@@ -87,6 +87,8 @@ export const AD_BEDS: Record<ConceptId, { role: AdRole; slot: number }> = {
   // 2026-10-29: «الكتب والمذكرات»
   books: { role: 'ads-b', slot: 4 },
   portal: { role: 'ads-c', slot: 0 }, trial: { role: 'ads-c', slot: 1 }, learn: { role: 'ads-c', slot: 2 }, allinone: { role: 'ads-c', slot: 3 },
+  // 2026-10-29: «الحسابات», «مسح بالكاميرا», «ابدأ مركزك خطوة بخطوة» — each track's next offset
+  accounting: { role: 'ads-a', slot: 4 }, camera: { role: 'ads-c', slot: 4 }, start: { role: 'ads-b', slot: 5 },
 };
 
 export function adBed(c: ConceptId, rec = musicRecord()): { track: Track; offset: number } {

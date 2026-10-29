@@ -129,6 +129,36 @@ images/books/books_en_1080x1350.png,image,books,en,1080x1350,,meta,Meta feed 4:5
 images/books/books_en_1080x1920.png,image,books,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/p/books
 images/books/books_en_1200x628.png,image,books,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/p/books
 images/books/books_en_1200x1200.png,image,books,en,1200x1200,,google,Google Search image assets and display 1:1,/en/p/books
+images/accounting/accounting_ar_1080x1080.png,image,accounting,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/p/accounting
+images/accounting/accounting_ar_1080x1350.png,image,accounting,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/p/accounting
+images/accounting/accounting_ar_1080x1920.png,image,accounting,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/p/accounting
+images/accounting/accounting_ar_1200x628.png,image,accounting,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/p/accounting
+images/accounting/accounting_ar_1200x1200.png,image,accounting,ar,1200x1200,,google,Google Search image assets and display 1:1,/p/accounting
+images/accounting/accounting_en_1080x1080.png,image,accounting,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/p/accounting
+images/accounting/accounting_en_1080x1350.png,image,accounting,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/p/accounting
+images/accounting/accounting_en_1080x1920.png,image,accounting,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/p/accounting
+images/accounting/accounting_en_1200x628.png,image,accounting,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/p/accounting
+images/accounting/accounting_en_1200x1200.png,image,accounting,en,1200x1200,,google,Google Search image assets and display 1:1,/en/p/accounting
+images/camera/camera_ar_1080x1080.png,image,camera,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/features/reception
+images/camera/camera_ar_1080x1350.png,image,camera,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/features/reception
+images/camera/camera_ar_1080x1920.png,image,camera,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/features/reception
+images/camera/camera_ar_1200x628.png,image,camera,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/features/reception
+images/camera/camera_ar_1200x1200.png,image,camera,ar,1200x1200,,google,Google Search image assets and display 1:1,/features/reception
+images/camera/camera_en_1080x1080.png,image,camera,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/features/reception
+images/camera/camera_en_1080x1350.png,image,camera,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/features/reception
+images/camera/camera_en_1080x1920.png,image,camera,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/features/reception
+images/camera/camera_en_1200x628.png,image,camera,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/features/reception
+images/camera/camera_en_1200x1200.png,image,camera,en,1200x1200,,google,Google Search image assets and display 1:1,/en/features/reception
+images/start/start_ar_1080x1080.png,image,start,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/features/dashboard
+images/start/start_ar_1080x1350.png,image,start,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/features/dashboard
+images/start/start_ar_1080x1920.png,image,start,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/features/dashboard
+images/start/start_ar_1200x628.png,image,start,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/features/dashboard
+images/start/start_ar_1200x1200.png,image,start,ar,1200x1200,,google,Google Search image assets and display 1:1,/features/dashboard
+images/start/start_en_1080x1080.png,image,start,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/features/dashboard
+images/start/start_en_1080x1350.png,image,start,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/features/dashboard
+images/start/start_en_1080x1920.png,image,start,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/features/dashboard
+images/start/start_en_1200x628.png,image,start,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/features/dashboard
+images/start/start_en_1200x1200.png,image,start,en,1200x1200,,google,Google Search image assets and display 1:1,/en/features/dashboard
 videos/whatsapp/whatsapp_ar_1080x1920_15s.mp4,video,whatsapp,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1920_30s.mp4,video,whatsapp,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1080_15s.mp4,video,whatsapp,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/whatsapp-messages
@@ -181,6 +211,18 @@ videos/books/books_ar_1080x1920_15s.mp4,video,books,ar,1080x1920,15,meta tiktok,
 videos/books/books_ar_1080x1920_30s.mp4,video,books,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/books
 videos/books/books_ar_1080x1080_15s.mp4,video,books,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/books
 videos/books/books_ar_1920x1080_30s.mp4,video,books,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/p/books
+videos/accounting/accounting_ar_1080x1920_15s.mp4,video,accounting,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/accounting
+videos/accounting/accounting_ar_1080x1920_30s.mp4,video,accounting,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/accounting
+videos/accounting/accounting_ar_1080x1080_15s.mp4,video,accounting,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/accounting
+videos/accounting/accounting_ar_1920x1080_30s.mp4,video,accounting,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/p/accounting
+videos/camera/camera_ar_1080x1920_15s.mp4,video,camera,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/features/reception
+videos/camera/camera_ar_1080x1920_30s.mp4,video,camera,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features/reception
+videos/camera/camera_ar_1080x1080_15s.mp4,video,camera,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features/reception
+videos/camera/camera_ar_1920x1080_30s.mp4,video,camera,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/features/reception
+videos/start/start_ar_1080x1920_15s.mp4,video,start,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/features/dashboard
+videos/start/start_ar_1080x1920_30s.mp4,video,start,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features/dashboard
+videos/start/start_ar_1080x1080_15s.mp4,video,start,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features/dashboard
+videos/start/start_ar_1920x1080_30s.mp4,video,start,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/features/dashboard
 videos/whatsapp/whatsapp_en_1080x1920_15s.mp4,video,whatsapp,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1920_30s.mp4,video,whatsapp,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1080_15s.mp4,video,whatsapp,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/whatsapp-messages
@@ -233,5 +275,17 @@ videos/books/books_en_1080x1920_15s.mp4,video,books,en,1080x1920,15,meta tiktok,
 videos/books/books_en_1080x1920_30s.mp4,video,books,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/books
 videos/books/books_en_1080x1080_15s.mp4,video,books,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/books
 videos/books/books_en_1920x1080_30s.mp4,video,books,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/p/books
+videos/accounting/accounting_en_1080x1920_15s.mp4,video,accounting,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/p/accounting
+videos/accounting/accounting_en_1080x1920_30s.mp4,video,accounting,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/accounting
+videos/accounting/accounting_en_1080x1080_15s.mp4,video,accounting,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/accounting
+videos/accounting/accounting_en_1920x1080_30s.mp4,video,accounting,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/p/accounting
+videos/camera/camera_en_1080x1920_15s.mp4,video,camera,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/features/reception
+videos/camera/camera_en_1080x1920_30s.mp4,video,camera,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features/reception
+videos/camera/camera_en_1080x1080_15s.mp4,video,camera,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features/reception
+videos/camera/camera_en_1920x1080_30s.mp4,video,camera,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/features/reception
+videos/start/start_en_1080x1920_15s.mp4,video,start,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/features/dashboard
+videos/start/start_en_1080x1920_30s.mp4,video,start,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features/dashboard
+videos/start/start_en_1080x1080_15s.mp4,video,start,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features/dashboard
+videos/start/start_en_1920x1080_30s.mp4,video,start,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/features/dashboard
 logos/ecms-pro_logo_1200x1200.png,logo,logo,,1200x1200,,google,Google business logo (1:1),
 logos/ecms-pro_logo_1200x300.png,logo,logo,,1200x300,,google,Google business logo (4:1),

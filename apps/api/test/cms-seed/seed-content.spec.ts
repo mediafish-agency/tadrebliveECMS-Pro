@@ -70,9 +70,9 @@ describe('CMS seed: pages', () => {
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
       'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address',
-      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/books', 'features/desktop',
+      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/books', 'features/accounting', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
-      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', 'p/books', '404', '500',
+      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', 'p/books', 'p/accounting', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
@@ -172,13 +172,19 @@ describe('CMS seed: pages', () => {
     const desktop = SEED_PAGES.find((p) => p.slug === 'features/desktop')!.doc.sections[0] as SiteSection<'hero'>;
     expect(desktop.data.primary?.href).toBe('/contact');
     expect(JSON.stringify(SEED_PAGES.filter((p) => p.slug !== 'features/desktop' && p.slug !== 'features').map((p) => p.doc))).not.toMatch(/قريبًا|Coming soon/);
-    // the live Phase 3–5 features: full pages with their mock screen and the «جديد» eyebrow, badged on the bento
-    for (const [slug, mock] of [['whatsapp-business', 'wa-status'], ['whatsapp-chat', 'chat'], ['center-website', 'center-site'], ['portal', 'portal']] as const) {
+    // the live Phase 3–5 features: full pages with their mock screen and the «جديد» eyebrow, badged on the bento (2026-10-29:
+    // the WhatsApp chats tile gave its place to «الحسابات»: its badge is on the /features card); «الحسابات» likewise, with
+    // its INTERACTIVE mock screen
+    const newCards = (SEED_PAGES.find((p) => p.slug === 'features')!.doc.sections.find((s) => s.id === 'featuresnew') as SiteSection<'feature-grid'>).data.items;
+    for (const [slug, mock] of [['whatsapp-business', 'wa-status'], ['whatsapp-chat', 'chat'], ['center-website', 'center-site'], ['portal', 'portal'], ['accounting', 'accounting']] as const) {
       const page = SEED_PAGES.find((p) => p.slug === `features/${slug}`)!;
       const hero = page.doc.sections[0] as SiteSection<'hero'>;
       expect([hero.variant, hero.data.mock, hero.data.eyebrow, hero.data.primary?.href], slug).toEqual(['mockup', mock, { ar: 'جديد', en: 'New' }, '/signup']);
       expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
-      expect(bento.data.items.find((t) => t.link?.href === `/features/${slug}`)?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
+      const tile = bento.data.items.find((t) => t.link?.href === `/features/${slug}`);
+      if (slug === 'whatsapp-chat') expect(tile, slug).toBeUndefined();
+      else expect(tile?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
+      expect(newCards.find((c) => c.link?.href === `/features/${slug}`)?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
     }
     // Phase 10: «التعلّم» — no mock screen shows it yet (a centered hero), «جديد», badged on the bento in the tadreb.live
     // connection's place (that page stays, on /features and in the footer)
@@ -205,13 +211,15 @@ describe('CMS seed: pages', () => {
     expect(bento.data.items.every((t) => t.link)).toBe(true);
     // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them); Phase 11:
     // the dashboard (its «kpis» mock screen) and the groups took the roles and import tiles' row, unbadged; 2026-10-29:
-    // «الكتب والمذكرات» took the reminders tile (/features/reminders stays on /features)
+    // «الكتب والمذكرات» took the reminders tile (/features/reminders stays on /features); then «الحسابات» the WhatsApp chats
+    // tile (the chats stay on this page three times: the pairs, the «الجديد» showcase, the tour; and on /features)
     expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
-      ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
+      ['/features/whatsapp-business', 'جديد'], ['/features/accounting', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
       ['/features/books', 'جديد'], ['/features/learning', 'جديد'], ['/features/dashboard', undefined], ['/features/groups-schedules', undefined],
     ]);
     expect(bento.data.items.some((t) => t.link?.href === '/features/reminders')).toBe(false);
-    expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
+    // 2026-10-29: «الحسابات» first, with the interactive mock screen
+    expect(showcase.data.items.map((r) => r.mock)).toEqual(['accounting', 'wa-status', 'chat', 'center-site', 'portal']);
     expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
     expect(tour.data.tabs.map((t) => t.mock)).toEqual(['attendance', 'chat', 'kiosk', 'student-account', 'results', 'kpis']);
     expect(tour.design?.background).toBe('contrast');
@@ -300,9 +308,10 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
   });
 
   // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
-  it('the 18 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  it('the 19 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
-    expect(features.map(({ p }) => p.slug)).toHaveLength(19);
+    // 2026-10-29 (acc-content): «الحسابات», the 19th live one (20 with the desktop app's «قريبًا» page)
+    expect(features.map(({ p }) => p.slug)).toHaveLength(20);
     for (const { p, doc } of features) {
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
@@ -370,9 +379,10 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('12 blog posts and 46 help articles, each in an existing category of its kind', () => {
-    // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
-    expect(BLOG_POSTS).toHaveLength(12);
+  it('14 blog posts and 46 help articles, each in an existing category of its kind', () => {
+    // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides (the
+    // 13th, the newest, featured)
+    expect(BLOG_POSTS).toHaveLength(14);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
@@ -383,7 +393,7 @@ describe('CMS seed: posts, categories, plan', () => {
     // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
     // مركزك في جوجل» (file 49)
     expect(HELP_ARTICLES).toHaveLength(46);
-    expect(SEED_POSTS).toHaveLength(58);
+    expect(SEED_POSTS).toHaveLength(60);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

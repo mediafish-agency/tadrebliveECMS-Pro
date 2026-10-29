@@ -24,7 +24,7 @@
  *    the registrable domain .tadreb.live) and reloads the page;
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
- *    Home / End on the tour tabs; the YouTube facade (Phase 9b: and a learning preview's facade from another platform); the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
+ *    Home / End on the tour tabs (and on the «الحسابات» screen's tabs); the YouTube facade (Phase 9b: and a learning preview's facade from another platform); the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
  *    self-hosted video loops (videoLoops: only while on screen, never under reduced motion / Save-Data);
  *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
@@ -604,8 +604,9 @@
     d.addEventListener('click', (e) => { if (menu.open && !menu.contains(/** @type {Node} */ (e.target))) menu.open = false; });
   }
 
-  // tour tabs are a native radio group (arrows work); Home / End jump to the first / last tab
-  for (const tour of d.querySelectorAll('.tour')) {
+  // tour tabs are a native radio group (arrows work); Home / End jump to the first / last tab — and so do the tabs of the
+  // interactive «الحسابات» screen (2026-10-29, site-kit mocks/index.ts accountingFigure)
+  for (const tour of d.querySelectorAll('.tour, .acc-set')) {
     const radios = /** @type {HTMLInputElement[]} */ ([...tour.querySelectorAll(':scope > input[type="radio"]')]);
     tour.addEventListener('keydown', (e) => {
       const ke = /** @type {KeyboardEvent} */ (e);

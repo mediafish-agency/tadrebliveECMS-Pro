@@ -1,7 +1,8 @@
 /**
  * The ad landing pages (Phase 7, P7-E, docs/PHASE7-PLAN.md §E): the destinations of the campaigns, each focused on
  * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website`, Phase
- * 10's `/p/learning-video` («التعلّم» in «باقة التعلّم») and `/p/books` («الكتب والمذكرات», 2026-10-29) — with the copy of
+ * 10's `/p/learning-video` («التعلّم» in «باقة التعلّم»), `/p/books` («الكتب والمذكرات», 2026-10-29) and `/p/accounting`
+ * («الحسابات», 2026-10-29: its hero is the INTERACTIVE mock screen, four screens behind tabs) — with the copy of
  * docs/design/copy/landing.md (which mirrors this file).
  *
  * Page kind `landing` (site-kit's bare header: the brand, the language switch and the trial CTA; the minimal footer)
@@ -35,7 +36,7 @@ interface LandingCopy {
   /** a new feature's landing: the «جديد» badge above the title instead of the eyebrow */
   isNew?: boolean;
   /** the benefit's HTML mock screen; null (Phase 10's learning page: no mock shows «التعلّم» yet) = a `centered` hero */
-  mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site' | null;
+  mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site' | 'accounting' | null;
   facts: [string, string, string, string][];
   shotsTitle: Pair;
   rows: ShotRow[];
@@ -394,6 +395,62 @@ const LANDINGS: LandingCopy[] = [
     ctaTitle: ['ابدأ بيع كتبك من شاشة الاستقبال', 'Start selling your books at the front desk'],
     seo: ['بيع الكتب والمذكرات من شاشة الاستقبال', 'سجّل الكتب والمذكرات برموزها الشريطية، واستلمها في المخزن، وبِعها أو سلّم النسخ المجانية لطلاب المجموعات بمسح بطاقة الطالب. جرّبه 14 يومًا مجانًا.',
       'Sell books and handouts at the front desk', 'Add books and handouts with their barcodes, receive them into stock, and sell them or hand free copies to your groups’ students with a card scan. 14 days free.'],
+  },
+  // 2026-10-29: «الحسابات» (the kit's `accounting` concept): every claim is /features/accounting's and help 40–45's
+  {
+    slug: 'accounting', key: 'lacc', mock: 'accounting', isNew: true,
+    name: ['الحسابات', 'Accounting'],
+    eyebrow: ['جديد: الحسابات', 'New: accounting'],
+    title: ['اعرف أين ذهب كل جنيه في مركزك', 'Know where every pound of your center goes'],
+    lead: ['كل تحصيل ومصروف في مركزك يُسجَّل في الدفاتر وحده، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، وقائمة الدخل وميزان المراجعة جاهزان متى أردتهما.',
+      'Every payment and expense at your center is posted to the books by itself, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, and the income statement and the trial balance are ready whenever you want them.'],
+    facts: [
+      ['قيد مزدوج لكل عملية', 'كل تحصيل واسترداد وبيع ومصروف يُسجَّل في الدفاتر وحده، مدينه يساوي دائنه.', 'A double entry for each operation', 'Every payment, refund, sale and expense is posted by itself, its debit equal to its credit.'],
+      ['وردية الصندوق', 'رصيد البداية، ثم النقدية المتوقعة والمعدودة والفرق وسببه عند الإغلاق.', 'Cash shifts', 'The opening float, then the expected and counted cash and the difference with its reason at the close.'],
+      ['حد يومي للمصروفات', 'ما يتجاوز حد الكاشير ينتظر اعتماد صاحب المركز أو المحاسب.', 'A daily expense limit', 'Anything over a cashier’s limit waits for the owner’s or the accountant’s approval.'],
+      ['صافي ربح الشهر', 'قائمة الدخل بجوار الشهر السابق، وصافي الربح على الصفحة الرئيسية.', 'This month’s net profit', 'The income statement beside the previous month, and the net profit on the home page.'],
+    ],
+    shotsTitle: ['من صندوق الاستقبال إلى قائمة الدخل', 'From the cash drawer to the income statement'],
+    rows: [
+      {
+        shot: 'feat.accounting.pos-shift', device: 'desk', path: '/pos',
+        title: ['تقرير الوردية في أي وقت', 'The shift report at any time'],
+        text: ['رصيد البداية والإيصالات النقدية والإيرادات والمصروفات والإيداع والسحب حتى النقدية المتوقعة، والتحصيل حسب طريقة الدفع، وكل عملية برقمها ووقتها.',
+          'The opening float, cash receipts, income, expenses, cash in and out up to the expected cash, collections by payment method, and every operation with its number and time.'],
+      },
+      {
+        shot: 'feat.accounting.cash-panel', device: 'desk', path: '/pos',
+        title: ['مصروف من الاستقبال', 'An expense at the front desk'],
+        text: ['البند والمبلغ والمستفيد وصورة الإيصال، ويُنبَّه الموظف قبل الحفظ إن تجاوز مصروفه الحد اليومي فانتظر الاعتماد.',
+          'The category, amount, payee and the receipt’s photo, and a notice before saving when the expense passes the daily limit and waits for approval.'],
+      },
+      {
+        shot: 'feat.accounting.income-statement', device: 'desk', path: '/admin/accounting/reports',
+        title: ['قائمة الدخل', 'The income statement'],
+        text: ['إيرادات الفترة ومصروفاتها حسابًا حسابًا بجوار الفترة السابقة، وصافي الربح.', 'The period’s revenue and expenses account by account beside the previous period, and the net profit.'],
+      },
+      {
+        shot: 'feat.accounting.dashboard', device: 'desk', path: '/admin',
+        title: ['على الصفحة الرئيسية', 'On the home page'],
+        text: ['صافي ربح هذا الشهر بإيراداته ومصروفاته، والنقدية في الخزائن والمصروفات المنتظرة، لمن يرى التقارير المالية.',
+          'This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports.'],
+      },
+    ],
+    formTitle: ['شاهد الحسابات على مركز تجريبي', 'See accounting on a sample center'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك وردية الصندوق و«إيرادات ومصروفات أخرى» والتقارير المالية، ونجيب عن أسئلة محاسبك.',
+      'Book a free 30-minute demo: we show you the cash shift, “Other income and expenses” and the financial reports, and answer your accountant’s questions.'],
+    faq: [
+      ['هل الحسابات في الباقتين؟', 'نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.',
+        'Is accounting in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
+      ['هل تغني «الحسابات» عن المحاسب؟', 'لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية.',
+        'Does accounting replace my accountant?', 'No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it.'],
+      ['مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟', 'نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك».',
+        'My center has been running for a while: does its history come in?', 'Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['ابدأ حسابات مركزك اليوم', 'Start your center’s accounts today'],
+    seo: ['حسابات مركزك التعليمي تُسجَّل وحدها', 'قيود تلقائية من كل تحصيل ومصروف، ووردية الصندوق في الاستقبال، وحد يومي للمصروفات، وقائمة الدخل وميزان المراجعة. جرّبه 14 يومًا مجانًا.',
+      'Your center’s accounts, posted for you', 'Automatic entries from every payment and expense, cash shifts at the front desk, a daily expense limit, the income statement and trial balance. 14 days free.'],
   },
 ];
 

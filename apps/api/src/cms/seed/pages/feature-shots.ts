@@ -122,8 +122,8 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
   },
 
   reception: {
-    subtitle: ['شاشة الاستقبال بعد مسح البطاقة، وملخص اليوم عند الإغلاق، والتحصيل من صفحة الطالب، كما تظهر في ECMS Pro.',
-      'The reception screen after a card scan, today’s summary at closing and collecting from the student page, as they look in ECMS Pro.'],
+    subtitle: ['شاشة الاستقبال بعد مسح البطاقة، وملخص اليوم عند الإغلاق، والتحصيل من صفحة الطالب، والمسح بالكاميرا، كما تظهر في ECMS Pro.',
+      'The reception screen after a card scan, today’s summary at closing, collecting from the student page and scanning with the camera, as they look in ECMS Pro.'],
     rows: [
       {
         shot: 'feat.reception.card', device: 'desk', path: '/pos', clip: 'clip.reception-collect',
@@ -164,6 +164,19 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         title: ['تبويب «الاختبارات»', 'The “Exams” tab'],
         text: ['اختبارات مجموعات الطالب الأخيرة بدرجته في كل منها، و«غائب» وملاحظة، و«النتائج منشورة» لما نُشرت نتيجته.',
           'The recent exams of the student’s groups with their score in each, “Absent” and a note, and “Results published” where the results are out.'],
+      },
+      // 2026-10-29: «مسح بالكاميرا» (the showcase's camera is Chrome's fake one: a student card on a desk)
+      {
+        shot: 'feat.reception.camera', device: 'desk', path: '/pos',
+        title: ['«مسح بالكاميرا» في خانة البحث', '“Scan with camera” in the search box'],
+        text: ['زر الكاميرا بجوار خانة البحث، حيث يتيح المتصفح الكاميرا: على الهاتف والجهاز اللوحي والكمبيوتر المحمول.',
+          'The camera button beside the search box, wherever the browser offers a camera: on a phone, a tablet or a laptop.'],
+      },
+      {
+        shot: 'feat.reception.camera-scan', device: 'phone',
+        title: ['البطاقة أمام الكاميرا', 'The card in front of the camera'],
+        text: ['وجّه الكاميرا إلى رمز QR أو الرمز الشريطي على بطاقة الطالب، فتُفتح بطاقته. ومعها «تبديل الكاميرا» و«إلغاء».',
+          'Point the camera at the QR code or the barcode on the student’s card and their card opens, with “Switch camera” and “Cancel”.'],
       },
     ],
     how: {
@@ -1071,6 +1084,65 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         { shot: 'help.books-and-handouts.step6', path: A('/m/inv-item/1'), label: ['6. الملصقات', '6. Labels'],
           title: ['«طباعة الملصقات» من «المخزون»', '“Print labels” from “Stock”'],
           text: ['على ورق A4 أو طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي.', 'On A4 or a label printer, with the item’s name, price and barcode.'] },
+      ],
+    },
+  },
+  // 2026-10-29: «الحسابات» — e2e/showcase/shots/accounting.ts on the showcase seed's accounting step
+  accounting: {
+    subtitle: ['الوردية وتقريرها في شاشة الاستقبال، و«إيرادات ومصروفات أخرى»، والمصروفات واعتمادها، والتقارير المالية، كما تظهر في ECMS Pro.',
+      'The shift and its report at the reception screen, “Other income and expenses”, expenses and their approval, and the financial reports, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.accounting.pos-shift', device: 'desk', path: '/pos',
+        title: ['تقرير الوردية في أي وقت', 'The shift report at any time'],
+        text: ['رصيد البداية والإيصالات النقدية والإيرادات والمصروفات والإيداع والسحب حتى النقدية المتوقعة، والتحصيل حسب طريقة الدفع، وكل عملية برقمها ووقتها.',
+          'The opening float, cash receipts, income, expenses, cash in and out up to the expected cash, collections by payment method, and every operation with its number and time.'],
+      },
+      {
+        shot: 'feat.accounting.close', device: 'desk', path: '/pos',
+        title: ['إغلاق الوردية بعدّ الصندوق', 'Closing the shift with a count'],
+        text: ['النقدية المعدودة بجوار المتوقعة، والفرق زيادةً أو عجزًا وسببه، والمسلَّم للخزينة الرئيسية، والباقي رصيد بداية الوردية التالية.',
+          'The counted cash beside the expected, the difference over or short and its reason, the handover to the main treasury, and the rest as the next shift’s float.'],
+      },
+      {
+        shot: 'feat.accounting.cash-panel', device: 'desk', path: '/pos',
+        title: ['مصروف من الاستقبال', 'An expense at the front desk'],
+        text: ['البند والمبلغ والمستفيد وصورة الإيصال، ويُنبَّه الموظف قبل الحفظ إن تجاوز مصروفه الحد اليومي فانتظر الاعتماد.',
+          'The category, amount, payee and the receipt’s photo, and a notice before saving when the expense passes the daily limit and waits for approval.'],
+      },
+      {
+        shot: 'feat.accounting.expenses', device: 'desk', path: A('/m/expense'),
+        title: ['المصروفات واعتمادها', 'Expenses and their approval'],
+        text: ['كل مصروف برقمه وتاريخه وبنده ومبلغه وخزينته وحالته، والمنتظر منها يعتمده صاحب المركز أو المحاسب.',
+          'Every expense with its number, date, category, amount, treasury and status; the waiting ones are approved by the owner or the accountant.'],
+      },
+      {
+        shot: 'feat.accounting.income-statement', device: 'desk', path: A('/accounting/reports'),
+        title: ['قائمة الدخل', 'The income statement'],
+        text: ['إيرادات الفترة ومصروفاتها حسابًا حسابًا بجوار الفترة السابقة، وصافي الربح.', 'The period’s revenue and expenses account by account beside the previous period, and the net profit.'],
+      },
+      {
+        shot: 'feat.accounting.dashboard', device: 'desk', path: A('/'),
+        title: ['على الصفحة الرئيسية', 'On the home page'],
+        text: ['صافي ربح هذا الشهر بإيراداته ومصروفاته، والنقدية في الخزائن والمصروفات المنتظرة، لمن يرى التقارير المالية.',
+          'This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports.'],
+      },
+    ],
+    how: {
+      guide: ['وردية الصندوق في شاشة الاستقبال', 'Cash shifts at the reception screen'], href: '/help/accounting/cash-shifts',
+      steps: [
+        { shot: 'help.cash-shifts.step1', path: '/pos', label: ['1. افتح الوردية', '1. Open the shift'],
+          title: ['الصندوق ورصيد البداية', 'The drawer and the opening float'],
+          text: ['يقترح النظام المفروض وجوده في الصندوق، وأي فرق يُكتب سببه.', 'The system suggests what the drawer should hold; any difference needs its reason.'] },
+        { shot: 'help.cash-shifts.step2', path: '/pos', label: ['2. حصّل', '2. Collect'],
+          title: ['الوردية المفتوحة في أعلى الشاشة', 'The open shift at the top of the screen'],
+          text: ['رقمها والنقدية المتوقعة الآن، وكل تحصيل نقدي يُحسب عليها.', 'Its number and the expected cash now; every cash payment counts on it.'] },
+        { shot: 'help.cash-shifts.step3', path: '/pos', label: ['3. تقرير الوردية', '3. The shift report'],
+          title: ['«تقرير الوردية» بدل «ملخص اليوم»', 'The shift report instead of “Today’s summary”'],
+          text: ['كل بند من بنود النقدية حتى النقدية المتوقعة، وعمليات الوردية.', 'Every cash line up to the expected cash, and the shift’s operations.'] },
+        { shot: 'help.cash-shifts.step4', path: '/pos', label: ['4. أغلق الوردية', '4. Close the shift'],
+          title: ['المعدود والفرق وسببه', 'The count, the difference and its reason'],
+          text: ['اكتب النقدية المعدودة وسبب الفرق، وما تسلّمه للخزينة الرئيسية.', 'Enter the counted cash, the reason for any difference and what you hand to the main treasury.'] },
       ],
     },
   },

@@ -90,12 +90,16 @@ export const PRICING_PAGE: SeedPage = {
             ['ملخص اليوم لكل موظف', 'Today’s summary for every staff member'],
             // 2026-10-29: «الكتب والمذكرات» (the grid holds its twelve groups: a line here, at the reception)
             ['بيع الكتب والمذكرات وتسليم النسخ المجانية', 'Selling books and handouts, and handing over free copies'],
+            // 2026-10-29: «الحسابات» at the reception (a group holds six lines at most: this one is full now)
+            ['وردية الصندوق و«إيرادات ومصروفات أخرى»', 'Cash shifts and “Other income and expenses”'],
           ]),
           group('banknote', 'المدفوعات', 'Payments', [
             ['خطط شهرية وبالحصة والدورة كاملة والتقسيط', 'Monthly, per-session, full-course and installment plans'],
             ['رصيد يُخصم تلقائيًا من الشهور القادمة', 'Credit applied automatically to the coming months'],
             ['المستحقات والمتأخرات لكل طالب', 'Dues and overdue amounts per student'],
             ['الاسترداد بإيصال خاص', 'Refunds with their own voucher'],
+            // 2026-10-29: «الحسابات» in the back office
+            ['الحسابات: قيود تلقائية وقائمة الدخل وميزان المراجعة', 'Accounting: automatic entries, the income statement and the trial balance'],
           ]),
           group('graduation-cap', 'الدرجات والنتائج', 'Marks and results', [
             ['التسميع والواجب في كشف الحضور', 'Recitation and homework on the register'],

@@ -14,7 +14,7 @@ the real product (docs/SHOWCASE.md) on the fictitious «مركز النور ال
 ```bash
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
 npm ci                              # once
-export SHOWCASE_DIR=~/ecms-wt/s-p10-sm/.tmp/showcase   # the newest showcase run first (it falls back as below)
+export SHOWCASE_DIR=~/ecms-wt/s-p10-sm/.tmp/showcase   # the newest showcase run first (it falls back as below; several: a:b)
 scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-videos] [--tour]
 ```
 
@@ -23,7 +23,8 @@ the copy checks (`check.ts`) → the CSVs, the generated blocks and `music/LICEN
 the statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`); `--tour` then
 renders the tour (`tour.ts`, §3.4). About an hour on this machine from a clean `.tmp/campaign` with 4 workers (the 122
 pictures take a minute; the 96 videos the rest). It needs no database and no stack: only the showcase's output,
-each picture and clip looked up in `SHOWCASE_DIR`, then `.tmp/showcase/{shots,clips}` here, then
+each picture and clip looked up in `SHOWCASE_DIR` (2026-10-29: a `:`-separated list, the first that has it wins; a
+directory with `shots/` only counts), then `.tmp/showcase/{shots,clips}` here, then
 `~/ecms-wt/s-p7d/.tmp/showcase` — the first that has it wins (Phase 10: a merge run of the showcase holds only the new and
 refreshed shots, the base generation the rest; `kit.ts showcaseFile`) —, Google Chrome
 (`/usr/bin/google-chrome`: Playwright's own Chromium cannot decode H.264) and ffmpeg ≥ 6 with libx264.
@@ -50,6 +51,16 @@ replaces `ECMS-Pro-campaign-kit-2026-10-23.zip` (S7: the Phase 10 prices and the
 platform, the copy CSVs, this file and `music/`; `render.ts --only books`, `check.ts --kit --concept books`, `zip.ts
 --concept books`), rendered from the showcase's `feat.books.*` (its own run, then `s-p11-int`'s showcase-kit); every
 video on «Close Up» (ads-b) from 20 s, −14.3…−14.2 LUFS and ≤ −1.8 dBTP measured. Its two Meta ads: §13.5.
+**2026-10-29 (b): «الحسابات»، «مسح بالكاميرا»، «ابدأ مركزك خطوة بخطوة»** (branch `acc-content`): the `accounting`
+(→ `/p/accounting`), `camera` (→ `/features/reception`) and `start` (→ `/features/dashboard`) concepts as ONE add-on
+archive, `ECMS-Pro-campaign-kit-2026-10-29b.zip` (`render.ts --only <name>_` per concept, `check.ts --kit --concept
+accounting,camera,start`, `zip.ts --concept accounting,camera,start --name ECMS-Pro-campaign-kit-2026-10-29b`; 100
+entries, 191.7 MB: 30 pictures and 24 videos, Arabic and English, by platform, the copy CSVs, this file and `music/`),
+rendered from `SHOWCASE_DIR=<this worktree>/.tmp/showcase:~/ecms-wt/s-books/.tmp/showcase:~/ecms-wt/s-tour-int/.tmp/showcase:~/ecms-wt/s-p11-int/.tmp/showcase-kit`
+then `s-p7d`'s: `accounting` and `camera` frame this branch's own showcase run (`feat.accounting.*`,
+`feat.reception.camera*`; with the released `feat.reception.card` and `feat.books.pos`), `start` help 39's pictures of
+the tours release. The music: `accounting` on «Pop Track 03» (ads-a) from 56 s, `camera` on «Uplifting Bass» (ads-c)
+from 56 s, `start` on «Close Up» (ads-b) from 25 s; −14.4…−13.9 LUFS and ≤ −1.9 dBTP measured. Their six Meta ads: §13.6.
 
 ## 2. Rules every word and picture follows
 
@@ -64,6 +75,12 @@ video on «Close Up» (ads-b) from 20 s, −14.3…−14.2 LUFS and ≤ −1.8 d
   backed by `docs/LEARNING.md` §6: «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»، «مشاهدة على جهاز واحد في الوقت نفسه، وحد
   لعدد الأجهزة»، «علامة مائية متحركة تكشف من سرّب الفيديو»), and the storage pack «مساحة تعلّم إضافية 5 جيجابايت» at 150
   EGP a month. **Never DRM, never «لا يمكن تسجيل الفيديو» / “cannot be recorded”, nothing about filming or the apps.**
+  2026-10-29: «الكتب والمذكرات»'s phase 1 (§13.5); «الحسابات» — the ledger posted from every operation, «وردية
+  الصندوق», «إيرادات ومصروفات أخرى» with printed vouchers, expenses with a daily limit per cashier and approval, treasuries
+  and transfers, manual journals, the chart of accounts and the reports — **never supplier bills or payables, AR aging,
+  a balance sheet, a period-lock screen, teacher settlements, VAT or «replaces your accountant»**, and its daily limit
+  without its figure; «مسح بالكاميرا» at the reception (cards and book barcodes with the device's camera, switching
+  cameras, the torch, over https in a current Chrome or Safari); the guided tours and «ابدأ مركزك خطوة بخطوة».
   **No testimonial, no customer count, no «#1», no invented figure, no CPA or result promised.** `check.ts` refuses
   superlatives, rankings, testimonials, customer counts, guarantees, Arabic-Indic digits, any number that is not one of
   the owner's facts (14, the prices — 1,140 / 11,400, 1,640 / 16,400, the pack's 5 GB at 150 / 1,500 —, 10 months, 80 mm,
@@ -92,10 +109,12 @@ video on «Close Up» (ads-b) from 20 s, −14.3…−14.2 LUFS and ≤ −1.8 d
 
 ## 3. The creatives
 
-Thirteen concepts (Phase 11 added the portal's videos and five concepts: marks, groups, team, chat, all-in-one;
-2026-10-29 «الكتب والمذكرات», `books`), each in Arabic and English: five image sizes and four video formats (15 s and
-30 s) in both languages — 130 pictures, 2 logos and 104 videos. The books concept ships as its own archive
-(`ECMS-Pro-campaign-kit-books-2026-10-29.zip`, `zip.ts --concept books`) beside the released kit of 2026-10-24. Every picture is a real screenshot or clip of the app in a clean device frame (a browser window, a
+Sixteen concepts (Phase 11 added the portal's videos and five concepts: marks, groups, team, chat, all-in-one;
+2026-10-29 «الكتب والمذكرات», `books`, then «الحسابات» `accounting`, «مسح بالكاميرا» `camera` and «ابدأ مركزك خطوة
+بخطوة» `start`), each in Arabic and English: five image sizes and four video formats (15 s and 30 s) in both languages —
+160 pictures, 2 logos and 128 videos. The books concept ships as its own archive
+(`ECMS-Pro-campaign-kit-books-2026-10-29.zip`, `zip.ts --concept books`) and the three after it as one
+(`ECMS-Pro-campaign-kit-2026-10-29b.zip`) beside the released kit of 2026-10-24. Every picture is a real screenshot or clip of the app in a clean device frame (a browser window, a
 phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge «ابدأ تجربتك
 المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concepts add the price. A concept on a feature page
 lands there (`/features/<slug>`, read from the CMS seed by `scripts/campaign/pages.ts`).
@@ -115,6 +134,9 @@ lands there (`/features/<slug>`, read from the CMS seed by `scripts/campaign/pag
 | WhatsApp chats (Phase 11) | `chat_*` | `/features/whatsapp-chat` | the inbox on a computer, the chat list on a phone; the chat-reply clip |
 | Every feature (Phase 11) | `allinone_*` | `/` | today's sessions on a computer, the portal on a phone, the price sticker; the videos a montage of every feature but «التعلّم» (the price is the Basic plan's) |
 | Books and handouts (2026-10-29) | `books_*` | `/p/books` | the reception screen's «الكتب» tab after a card scan (free copies due, a book in the basket) on a computer, the portal's «كتبي» on a phone; the videos the items, the labels, a goods receipt, the «الكتب» tab and the sales report (screenshots in both languages) |
+| Accounting (2026-10-29) | `accounting_*` | `/p/accounting` | «قائمة الدخل» (this month against the previous) on a computer, the reception's «إيرادات ومصروفات أخرى» on a phone; the videos the open shift's report at the reception, the expense form with the over-the-limit notice, the expenses list (posted and awaiting approval), the income statement and the home page's net profit and cash in the treasuries |
+| Scan with the camera (2026-10-29) | `camera_*` | `/features/reception` | the «مسح بالكاميرا» scanner open on a student card, on a computer and a phone; the videos the scan bar's button, the scanner on a computer and a phone, a student's card and the «الكتب» tab |
+| Guided tours and the start list (2026-10-29) | `start_*` | `/features/dashboard` | «ابدأ مركزك خطوة بخطوة» on a new center's home page (a computer), the welcome tour on a phone; the videos the welcome tour, a screen's tour, the seven steps, «أرني كيف» and the portal's «؟» (help 39's pictures) |
 
 <!-- gen:creatives -->
 | Format | Size | Ratio | Platforms | Use |
@@ -157,9 +179,9 @@ without credit), with a licence record beside the kit. It replaced the silent vi
 | Role | Track | Artist | Library | Concepts (start offset, s) | Length | Downloaded |
 |---|---|---|---|---|---|---|
 | tour | «Your Breath» | Eugenio Mininni | Mixkit #634 | the tour (docs/design/copy/tour.md) | 3:56 | 2026-10-24 |
-| ads-a | «Pop Track 03» | Lily J | Mixkit #729 | wa (8), fees (20), marks (32), team (44) | 1:37 | 2026-10-24 |
-| ads-b | «Close Up» | Michael Ramir C. | Mixkit #1167 | attend (0), site (5), chat (10), groups (15), books (20) | 1:35 | 2026-10-24 |
-| ads-c | «Uplifting Bass» | Lily J | Mixkit #726 | portal (16), trial (26), learn (36), allinone (46) | 1:36 | 2026-10-24 |
+| ads-a | «Pop Track 03» | Lily J | Mixkit #729 | wa (8), fees (20), marks (32), team (44), accounting (56) | 1:37 | 2026-10-24 |
+| ads-b | «Close Up» | Michael Ramir C. | Mixkit #1167 | attend (0), site (5), chat (10), groups (15), books (20), start (25) | 1:35 | 2026-10-24 |
+| ads-c | «Uplifting Bass» | Lily J | Mixkit #726 | portal (16), trial (26), learn (36), allinone (46), camera (56) | 1:36 | 2026-10-24 |
 <!-- /gen:music -->
 
 ### 3.2 Specs
@@ -284,6 +306,18 @@ and 47.9 MB (EN) at −14.0 LUFS, −3.3 dBTP; the site's copies 16.2 MB (AR) an
 | books | en | 15 s | 2.4: «Books and handouts at your front desk» → 4.6: feat.books.pos · «Scan the card: their free copies show» → 4: feat.books.items · «And the stock is kept for every item» → 4: end card |
 | books | ar | 30 s | 2.5: «الكتب والمذكرات من شاشة الاستقبال» → 5: feat.books.items · «أصناف برموزها الشريطية» → 4: feat.books.labels · «وملصقات تطبعها بنفسك» → 4.5: feat.books.receive · «استلام البضاعة بتكلفتها» → 5.5: feat.books.pos · «النسخ المجانية والبيع من شاشة الاستقبال» «ثم «تحصيل وطباعة»» → 4: feat.books.reports · «وتقارير المخزون والمبيعات» → 4.5: end card |
 | books | en | 30 s | 2.5: «Books and handouts at your front desk» → 5: feat.books.items · «Items with their barcodes» → 4: feat.books.labels · «And labels you print yourself» → 4.5: feat.books.receive · «Receive goods with their cost» → 5.5: feat.books.pos · «Free copies and sales at the front desk» «Then “Collect and print”» → 4: feat.books.reports · «And stock and sales reports» → 4.5: end card |
+| accounting | ar | 15 s | 2.4: «حسابات مركزك تُسجَّل تلقائيًا» → 4.6: feat.accounting.pos-shift · «وردية صندوق لكل موظف استقبال» → 4: feat.accounting.dashboard · «وصافي ربح الشهر على الصفحة الرئيسية» → 4: end card |
+| accounting | en | 15 s | 2.4: «Your center’s accounts, posted for you» → 4.6: feat.accounting.pos-shift · «A cash shift for every front-desk user» → 4: feat.accounting.dashboard · «And this month’s net profit on your home page» → 4: end card |
+| accounting | ar | 30 s | 2.5: «حسابات مركزك تُسجَّل تلقائيًا» → 4.5: feat.accounting.pos-shift · «وردية الصندوق وتقريرها في الاستقبال» → 5: feat.accounting.cash-panel · ««إيرادات ومصروفات أخرى» بإذن مطبوع» «وما يتجاوز الحد اليومي ينتظر الاعتماد» → 4: feat.accounting.expenses · «وكل مصروف ببنده وحالته» → 5: feat.accounting.income-statement · «قائمة الدخل مقارنةً بالشهر السابق» → 4.5: feat.accounting.dashboard · «وصافي ربح الشهر والنقدية في الخزائن» → 4.5: end card |
+| accounting | en | 30 s | 2.5: «Your center’s accounts, posted for you» → 4.5: feat.accounting.pos-shift · «The cash shift and its report at the desk» → 5: feat.accounting.cash-panel · «“Other income and expenses”, with a voucher» «Over the daily limit, it waits for approval» → 4: feat.accounting.expenses · «Every expense with its category and status» → 5: feat.accounting.income-statement · «The income statement against last month» → 4.5: feat.accounting.dashboard · «And this month’s net profit and the cash on hand» → 4.5: end card |
+| camera | ar | 15 s | 2.4: «لا يوجد قارئ؟ امسح بالكاميرا» → 4.6: feat.reception.camera · «اضغط «مسح بالكاميرا» في شاشة الاستقبال» → 4: feat.reception.camera-scan · «ووجّه الكاميرا إلى بطاقة الطالب» → 4: end card |
+| camera | en | 15 s | 2.4: «No scanner? Scan with the camera» → 4.6: feat.reception.camera · «Press “Scan with camera” at the front desk» → 4: feat.reception.camera-scan · «And point it at the student’s card» → 4: end card |
+| camera | ar | 30 s | 2.5: «لا يوجد قارئ؟ امسح بالكاميرا» → 4.5: feat.reception.camera · ««مسح بالكاميرا» في شاشة الاستقبال» → 5: feat.reception.camera-scan · «رمز QR أو الرمز الشريطي على البطاقة» → 4.5: feat.reception.camera-scan · «وبكاميرا الهاتف أو الجهاز اللوحي» → 4.5: feat.reception.card · «ثم التحصيل والحضور من بطاقة الطالب» → 4.5: feat.books.pos · «ورموز الكتب الشريطية في تبويب «الكتب»» → 4.5: end card |
+| camera | en | 30 s | 2.5: «No scanner? Scan with the camera» → 4.5: feat.reception.camera · «“Scan with camera” on the reception screen» → 5: feat.reception.camera-scan · «The card’s QR code or its barcode» → 4.5: feat.reception.camera-scan · «With a phone’s or a tablet’s camera too» → 4.5: feat.reception.card · «Then collect and check in from the card» → 4.5: feat.books.pos · «And book barcodes in the “Books” tab» → 4.5: end card |
+| start | ar | 15 s | 2.4: «ابدأ مركزك خطوة بخطوة» → 4.6: help.guided-tours.step4 · «سبع خطوات على الصفحة الرئيسية» → 4: help.guided-tours.step5 · «و«أرني كيف» ترشدك وأنت تنفذ» → 4: end card |
+| start | en | 15 s | 2.4: «Set up your center step by step» → 4.6: help.guided-tours.step4 · «Seven steps on your home page» → 4: help.guided-tours.step5 · «And “Show me how” guides you through» → 4: end card |
+| start | ar | 30 s | 2.5: «ابدأ مركزك خطوة بخطوة» → 4.5: help.guided-tours.step1 · ««الجولة الترحيبية» عند أول دخول» → 4: help.guided-tours.step2 · «وجولة قصيرة في كل شاشة أول مرة» → 5.5: help.guided-tours.step4 · «سبع خطوات لتجهيز مركزك» «والتقدم يُحدَّث تلقائيًا» → 4.5: help.guided-tours.step5 · ««أرني كيف» ترشدك وأنت تنفذ بنفسك» → 4.5: help.guided-tours.step6 · «وللبوابة جولاتها على هاتف ولي الأمر» → 4.5: end card |
+| start | en | 30 s | 2.5: «Set up your center step by step» → 4.5: help.guided-tours.step1 · «The “Welcome tour” at your first sign-in» → 4: help.guided-tours.step2 · «And a short tour of each new screen» → 5.5: help.guided-tours.step4 · «Seven steps to set up your center» «Progress updates on its own» → 4.5: help.guided-tours.step5 · «“Show me how” guides you as you do it» → 4.5: help.guided-tours.step6 · «And the portal has tours of its own» → 4.5: end card |
 <!-- /gen:storyboards -->
 
 ## 4. Ad copy
@@ -328,6 +362,12 @@ Click-to-WhatsApp.
 | Every feature in one system, 14 days free | EN | From attendance to the parent’s message | Card attendance and self check-in, fees and receipts, marks and results, WhatsApp messages and chats, a center website and a parent portal, roles and Excel import: all in one system that runs in the browser. The Basic plan: EGP 1,140 a month, VAT included. Try every feature free for 14 days, no payment details. | Every feature, 14 days free | /en |
 | Books and handouts: stock, sales and free copies at the reception | AR | الكتب والمذكرات من شاشة الاستقبال | سجّل كتب مركزك ومذكراته برموزها الشريطية، واستلمها في المخزن، ثم بِعها أو سلّم النسخ المجانية لطلاب المجموعات من شاشة الاستقبال بمسح بطاقة الطالب. يسدد المبلغ الكتب وحدها، والمخزون والتقارير أمامك. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | نسخة مجانية لكل طالب مشترك | /p/books |
 | Books and handouts: stock, sales and free copies at the reception | EN | Books and handouts at your front desk | Add your center’s books and handouts with their barcodes, receive them into stock, then sell them or hand free copies to your groups’ students at the reception screen with a card scan. The money pays the books only, and the stock and reports stay in view. Try ECMS Pro free for 14 days, no payment details. | Free copies for your students | /en/p/books |
+| Accounting: the cash drawer shift, expenses with approval and the financial reports | AR | حسابات مركزك تُسجَّل تلقائيًا | كل تحصيل ومصروف واسترداد في مركزك يُسجَّل قيدًا مزدوجًا تلقائيًا. افتح «وردية الصندوق» في شاشة الاستقبال وأغلقها بعدّ النقدية، وسجّل المصروفات بحد يومي لكل موظف وما يتجاوزه ينتظر اعتمادك، وراجع «قائمة الدخل» و«ميزان المراجعة» في أي وقت. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | قائمة الدخل في أي وقت | /p/accounting |
+| Accounting: the cash drawer shift, expenses with approval and the financial reports | EN | Your center’s accounts, posted for you | Every payment, expense and refund at your center is posted as a double-entry journal entry, automatically. Open the cash shift at the reception screen and close it with a cash count, record expenses with a daily limit per cashier, with anything over it waiting for your approval, and check the income statement and the trial balance any time. Try ECMS Pro free for 14 days, no payment details. | The income statement, any time | /en/p/accounting |
+| Scan with the camera: student cards and book barcodes without a scanner | AR | امسح بطاقة الطالب بكاميرا جهازك | لا يوجد قارئ رموز في الاستقبال؟ اضغط «مسح بالكاميرا» في شاشة الاستقبال، ووجّه كاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول إلى بطاقة الطالب، رمز QR أو الرمز الشريطي، فتظهر بطاقته. وتقرأ الكاميرا رموز الكتب الشريطية في تبويب «الكتب». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | دون قارئ رموز | /features/reception |
+| Scan with the camera: student cards and book barcodes without a scanner | EN | Scan student cards with your camera | No scanner at the front desk? Press “Scan with camera” on the reception screen and point a phone’s, a tablet’s or a laptop’s camera at the student’s card, its QR code or its barcode, and their card opens. The camera reads book barcodes in the “Books” tab too. Try ECMS Pro free for 14 days, no payment details. | No scanner needed | /en/features/reception |
+| Guided tours and «Set up your center step by step» | AR | ابدأ مركزك خطوة بخطوة | يرشدك ECMS Pro من أول دخول: «الجولة الترحيبية»، وجولة قصيرة في كل شاشة أول مرة تفتحها، وعلى الصفحة الرئيسية «ابدأ مركزك خطوة بخطوة» بسبع خطوات، لكل خطوة زر يفتح شاشتها، وبجوارها «أرني كيف» ترشدك وأنت تنفذها. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | جولة إرشادية في كل شاشة | /features/dashboard |
+| Guided tours and «Set up your center step by step» | EN | Set up your center step by step | ECMS Pro guides you from your first sign-in: the “Welcome tour”, a short tour of each screen the first time you open it, and on the home page “Set up your center step by step”, seven steps, each with a button to its screen and “Show me how” beside it to guide you while you do it. Try ECMS Pro free for 14 days, no payment details. | A guided tour of every screen | /en/features/dashboard |
 | Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
 | Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
 <!-- /gen:meta-copy -->
@@ -372,6 +412,15 @@ Ads by campaign (the ad's name is its `utm_content`):
 | books-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | books (ar) | Sign up | books_ar_1080x1080_15s.mp4, books_ar_1080x1920_15s.mp4 | /p/books |
 | books-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | books (ar) | Sign up | books_ar_1080x1350.png, books_ar_1080x1920.png, books_ar_1080x1080.png, books_ar_1200x628.png | /p/books |
 | books-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | books (en) | Sign up | books_en_1080x1350.png, books_en_1080x1920.png, books_en_1080x1080.png, books_en_1200x628.png | /en/p/books |
+| accounting-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | accounting (ar) | Sign up | accounting_ar_1080x1080_15s.mp4, accounting_ar_1080x1920_15s.mp4 | /p/accounting |
+| accounting-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | accounting (ar) | Sign up | accounting_ar_1080x1350.png, accounting_ar_1080x1920.png, accounting_ar_1080x1080.png, accounting_ar_1200x628.png | /p/accounting |
+| accounting-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | accounting (en) | Sign up | accounting_en_1080x1350.png, accounting_en_1080x1920.png, accounting_en_1080x1080.png, accounting_en_1200x628.png | /en/p/accounting |
+| camera-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | camera (ar) | Sign up | camera_ar_1080x1080_15s.mp4, camera_ar_1080x1920_15s.mp4 | /features/reception |
+| camera-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | camera (ar) | Sign up | camera_ar_1080x1350.png, camera_ar_1080x1920.png, camera_ar_1080x1080.png, camera_ar_1200x628.png | /features/reception |
+| camera-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | camera (en) | Sign up | camera_en_1080x1350.png, camera_en_1080x1920.png, camera_en_1080x1080.png, camera_en_1200x628.png | /en/features/reception |
+| start-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | start (ar) | Sign up | start_ar_1080x1080_15s.mp4, start_ar_1080x1920_15s.mp4 | /features/dashboard |
+| start-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | start (ar) | Sign up | start_ar_1080x1350.png, start_ar_1080x1920.png, start_ar_1080x1080.png, start_ar_1200x628.png | /features/dashboard |
+| start-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | start (en) | Sign up | start_en_1080x1350.png, start_en_1080x1920.png, start_en_1080x1080.png, start_en_1200x628.png | /en/features/dashboard |
 <!-- /gen:meta-ads -->
 
 **Click-to-WhatsApp (optional, month 2, inside the retargeting share):** objective Engagement or Leads with the
@@ -398,6 +447,9 @@ One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display path
 | groups | ar | /features/groups-schedules | المجموعات / المواعيد | 15 | 26 | 4 | 84 |
 | chat | ar | /features/whatsapp-chat | محادثات-واتساب / الفريق | 15 | 26 | 4 | 79 |
 | books | ar | /p/books | الكتب / المذكرات | 15 | 29 | 4 | 81 |
+| accounting | ar | /p/accounting | الحسابات / الخزينة | 15 | 29 | 4 | 83 |
+| camera | ar | /features/reception | الاستقبال / الكاميرا | 15 | 29 | 4 | 83 |
+| start | ar | /features/dashboard | ابدأ-مركزك / خطوة-بخطوة | 15 | 29 | 4 | 81 |
 | en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
 <!-- /gen:rsa -->
 
@@ -512,6 +564,9 @@ month 2, in one ad group at a time). The full list with the editor format (`"phr
 | marks | /features/marks | 6 | 0 / 6 | 1 | "برنامج درجات الطلاب", "برنامج رصد الدرجات", "برنامج رصد درجات الطلاب", "برنامج نتائج الطلاب" |
 | groups | /features/groups-schedules | 5 | 0 / 5 | 0 | "برنامج جدول الحصص", "برنامج مواعيد المجموعات", "برنامج مواعيد الدروس الخصوصية", "برنامج تنظيم مجموعات الدروس" |
 | books | /p/books | 8 | 0 / 8 | 4 | "برنامج مخزن كتب", "برنامج مخزن الكتب والمذكرات", "برنامج بيع الكتب والمذكرات", "برنامج جرد الكتب" |
+| accounting | /p/accounting | 8 | 0 / 8 | 5 | "برنامج محاسبة مركز تعليمي", "برنامج محاسبة للمراكز التعليمية", "برنامج حسابات المراكز التعليمية", "برنامج محاسبة سنتر" |
+| camera | /features/reception | 6 | 0 / 6 | 6 | "برنامج سنتر بكاميرا الموبايل", "برنامج سنتر بدون قارئ باركود", "مسح كارنيه الطالب بالموبايل", "قراءة باركود الكتب بالموبايل" |
+| start | /features/dashboard | 6 | 0 / 6 | 4 | "برنامج ادارة سنتر سهل", "برنامج سنتر سهل الاستخدام", "شرح برنامج ادارة سنتر", "برنامج ادارة مركز تعليمي سهل" |
 | chat | /features/whatsapp-chat | 4 | 0 / 4 | 3 | "واتساب بيزنس لاكثر من موظف", "واتساب لاكثر من مستخدم", "واتساب بيزنس متعدد المستخدمين", "صندوق وارد واتساب" |
 <!-- /gen:keywords -->
 
@@ -602,6 +657,12 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | meta | learn-img_4x5_v1 | https://ecms.tadreb.live/p/learning-video?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=learn-img_4x5_v1 |
 | meta | books-v15_1x1_v1 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-v15_1x1_v1 |
 | meta | books-img_4x5_v1 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-img_4x5_v1 |
+| meta | accounting-v15_1x1_v1 | https://ecms.tadreb.live/p/accounting?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=accounting-v15_1x1_v1 |
+| meta | accounting-img_4x5_v1 | https://ecms.tadreb.live/p/accounting?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=accounting-img_4x5_v1 |
+| meta | camera-v15_1x1_v1 | https://ecms.tadreb.live/features/reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=camera-v15_1x1_v1 |
+| meta | camera-img_4x5_v1 | https://ecms.tadreb.live/features/reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=camera-img_4x5_v1 |
+| meta | start-v15_1x1_v1 | https://ecms.tadreb.live/features/dashboard?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=start-v15_1x1_v1 |
+| meta | start-img_4x5_v1 | https://ecms.tadreb.live/features/dashboard?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=start-img_4x5_v1 |
 | google | software | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-software_text_v1&utm_term={keyword} |
 | google | attendance | https://ecms.tadreb.live/p/attendance-reception?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-attendance_text_v1&utm_term={keyword} |
 | google | fees | https://ecms.tadreb.live/p/fees-receipts?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-fees_text_v1&utm_term={keyword} |
@@ -613,6 +674,9 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | google | groups | https://ecms.tadreb.live/features/groups-schedules?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-groups_text_v1&utm_term={keyword} |
 | google | chat | https://ecms.tadreb.live/features/whatsapp-chat?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-chat_text_v1&utm_term={keyword} |
 | google | books | https://ecms.tadreb.live/p/books?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-books_text_v1&utm_term={keyword} |
+| google | accounting | https://ecms.tadreb.live/p/accounting?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-accounting_text_v1&utm_term={keyword} |
+| google | camera | https://ecms.tadreb.live/features/reception?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-camera_text_v1&utm_term={keyword} |
+| google | start | https://ecms.tadreb.live/features/dashboard?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-start_text_v1&utm_term={keyword} |
 | google | en-software | https://ecms.tadreb.live/en?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-en-software_text_v1&utm_term={keyword} |
 | tiktok | wa-v15_9x16_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_9x16_v1 |
 | tiktok | fees-v15_9x16_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=fees-v15_9x16_v1 |
@@ -1499,3 +1563,186 @@ Text 2 (the image ad), headline «Handouts and free copies in one place», descr
 
 Media went to Meta through the public bucket (`campaign-upload/books/…`, deleted afterwards: 403). The VPS bot's
 `guard.mjs` CREATIVES and its CLAUDE.md now include both creatives (26 ads); judge them from 2026-11-05.
+
+### 13.6 «الحسابات»، «مسح بالكاميرا»، «ابدأ مركزك خطوة بخطوة» (2026-10-29, three concepts; for the lead to publish)
+
+Three more concepts, each with two ads in the running ad set (`M-A1_eg_broad_signup_img+vid`, campaign
+`p7_leads_owners_202611_lifetime`), §13.5's pattern: the **video ad** places the 1:1 15 s video in the feeds and the 9:16
+15 s video in Facebook / Instagram Stories and Reels, with text 1; the **image ad** places the 4:5 picture in the feeds
+and the 9:16 picture in Stories and Reels, with text 2. Each on an uploaded creative (by `creative_id`, never inline), the
+ad named as its `utm_content` (§7). Every word below is generated from `scripts/campaign/copy.ts` (`META_LIVE_COPY`)
+and linted by `check.ts` with the rest of the kit. The three ship as one add-on archive,
+`ECMS-Pro-campaign-kit-2026-10-29b.zip` (`zip.ts --concept accounting,camera,start --name …`).
+
+#### 13.6.1 «الحسابات» → `/p/accounting`
+
+The ledger posted from every operation, «وردية الصندوق» at the reception, «إيرادات ومصروفات أخرى» with its printed
+vouchers, expenses with the daily limit per cashier and approval, treasuries and transfers, the reports (docs/ACCOUNTING.md,
+help 40–45), in both plans. **Never:** supplier bills or payables, AR aging, a balance sheet, a period-lock screen,
+teacher settlements, VAT, «replaces your accountant»; the daily limit is said without its figure (only the owner's
+numbers appear in an ad, §2).
+
+<!-- gen:meta-live-accounting -->
+| Ad (= utm_content) | Kind | Feeds | Stories / Reels | Copy | Final URL |
+|---|---|---|---|---|---|
+| accounting-v15_1x1_v1 | video ad | accounting_ar_1080x1080_15s.mp4 | accounting_ar_1080x1920_15s.mp4 | text 1, headline 1, description 1 | https://ecms.tadreb.live/p/accounting?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=accounting-v15_1x1_v1 |
+| accounting-img_4x5_v1 | image ad | accounting_ar_1080x1350.png | accounting_ar_1080x1920.png | text 2, headline 2, description 2 | https://ecms.tadreb.live/p/accounting?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=accounting-img_4x5_v1 |
+
+CTA «Sign up» (SIGN_UP), display link `ecms.tadreb.live`, landing `/p/accounting` (`/en/p/accounting` for the English copy).
+
+**Arabic** — text 1 (the video ad), headline «حسابات مركزك تُسجَّل تلقائيًا», description «تجربة مجانية 14 يومًا»:
+
+> هل تعرف كم في صندوق الاستقبال الآن، وكم صرف مركزك هذا الشهر، وكم ربح؟
+>
+> «الحسابات» في ECMS Pro:
+> ✔ كل عملية تُسجَّل قيدًا مزدوجًا تلقائيًا
+> ✔ «وردية الصندوق» في شاشة الاستقبال: رصيد البداية، ثم النقدية المتوقعة والمعدودة والفرق
+> ✔ «إيرادات ومصروفات أخرى» من الاستقبال، بإذن مطبوع لكل عملية
+> ✔ حد يومي لمصروفات كل كاشير، وما يتجاوزه ينتظر الاعتماد
+> ✔ الخزائن والتحويلات، و«ميزان المراجعة» و«دفتر الأستاذ» و«قائمة الدخل»
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+Text 2 (the image ad), headline «صافي ربح مركزك أمامك كل شهر», description «دون بيانات دفع»:
+
+> صاحب مركز وتريد أن تعرف صافي ربحك كل شهر؟
+>
+> كل تحصيل ومصروف في مركزك يُسجَّل في الدفاتر تلقائيًا، فترى «قائمة الدخل» وصافي الربح مقارنةً بالشهر السابق، وتجد على الصفحة الرئيسية صافي ربح الشهر والنقدية في الخزائن.
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+**English** — text 1 (the video ad), headline «Your center’s accounts, posted for you», description «14-day free trial»:
+
+> Do you know what is in your front-desk drawer now, what your center spent this month and what it earned?
+>
+> “Finance” in ECMS Pro:
+> ✔ Every operation posted automatically as a double-entry journal entry
+> ✔ The cash shift at the reception screen: opening float, expected and counted cash, the difference
+> ✔ “Other income and expenses” at the front desk, each with a printed voucher
+> ✔ A daily expense limit per cashier; anything over it waits for approval
+> ✔ Treasuries, transfers, the trial balance, the account ledger and the income statement
+>
+> Try ECMS Pro free for 14 days, no payment details.
+
+Text 2 (the image ad), headline «Your center’s net profit, every month», description «No payment details»:
+
+> You run a center and want to know your net profit every month?
+>
+> Every payment and expense at your center is posted to the ledger automatically, so you see the income statement and the net profit against the previous month, and the home page shows this month’s net profit and the cash in the treasuries.
+>
+> Try ECMS Pro free for 14 days, no payment details.
+<!-- /gen:meta-live-accounting -->
+
+#### 13.6.2 «مسح بالكاميرا» → `/features/reception`
+
+The reception screen's «مسح بالكاميرا» (the scan bar and the «الكتب» tab): the student card's QR code or barcode and
+the books' barcodes with the device's own camera — a phone, a tablet or a laptop's webcam —, switching cameras, the
+torch where the device has one, over the secure link in a current Chrome or Safari. Nothing else is claimed.
+
+<!-- gen:meta-live-camera -->
+| Ad (= utm_content) | Kind | Feeds | Stories / Reels | Copy | Final URL |
+|---|---|---|---|---|---|
+| camera-v15_1x1_v1 | video ad | camera_ar_1080x1080_15s.mp4 | camera_ar_1080x1920_15s.mp4 | text 1, headline 1, description 1 | https://ecms.tadreb.live/features/reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=camera-v15_1x1_v1 |
+| camera-img_4x5_v1 | image ad | camera_ar_1080x1350.png | camera_ar_1080x1920.png | text 2, headline 2, description 2 | https://ecms.tadreb.live/features/reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=camera-img_4x5_v1 |
+
+CTA «Sign up» (SIGN_UP), display link `ecms.tadreb.live`, landing `/features/reception` (`/en/features/reception` for the English copy).
+
+**Arabic** — text 1 (the video ad), headline «امسح بطاقة الطالب بكاميرا جهازك», description «تجربة مجانية 14 يومًا»:
+
+> لا يوجد قارئ رموز في استقبال مركزك؟
+>
+> «مسح بالكاميرا» في شاشة الاستقبال في ECMS Pro:
+> ✔ امسح بطاقة الطالب، رمز QR أو الرمز الشريطي، بكاميرا جهازك
+> ✔ بالهاتف أو الجهاز اللوحي أو كاميرا الكمبيوتر المحمول
+> ✔ ورموز الكتب الشريطية في تبويب «الكتب»
+> ✔ تبديل الكاميرا، وتشغيل الكشاف في الأجهزة التي بها كشاف
+> ✔ على الرابط الآمن، في أحدث إصدار من Chrome أو Safari
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+Text 2 (the image ad), headline «شاشة الاستقبال على هاتفك دون قارئ», description «دون بيانات دفع»:
+
+> مدرس دروس خصوصية وليس لديك قارئ رموز؟
+>
+> افتح شاشة الاستقبال على هاتفك، واضغط «مسح بالكاميرا»، ووجّه الكاميرا إلى بطاقة الطالب، فتظهر بطاقته لتحصّل أو تسجّل حضوره.
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+**English** — text 1 (the video ad), headline «Scan student cards with your camera», description «14-day free trial»:
+
+> No scanner at your center’s front desk?
+>
+> “Scan with camera” on the reception screen of ECMS Pro:
+> ✔ Scan the student’s card, its QR code or its barcode, with your device’s camera
+> ✔ On a phone, a tablet or a laptop’s webcam
+> ✔ And book barcodes in the “Books” tab
+> ✔ Switch cameras, and turn the torch on where the device has one
+> ✔ Over the secure link, in a current Chrome or Safari
+>
+> Try ECMS Pro free for 14 days, no payment details.
+
+Text 2 (the image ad), headline «The front desk on your phone, no scanner», description «No payment details»:
+
+> A private tutor with no scanner?
+>
+> Open the reception screen on your phone, press “Scan with camera” and point the camera at the student’s card: their card opens, so you can collect or check them in.
+>
+> Try ECMS Pro free for 14 days, no payment details.
+<!-- /gen:meta-live-camera -->
+
+#### 13.6.3 «ابدأ مركزك خطوة بخطوة» → `/features/dashboard`
+
+«الجولة الإرشادية» (the welcome tour at the first sign-in, each screen's tour the first time, by permissions and
+language, «؟», the portal's own tours) and the home page's «ابدأ مركزك خطوة بخطوة» (seven steps, a button to each
+screen, progress by itself, «أرني كيف»): help 39 and 01, the `dashboard` page's rows.
+
+<!-- gen:meta-live-start -->
+| Ad (= utm_content) | Kind | Feeds | Stories / Reels | Copy | Final URL |
+|---|---|---|---|---|---|
+| start-v15_1x1_v1 | video ad | start_ar_1080x1080_15s.mp4 | start_ar_1080x1920_15s.mp4 | text 1, headline 1, description 1 | https://ecms.tadreb.live/features/dashboard?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=start-v15_1x1_v1 |
+| start-img_4x5_v1 | image ad | start_ar_1080x1350.png | start_ar_1080x1920.png | text 2, headline 2, description 2 | https://ecms.tadreb.live/features/dashboard?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=start-img_4x5_v1 |
+
+CTA «Sign up» (SIGN_UP), display link `ecms.tadreb.live`, landing `/features/dashboard` (`/en/features/dashboard` for the English copy).
+
+**Arabic** — text 1 (the video ad), headline «ابدأ مركزك خطوة بخطوة», description «تجربة مجانية 14 يومًا»:
+
+> تبدأ مع نظام جديد ولا تعرف من أين تبدأ؟
+>
+> في ECMS Pro يرشدك النظام بنفسه:
+> ✔ «الجولة الترحيبية» عند أول دخول
+> ✔ جولة قصيرة في كل شاشة أول مرة تفتحها، بحسب صلاحيات كل مستخدم وبلغته
+> ✔ «ابدأ مركزك خطوة بخطوة»: سبع خطوات على الصفحة الرئيسية، لكل خطوة زر يفتح شاشتها
+> ✔ «أرني كيف» بجوار كل خطوة: جولة ترشدك وأنت تنفذها بنفسك
+> ✔ زر «؟» يعيد أي جولة ويفتح دليل الشاشة
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+Text 2 (the image ad), headline «نظام يرشدك وأنت تجهّز مركزك», description «دون بيانات دفع»:
+
+> مدرس دروس خصوصية وتريد أن تبدأ بنظام لمجموعاتك؟
+>
+> تجد على الصفحة الرئيسية سبع خطوات: شعار مركزك، وأول مدرس، وأول مجموعة وحصصها، وطلابك، وبطاقاتهم، وأول حضور، وأول دفعة. وبجوار كل خطوة «أرني كيف» ترشدك وأنت تنفذها، ويُحدَّث التقدم تلقائيًا.
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+**English** — text 1 (the video ad), headline «Set up your center step by step», description «14-day free trial»:
+
+> Starting with a new system and not sure where to begin?
+>
+> In ECMS Pro the system guides you itself:
+> ✔ The “Welcome tour” at your first sign-in
+> ✔ A short tour of each screen the first time you open it, by each user’s permissions and language
+> ✔ “Set up your center step by step”: seven steps on the home page, each with a button to its screen
+> ✔ “Show me how” beside each step: a tour that guides you while you do it yourself
+> ✔ The “?” button replays any tour and opens the screen’s guide
+>
+> Try ECMS Pro free for 14 days, no payment details.
+
+Text 2 (the image ad), headline «A system that guides your setup», description «No payment details»:
+
+> A private tutor ready to run your groups on a system?
+>
+> Your home page lists seven steps: your center’s logo, your first teacher, your first group and its sessions, your students, their cards, the first attendance and the first payment. “Show me how” beside each step guides you while you do it, and the progress updates on its own.
+>
+> Try ECMS Pro free for 14 days, no payment details.
+<!-- /gen:meta-live-start -->

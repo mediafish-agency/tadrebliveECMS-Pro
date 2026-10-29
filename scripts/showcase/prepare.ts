@@ -40,7 +40,7 @@ import { chromium, type Page } from '@playwright/test';
 import { MEDIA_LIMITS } from '@ecms/shared';
 import { checkMediaImage } from '../../apps/api/src/core/media/image.js';
 import { checkMediaVideo } from '../../apps/api/src/core/media/video.js';
-import { seedManifestProblems, type SeedMediaFile, type SeedMediaItem, type SeedMediaView } from '../../apps/api/src/cms/seed/media/types.js';
+import { SEED_MEDIA_FILE_FIELDS, seedManifestProblems, type SeedMediaFile, type SeedMediaItem, type SeedMediaView } from '../../apps/api/src/cms/seed/media/types.js';
 import { SEED_MEDIA } from '../../apps/api/src/cms/seed/media/manifest.js';
 import { mediaKey } from '../../e2e/showcase/shots.js';
 import { OUT, ROOT, readFacts, type SeedFacts } from '../../e2e/showcase/lib/world.js';
@@ -123,7 +123,10 @@ function imageItem(key: string, prepared: Prepared[], alt: { ar: string; en: str
   const originalBytes = Buffer.from(original.b64, 'base64');
   const check = checkMediaImage(originalBytes);
   if (!check.ok) throw new Error(`${key}: the API refuses the original (${check.reason})`);
-  const files = prepared.map((p) => store(p.field, Buffer.from(p.b64, 'base64'), p.type));
+  // the seed's files are the fields the manifest knows (SEED_MEDIA_FILE_FIELDS): SEO-B's `w320` (the center builder's
+  // thumbnails, MEDIA_LIMITS.variantWidths) is not one of them yet, so a seed item keeps w640 / w1280 / w1920 as before
+  const known = new Set<string>(SEED_MEDIA_FILE_FIELDS);
+  const files = prepared.filter((p) => known.has(p.field)).map((p) => store(p.field, Buffer.from(p.b64, 'base64'), p.type));
   return { key, kind: 'image', sha256: sha256(check.bytes), width: original.width, height: original.height, alt, files, capture };
 }
 

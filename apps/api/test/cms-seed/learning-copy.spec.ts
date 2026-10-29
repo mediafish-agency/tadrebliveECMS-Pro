@@ -89,7 +89,8 @@ describe('/features/learning is part of «باقة التعلّم» and reachabl
       expect(POST.body[lang]).toContain('](/features/learning)');
       expect(POST.body[lang]).toContain('](/pricing)');
     }
-    expect(POST).toMatchObject({ category: 'news', featured: true });
+    // 2026-10-29: the newest post is the featured one (posts.ts BLOG_ORDER) — the accounting guides came after it
+    expect(POST).toMatchObject({ category: 'news', featured: false });
     // what the post editor accepts (cms/schemas.ts: no diacritics) and the site shows (site/store.ts: one word)
     for (const t of POST.tags) expect(t, t).toMatch(/^[\p{L}\p{N}-]{1,40}$/u);
   });

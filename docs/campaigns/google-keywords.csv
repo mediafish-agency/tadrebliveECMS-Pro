@@ -82,6 +82,26 @@ p7_leads_intent_202611,books,ar,برنامج بيع مذكرات سنتر,phrase
 p7_leads_intent_202611,books,ar,برنامج باركود كتب,phrase,"""برنامج باركود كتب""",yes,/p/books
 p7_leads_intent_202611,books,ar,برنامج تسليم الملازم,phrase,"""برنامج تسليم الملازم""",yes,/p/books
 p7_leads_intent_202611,books,ar,برنامج مكتبة سنتر,phrase,"""برنامج مكتبة سنتر""",yes,/p/books
+p7_leads_intent_202611,accounting,ar,برنامج محاسبة مركز تعليمي,phrase,"""برنامج محاسبة مركز تعليمي""",no,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج محاسبة للمراكز التعليمية,phrase,"""برنامج محاسبة للمراكز التعليمية""",no,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج حسابات المراكز التعليمية,phrase,"""برنامج حسابات المراكز التعليمية""",no,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج محاسبة سنتر,phrase,"""برنامج محاسبة سنتر""",yes,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج محاسبة سناتر,phrase,"""برنامج محاسبة سناتر""",yes,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج خزنة سنتر,phrase,"""برنامج خزنة سنتر""",yes,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج ايرادات ومصروفات سنتر,phrase,"""برنامج ايرادات ومصروفات سنتر""",yes,/p/accounting
+p7_leads_intent_202611,accounting,ar,برنامج وردية كاشير,phrase,"""برنامج وردية كاشير""",yes,/p/accounting
+p7_leads_intent_202611,camera,ar,برنامج سنتر بكاميرا الموبايل,phrase,"""برنامج سنتر بكاميرا الموبايل""",yes,/features/reception
+p7_leads_intent_202611,camera,ar,برنامج سنتر بدون قارئ باركود,phrase,"""برنامج سنتر بدون قارئ باركود""",yes,/features/reception
+p7_leads_intent_202611,camera,ar,مسح كارنيه الطالب بالموبايل,phrase,"""مسح كارنيه الطالب بالموبايل""",yes,/features/reception
+p7_leads_intent_202611,camera,ar,قراءة باركود الكتب بالموبايل,phrase,"""قراءة باركود الكتب بالموبايل""",yes,/features/reception
+p7_leads_intent_202611,camera,ar,مسح qr الطلاب بالكاميرا,phrase,"""مسح qr الطلاب بالكاميرا""",yes,/features/reception
+p7_leads_intent_202611,camera,ar,برنامج حضور بكاميرا الموبايل,phrase,"""برنامج حضور بكاميرا الموبايل""",yes,/features/reception
+p7_leads_intent_202611,start,ar,برنامج ادارة سنتر سهل,phrase,"""برنامج ادارة سنتر سهل""",yes,/features/dashboard
+p7_leads_intent_202611,start,ar,برنامج سنتر سهل الاستخدام,phrase,"""برنامج سنتر سهل الاستخدام""",yes,/features/dashboard
+p7_leads_intent_202611,start,ar,شرح برنامج ادارة سنتر,phrase,"""شرح برنامج ادارة سنتر""",yes,/features/dashboard
+p7_leads_intent_202611,start,ar,برنامج ادارة مركز تعليمي سهل,phrase,"""برنامج ادارة مركز تعليمي سهل""",no,/features/dashboard
+p7_leads_intent_202611,start,ar,نظام ادارة مراكز تعليمية سهل,phrase,"""نظام ادارة مراكز تعليمية سهل""",no,/features/dashboard
+p7_leads_intent_202611,start,ar,برنامج سنتر للمبتدئين,phrase,"""برنامج سنتر للمبتدئين""",yes,/features/dashboard
 p7_leads_intent_202611,chat,ar,واتساب بيزنس لاكثر من موظف,phrase,"""واتساب بيزنس لاكثر من موظف""",yes,/features/whatsapp-chat
 p7_leads_intent_202611,chat,ar,واتساب لاكثر من مستخدم,phrase,"""واتساب لاكثر من مستخدم""",yes,/features/whatsapp-chat
 p7_leads_intent_202611,chat,ar,واتساب بيزنس متعدد المستخدمين,phrase,"""واتساب بيزنس متعدد المستخدمين""",yes,/features/whatsapp-chat

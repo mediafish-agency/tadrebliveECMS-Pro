@@ -1,7 +1,7 @@
 # Ad landing pages (`/p/*`)
 
 The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F), Phase 10's Meta campaign for «التعلّم»
-(`/p/learning-video`) and the «الكتب والمذكرات» ads (`/p/books`, 2026-10-29): six pages of kind `landing`, each focused on one benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
+(`/p/learning-video`), the «الكتب والمذكرات» ads (`/p/books`, 2026-10-29) and the «الحسابات» ads (`/p/accounting`, 2026-10-29): seven pages of kind `landing`, each focused on one benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
 switch, the trial CTA) and minimal footer. **The seed is the source of truth** (`apps/api/src/cms/seed/pages/landing.ts`);
 this file is printed from it. Each page: `hero` (`mockup`, the benefit's HTML mock screen — the LCP stays text and CSS),
 `stats` (`facts`: four proof points), the inline demo form (`lead-form` `demo`, `split`, anchor `#demo`: its aside carries
@@ -466,3 +466,84 @@ notification to guardians; no price (`/pricing`).
 | lbookcta.secondary.href | `#demo` | |
 | lbookcta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
 | lbookcta.whatsapp.href | `https://wa.me/201125353363` | |
+
+## `/p/accounting` — الحسابات / Accounting
+
+2026-10-29: the Meta ads of the kit's `accounting` concept (docs/CAMPAIGNS.md §13.6) land here. «الحسابات» is new, so the
+hero carries the «جديد» badge; its picture is the INTERACTIVE mock screen `accounting` (four screens of the app behind tabs
+the visitor picks: the shift's close, «إيرادات ومصروفات أخرى», «قائمة الدخل», «ميزان المراجعة» — text and CSS, so the LCP
+stays the hero's text), and the real screens (`e2e/showcase/shots/accounting.ts`) follow the demo form; the share image is
+`og.landing.accounting` (an expense awaiting approval at the reception). Claims: `/features/accounting` and help 40–45: no
+supplier bills, aging, balance sheet, period-lock screen or teacher settlements; no price (`/pricing`).
+
+| Key | AR | EN |
+|---|---|---|
+| title | الحسابات | Accounting |
+| seo.title | حسابات مركزك التعليمي تُسجَّل وحدها | Your center’s accounts, posted for you |
+| seo.description | قيود تلقائية من كل تحصيل ومصروف، ووردية الصندوق في الاستقبال، وحد يومي للمصروفات، وقائمة الدخل وميزان المراجعة. جرّبه 14 يومًا مجانًا. | Automatic entries from every payment and expense, cash shifts at the front desk, a daily expense limit, the income statement and trial balance. 14 days free. |
+| lacchero.eyebrow | جديد | New |
+| lacchero.title | اعرف أين ذهب كل جنيه في مركزك | Know where every pound of your center goes |
+| lacchero.subtitle | كل تحصيل ومصروف في مركزك يُسجَّل في الدفاتر وحده، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، وقائمة الدخل وميزان المراجعة جاهزان متى أردتهما. | Every payment and expense at your center is posted to the books by itself, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, and the income statement and the trial balance are ready whenever you want them. |
+| lacchero.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| lacchero.primary.href | `/signup` | |
+| lacchero.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| lacchero.secondary.href | `#demo` | |
+| lacchero.badges.0.text | 14 يومًا مجانًا بكل المزايا | 14 days free, every feature |
+| lacchero.badges.1.text | دون بيانات دفع | No payment details |
+| lacchero.badges.2.text | بالعربية والإنجليزية | Arabic and English |
+| laccfacts.title | الحسابات | Accounting |
+| laccfacts.facts.0.title | قيد مزدوج لكل عملية | A double entry for each operation |
+| laccfacts.facts.0.text | كل تحصيل واسترداد وبيع ومصروف يُسجَّل في الدفاتر وحده، مدينه يساوي دائنه. | Every payment, refund, sale and expense is posted by itself, its debit equal to its credit. |
+| laccfacts.facts.1.title | وردية الصندوق | Cash shifts |
+| laccfacts.facts.1.text | رصيد البداية، ثم النقدية المتوقعة والمعدودة والفرق وسببه عند الإغلاق. | The opening float, then the expected and counted cash and the difference with its reason at the close. |
+| laccfacts.facts.2.title | حد يومي للمصروفات | A daily expense limit |
+| laccfacts.facts.2.text | ما يتجاوز حد الكاشير ينتظر اعتماد صاحب المركز أو المحاسب. | Anything over a cashier’s limit waits for the owner’s or the accountant’s approval. |
+| laccfacts.facts.3.title | صافي ربح الشهر | This month’s net profit |
+| laccfacts.facts.3.text | قائمة الدخل بجوار الشهر السابق، وصافي الربح على الصفحة الرئيسية. | The income statement beside the previous month, and the net profit on the home page. |
+| laccdemo.title | شاهد الحسابات على مركز تجريبي | See accounting on a sample center |
+| laccdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك وردية الصندوق و«إيرادات ومصروفات أخرى» والتقارير المالية، ونجيب عن أسئلة محاسبك. | Book a free 30-minute demo: we show you the cash shift, “Other income and expenses” and the financial reports, and answer your accountant’s questions. |
+| laccdemo.submitLabel | إرسال الطلب | Send request |
+| laccdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
+| laccshotsar.title | من صندوق الاستقبال إلى قائمة الدخل | From the cash drawer to the income statement |
+| laccshotsar.items.0.title | تقرير الوردية في أي وقت | The shift report at any time |
+| laccshotsar.items.0.text | رصيد البداية والإيصالات النقدية والإيرادات والمصروفات والإيداع والسحب حتى النقدية المتوقعة، والتحصيل حسب طريقة الدفع، وكل عملية برقمها ووقتها. | The opening float, cash receipts, income, expenses, cash in and out up to the expected cash, collections by payment method, and every operation with its number and time. |
+| laccshotsar.items.0.media | `feat.accounting.pos-shift.desk.ar` | |
+| laccshotsar.items.1.title | مصروف من الاستقبال | An expense at the front desk |
+| laccshotsar.items.1.text | البند والمبلغ والمستفيد وصورة الإيصال، ويُنبَّه الموظف قبل الحفظ إن تجاوز مصروفه الحد اليومي فانتظر الاعتماد. | The category, amount, payee and the receipt’s photo, and a notice before saving when the expense passes the daily limit and waits for approval. |
+| laccshotsar.items.1.media | `feat.accounting.cash-panel.desk.ar` | |
+| laccshotsar.items.2.title | قائمة الدخل | The income statement |
+| laccshotsar.items.2.text | إيرادات الفترة ومصروفاتها حسابًا حسابًا بجوار الفترة السابقة، وصافي الربح. | The period’s revenue and expenses account by account beside the previous period, and the net profit. |
+| laccshotsar.items.2.media | `feat.accounting.income-statement.desk.ar` | |
+| laccshotsar.items.3.title | على الصفحة الرئيسية | On the home page |
+| laccshotsar.items.3.text | صافي ربح هذا الشهر بإيراداته ومصروفاته، والنقدية في الخزائن والمصروفات المنتظرة، لمن يرى التقارير المالية. | This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports. |
+| laccshotsar.items.3.media | `feat.accounting.dashboard.desk.ar` | |
+| laccshotsen.title | من صندوق الاستقبال إلى قائمة الدخل | From the cash drawer to the income statement |
+| laccshotsen.items.0.title | تقرير الوردية في أي وقت | The shift report at any time |
+| laccshotsen.items.0.text | رصيد البداية والإيصالات النقدية والإيرادات والمصروفات والإيداع والسحب حتى النقدية المتوقعة، والتحصيل حسب طريقة الدفع، وكل عملية برقمها ووقتها. | The opening float, cash receipts, income, expenses, cash in and out up to the expected cash, collections by payment method, and every operation with its number and time. |
+| laccshotsen.items.0.media | `feat.accounting.pos-shift.desk.en` | |
+| laccshotsen.items.1.title | مصروف من الاستقبال | An expense at the front desk |
+| laccshotsen.items.1.text | البند والمبلغ والمستفيد وصورة الإيصال، ويُنبَّه الموظف قبل الحفظ إن تجاوز مصروفه الحد اليومي فانتظر الاعتماد. | The category, amount, payee and the receipt’s photo, and a notice before saving when the expense passes the daily limit and waits for approval. |
+| laccshotsen.items.1.media | `feat.accounting.cash-panel.desk.en` | |
+| laccshotsen.items.2.title | قائمة الدخل | The income statement |
+| laccshotsen.items.2.text | إيرادات الفترة ومصروفاتها حسابًا حسابًا بجوار الفترة السابقة، وصافي الربح. | The period’s revenue and expenses account by account beside the previous period, and the net profit. |
+| laccshotsen.items.2.media | `feat.accounting.income-statement.desk.en` | |
+| laccshotsen.items.3.title | على الصفحة الرئيسية | On the home page |
+| laccshotsen.items.3.text | صافي ربح هذا الشهر بإيراداته ومصروفاته، والنقدية في الخزائن والمصروفات المنتظرة، لمن يرى التقارير المالية. | This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports. |
+| laccshotsen.items.3.media | `feat.accounting.dashboard.desk.en` | |
+| laccfaq.title | الأسئلة الشائعة | Frequently asked questions |
+| laccfaq.items.0.q | هل الحسابات في الباقتين؟ | Is accounting in both plans? |
+| laccfaq.items.0.a | نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية. | Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee. |
+| laccfaq.items.1.q | هل تغني «الحسابات» عن المحاسب؟ | Does accounting replace my accountant? |
+| laccfaq.items.1.a | لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية. | No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it. |
+| laccfaq.items.2.q | مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟ | My center has been running for a while: does its history come in? |
+| laccfaq.items.2.a | نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك». | Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account. |
+| laccfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
+| laccfaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lacccta.title | ابدأ حسابات مركزك اليوم | Start your center’s accounts today |
+| lacccta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
+| lacccta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| lacccta.primary.href | `/signup` | |
+| lacccta.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| lacccta.secondary.href | `#demo` | |
+| lacccta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
+| lacccta.whatsapp.href | `https://wa.me/201125353363` | |

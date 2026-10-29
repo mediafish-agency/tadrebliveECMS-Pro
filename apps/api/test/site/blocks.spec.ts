@@ -15,6 +15,7 @@ import * as bento from '../../src/site-kit/mocks/bento.js';
 import * as screens from '../../src/site-kit/mocks/screens.js';
 import * as screensP6 from '../../src/site-kit/mocks/screens-p6.js';
 import * as steps from '../../src/site-kit/mocks/steps.js';
+import * as accountingMock from '../../src/site-kit/mocks/accounting.js';
 import { ICONS } from '../../src/site-kit/icons.js';
 import { leadSuccessText } from '../../src/site-kit/blocks/conversion.js';
 
@@ -28,6 +29,8 @@ const SITE_TAGS = new Set([
   'main', 'section', 'div', 'span', 'p', 'a', 'b', 'i', 'em', 'strong', 'small', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'figure',
   'figcaption', 'img', 'svg', 'use', 'path', 'rect', 'circle', 'polygon', 'polyline', 'line', 'g', 'bdi', 'input', 'label', 'details', 'summary', 'form', 'button',
   'select', 'option', 'textarea', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'blockquote', 'aside', 'hr', 'br', 'nav', 'article', 'header', 'time', 'noscript', 'ellipse', 'defs', 'symbol',
+  // 2026-10-29: the interactive «الحسابات» screen's radio group (mocks/index.ts accountingFigure)
+  'fieldset', 'legend',
 ]);
 const SITE_ATTRS = new Set([
   'class', 'id', 'href', 'src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority', 'rel', 'target', 'dir', 'lang', 'start', 'scope',
@@ -41,7 +44,7 @@ const SITE_ATTRS = new Set([
 function drawingVocabulary(): void {
   const strings: string[] = [];
   const walk = (v: unknown) => { if (typeof v === 'string') strings.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  [bento, screens, screensP6, steps, ICONS].forEach(walk);
+  [bento, screens, screensP6, steps, accountingMock, ICONS].forEach(walk);
   for (const src of strings) {
     for (const m of src.matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>]+(?:="[^"]*")?)*)\s*\/?>/g)) {
       SITE_TAGS.add(m[1]!.toLowerCase());
@@ -104,13 +107,37 @@ describe('blocks', () => {
     for (const m of html.matchAll(/<div class="mock-art" aria-hidden="true">([\s\S]*?)<\/figure>/g)) expect(m[1]).not.toMatch(/<(a|button|input)\b|tabindex="0"/);
   });
 
+  it('draws «الحسابات» as an interactive screen: four tabs as a named radio group, each described by its screen, no script (2026-10-29)', () => {
+    const html = showcaseDocs().map((d) => renderPlatformPage(live(page(d))).html).join('');
+    const figs = [...html.matchAll(/<figure class="mock-fig acc-demo[^"]*"[\s\S]*?<\/figure>/g)].map((m) => m[0]);
+    expect(figs.length).toBeGreaterThanOrEqual(2); // the mock-screen block with and without a device
+    const names = new Set<string>();
+    for (const f of figs) {
+      expect(f).toMatch(/<fieldset class="acc-set"><legend>[^<]+<\/legend>/);
+      const radios = [...f.matchAll(/<input class="acc-radio" type="radio" name="([^"]+)" id="([^"]+)" aria-describedby="([^"]+)"( checked)?>/g)];
+      expect(radios).toHaveLength(4);
+      expect(radios.filter((r) => r[4])).toHaveLength(1);
+      expect(new Set(radios.map((r) => r[1])).size).toBe(1);
+      names.add(radios[0]![1]!);
+      for (const r of radios) {
+        expect(f).toContain(`<label for="${r[2]}">`);
+        expect(f).toContain(`<p class="sr-only" id="${r[3]}">`);
+      }
+      expect([...f.matchAll(/class="ui acc /g)]).toHaveLength(4);
+      expect(f).not.toMatch(/<script|\son[a-z]+=/i);
+    }
+    expect(names.size).toBe(figs.length); // one group per figure: two on a page never share a name
+    // the static picture elsewhere (a bento tile): its first screen, no control
+    expect(accountingMock.ACC_PANELS.map((p) => p.key)).toEqual(['shift', 'cash', 'income', 'trial']);
+  });
+
   it('draws every mock screen at a fixed design size, as the first child of its frame (DESIGN §9.6)', () => {
     // laid out at 1em = 10px, --w × --h em, and scaled to the frame by CSS: each drawing declares both (the frame keeps
     // the scaled --h); the phone screens and the printed card take their height from their frame's proportions
     const derived = new Set(['wa', 'results', 'cardp', 'portal']);
     const drawings: string[] = [];
     const walk = (v: unknown) => { if (typeof v === 'string') drawings.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-    [bento, screens, screensP6, steps].forEach(walk);
+    [bento, screens, screensP6, steps, accountingMock].forEach(walk);
     let n = 0;
     for (const src of drawings) {
       for (const m of src.matchAll(/<div class="ui ([a-z-]+)(?: [a-z-]+)*"([^>]*)>/g)) {
@@ -121,8 +148,8 @@ describe('blocks', () => {
       }
     }
     // 38 before Phase 6, + AR and EN of: chat, wa-status and its statuses, center-site, portal and its code, subscription,
-    // the stage's inbox card
-    expect(n).toBe(38 + 16);
+    // the stage's inbox card; 2026-10-29: + AR and EN of «الحسابات»'s four screens
+    expect(n).toBe(38 + 16 + 8);
     // 100cqi in the CSS is the frame's width: in a rendered page every screen is the first child of a size container
     const html = showcaseDocs().flatMap((d) => (['ar', 'en'] as const).map((lang) => renderPlatformPage(live(page(d), { lang, path: lang === 'ar' ? '/' : '/en' })).html)).join('');
     const uis = html.match(/<div class="ui /g)?.length ?? 0;

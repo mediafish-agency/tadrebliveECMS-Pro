@@ -230,6 +230,69 @@ p7_leads_intent_202611,books,ar,/p/books,description,3,تقارير المخزو
 p7_leads_intent_202611,books,ar,/p/books,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
 p7_leads_intent_202611,books,ar,/p/books,path1,1,الكتب,5,15
 p7_leads_intent_202611,books,ar,/p/books,path2,2,المذكرات,8,15
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,1,برنامج حسابات مراكز تعليمية,27,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,2,حسابات مركزك تُسجَّل تلقائيًا,29,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,3,قيد مزدوج لكل عملية,19,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,4,وردية الصندوق في الاستقبال,26,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,5,المتوقع والمعدود والفرق,23,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,6,حد يومي لمصروفات كل كاشير,25,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,7,ما يتجاوز الحد ينتظر اعتمادك,28,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,8,إيرادات ومصروفات أخرى,21,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,9,إذن صرف وإذن قبض مطبوعان,24,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,10,الخزائن والتحويلات بينها,24,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,11,ميزان المراجعة ودفتر الأستاذ,28,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,12,قائمة الدخل وصافي الربح,23,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,13,تقرير النقدية اليومي,20,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,14,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,headline,15,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,accounting,ar,/p/accounting,description,1,كل تحصيل ومصروف واسترداد يُسجَّل قيدًا مزدوجًا تلقائيًا، وشجرة حسابات جاهزة لمركزك.,83,90
+p7_leads_intent_202611,accounting,ar,/p/accounting,description,2,افتح وردية الصندوق برصيد البداية، وأغلقها بعدّ النقدية: المتوقع والمعدود والفرق.,80,90
+p7_leads_intent_202611,accounting,ar,/p/accounting,description,3,ميزان المراجعة ودفتر الأستاذ ودفتر النقدية وقائمة الدخل، مع التصدير إلى إكسل.,77,90
+p7_leads_intent_202611,accounting,ar,/p/accounting,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,accounting,ar,/p/accounting,path1,1,الحسابات,8,15
+p7_leads_intent_202611,accounting,ar,/p/accounting,path2,2,الخزينة,7,15
+p7_leads_intent_202611,camera,ar,/features/reception,headline,1,مسح بالكاميرا دون قارئ,22,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,2,امسح بطاقة الطالب بالهاتف,25,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,3,كاميرا الهاتف بدلًا من القارئ,29,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,4,رمز QR والرمز الشريطي,21,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,5,رموز الكتب الشريطية أيضًا,25,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,6,الهاتف أو الجهاز اللوحي,23,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,7,كاميرا الكمبيوتر المحمول,24,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,8,تبديل الكاميرا والكشاف,22,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,9,شاشة الاستقبال على هاتفك,24,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,10,التحصيل والحضور بعد المسح,25,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,11,إيصال حراري برمز QR,19,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,12,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,13,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,14,يعمل في المتصفح دون تثبيت,25,30
+p7_leads_intent_202611,camera,ar,/features/reception,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,camera,ar,/features/reception,description,1,اضغط «مسح بالكاميرا» في شاشة الاستقبال، ووجّه كاميرا جهازك إلى بطاقة الطالب.,76,90
+p7_leads_intent_202611,camera,ar,/features/reception,description,2,تقرأ الكاميرا رمز QR والرمز الشريطي للبطاقة، ورموز الكتب الشريطية في تبويب «الكتب».,83,90
+p7_leads_intent_202611,camera,ar,/features/reception,description,3,بالهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول، مع تبديل الكاميرا وتشغيل الكشاف.,79,90
+p7_leads_intent_202611,camera,ar,/features/reception,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,camera,ar,/features/reception,path1,1,الاستقبال,9,15
+p7_leads_intent_202611,camera,ar,/features/reception,path2,2,الكاميرا,8,15
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,1,ابدأ مركزك خطوة بخطوة,21,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,2,سبع خطوات لتجهيز مركزك,22,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,3,«أرني كيف» بجوار كل خطوة,24,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,4,جولة إرشادية في كل شاشة,23,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,5,الجولة الترحيبية عند أول دخول,29,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,6,جولة بلغة كل مستخدم,19,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,7,جولة بحسب صلاحيات المستخدم,26,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,8,زر «؟» يعيد أي جولة,19,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,9,التقدم يُحدَّث تلقائيًا,23,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,10,دليل لكل شاشة,13,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,11,جولات في بوابة أولياء الأمور,28,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,12,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,13,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,14,بالعربية والإنجليزية,20,30
+p7_leads_intent_202611,start,ar,/features/dashboard,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,start,ar,/features/dashboard,description,1,سبع خطوات على الصفحة الرئيسية، لكل خطوة زر يفتح شاشتها، والتقدم يُحدَّث تلقائيًا.,81,90
+p7_leads_intent_202611,start,ar,/features/dashboard,description,2,«أرني كيف» بجوار كل خطوة: جولة ترشدك وأنت تنفذها بنفسك على بيانات مركزك.,72,90
+p7_leads_intent_202611,start,ar,/features/dashboard,description,3,الجولة الترحيبية عند أول دخول، وجولة قصيرة في كل شاشة أول مرة يفتحها المستخدم.,78,90
+p7_leads_intent_202611,start,ar,/features/dashboard,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,start,ar,/features/dashboard,path1,1,ابدأ-مركزك,10,15
+p7_leads_intent_202611,start,ar,/features/dashboard,path2,2,خطوة-بخطوة,10,15
 p7_leads_intent_202611,en-software,en,/en,headline,1,Education Center Software,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,2,Tuition Center Management,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,3,Try ECMS Pro Free for 14 Days,29,30

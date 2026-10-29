@@ -250,6 +250,46 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
       description: 'Free copies for your students',
     },
   },
+  // 2026-10-29: «الحسابات» → /p/accounting (help 40–45, docs/ACCOUNTING.md: no supplier bills, no balance sheet, no
+  // period-lock screen, no teacher settlements, no VAT, never «replaces your accountant»; the daily limit without its figure)
+  accounting: {
+    ar: {
+      primary: 'كل تحصيل ومصروف واسترداد في مركزك يُسجَّل قيدًا مزدوجًا تلقائيًا. افتح «وردية الصندوق» في شاشة الاستقبال وأغلقها بعدّ النقدية، وسجّل المصروفات بحد يومي لكل موظف وما يتجاوزه ينتظر اعتمادك، وراجع «قائمة الدخل» و«ميزان المراجعة» في أي وقت. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'حسابات مركزك تُسجَّل تلقائيًا',
+      description: 'قائمة الدخل في أي وقت',
+    },
+    en: {
+      primary: 'Every payment, expense and refund at your center is posted as a double-entry journal entry, automatically. Open the cash shift at the reception screen and close it with a cash count, record expenses with a daily limit per cashier, with anything over it waiting for your approval, and check the income statement and the trial balance any time. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Your center’s accounts, posted for you',
+      description: 'The income statement, any time',
+    },
+  },
+  // 2026-10-29: «مسح بالكاميرا» → /features/reception (shared/camera-scan, the `pos` scope's camera.*)
+  camera: {
+    ar: {
+      primary: 'لا يوجد قارئ رموز في الاستقبال؟ اضغط «مسح بالكاميرا» في شاشة الاستقبال، ووجّه كاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول إلى بطاقة الطالب، رمز QR أو الرمز الشريطي، فتظهر بطاقته. وتقرأ الكاميرا رموز الكتب الشريطية في تبويب «الكتب». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'امسح بطاقة الطالب بكاميرا جهازك',
+      description: 'دون قارئ رموز',
+    },
+    en: {
+      primary: 'No scanner at the front desk? Press “Scan with camera” on the reception screen and point a phone’s, a tablet’s or a laptop’s camera at the student’s card, its QR code or its barcode, and their card opens. The camera reads book barcodes in the “Books” tab too. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Scan student cards with your camera',
+      description: 'No scanner needed',
+    },
+  },
+  // 2026-10-29: «الجولة الإرشادية» and «ابدأ مركزك خطوة بخطوة» → /features/dashboard (help 39, 01)
+  start: {
+    ar: {
+      primary: 'يرشدك ECMS Pro من أول دخول: «الجولة الترحيبية»، وجولة قصيرة في كل شاشة أول مرة تفتحها، وعلى الصفحة الرئيسية «ابدأ مركزك خطوة بخطوة» بسبع خطوات، لكل خطوة زر يفتح شاشتها، وبجوارها «أرني كيف» ترشدك وأنت تنفذها. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'ابدأ مركزك خطوة بخطوة',
+      description: 'جولة إرشادية في كل شاشة',
+    },
+    en: {
+      primary: 'ECMS Pro guides you from your first sign-in: the “Welcome tour”, a short tour of each screen the first time you open it, and on the home page “Set up your center step by step”, seven steps, each with a button to its screen and “Show me how” beside it to guide you while you do it. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Set up your center step by step',
+      description: 'A guided tour of every screen',
+    },
+  },
   retarget: {
     ar: {
       primary: 'هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.',
@@ -285,7 +325,8 @@ export interface MetaAd {
   source: Source;
 }
 
-const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn', marks: 'marks', groups: 'groups', team: 'team', chat: 'chat', allinone: 'all', books: 'books' };
+const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn', marks: 'marks', groups: 'groups', team: 'team', chat: 'chat', allinone: 'all', books: 'books',
+  accounting: 'accounting', camera: 'camera', start: 'start' };
 const fileBase = (c: ConceptId) => CONCEPTS.find((x) => x.id === c)!.name;
 
 function metaAssets(c: ConceptId, lang: Lang, kind: Kind): string[] {
@@ -339,6 +380,13 @@ export const META_ADS: MetaAd[] = [
   metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'books', 'ar', 'v15', 'Sign up'),
   metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'books', 'ar', 'img', 'Sign up'),
   metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'books', 'en', 'img', 'Sign up'),
+  // 2026-10-29: «الحسابات», «مسح بالكاميرا», «ابدأ مركزك خطوة بخطوة» — as books: the video and the image ad in the leads
+  // campaign that runs now (§13.6), the English picture with month 2's English test (inside the same shares)
+  ...(['accounting', 'camera', 'start'] as const).flatMap((c) => [
+    metaAd(campaignName('leads', 'owners'), 'weeks 3-4', c, 'ar', 'v15', 'Sign up'),
+    metaAd(campaignName('leads', 'owners'), 'weeks 3-4', c, 'ar', 'img', 'Sign up'),
+    metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', c, 'en', 'img', 'Sign up'),
+  ]),
 ];
 
 /**
@@ -364,6 +412,61 @@ export const META_LIVE_COPY: Partial<Record<ConceptId, Record<Lang, MetaLiveCopy
       description1: '14-day free trial',
       text2: 'A private tutor with handouts for your students?\n\nRecord your handouts and books, give every enrolled student their free copy once, sell the rest with a receipt, and know what is left in stock at any time.\n\nTry ECMS Pro free for 14 days, no payment details.',
       headline2: 'Handouts and free copies in one place',
+      description2: 'No payment details',
+    },
+  },
+  // 2026-10-29 (§13.6): the three new concepts, the same pattern
+  accounting: {
+    ar: {
+      text1: 'هل تعرف كم في صندوق الاستقبال الآن، وكم صرف مركزك هذا الشهر، وكم ربح؟\n\n«الحسابات» في ECMS Pro:\n✔ كل عملية تُسجَّل قيدًا مزدوجًا تلقائيًا\n✔ «وردية الصندوق» في شاشة الاستقبال: رصيد البداية، ثم النقدية المتوقعة والمعدودة والفرق\n✔ «إيرادات ومصروفات أخرى» من الاستقبال، بإذن مطبوع لكل عملية\n✔ حد يومي لمصروفات كل كاشير، وما يتجاوزه ينتظر الاعتماد\n✔ الخزائن والتحويلات، و«ميزان المراجعة» و«دفتر الأستاذ» و«قائمة الدخل»\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline1: 'حسابات مركزك تُسجَّل تلقائيًا',
+      description1: 'تجربة مجانية 14 يومًا',
+      text2: 'صاحب مركز وتريد أن تعرف صافي ربحك كل شهر؟\n\nكل تحصيل ومصروف في مركزك يُسجَّل في الدفاتر تلقائيًا، فترى «قائمة الدخل» وصافي الربح مقارنةً بالشهر السابق، وتجد على الصفحة الرئيسية صافي ربح الشهر والنقدية في الخزائن.\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline2: 'صافي ربح مركزك أمامك كل شهر',
+      description2: 'دون بيانات دفع',
+    },
+    en: {
+      text1: 'Do you know what is in your front-desk drawer now, what your center spent this month and what it earned?\n\n“Finance” in ECMS Pro:\n✔ Every operation posted automatically as a double-entry journal entry\n✔ The cash shift at the reception screen: opening float, expected and counted cash, the difference\n✔ “Other income and expenses” at the front desk, each with a printed voucher\n✔ A daily expense limit per cashier; anything over it waits for approval\n✔ Treasuries, transfers, the trial balance, the account ledger and the income statement\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline1: 'Your center’s accounts, posted for you',
+      description1: '14-day free trial',
+      text2: 'You run a center and want to know your net profit every month?\n\nEvery payment and expense at your center is posted to the ledger automatically, so you see the income statement and the net profit against the previous month, and the home page shows this month’s net profit and the cash in the treasuries.\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline2: 'Your center’s net profit, every month',
+      description2: 'No payment details',
+    },
+  },
+  camera: {
+    ar: {
+      text1: 'لا يوجد قارئ رموز في استقبال مركزك؟\n\n«مسح بالكاميرا» في شاشة الاستقبال في ECMS Pro:\n✔ امسح بطاقة الطالب، رمز QR أو الرمز الشريطي، بكاميرا جهازك\n✔ بالهاتف أو الجهاز اللوحي أو كاميرا الكمبيوتر المحمول\n✔ ورموز الكتب الشريطية في تبويب «الكتب»\n✔ تبديل الكاميرا، وتشغيل الكشاف في الأجهزة التي بها كشاف\n✔ على الرابط الآمن، في أحدث إصدار من Chrome أو Safari\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline1: 'امسح بطاقة الطالب بكاميرا جهازك',
+      description1: 'تجربة مجانية 14 يومًا',
+      text2: 'مدرس دروس خصوصية وليس لديك قارئ رموز؟\n\nافتح شاشة الاستقبال على هاتفك، واضغط «مسح بالكاميرا»، ووجّه الكاميرا إلى بطاقة الطالب، فتظهر بطاقته لتحصّل أو تسجّل حضوره.\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline2: 'شاشة الاستقبال على هاتفك دون قارئ',
+      description2: 'دون بيانات دفع',
+    },
+    en: {
+      text1: 'No scanner at your center’s front desk?\n\n“Scan with camera” on the reception screen of ECMS Pro:\n✔ Scan the student’s card, its QR code or its barcode, with your device’s camera\n✔ On a phone, a tablet or a laptop’s webcam\n✔ And book barcodes in the “Books” tab\n✔ Switch cameras, and turn the torch on where the device has one\n✔ Over the secure link, in a current Chrome or Safari\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline1: 'Scan student cards with your camera',
+      description1: '14-day free trial',
+      text2: 'A private tutor with no scanner?\n\nOpen the reception screen on your phone, press “Scan with camera” and point the camera at the student’s card: their card opens, so you can collect or check them in.\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline2: 'The front desk on your phone, no scanner',
+      description2: 'No payment details',
+    },
+  },
+  start: {
+    ar: {
+      text1: 'تبدأ مع نظام جديد ولا تعرف من أين تبدأ؟\n\nفي ECMS Pro يرشدك النظام بنفسه:\n✔ «الجولة الترحيبية» عند أول دخول\n✔ جولة قصيرة في كل شاشة أول مرة تفتحها، بحسب صلاحيات كل مستخدم وبلغته\n✔ «ابدأ مركزك خطوة بخطوة»: سبع خطوات على الصفحة الرئيسية، لكل خطوة زر يفتح شاشتها\n✔ «أرني كيف» بجوار كل خطوة: جولة ترشدك وأنت تنفذها بنفسك\n✔ زر «؟» يعيد أي جولة ويفتح دليل الشاشة\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline1: 'ابدأ مركزك خطوة بخطوة',
+      description1: 'تجربة مجانية 14 يومًا',
+      text2: 'مدرس دروس خصوصية وتريد أن تبدأ بنظام لمجموعاتك؟\n\nتجد على الصفحة الرئيسية سبع خطوات: شعار مركزك، وأول مدرس، وأول مجموعة وحصصها، وطلابك، وبطاقاتهم، وأول حضور، وأول دفعة. وبجوار كل خطوة «أرني كيف» ترشدك وأنت تنفذها، ويُحدَّث التقدم تلقائيًا.\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline2: 'نظام يرشدك وأنت تجهّز مركزك',
+      description2: 'دون بيانات دفع',
+    },
+    en: {
+      text1: 'Starting with a new system and not sure where to begin?\n\nIn ECMS Pro the system guides you itself:\n✔ The “Welcome tour” at your first sign-in\n✔ A short tour of each screen the first time you open it, by each user’s permissions and language\n✔ “Set up your center step by step”: seven steps on the home page, each with a button to its screen\n✔ “Show me how” beside each step: a tour that guides you while you do it yourself\n✔ The “?” button replays any tour and opens the screen’s guide\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline1: 'Set up your center step by step',
+      description1: '14-day free trial',
+      text2: 'A private tutor ready to run your groups on a system?\n\nYour home page lists seven steps: your center’s logo, your first teacher, your first group and its sessions, your students, their cards, the first attendance and the first payment. “Show me how” beside each step guides you while you do it, and the progress updates on its own.\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline2: 'A system that guides your setup',
       description2: 'No payment details',
     },
   },
@@ -586,6 +689,49 @@ export const AD_GROUPS: AdGroup[] = [
       'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
     ],
   },
+  // 2026-10-29: «الحسابات» → /p/accounting, «مسح بالكاميرا» → /features/reception, «ابدأ مركزك خطوة بخطوة» → /features/dashboard
+  {
+    id: 'accounting', lang: 'ar', intent: 'accounting for a center: cash shifts, expenses, financial reports', path: '/p/accounting', paths: ['الحسابات', 'الخزينة'],
+    headlines: [
+      'برنامج حسابات مراكز تعليمية', 'حسابات مركزك تُسجَّل تلقائيًا', 'قيد مزدوج لكل عملية', 'وردية الصندوق في الاستقبال', 'المتوقع والمعدود والفرق',
+      'حد يومي لمصروفات كل كاشير', 'ما يتجاوز الحد ينتظر اعتمادك', 'إيرادات ومصروفات أخرى', 'إذن صرف وإذن قبض مطبوعان', 'الخزائن والتحويلات بينها',
+      'ميزان المراجعة ودفتر الأستاذ', 'قائمة الدخل وصافي الربح', 'تقرير النقدية اليومي', 'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء',
+    ],
+    descriptions: [
+      'كل تحصيل ومصروف واسترداد يُسجَّل قيدًا مزدوجًا تلقائيًا، وشجرة حسابات جاهزة لمركزك.',
+      'افتح وردية الصندوق برصيد البداية، وأغلقها بعدّ النقدية: المتوقع والمعدود والفرق.',
+      'ميزان المراجعة ودفتر الأستاذ ودفتر النقدية وقائمة الدخل، مع التصدير إلى إكسل.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
+  {
+    id: 'camera', lang: 'ar', intent: 'scanning student cards and book barcodes with a phone camera', path: featureLanding('reception'), paths: ['الاستقبال', 'الكاميرا'],
+    headlines: [
+      'مسح بالكاميرا دون قارئ', 'امسح بطاقة الطالب بالهاتف', 'كاميرا الهاتف بدلًا من القارئ', 'رمز QR والرمز الشريطي', 'رموز الكتب الشريطية أيضًا',
+      'الهاتف أو الجهاز اللوحي', 'كاميرا الكمبيوتر المحمول', 'تبديل الكاميرا والكشاف', 'شاشة الاستقبال على هاتفك', 'التحصيل والحضور بعد المسح',
+      'إيصال حراري برمز QR', 'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'يعمل في المتصفح دون تثبيت', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'اضغط «مسح بالكاميرا» في شاشة الاستقبال، ووجّه كاميرا جهازك إلى بطاقة الطالب.',
+      'تقرأ الكاميرا رمز QR والرمز الشريطي للبطاقة، ورموز الكتب الشريطية في تبويب «الكتب».',
+      'بالهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول، مع تبديل الكاميرا وتشغيل الكشاف.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
+  {
+    id: 'start', lang: 'ar', intent: 'an easy system to start a center with (guided tours, the start checklist)', path: featureLanding('dashboard'), paths: ['ابدأ-مركزك', 'خطوة-بخطوة'],
+    headlines: [
+      'ابدأ مركزك خطوة بخطوة', 'سبع خطوات لتجهيز مركزك', '«أرني كيف» بجوار كل خطوة', 'جولة إرشادية في كل شاشة', 'الجولة الترحيبية عند أول دخول',
+      'جولة بلغة كل مستخدم', 'جولة بحسب صلاحيات المستخدم', 'زر «؟» يعيد أي جولة', 'التقدم يُحدَّث تلقائيًا', 'دليل لكل شاشة',
+      'جولات في بوابة أولياء الأمور', 'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'بالعربية والإنجليزية', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'سبع خطوات على الصفحة الرئيسية، لكل خطوة زر يفتح شاشتها، والتقدم يُحدَّث تلقائيًا.',
+      '«أرني كيف» بجوار كل خطوة: جولة ترشدك وأنت تنفذها بنفسك على بيانات مركزك.',
+      'الجولة الترحيبية عند أول دخول، وجولة قصيرة في كل شاشة أول مرة يفتحها المستخدم.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
   {
     id: 'en-software', lang: 'en', intent: 'English searches for center software', path: '/en', paths: ['center-software', 'free-trial'],
     headlines: [
@@ -610,6 +756,10 @@ export const GOOGLE_ASSETS: { kind: 'sitelink' | 'callout' | 'snippet' | 'price'
   { kind: 'sitelink', lang: 'ar', text: 'الرسوم والإيصالات', line1: 'إيصال حراري برمز QR', line2: 'الأقساط والمتأخرات لكل طالب', path: '/p/fees-receipts', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'موقع المركز', line1: 'أربعة تصميمات جاهزة', line2: 'مشمول في الباقة', path: '/p/center-website', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'الكتب والمذكرات', line1: 'البيع والنسخ المجانية', line2: 'من شاشة الاستقبال', path: '/p/books', limit: 25 },
+  // 2026-10-29
+  { kind: 'sitelink', lang: 'ar', text: 'الحسابات', line1: 'وردية الصندوق والمصروفات', line2: 'وقائمة الدخل في أي وقت', path: '/p/accounting', limit: 25 },
+  { kind: 'sitelink', lang: 'ar', text: 'مسح بالكاميرا', line1: 'بطاقة الطالب ورموز الكتب', line2: 'بكاميرا الهاتف دون قارئ', path: featureLanding('reception'), limit: 25 },
+  { kind: 'sitelink', lang: 'ar', text: 'ابدأ مركزك خطوة بخطوة', line1: 'جولة إرشادية في كل شاشة', line2: 'و«أرني كيف» بجوار كل خطوة', path: featureLanding('dashboard'), limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'احجز عرضًا توضيحيًا', line1: 'اطلب عرضًا للنظام', line2: 'ويتواصل معك فريقنا', path: '/demo', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'Pricing', line1: 'Two plans, flat prices', line2: 'VAT included', path: '/en/pricing', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'WhatsApp messages', line1: 'From your center’s number', line2: 'With delivered and read ticks', path: '/en/p/whatsapp-messages', limit: 25 },
@@ -668,6 +818,14 @@ export const KEYWORDS: Keyword[] = [
   // 2026-10-29: «الكتب والمذكرات»
   P('books', 'برنامج مخزن كتب'), P('books', 'برنامج مخزن الكتب والمذكرات'), P('books', 'برنامج بيع الكتب والمذكرات'), P('books', 'برنامج جرد الكتب'),
   P('books', 'برنامج بيع مذكرات سنتر', true), P('books', 'برنامج باركود كتب', true), P('books', 'برنامج تسليم الملازم', true), P('books', 'برنامج مكتبة سنتر', true),
+  // 2026-10-29: «الحسابات», «مسح بالكاميرا», «ابدأ مركزك خطوة بخطوة»
+  P('accounting', 'برنامج محاسبة مركز تعليمي'), P('accounting', 'برنامج محاسبة للمراكز التعليمية'), P('accounting', 'برنامج حسابات المراكز التعليمية'),
+  P('accounting', 'برنامج محاسبة سنتر', true), P('accounting', 'برنامج محاسبة سناتر', true), P('accounting', 'برنامج خزنة سنتر', true),
+  P('accounting', 'برنامج ايرادات ومصروفات سنتر', true), P('accounting', 'برنامج وردية كاشير', true),
+  P('camera', 'برنامج سنتر بكاميرا الموبايل', true), P('camera', 'برنامج سنتر بدون قارئ باركود', true), P('camera', 'مسح كارنيه الطالب بالموبايل', true),
+  P('camera', 'قراءة باركود الكتب بالموبايل', true), P('camera', 'مسح qr الطلاب بالكاميرا', true), P('camera', 'برنامج حضور بكاميرا الموبايل', true),
+  P('start', 'برنامج ادارة سنتر سهل', true), P('start', 'برنامج سنتر سهل الاستخدام', true), P('start', 'شرح برنامج ادارة سنتر', true),
+  P('start', 'برنامج ادارة مركز تعليمي سهل'), P('start', 'نظام ادارة مراكز تعليمية سهل'), P('start', 'برنامج سنتر للمبتدئين', true),
   P('chat', 'واتساب بيزنس لاكثر من موظف', true), P('chat', 'واتساب لاكثر من مستخدم', true), P('chat', 'واتساب بيزنس متعدد المستخدمين', true), P('chat', 'صندوق وارد واتساب'),
 ];
 

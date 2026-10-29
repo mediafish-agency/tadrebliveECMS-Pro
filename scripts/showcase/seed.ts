@@ -31,6 +31,7 @@ import { AREAS, FAMILY, FATHER_FIRST, FEMALE_FIRST, MALE_FIRST, SCHOOLS, STAFF, 
 import { avatarWebp, closeArt, homeworkPng, logoPng } from './lib/art.js';
 import { lockForReactivation, midPeriod, payOrder, pendingReference, platformPlans, seedLearning } from './learning.js';
 import { seedHelpExtras } from './help-extras.js';
+import { holdAccounting, seedAccounting } from './accounting.js';
 
 /* ------------------------------------------------------------------ arguments, randomness, dates */
 
@@ -210,6 +211,8 @@ async function main(): Promise<void> {
     await sleep(500);
   }
   facts.tenantId = made.tenantId;
+  // «الحسابات» (2026-10-29): «before accounting» like a center with a history, until the accounting step's backfill and go-live
+  holdAccounting(made.tenantId);
   const list = (v: { allCenters: boolean; tenantIds: number[] }) => ({ ...v, tenantIds: [...new Set([...v.tenantIds, made.tenantId])] });
   await setPlatformSetting<{ allCenters: boolean; tenantIds: number[] }>(platform, 'portal', list);
   await setPlatformSetting<{ allCenters: boolean; tenantIds: number[] }>(platform, 'whatsapp', list);
@@ -754,6 +757,15 @@ async function main(): Promise<void> {
   /* ---------------- «الكتب والمذكرات» (2026-10-29): items, a goods receipt, today's desk, pre-orders, a return, a count */
   step('«الكتب والمذكرات»: a supplier, seven items (ISBN / EAN / internal codes; two free for enrolled students), a goods receipt, today\'s desk sales and free copies, a «بيع سريع», two pre-orders, a return, a write-off, an open count');
   facts.books = await seedBooks(api, desk, kids, groupIds, subjects, facts.grades!);
+
+  /* ---------------- «الحسابات» (2026-10-29): the back office's months, today's two shifts, the approvals, a manual journal */
+  step('«الحسابات»: an accountant, a second drawer and two income categories; last month\'s and this month\'s expenses, a hall rental, a bank deposit, the owner\'s withdrawal; today the secretary\'s shift closed 10 EGP short and the desk\'s shift open (an expense approved, one waiting); the reconciliation');
+  {
+    // the shifts' receipts: students with something due this month, never the students the other shots act on
+    const reserved = new Set<number>([...Object.values(facts.students), ...Object.values(facts.books!.students)]);
+    const payers = kids.filter((k) => k.payPattern !== 'all' && !reserved.has(k.id!)).map((k) => k.id!);
+    facts.accounting = await seedAccounting({ api, desk, tenantId: made.tenantId, secretaryLogin: facts.users.secretary.login, anchor: ANCHOR, payers, bookItems: facts.books!.items });
+  }
 
   facts.clock = { start: seedStart, end: new Date().toISOString(), steps: stepTimes };
   mkdirSync(OUT, { recursive: true });

@@ -117,10 +117,12 @@ export function serve(): Promise<{ server: Server; origin: string }> {
 function checkInputs(): void {
   const missing: string[] = [];
   const need = (rel: string) => { if (!shown(rel)) missing.push(rel); };
-  // the statics in both languages; a storyboard's pictures in the languages it is for
+  // the statics in both languages; a storyboard's pictures in the languages it is for — 2026-10-29: of the concepts
+  // this run renders only (`--only accounting` needs no other concept's pictures)
+  const rendered = (c: Concept) => LANGS.some((l) => STATIC_FORMATS.some((f) => pick(staticName(c, l, f))) || VIDEO_FORMATS.some((f) => pick(videoName(c, l, f))));
   const pics = [
-    ...CONCEPTS.flatMap((c) => [c.main, c.second].map((pic) => ({ pic, langs: LANGS }))),
-    ...CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' ? [{ pic: s.pic, langs: c.langs }] : []))),
+    ...CONCEPTS.filter(rendered).flatMap((c) => [c.main, c.second].map((pic) => ({ pic, langs: LANGS }))),
+    ...CUTS.filter((c) => rendered(conceptOf(c.concept))).flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' ? [{ pic: s.pic, langs: c.langs }] : []))),
   ];
   for (const { pic: p, langs } of pics) {
     if (p.src.startsWith('clip:')) need(`clips/${p.src.slice(5)}.mp4`);

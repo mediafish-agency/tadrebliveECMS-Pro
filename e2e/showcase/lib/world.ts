@@ -130,6 +130,24 @@ export interface SeedFacts {
     students: Record<'pos' | 'sale' | 'awaiting', number>;
   };
   /**
+   * «الحسابات» (scripts/showcase/accounting.ts, the seed's accounting step): the accountant, the accounts the shots open
+   * (treasuries, categories), today's two shifts (the secretary's closed one with its shortage, the reception desk's open
+   * one), the expenses (posted, pending then approved, still pending, a dated rent), a desk income, the bank deposit, the
+   * owner's manual journal and the desk's receipts in its shift
+   */
+  accounting?: {
+    accountant: { id: number; login: string; password: string };
+    accounts: Record<'main' | 'drawer1' | 'drawer2' | 'bank' | 'wallet' | 'ownerCurrent' | 'studentCredit' | 'studentsAr' | 'rentCategory' | 'suppliesCategory'
+      | 'utilitiesCategory' | 'miscCategory' | 'hallRent' | 'copies', number>;
+    shifts: Record<'closed' | 'open', number>;
+    expenses: Record<'posted' | 'approved' | 'pending' | 'rent', number>;
+    incomeId: number;
+    transferId: number;
+    journalId: number;
+    receiptIds: number[];
+    closedVariance: number;
+  };
+  /**
    * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from
    * 08:40 + 6 i minutes on, so the times shown depend on the step, not on how long the run took
    */

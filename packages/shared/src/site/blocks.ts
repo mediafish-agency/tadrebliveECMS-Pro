@@ -78,9 +78,12 @@ export type VideoPlayback = (typeof VIDEO_PLAYBACKS)[number];
  * Phase 6 (docs/PHASE6-MARKETING-PLAN.md «Contract»): `chat` is the «محادثات واتساب» inbox; `wa-status` the guardian's
  * phone with an absence message from the center's own number and its ticks; `center-site` a center's own website in a
  * browser; `portal` the guardian portal on a phone; `subscription` the «اشتراك المركز» page with the Fawry methods.
+ * 2026-10-29: `accounting` «الحسابات» is INTERACTIVE — four screens (the shift's close, «إيرادات ومصروفات أخرى», «قائمة
+ * الدخل», «ميزان المراجعة») behind tabs the visitor picks (a radio group, CSS only); a bento tile draws its first screen.
  */
 export const MOCK_SCREENS = [
   'attendance', 'pos', 'receipt', 'results', 'whatsapp', 'kpis', 'kiosk', 'student-account', 'chat', 'wa-status', 'center-site', 'portal', 'subscription',
+  'accounting',
 ] as const;
 export type MockScreen = (typeof MOCK_SCREENS)[number];
 export const MOCK_DEVICES = ['phone', 'laptop', 'none'] as const;
@@ -396,7 +399,7 @@ const MOCK = f('mock', 'mock', 'شاشة توضيحية', 'Mock screen', {
     ['kiosk', 'الحضور الذاتي وبطاقة الطالب', 'Self check-in and student card'], ['student-account', 'حساب الطالب', 'Student account'],
     ['chat', 'محادثات واتساب', 'WhatsApp chats'], ['wa-status', 'رسالة من رقم المركز وحالاتها', 'A message from the center’s number and its ticks'],
     ['center-site', 'موقع المركز', 'The center’s website'], ['portal', 'بوابة الطالب وولي الأمر', 'The student and guardian portal'],
-    ['subscription', 'اشتراك المركز', 'The center’s subscription']),
+    ['subscription', 'اشتراك المركز', 'The center’s subscription'], ['accounting', 'الحسابات (شاشات بتبويبات)', 'Accounting (tabbed screens)']),
 });
 const ICON = f('icon', 'icon', 'الأيقونة', 'Icon');
 /** Phase 7: the device frame of a real screenshot or clip, and the browser bar's path. */
