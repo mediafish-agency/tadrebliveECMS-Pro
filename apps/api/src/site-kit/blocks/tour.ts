@@ -21,7 +21,7 @@ export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band 
   const name = `tour-${s.id}`;
   const inputs = tabs.map((_, i) => html`<input type="radio" name="${name}" id="${name}-${i + 1}"${i === 0 ? html` checked` : ''}>`);
   const labels = tabs.map((tab, i) => html`<label for="${name}-${i + 1}">${tab.icon ? icon(tab.icon) : ''}${numText(tl(tab.label, lang))}${badgePill(tab.badge, lang)}</label>`);
-  const panels = tabs.map((tab) => {
+  const panels = tabs.map((tab, i) => {
     const heading = tl(tab.title, lang);
     const text = tl(tab.text, lang);
     const bullets = tab.bullets.map((b) => tl(b, lang)).filter(Boolean);
@@ -30,7 +30,7 @@ export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band 
     const frame = frameOf(tab);
     const art = !tab.mock && (tab.media || tab.clip) ? shotArt(ctx, tab, { sizes: frame === 'phone' ? '(max-width: 960px) 60vw, 360px' : '(max-width: 960px) 100vw, 840px' }) : null;
     const picture = tab.mock
-      ? screenFigure(tab.mock, lang)
+      ? screenFigure(tab.mock, lang, { uid: `${s.id}-${i + 1}` })
       : art?.html ? html`<figure class="mock-fig${frame ? ` shot shot-${frame}` : ''} reveal">${art}</figure>` : '';
     const lead = html`<div>${heading ? itemHeading(!!title, numText(heading)) : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div>`;
     const list = bullets.length ? html`<ul class="checks" role="list">${bullets.map((b) => html`<li>${numText(b)}</li>`)}</ul>` : '';

@@ -109,7 +109,13 @@ const screenProblems = (p) => p.evaluate(() => {
 /** The labels of every product-tour tab on the page (radio + label, no JS). */
 const tourLabels = (p) => p.$$eval('.tour > input[type=radio]', (inputs) => inputs.map((i) => `label[for="${i.id}"]`));
 
-/** screenProblems in the page as it is and in every other tour tab (ends back on the first tab). */
+/**
+ * The tabs of every interactive «الحسابات» screen on the page (2026-10-29, site-kit mocks/index.ts accountingFigure: a
+ * radio group in a fieldset, no JS), one list per figure.
+ */
+const accGroups = (p) => p.$$eval('.acc-set', (sets) => sets.map((s) => [...s.querySelectorAll(':scope > input[type=radio]')].map((i) => `label[for="${i.id}"]`)));
+
+/** screenProblems in the page as it is and in every other tour tab and «الحسابات» tab (ends back on the first ones). */
 async function screensEverywhere(p) {
   const found = await screenProblems(p);
   const labels = await tourLabels(p);
@@ -119,6 +125,15 @@ async function screensEverywhere(p) {
     found.push(...(await screenProblems(p)).map((s) => `tour ${n + 1}: ${s}`));
   }
   if (labels.length) await p.click(labels[0]);
+  for (const [g, group] of (await accGroups(p)).entries()) {
+    for (const [n, sel] of group.entries()) {
+      if (n === 0) continue;
+      await p.locator(sel).scrollIntoViewIfNeeded();
+      await p.click(sel);
+      found.push(...(await screenProblems(p)).map((s) => `accounting ${g + 1} tab ${n + 1}: ${s}`));
+    }
+    if (group.length) await p.click(group[0]);
+  }
   return found;
 }
 

@@ -41,7 +41,7 @@ export const renderHero: BlockRenderer<'hero'> = ({ s, ctx, variant }) => {
   const picture = d.mock === 'pos' && variant === 'split'
     ? heroStage(lang)
     : d.mock
-      ? screenFigure(d.mock, lang, { reveal: false })
+      ? screenFigure(d.mock, lang, { reveal: false, uid: s.id })
       : image(ctx, d.media, { priority: true, sizes: '(max-width: 1100px) 100vw, 680px', cls: 'hero-img' });
   const flow = variant === 'split' ? d.flow.map((f) => tl(f, lang)).filter(Boolean) : [];
   const flowList = flow.length

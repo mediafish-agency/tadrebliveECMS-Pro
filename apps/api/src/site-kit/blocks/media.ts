@@ -125,7 +125,7 @@ export const renderMockScreen: BlockRenderer<'mock-screen'> = ({ s, ctx, band })
   const d = s.data;
   const title = tl(d.title, ctx.lang);
   const caption = tl(d.caption, ctx.lang);
-  const fig = screenFigure(d.screen, ctx.lang, { device: d.device, caption: caption ? numText(caption) : null });
+  const fig = screenFigure(d.screen, ctx.lang, { device: d.device, caption: caption ? numText(caption) : null, uid: s.id });
   return html`${sectionOpen(s.id, s.anchor, { band, labelledBy: title ? titleId(s.id) : null, spacing: s.design?.spacing })}<div class="wrap mock-block">${sectionHead(s.id, title, '')}${fig}</div></section>`;
 };
 

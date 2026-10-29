@@ -1,0 +1,134 @@
+// «الحسابات» (2026-10-29): the interactive mock screen `accounting` (site-kit/mocks/accounting.ts, index.ts
+// accountingFigure). Four screens of the live app behind four tabs the visitor picks: a native radio group (arrow keys,
+// no script) in a fieldset; the panels share one grid cell, so switching never moves the page. The tabs are real-size
+// controls OUTSIDE the scaled drawings (≥ 40px, 44px on phones); every drawing is a fitted screen (_mock-screens.scss) of
+// --w 72 (52 under 640px, where each one re-flows to one column and its own --h-narrow).
+
+.acc-demo { position: relative; }
+.acc-set { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: grid; gap: 14px; }
+.acc-set > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; }
+.acc-radio { position: absolute; opacity: 0; pointer-events: none; inline-size: 1px; block-size: 1px; margin: 0; }
+
+.acc-tabs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; justify-self: center; padding: 5px; border-radius: 18px;
+  background: #fff; box-shadow: var(--sp-elev-1); position: relative; z-index: 1;
+}
+/* «اختر شاشة» above the tabs (decorative: the legend names the group) */
+.acc-set > .acc-hint { justify-self: center; margin-block-end: -6px; font-size: 13px; font-weight: 500; color: var(--sp-text-3); }
+.acc-tabs label {
+  display: inline-flex; align-items: center; gap: 7px; min-block-size: 40px; padding-inline: 13px; border-radius: 13px;
+  font: 600 14px/1.2 var(--sp-font); color: var(--sp-text-2); cursor: pointer; white-space: nowrap; -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.acc-tabs label svg { inline-size: 17px; block-size: 17px; flex: none; }
+.acc-tabs label:hover { background: rgba(68, 68, 68, 0.07); color: var(--sp-ink); }
+.band-ink .acc-tabs { background: #3a3a3a; box-shadow: none; }
+.band-ink .acc-set > .acc-hint { color: var(--sp-on-ink-2); }
+.band-ink .acc-tabs label { color: #e4e4e1; }
+
+.acc-panels { display: grid; }
+.acc-panel { grid-area: 1 / 1; visibility: hidden; min-inline-size: 0; }
+
+@for $i from 1 through 4 {
+  .acc-set > .acc-radio:nth-of-type(#{$i}):checked ~ .acc-tabs > label:nth-of-type(#{$i}) { background: var(--sp-ink); color: #fff; }
+  .acc-set > .acc-radio:nth-of-type(#{$i}):focus-visible ~ .acc-tabs > label:nth-of-type(#{$i}) { outline: 2px solid var(--sp-signal); outline-offset: 2px; }
+  .acc-set > .acc-radio:nth-of-type(#{$i}):checked ~ .acc-panels > .acc-panel:nth-child(#{$i}) { visibility: visible; }
+}
+.band-ink .acc-set > .acc-radio:checked ~ .acc-tabs > label:is(:nth-of-type(1), :nth-of-type(2), :nth-of-type(3), :nth-of-type(4)) { color: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .acc-panel { opacity: 0; transition: opacity 0.22s var(--sp-ease), visibility 0s linear 0.22s; }
+  @for $i from 1 through 4 {
+    .acc-set > .acc-radio:nth-of-type(#{$i}):checked ~ .acc-panels > .acc-panel:nth-child(#{$i}) { opacity: 1; transition: opacity 0.22s var(--sp-ease); }
+  }
+}
+@media (forced-colors: active) {
+  .acc-set > .acc-radio:checked ~ .acc-tabs > label:is(:nth-of-type(1), :nth-of-type(2), :nth-of-type(3), :nth-of-type(4)) { outline: 2px solid CanvasText; }
+}
+
+/* ---------------------------------------------------------------- the drawings (1em = 10px, --w 72) */
+.ui.acc { padding: 1.6em 2em 2em; display: grid; gap: 1.2em; align-content: start; background: #f5f4f1; }
+.ui.acc .k { display: block; font-size: 1.1em; color: #5c5c5a; font-weight: 500; }
+.ui.acc .neg { color: #c4001f; }
+.acc-top { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+.acc-brand { display: flex; align-items: center; gap: 0.8em; }
+.acc-brand .m-chev { inline-size: 1em; block-size: 1.45em; }
+.acc-brand b { font-size: 1.8em; font-weight: 600; }
+.acc-chip { display: inline-flex; align-items: center; gap: 0.6em; padding: 0.55em 1em; border-radius: 1em; background: #fff; box-shadow: inset 0 0 0 0.1em #18794e; color: #18794e; }
+.acc-chip svg { inline-size: 1.5em; block-size: 1.5em; }
+.acc-chip b { font-size: 1.3em; font-weight: 600; }
+.acc-chip small { font-size: 1.15em; color: #2b2b2b; }
+.acc-dlg { padding: 1.6em 1.8em; display: grid; gap: 1.1em; align-content: start; }
+.acc-h { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+.acc-h b { font-size: 1.75em; font-weight: 600; }
+
+/* 1. the shift's close: its cash rows beside the count */
+.ui.acc-shift .acc-dlg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2em; }
+.ui.acc-shift .acc-h { grid-column: 1 / -1; }
+.acc-rows { display: grid; gap: 0.15em; margin: 0; }
+.acc-rows > div { display: flex; justify-content: space-between; gap: 1em; padding: 0.55em 0.2em; font-size: 1.25em; border-block-end: 0.08em solid rgba(68,68,68,.1); }
+.acc-rows dt { color: #444; }
+.acc-rows dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.acc-rows .adv dt { color: #9a5b00; }
+.acc-rows .tot { border: 0; margin-block-start: 0.3em; padding: 0.7em 0.8em; border-radius: 0.8em; background: #f5f4f1; font-size: 1.4em; }
+.acc-rows .tot dt { font-weight: 600; color: #2b2b2b; }
+.acc-form { display: grid; gap: 0.9em; align-content: start; }
+.ui.acc .m-field { flex-direction: column; align-items: stretch; justify-content: center; gap: 0.15em; block-size: auto; min-block-size: 4.8em; padding: 0.55em 1.1em; font-size: 1em; }
+.ui.acc .m-field .k { font-size: 1.1em; }
+.ui.acc .m-field b { font-size: 1.45em; font-weight: 600; color: #2b2b2b; }
+.acc-var { display: flex; align-items: center; gap: 0.5em; margin: 0; padding: 0.8em 1em; border-radius: 0.9em; background: #fde9ec; color: #c4001f; font-size: 1.3em; font-weight: 500; }
+.acc-var svg { inline-size: 1.2em; block-size: 1.2em; flex: none; }
+.acc-form .m-btn { justify-self: stretch; padding-block: 0.9em; }
+.acc-form .m-btn svg, .acc-dlg .m-btn svg { inline-size: 1.15em; block-size: 1.15em; }
+
+/* 2. «إيرادات ومصروفات أخرى» and a printed voucher */
+.ui.acc-cash { grid-template-columns: minmax(0, 1fr) 21em; align-items: start; column-gap: 1.6em; }
+.acc-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5em; }
+.acc-acts span { display: grid; place-items: center; padding: 0.85em 0.4em; border-radius: 0.9em; background: rgba(68,68,68,.07); font-size: 1.2em; font-weight: 600; white-space: nowrap; }
+.acc-acts .on { background: #444; color: #fff; }
+.acc-k { margin-block-end: -0.5em; }
+.acc-cats { display: flex; flex-wrap: wrap; gap: 0.5em; }
+.acc-cats span { padding: 0.5em 0.9em; border-radius: 0.8em; background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.18); font-size: 1.15em; font-weight: 500; white-space: nowrap; }
+.acc-cats .on { background: #444; color: #fff; box-shadow: none; }
+.acc-two { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 0.8em; }
+.acc-photo { justify-self: start; font-size: 1.2em; }
+.acc-photo svg { inline-size: 1.2em; block-size: 1.2em; }
+.acc-where { margin: 0; font-size: 1.15em; color: #5c5c5a; }
+.acc-warn { display: flex; gap: 0.6em; margin: 0; padding: 0.8em 1em; border-radius: 0.9em; background: #fff3df; color: #7a4800; font-size: 1.15em; line-height: 1.55; }
+.acc-warn svg { inline-size: 1.25em; block-size: 1.25em; flex: none; margin-block-start: 0.15em; }
+.acc-send { justify-self: start; font-size: 1.3em; }
+.acc-voucher { display: grid; gap: 0.7em; padding: 1.8em 1.6em 2.2em; background: #fff; color: #111; box-shadow: 0 0.4em 1.6em -0.6em rgba(24,24,24,.35); margin-block-start: 3em; rotate: 1.5deg; }
+[dir='rtl'] .acc-voucher { rotate: -1.5deg; }
+.acc-voucher .c { text-align: center; }
+.acc-voucher b.c { font-size: 1.45em; font-weight: 700; }
+.acc-voucher span.c { font-size: 1.15em; }
+.acc-voucher .rule { border-block-start: 0.12em dashed #111; }
+.acc-voucher .row { display: flex; justify-content: space-between; gap: 0.8em; font-size: 1.15em; }
+.acc-voucher .row b { font-weight: 600; text-align: end; }
+.acc-voucher .row.big { font-size: 1.45em; }
+.acc-voucher .sig { margin-block-start: 1.6em; padding-block-start: 0.4em; border-block-start: 0.1em solid #111; font-size: 1.05em; text-align: center; }
+
+/* 3–4. the reports */
+.acc-tabs-ui { display: flex; gap: 0.5em; overflow: hidden; }
+.acc-tabs-ui span { padding: 0.55em 1em; border-radius: 99em; background: rgba(68,68,68,.07); font-size: 1.15em; font-weight: 500; white-space: nowrap; color: #444; }
+.acc-tabs-ui .on { background: #444; color: #fff; }
+.acc-ok { font-size: 1.2em; }
+.acc-ok svg { inline-size: 1.15em; block-size: 1.15em; }
+.acc-table { overflow: hidden; }
+.ui.acc table th, .ui.acc table td { padding: 0.55em 1.1em; font-size: 1.2em; }
+.ui.acc table .n { text-align: end; }
+.ui.acc table .code { color: #6d6d6a; font-size: 0.92em; margin-inline-end: 0.3em; }
+.ui.acc table .head td { padding-block-start: 0.9em; font-weight: 600; color: #2b2b2b; background: transparent; border: 0; }
+.ui.acc table .total :is(th, td) { font-weight: 600; background: rgba(68,68,68,.04); }
+.ui.acc table tfoot th { font-size: 1.35em; font-weight: 700; background: #e7f4ec; color: #145c3c; border-block-start: 0.1em solid rgba(24,121,78,.25); }
+.ui.acc table thead th { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- phones: real-size tabs, one-column drawings */
+@media (max-width: 640px) {
+  .acc-tabs { justify-self: stretch; justify-content: center; }
+  .acc-tabs label { min-block-size: 44px; padding-inline: 12px; font-size: 14px; }
+  .acc-demo .ui.acc { --acc-w: 52; --uh: var(--h-narrow, var(--h)); }
+  .ui.acc-shift .acc-dlg, .ui.acc-cash { grid-template-columns: minmax(0, 1fr); }
+  .ui.acc-cash .acc-voucher { display: none; }
+  .ui.acc .acc-chip small, .ui.acc .acc-tabs-ui span:not(.on), .ui.acc-shift .acc-h .m-chip { display: none; }
+  .ui.acc table th, .ui.acc table td { padding-inline: 0.6em; }
+}

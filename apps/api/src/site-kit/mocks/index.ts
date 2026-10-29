@@ -7,7 +7,8 @@
 import type { BentoVisual, L, Lang, MockScreen, SignupMode, StepVisual } from '@ecms/shared';
 import { attrs, html, trusted, type SafeHtml } from '../html.js';
 import { t } from '../i18n.js';
-import { BARCODE, QR } from '../icons.js';
+import { BARCODE, QR, icon } from '../icons.js';
+import { ACC_LABELS, ACC_PANELS } from './accounting.js';
 import { BENTO_DRAWINGS } from './bento.js';
 import {
   ACCOUNT_UI, ATTENDANCE_UI, CARD_UI, DASHBOARD_UI, KIOSK_UI, POS_UI, RECEIPT_UI, RESULTS_UI, SCREEN_LABELS, STAGE_TOAST, WHATSAPP_UI,
@@ -66,6 +67,8 @@ const SCREENS: Record<MockScreen, { frame: Frame; path: string; ui: L; label: L;
   'center-site': { frame: 'browser', path: '', ui: CENTER_SITE_UI, label: P6_LABELS.centerSite },
   portal: { frame: 'phone', path: '', ui: PORTAL_UI, label: P6_LABELS.portal, aside: PORTAL_CODE_UI },
   subscription: { frame: 'browser', path: '/subscription', ui: SUBSCRIPTION_UI, label: P6_LABELS.subscription },
+  // 2026-10-29: «الحسابات» — interactive in a figure (accountingFigure); its first screen where a picture must stay still
+  accounting: { frame: 'browser', path: ACC_PANELS[0]!.path, ui: ACC_PANELS[0]!.ui, label: ACC_LABELS.still },
 };
 
 /** What a mock screen shows, for its figure's accessible name. */
@@ -79,6 +82,8 @@ export interface ScreenOpts {
   /** a visible caption under the drawing */
   caption?: SafeHtml | null;
   reveal?: boolean;
+  /** the caller's stable id (its section's, and the item's index): the interactive screen's radio group name and ids */
+  uid?: string;
 }
 
 /** A mock screen in its device, without the figure (a bento tile's picture, inside the hero stage). */
@@ -95,12 +100,36 @@ export function screenArt(screen: MockScreen, lang: Lang, device: ScreenOpts['de
 
 /** One mock screen in its frame, as a `<figure>` (the drawing `aria-hidden`, the figure named). */
 export function screenFigure(screen: MockScreen, lang: Lang, o: ScreenOpts = {}): SafeHtml {
+  if (screen === 'accounting') return accountingFigure(lang, o);
   const frame = o.device === 'none' ? 'bare' : SCREENS[screen].frame;
   const cls = ['mock-fig', `is-${frame}`, o.device !== 'none' && SCREENS[screen].aside ? 'has-aside' : null, `m-${screen}`, o.reveal === false ? null : 'reveal']
     .filter(Boolean).join(' ');
   const caption = o.caption ? html`<figcaption class="mock-caption">${o.caption}</figcaption>` : '';
   const label = o.caption ? null : (o.label || SCREENS[screen].label[lang]);
   return html`<figure${attrs({ class: cls, 'aria-label': label })}><div class="mock-art" aria-hidden="true">${screenArt(screen, lang, o.device)}</div>${caption}</figure>`;
+}
+
+/**
+ * «الحسابات» (2026-10-29): the INTERACTIVE mock screen — four screens of the app (mocks/accounting.ts) behind four tabs:
+ * a native radio group in a fieldset (its legend names it; arrow keys move between the tabs, no script; CSP-clean), each
+ * radio described by its screen's text summary (the drawings stay `aria-hidden`, as every mock's), the panels in one grid
+ * cell (_mock-acc.scss): the page never moves. The radios' name and ids come from the caller's `uid` (its section id), so
+ * two on one page never share a group and every render of a page is the same bytes.
+ */
+export function accountingFigure(lang: Lang, o: ScreenOpts = {}): SafeHtml {
+  const uid = `acc-${(o.uid ?? 'demo').replace(/[^a-zA-Z0-9-]/g, '')}`;
+  const bareFrame = o.device === 'none';
+  const inputs = ACC_PANELS.map((_, i) =>
+    html`<input class="acc-radio" type="radio" name="${uid}" id="${uid}-${i + 1}" aria-describedby="${uid}-d${i + 1}"${i === 0 ? html` checked` : ''}>`);
+  const tabs = ACC_PANELS.map((p, i) => html`<label for="${uid}-${i + 1}">${icon(p.icon)}<span>${p.label[lang]}</span></label>`);
+  const panels = ACC_PANELS.map((p, i) => {
+    const ui = drawing(p.ui[lang], `accounting.${p.key}:${lang}`);
+    return html`<div class="acc-panel"><div class="mock-art" aria-hidden="true">${bareFrame ? bare(ui) : browser(p.path, ui)}</div><p class="sr-only" id="${uid}-d${i + 1}">${p.summary[lang]}</p></div>`;
+  });
+  const cls = ['mock-fig', 'acc-demo', bareFrame ? 'is-bare' : 'is-browser', 'm-accounting', o.reveal === false ? null : 'reveal'].filter(Boolean).join(' ');
+  const caption = o.caption ? html`<figcaption class="mock-caption">${o.caption}</figcaption>` : '';
+  const label = o.caption ? null : (o.label || ACC_LABELS.figure[lang]);
+  return html`<figure${attrs({ class: cls, 'aria-label': label })}><fieldset class="acc-set"><legend>${ACC_LABELS.figure[lang]}</legend><span class="acc-hint" aria-hidden="true">${ACC_LABELS.hint[lang]}</span>${inputs}<div class="acc-tabs">${tabs}</div><div class="acc-panels">${panels}</div></fieldset>${caption}</figure>`;
 }
 
 /**

@@ -31,7 +31,10 @@ import { platformFingerprints } from './center-platform-renders.js';
  * og:image:alt, the web manifest link (on every live render, the 404 / 500 views included), the views' own SEO titles and
  * descriptions, the listings' CollectionPage JSON-LD, the help category's BreadcrumbList, hreflang only where both
  * languages answer, the hero's `.sr-only` h1. Merged (seo-tech × main df60b7e5): the two together move only page 0 and its
- * preview from SEO-A's own recording (with the icon branch off, the merged renders give SEO-A's 34 hashes). Re-record with
+ * preview from SEO-A's own recording (with the icon branch off, the merged renders give SEO-A's 34 hashes); then acc-content
+ * (2026-10-29): the INTERACTIVE mock screen `accounting` (MOCK_SCREENS' 14th) — the showcase's mock-screen blocks gain its
+ * two (with and without a device), on page 2: page 2 and its preview only, AR and EN (with `accounting` left out of the
+ * showcase, these renders give every previous hash, all 34). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
@@ -44,10 +47,10 @@ const BASE: Readonly<Record<string, string>> = {
   'preview-1-ar': '653f9d3eb4d98c64',
   'page-1-en': '3f113fef40f6c41c',
   'preview-1-en': '724d28e321b3cb79',
-  'page-2-ar': '7c32d3385908315e',
-  'preview-2-ar': '8adee2acc91c166a',
-  'page-2-en': '561599a2fbe898e4',
-  'preview-2-en': 'dfda4e95f3f8699e',
+  'page-2-ar': 'ecb455d4371701df',
+  'preview-2-ar': '140f7cc628a874cc',
+  'page-2-en': '08400fa310cfd684',
+  'preview-2-en': 'c766b19937518bf3',
   'view-blog-index-ar': 'c805171ea5075025',
   'view-blog-index-en': '0f11b66193856597',
   'view-blog-tag-ar': '33462e25c4c8b53a',

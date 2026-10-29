@@ -90,10 +90,10 @@ export const renderFeatureRows: BlockRenderer<'feature-rows'> = ({ s, ctx, band,
     return html`${open}<div class="wrap">${head}<div class="pairs"><div class="pairs-head" aria-hidden="true"><span>${before}</span><span></span><span>${after}</span></div>${rows}</div></div></section>`;
   }
 
-  const rows = items.map((it) => {
+  const rows = items.map((it, i) => {
     const frame = frameOf(it);
     const art = !it.mock && (it.media || it.clip) ? shotArt(ctx, it, { sizes: frame === 'phone' ? '(max-width: 960px) 60vw, 320px' : '(max-width: 960px) 100vw, 640px' }) : null;
-    const picture = it.mock ? screenFigure(it.mock, lang) : art?.html ? html`<figure class="row-img${frame ? ` shot shot-${frame}` : ''} reveal">${art}</figure>` : '';
+    const picture = it.mock ? screenFigure(it.mock, lang, { uid: `${s.id}-${i + 1}` }) : art?.html ? html`<figure class="row-img${frame ? ` shot shot-${frame}` : ''} reveal">${art}</figure>` : '';
     const link = inlineLink(ctx, it.link);
     const text = tl(it.text, lang);
     return html`<div class="row${picture ? '' : ' row-solo'}"><div class="row-copy">${itemHeading(!!title, html`${numText(tl(it.title, lang))}${badgePill(it.badge, lang)}`)}${text ? html`<p>${numText(text)}</p>` : ''}${checks(it.bullets, ctx)}${link.html ? html`<p>${link}</p>` : ''}</div>${picture}</div>`;
