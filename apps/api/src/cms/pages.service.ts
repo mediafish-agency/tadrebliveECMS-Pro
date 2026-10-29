@@ -32,6 +32,7 @@ import { freePaths, loadLinkContext, redirectMovedPath, syncNavLinks } from './l
 import { bothLangPaths, cmsPagePath, isRoutablePageSlug } from './paths.js';
 import { pageIssues } from './publish-check.js';
 import { storedPageDoc, validatePageDoc, type CreatePageInput, type PublishInput, type SavePageDraftInput } from './schemas.js';
+import { pageUrls, platformOrigin, queueIndexNow } from './indexnow.js';
 import { bumpSiteEpoch } from './site-purge.js';
 
 export type PageRow = typeof cmsPages.$inferSelect;
@@ -278,6 +279,10 @@ export class PagesService {
       delete from cms_page_versions where page_id = ${page.id} and id not in (
         select id from cms_page_versions where page_id = ${page.id} order by version_no desc limit ${CMS_LIMITS.versionsKept})`);
     const epoch = await bumpSiteEpoch(tx);
+    // SEO-A: IndexNow after the commit — the page's URLs (and its old ones, now 301s, when it moved); never a noindex page
+    const origin = platformOrigin();
+    const moved = isLive(page) && page.slug !== meta.slug ? pageUrls(origin, { slug: page.slug, kind: page.kind, langs: page.langs as Lang[] }) : [];
+    if (!doc.seo.noindex) queueIndexNow([...pageUrls(origin, { slug: meta.slug, kind: page.kind, langs: meta.langs }), ...moved]);
     return { versionId: version!.id, versionNo: version!.versionNo, publishedAt: version!.publishedAt.toISOString(), publishAt: null, epoch };
   }
 

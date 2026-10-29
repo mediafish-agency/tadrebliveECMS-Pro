@@ -3,8 +3,8 @@
  * navigation's page links in step with it. All of it runs inside the caller's runInPlatformTx().
  */
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
-import type { CmsNavLink, CmsPageKind, CmsPostKind, FooterGlobal, NavGlobal } from '@ecms/shared';
-import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, cmsRedirects } from '../db/platform.schema.js';
+import type { CmsNavLink, CmsPageKind, CmsPostKind, FooterGlobal, L, NavGlobal } from '@ecms/shared';
+import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, cmsRedirects, platformSettings } from '../db/platform.schema.js';
 import type { PlatformConn } from '../db/types.js';
 import { issue, validationError } from '../registry/write/validator.js';
 import { blogTagPaths, bothLangPaths, cmsPagePath, cmsPostPath, helpCategoryPath, localizedPath, stripLangPrefix } from './paths.js';
@@ -66,7 +66,11 @@ export async function loadLinkContext(conn: PlatformConn, extraPaths: readonly s
   }
   for (const c of categories) paths.add(helpCategoryPath(c.slug));
   for (const r of redirects) paths.add(stripLangPrefix(r.from));
-  return { paths, media: new Map<number, MediaInfo>(media.map((m) => [m.id, mediaInfoOf(m)])) };
+  // SEO-A: the product name the <title> appends (the publish check counts the rendered title)
+  const [brand] = await conn.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, 'brand'));
+  const name = (brand?.value as { productName?: Partial<L> } | undefined)?.productName;
+  const product = name && typeof name.ar === 'string' ? { ar: name.ar, en: typeof name.en === 'string' ? name.en : name.ar } : undefined;
+  return { paths, media: new Map<number, MediaInfo>(media.map((m) => [m.id, mediaInfoOf(m)])), ...(product ? { product } : {}) };
 }
 
 /**

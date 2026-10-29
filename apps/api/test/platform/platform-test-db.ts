@@ -10,7 +10,9 @@ import { closePlatformDb } from '../../src/db/platform-db.js';
 
 /** existing database used to CREATE / DROP the test database */
 const ADMIN_DB = process.env.PLATFORM_DB ?? 'ecms_platform';
-export const TEST_PLATFORM_DB = `ecms_platform_t_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+/** `TEST_DB_TAG` (optional, [a-z0-9]): a worktree's own mark in the name, `ecms_platform_t_<tag>_<id>` (parallel agents). */
+const TAG = /^[a-z0-9]{1,12}$/.test(process.env['TEST_DB_TAG'] ?? '') ? `${process.env['TEST_DB_TAG']}_` : '';
+export const TEST_PLATFORM_DB = `ecms_platform_t_${TAG}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 export const TEST_PUBLIC_IP = '203.0.113.7';
 process.env.PLATFORM_DB = TEST_PLATFORM_DB;
 process.env.PUBLIC_IP = TEST_PUBLIC_IP;
