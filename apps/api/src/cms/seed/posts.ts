@@ -1,9 +1,9 @@
 /**
  * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 46 help articles in 13
- * categories (docs/design/copy/help/README.md) and the 14 blog posts in 2 categories (blog-help-chrome.md), with their
+ * categories (docs/design/copy/help/README.md) and the 24 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
- * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
- * description is the excerpt.
+ * too long for « | ECMS Pro», which the renderer appends, one that names the brand, or — SEO-D — one that would compete
+ * with a feature page's search term), otherwise its title; the description is the excerpt.
  */
 import type { CmsPostKind, L, SiteSeo } from '@ecms/shared';
 import { BLOG_POSTS } from './content/blog.js';
@@ -93,7 +93,13 @@ export const seedPostSeo = (p: Pick<SeedPost, 'seo' | 'ogKey'>, media: SeedMedia
  * and the guardian portal), then the launch post and the two launch guides.
  */
 const BLOG_ORDER = [
-  // ACC-1: the accounting guides, newest (the center's accounts the featured post, then the cash drawer shift)
+  // SEO-D phase 2 (docs/design/copy/seo-keywords.md §7): the pillar guide, newest and the featured post (the accounting
+  // guide was), then its nine cluster guides
+  'private-tutoring-center-guide',
+  'attendance-register-and-absences', 'student-dues-and-arrears', 'following-up-with-parents', 'from-excel-to-a-center-system',
+  'organizing-tutoring-groups', 'books-and-handouts-distribution', 'center-website-on-google', 'online-learning-platform-for-teachers',
+  'running-the-center-team',
+  // ACC-1: the accounting guides (the center's accounts, then the cash drawer shift)
   'accounting-for-education-centers', 'cash-drawer-shift',
   // Phase 10: the «باقة التعلّم» announcement
   'learning-plan',
@@ -115,6 +121,17 @@ const blogRank = (slug: string): number => {
  */
 /** Phase 7 (P7-E): each blog post's share image — the feature page picture of its subject (none: the site's default). */
 const BLOG_OG: Readonly<Record<string, string>> = {
+  // SEO-D phase 2: the share image of each guide's subject page (the pillar: the dashboard's, the center's day at a glance)
+  'private-tutoring-center-guide': 'og.feat.dashboard',
+  'attendance-register-and-absences': 'og.feat.attendance',
+  'student-dues-and-arrears': 'og.feat.payments',
+  'following-up-with-parents': 'og.feat.reminders',
+  'from-excel-to-a-center-system': 'og.feat.import-export',
+  'organizing-tutoring-groups': 'og.feat.groups-schedules',
+  'books-and-handouts-distribution': 'og.feat.books',
+  'center-website-on-google': 'og.feat.center-website',
+  'online-learning-platform-for-teachers': 'og.feat.learning',
+  'running-the-center-team': 'og.feat.roles',
   // ACC-1: the accounting guides — the share image of /features/accounting
   'accounting-for-education-centers': 'og.feat.accounting',
   'cash-drawer-shift': 'og.feat.accounting',

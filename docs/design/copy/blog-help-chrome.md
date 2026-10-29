@@ -35,7 +35,9 @@ post's `tags` hold its Arabic and its English tags; each language's pages show t
 | `news` | أخبار ECMS Pro | ECMS Pro news | `ecms-pro-launch` |
 | `guides` | أدلة عملية | Practical guides | `whatsapp-business-for-centers` (featured), `a-website-for-your-center`, `the-guardian-portal`, `front-desk-without-queues`, `a-message-after-every-session` |
 
-The blog lists the Phase 6 posts first (newest; `posts.ts` BLOG_ORDER), the WhatsApp Business post featured.
+The blog lists its posts newest first (`posts.ts` BLOG_ORDER), the first one featured: since SEO-D phase 2 the pillar
+guide `private-tutoring-center-guide` (posts 15–24 are the guides of the keyword map, `seo-keywords.md` §7), before it the
+accounting guide, at first the WhatsApp Business post.
 
 ## Tag page (`/blog/tag/:tag`)
 

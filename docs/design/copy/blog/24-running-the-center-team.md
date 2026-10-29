@@ -1,22 +1,14 @@
 ---
 slug: running-the-center-team
-category: guides
-tags: [فريق المركز, team, الصلاحيات, permissions]
+tags: [الفريق, team, الصلاحيات, permissions]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: "إدارة فريق عمل المركز التعليمي: من يفعل ماذا، ومن يرى المال"
 title_en: "Running your center’s team: who does what, and who sees the money"
 seo_title_ar: إدارة فريق عمل المركز التعليمي
 seo_title_en: Managing an education center’s staff
-excerpt_ar: مهام المالك والمدير والسكرتير والمحاسب والمدرس والمساعد، وحساب لكل موظف، وصلاحيات على قدر العمل، وملخص يومي للخزنة، وما تفعله حين يترك موظف العمل.
-excerpt_en: "Owner, administrator, secretary, accountant, teacher and assistant: an account for each, permissions that fit the job, a daily cash summary and staff changes."
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: إدارة فريق عمل المركز التعليمي
-target_keyword_en: managing tuition center staff
-secondary_keywords_ar: [مهام سكرتير السَّنتر, توزيع المهام على موظفي المركز, تسليم الخزينة آخر اليوم]
-keyword_map_row: K32
-cover: "existing feat.roles.teacher-view.desk.{ar,en} (what a teacher sees: their own groups and sessions, no money); or new blog.running-the-center-team.cover: the roles page with the ready roles above and per-screen permissions below"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/student-dues-and-arrears]
+excerpt_ar: مهام المالك والمدير والسكرتير والمحاسب والمدرس والمساعد، وحساب لكل موظف، وصلاحيات على قدر العمل، ووردية صندوق لكل موظف، وما تفعله حين يترك موظف العمل.
+excerpt_en: "Owner, administrator, secretary, accountant, teacher and assistant: an account for each, permissions that fit the job, a cash shift each and staff changes."
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/student-dues-an
 في المركز الصغير يفعل صاحبه كل شيء: يستقبل الطلاب، ويحصّل، ويرد على أولياء الأمور، وأحيانًا يدرّس. ومع النمو ينضم سكرتير ومحاسب ومدرسون ومساعدون، وتظهر أسئلة لم تكن موجودة: من سجّل هذه الدفعة؟ لماذا يعرف المدرس ما دفعه طلاب زميله؟ ومن أرسل هذه الرسالة لولي الأمر؟
 
 تنظيم فريق المركز لا يحتاج إلى لوائح طويلة. يحتاج إلى ثلاثة أشياء: حساب لكل موظف، وصلاحيات على قدر عمله، وأثر مسجّل لكل عملية. هذا الدليل يشرح كيف.
+
+![الصلاحيات الخاصة لدور «المحاسب»: التحصيل والاسترداد، والتقارير المالية، والقيود وشجرة الحسابات، ووردية الصندوق، والتحويل بين الخزائن، واعتماد المصروفات](media:blog.running-the-center-team.cover.desk.ar "browser: صلاحيات المحاسب")
 
 ### من يفعل ماذا في المركز؟
 
@@ -133,6 +127,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/student-dues-an
 At a small center the owner does everything: welcomes students, collects fees, answers parents, and sometimes teaches. As it grows, a secretary, an accountant, teachers and assistants join, and new questions appear: who recorded this payment? Why does a teacher know what a colleague’s students paid? Who sent this message to a parent?
 
 Organizing a center’s team does not take long rulebooks. It takes three things: an account for each person, permissions that fit their job, and a recorded trace of every action. This guide shows how.
+
+![The accountant’s special permissions: collecting and refunds, financial reports, journals and the chart of accounts, cash shifts, treasury transfers and approving expenses](media:blog.running-the-center-team.cover.desk.en "browser: the accountant’s permissions")
 
 ### Who does what at the center?
 

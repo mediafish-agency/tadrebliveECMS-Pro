@@ -1,6 +1,5 @@
 ---
 slug: attendance-register-and-absences
-category: guides
 tags: [الحضور, attendance, الغياب, absences]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,13 +9,6 @@ seo_title_ar: "كشف حضور وغياب الطلاب: دليل عملي"
 seo_title_en: "Student attendance register: a practical guide"
 excerpt_ar: ماذا يسجّل كشف الحضور، وكيف تسجّله في دقيقة بالبطاقة أو عند الباب، وكيف يصبح سجلًا تتابع منه الغياب المتكرر وتُبلغ به ولي الأمر في يومه.
 excerpt_en: What an attendance register should record, how to take it in a minute with cards or at the door, and how it becomes a log for following up repeated absences.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: كشف حضور وغياب الطلاب
-target_keyword_en: student attendance register
-secondary_keywords_ar: [سجل حضور وغياب الطلاب, شيت حضور وغياب, متابعة غياب الطلاب, تقليل غياب الطلاب]
-keyword_map_row: K24
-cover: "existing feat.attendance.log.desk.{ar,en} (the attendance log with filters and grouping); or new blog.attendance-register-and-absences.cover: a completed session register beside the attendance log filtered by absences"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-with-parents]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 الغياب أول علامة على أن الطالب قد يترك المركز. طالب يغيب حصة، ثم حصتين، ولا يعرف ولي الأمر إلا حين يسأل عن الدرجات في آخر الشهر. لذلك ليس كشف الحضور إجراءً شكليًا: هو أهم ما يسجّله المركز كل يوم، ومنه تبدأ متابعة الطالب ورسالة ولي الأمر.
 
 في هذا الدليل: ماذا يجب أن يسجّل الكشف، وكيف تسجّله في دقيقة، وكيف تحوّله إلى سجل تتابع منه الغياب المتكرر قبل أن يتحول إلى انسحاب. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![«سجل الحضور»: غياب هذا الشهر مجمّعًا حسب الطالب، فيظهر من تكرر غيابه](media:blog.attendance-register-and-absences.cover.desk.ar "browser: من تكرر غيابه هذا الشهر")
 
 ### لماذا لا يكفي الكشف الورقي؟
 
@@ -116,6 +110,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 Absence is the first sign that a student may leave the center. A student misses one session, then two, and the parent only finds out when asking about marks at the end of the month. That is why the attendance register is not a formality: it is the most important thing a center records every day, and following up a student, and the parent’s message, start from it.
 
 In this guide: what the register should record, how to take it in a minute, and how to turn it into a log for following up repeated absences before they turn into a withdrawal. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![The attendance log: this month’s absences grouped by student, showing who keeps missing sessions](media:blog.attendance-register-and-absences.cover.desk.en "browser: who keeps missing sessions this month")
 
 ### Why a paper register is not enough
 

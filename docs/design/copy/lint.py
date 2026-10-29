@@ -48,6 +48,11 @@ ALLOW = {
     ('*', '«الاشتراك التلقائي في المنصة»'): 'the LMS settings switch (apps/web/public/i18n/lms: enabled), quoted as the app shows it — a learning-platform enrollment, not the center’s subscription',
     ('*', '«الاشتراكات»'): 'the menu item «الطلاب» ← «الاشتراكات» and its import list (apps/web/public/i18n: nav.enrollments) — group enrollments, quoted as the app shows them',
     ('*', 'غير المسددة للاشتراكات المستمرة من التاريخ الجديد'): 'the note of «تعديل جماعي» on enrollments (apps/web/public/i18n/engine: list.massEditDuesNote), quoted as the app shows it — group enrollments',
+    # SEO-D (owner decision O1 (b), 2026-10-29; seo-keywords.md §10): a FEW quoted mentions of the colloquial searched phrase,
+    # only in the home FAQ and the pillar post — the words people type into a search engine, quoted as their words, never
+    # as the site's own term (the site says «المركز»); nowhere else
+    ('home.md', 'كثيرون يسمّونه «برنامج السنتر»'): 'the home FAQ «هل يصلح ECMS Pro لإدارة مركز الدروس الخصوصية؟»: the searched phrase (K01), quoted (O1)',
+    ('15-private-tutoring-center-guide.md', 'يسمّيه كثيرون «برنامج السنتر»'): 'the pillar post’s intro: the searched phrase (K01, K23), quoted (O1)',
 }
 
 def lint(root):

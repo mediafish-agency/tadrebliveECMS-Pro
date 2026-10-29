@@ -567,6 +567,11 @@ const teaser = section('homepricing', 'pricing', 'teaser', {
 const faq = section('homefaq', 'faq', 'two-columns', {
   title: l('الأسئلة الشائعة', 'Frequently asked questions'),
   items: [
+    // SEO-D (owner decision O1 (b), 2026-10-29): the one quoted colloquial searched phrase of the site's pages, «برنامج
+    // السنتر» (K01's searched form), in an answer — an ALLOW entry with its reason in docs/design/copy/lint.py and
+    // scripts/test/arabic-lint.spec.ts; the only other one is the pillar post's (content/blog.ts)
+    qa('هل يصلح ECMS Pro لإدارة مركز الدروس الخصوصية؟', 'نعم، فقد صُمّم له، وكثيرون يسمّونه «برنامج السنتر»: نظام واحد للمجموعات ومواعيدها، والحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور، سواء كان في مركزك مدرس واحد أو مدرسون كثيرون.',
+      'Does ECMS Pro suit a private tutoring center?', 'Yes, it is built for one, and many people call it a “center program”: one system for groups and their schedules, card attendance, fees and receipts and WhatsApp messages to parents, whether your center has one teacher or many.'),
     qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الباقة، والدفع الشهري أو السنوي.',
       'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose your plan, and to pay monthly or yearly.'),
     qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا.',

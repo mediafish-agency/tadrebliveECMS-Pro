@@ -1,7 +1,6 @@
 ---
 slug: private-tutoring-center-guide
-category: guides
-tags: [إدارة المركز, running a center, دليل, guide]
+tags: [الإدارة, management, دليل, guide]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: "دليل إدارة مركز الدروس الخصوصية: من أول مجموعة إلى آخر الشهر"
@@ -10,21 +9,15 @@ seo_title_ar: دليل إدارة مركز الدروس الخصوصية
 seo_title_en: How to run a private tutoring center
 excerpt_ar: المجموعات ومواعيدها، والحضور، وخطط الدفع والمتأخرات، والتواصل مع أولياء الأمور، وتوزيع العمل على فريقك، مع قائمة مراجعة لليوم والأسبوع والشهر في المركز.
 excerpt_en: Groups and schedules, attendance, payment plans and arrears, keeping parents informed and sharing the work with your team, plus a day, week and month checklist.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-draft_role: pillar
-target_keyword_ar: إدارة مركز الدروس الخصوصية
-target_keyword_en: how to run a tutoring center
-secondary_keywords_ar: [كيف تدير مركز دروس خصوصية, إدارة سَنتر دروس خصوصية, تنظيم مركز تعليمي]
-keyword_map_row: K23
-cover: "existing feat.dashboard.home.desk.{ar,en} (the home page: today’s figures, sessions and the students most behind on fees); or new blog.private-tutoring-center-guide.cover: the reception screen, a printed receipt and a parent’s phone on one desk at «مركز النور التعليمي»"
-links_after_publish: [/blog/attendance-register-and-absences, /blog/student-dues-and-arrears, /blog/following-up-with-parents, /blog/from-excel-to-a-center-system, /blog/organizing-tutoring-groups, /blog/books-and-handouts-distribution, /blog/center-website-on-google, /blog/online-learning-platform-for-teachers, /blog/running-the-center-team]
 ---
 
 ## العربية
 
 يبدأ مركز الدروس الخصوصية عادةً بمدرس واحد ومجموعتين، ثم يكبر: مدرسون جدد، وقاعات أكثر، وطلاب يدفعون بالشهر أو بالحصة، وأولياء أمور يسألون كل يوم. ومع هذا النمو تتحول الأعمال الصغيرة إلى عبء حقيقي: كشف ورقي يضيع، ودفتر حسابات لا يتفق مع ما في الخزينة، ورسائل تخرج من الهواتف الشخصية للموظفين.
 
-يجمع هذا الدليل ما تحتاجه لإدارة مركزك من أول مجموعة إلى آخر الشهر: كيف تنظم المجموعات، وتسجّل الحضور، وتتابع المال، وتتواصل مع أولياء الأمور، وتوزع العمل على فريقك. ومع كل خطوة نشير إلى ما يقدمه ECMS Pro لها، وإلى أدلة أكثر تفصيلًا.
+يجمع هذا الدليل ما تحتاجه لإدارة مركزك من أول مجموعة إلى آخر الشهر: كيف تنظم المجموعات، وتسجّل الحضور، وتتابع المال، وتتواصل مع أولياء الأمور، وتوزع العمل على فريقك. ومع كل خطوة نشير إلى ما يقدمه ECMS Pro لها، وهو نظام لإدارة المراكز التعليمية يسمّيه كثيرون «برنامج السنتر» أو «سيستم السناتر»، وإلى أدلة أكثر تفصيلًا.
+
+![الصفحة الرئيسية لمالك المركز: حصص اليوم وحالة كل حصة، وأكثر الطلاب تأخرًا في السداد وبجوار كل منهم «تحصيل»](media:blog.private-tutoring-center-guide.cover.desk.ar "browser: صباح مالك المركز: حصص اليوم والمتأخرون في السداد")
 
 ### لماذا تصعب إدارة المركز كلما كبر؟
 
@@ -148,7 +141,9 @@ links_after_publish: [/blog/attendance-register-and-absences, /blog/student-dues
 
 A private tutoring center usually starts with one teacher and two groups, then grows: new teachers, more rooms, students paying by the month or by the session, and parents asking questions every day. As it grows, the small jobs become a real burden: a paper register gets lost, the notebook of payments no longer matches the cash drawer, and messages go out from staff members’ personal phones.
 
-This guide gathers what you need to run your center from the first group to the end of the month: how to organize groups, take attendance, keep track of money, keep parents informed and share the work with your team. At each step we point to what ECMS Pro offers for it, and to more detailed guides.
+This guide gathers what you need to run your center from the first group to the end of the month: how to organize groups, take attendance, keep track of money, keep parents informed and share the work with your team. At each step we point to what ECMS Pro offers for it — an education center management system, what many call a “center program” — and to more detailed guides.
+
+![The owner’s home page: today’s sessions and their state, and the students furthest behind on fees, each with Collect](media:blog.private-tutoring-center-guide.cover.desk.en "browser: the owner’s morning: today’s sessions and who is behind on fees")
 
 ### Why does a center get harder to run as it grows?
 

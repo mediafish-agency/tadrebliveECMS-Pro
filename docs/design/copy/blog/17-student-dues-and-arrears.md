@@ -1,6 +1,5 @@
 ---
 slug: student-dues-and-arrears
-category: guides
 tags: [المدفوعات, payments, المتأخرات, arrears]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,13 +9,6 @@ seo_title_ar: متابعة مستحقات الطلاب ومتأخراتهم
 seo_title_en: Tracking student fees and arrears
 excerpt_ar: خطة دفع واضحة من أول يوم، ومستحقات تُحسب وحدها، وقائمة بالمتأخرين كل صباح، ورسالة مستحقات مهذبة، وإيصال لكل دفعة، وملخص يومي لما دخل الخزينة.
 excerpt_en: A clear payment plan from day one, dues that work themselves out, a list of who is behind every morning, a polite fees message, a receipt for every payment.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: متابعة مستحقات الطلاب
-target_keyword_en: tracking student fees and arrears
-secondary_keywords_ar: [تحصيل متأخرات الطلاب, دفتر حسابات المدرس الخصوصي, تذكير ولي الأمر بالمصاريف]
-keyword_map_row: K25
-cover: "existing feat.payments.overdue.desk.{ar,en} (the students behind on their fees, with what each one owes); or new blog.student-dues-and-arrears.cover: the dues list filtered to overdue next to a printed fees reminder on a phone"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a-center-system]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 المتأخرات في المراكز التعليمية لا تأتي فجأة: شهر لم يُدفع لأن الطالب نسي، وقسط دُفع نصفه، وخصم اتُّفق عليه شفهيًا ولم يُكتب. وبعد شهرين يجد صاحب المركز مبلغًا كبيرًا لا يعرف بدقة من يدين به، ويجد الموظف نفسه محرجًا وهو يطلب المال من ولي الأمر دون ورقة تثبت المستحق.
 
 الإحراج في التحصيل سببه غالبًا غياب الوضوح. وحين يكون المستحق محسوبًا ومكتوبًا، ومعروفًا للطرفين، يصبح طلبه أمرًا عاديًا. هذا الدليل يشرح كيف تصل إلى ذلك، وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![طالب متأخر في السداد: المستحق والمتأخرات والرصيد وخطتا الدفع في «خطة الدفع والمدفوعات»](media:blog.student-dues-and-arrears.cover.desk.ar "browser: ما على الطالب ومتأخراته")
 
 ### لماذا تتراكم المتأخرات؟
 
@@ -135,6 +129,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 Arrears at an education center do not appear overnight: a month unpaid because the student forgot, an installment half paid, a discount agreed out loud and never written down. Two months later, the owner finds a large sum and cannot say exactly who owes it, and the staff member feels awkward asking a parent for money with no paper showing what is due.
 
 Awkwardness about collecting usually comes from a lack of clarity. When what is due is worked out, written down and known to both sides, asking for it becomes routine. This guide shows how to get there, and is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![A student behind on fees: what is due, the overdue amount, the credit and the two payment plans, on Plan & payments](media:blog.student-dues-and-arrears.cover.desk.en "browser: what a student owes and what is overdue")
 
 ### Why do arrears build up?
 

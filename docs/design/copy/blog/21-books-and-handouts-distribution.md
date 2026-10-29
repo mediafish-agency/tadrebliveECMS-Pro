@@ -1,7 +1,6 @@
 ---
 slug: books-and-handouts-distribution
-category: guides
-tags: [الكتب والمذكرات, books and handouts, الاستقبال, front desk]
+tags: [الكتب, books, الاستقبال, reception]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: "توزيع الكتب والمذكرات في المركز التعليمي: المخزون والبيع والنسخ المجانية"
@@ -10,13 +9,6 @@ seo_title_ar: توزيع الكتب والمذكرات على الطلاب
 seo_title_en: Distributing books and handouts to students
 excerpt_ar: من يستحق نسخة مجانية، ومن دفع ثمن المذكرة، وكم نسخة بقيت في المخزن: كيف تنظم الكتب والمذكرات في مركزك من الاستلام إلى البيع عند الاستقبال والجرد.
 excerpt_en: Who gets a free copy, who paid for the handout, and how many are left: organizing books and handouts from delivery to front-desk sales and stock counts.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: توزيع الكتب والمذكرات على الطلاب
-target_keyword_en: distributing books and handouts to students
-secondary_keywords_ar: [برنامج كتب ومذكرات, مخزن المذكرات, بيع المذكرات في المركز]
-keyword_map_row: K29
-cover: "new blog.books-and-handouts-distribution.cover: the reception screen’s «الكتب» tab after a card scan, with «نسخ مجانية مستحقة» and a scanned handout, beside a printed «إيصال تسليم» (the manifest has no books shot yet; help 35 has no pictures)"
-links_after_publish: [/blog/private-tutoring-center-guide, /features/books (when the books release adds it)]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /features/books (when
 المذكرات جزء من الدرس في أغلب مراكز الدروس الخصوصية: مذكرة لكل وحدة، وكتاب مراجعة قبل الاختبارات، وأحيانًا نسخة مجانية لكل طالب في المجموعة. ومع كثرة المجموعات تبدأ الأسئلة: من استلم مذكرته؟ من دفع ثمنها؟ هل يحق لهذا الطالب نسخة مجانية؟ وكم نسخة بقيت قبل أن نطلب طبعة جديدة؟
 
 في هذا الدليل نشرح كيف تنظم الكتب والمذكرات في مركزك، من استلام البضاعة إلى البيع والتسليم عند الاستقبال، ثم الجرد والتقارير، كما يعمل في قسم [«الكتب والمذكرات»](/features/books) في ECMS Pro. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![تقرير «النسخ المجانية»: النسخ المسلَّمة من كل صنف لطلاب كل مجموعة، بجوار عدد المشتركين حاليًا](media:blog.books-and-handouts-distribution.cover.desk.ar "browser: النسخ المجانية لكل مجموعة")
 
 ### المشكلات المعتادة
 
@@ -119,6 +113,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /features/books (when
 Handouts are part of the lesson at most tutoring centers: a handout for every unit, a review book before exams, and sometimes a free copy for every student in a group. With many groups, the questions start: who has collected their handout? Who paid for it? Is this student entitled to a free copy? How many copies are left before we print again?
 
 This guide shows how to organize books and handouts at your center, from receiving stock to selling and handing out at the front desk, then counting and reports, as it works in the [“Books and handouts”](/features/books) section of ECMS Pro. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![The Free copies report: the copies of each item handed to each group’s students, beside its current members](media:blog.books-and-handouts-distribution.cover.desk.en "browser: the free copies of each group")
 
 ### The usual problems
 

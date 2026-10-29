@@ -1,6 +1,5 @@
 ---
 slug: center-website-on-google
-category: guides
 tags: [موقع المركز, website, جوجل, google]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,14 +9,6 @@ seo_title_ar: ظهور موقع المركز التعليمي في جوجل
 seo_title_en: Getting your center’s website found on Google
 excerpt_ar: ملف النشاط التجاري على جوجل، وصفحات يفهمها محرك البحث، وعنوان واحد ثابت للموقع، ومحتوى يجيب عن أسئلة أولياء الأمور: خطوات عملية ليجدك من يبحث عن مركز قريب.
 excerpt_en: "A Google Business Profile, pages search engines understand, one steady address and content that answers parents’ questions: practical steps to be found nearby."
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: ظهور موقع المركز التعليمي في جوجل
-target_keyword_en: tuition center website on Google
-secondary_keywords_ar: [تسويق مركز تعليمي على جوجل, إضافة السَّنتر على خرائط جوجل, تحسين ظهور موقع المركز في محركات البحث]
-keyword_map_row: K30
-cover: "existing feat.center-website.public.phone.{ar,en} (Al-Nour’s site as visitors see it, «أكاديمي» design); or new blog.center-website-on-google.cover: a phone search for a subject and an area, with the center’s site and its groups page in the results (illustrative, no real search engine branding beyond the word)"
-links_after_publish: [/blog/private-tutoring-center-guide]
-claims_to_recheck_after_seo_b: "structured data (geo and course times are being fixed in SEO-B); verification fields for centers are not in the UI yet, so the article only describes verifying an own domain at its DNS provider"
 ---
 
 ## العربية
@@ -25,6 +16,8 @@ claims_to_recheck_after_seo_b: "structured data (geo and course times are being 
 حين يبحث ولي الأمر عن مركز لابنه، يكتب غالبًا المادة والصف والمنطقة: «مركز فيزياء للثانوية العامة في مدينة نصر»، أو اسم مدرس يعرفه. والمركز الذي يظهر في الصفحة الأولى يحصل على المكالمة، حتى لو كان غيره أقرب أو أفضل.
 
 لا يحتاج الظهور في جوجل إلى حيل. يحتاج إلى معلومات صحيحة ومتسقة، وموقع يفهمه محرك البحث، ومحتوى يجيب عن أسئلة أولياء الأمور. هذه خطوات عملية تبدأ بها اليوم.
+
+![بطاقة «جاهزية محركات البحث» في إدارة موقع المركز: ما اكتمل وما ينقص، و«إصلاح» بجوار كل بند ناقص](media:blog.center-website-on-google.cover.desk.ar "browser: ما ينقص موقعك ليظهر في نتائج البحث")
 
 ### كيف يبحث أولياء الأمور عن مركز؟
 
@@ -127,6 +120,8 @@ Google Search Console أداة مجانية من Google: تُثبت بها مل�
 When parents look for a center for their child, they usually type the subject, the grade and the area, such as “physics for secondary 3 in Nasr City”, or the name of a teacher they know. The center on the first page gets the call, even when another one is closer or better.
 
 Showing up on Google takes no tricks. It takes correct, consistent information, a website search engines understand, and content that answers parents’ questions. Here are practical steps you can start today.
+
+![The search engine readiness card of the center’s website: what is done, what is missing, and Fix beside each missing item](media:blog.center-website-on-google.cover.desk.en "browser: what your site still needs for search engines")
 
 ### How do parents search for a center?
 

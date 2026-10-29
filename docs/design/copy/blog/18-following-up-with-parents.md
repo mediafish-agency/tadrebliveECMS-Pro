@@ -1,7 +1,6 @@
 ---
 slug: following-up-with-parents
-category: guides
-tags: [أولياء الأمور, parents, واتساب, whatsapp]
+tags: [أولياء الأمور, parents, واتساب, whatsapp, البوابة, portal]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: "متابعة أولياء الأمور: خطة تواصل عملية للمركز التعليمي"
@@ -10,13 +9,6 @@ seo_title_ar: "متابعة أولياء الأمور: خطة تواصل للم�
 seo_title_en: A parent communication plan for your center
 excerpt_ar: رسائل الغياب والدرجات، ورابط النتائج، وبوابة أولياء الأمور، ومحادثات واتساب: متى تستخدم كل أداة، وخطة أسبوعية تجعل ولي الأمر شريكًا في متابعة ابنه.
 excerpt_en: "Absence and marks messages, the results link, the guardian portal and WhatsApp chats: when to use each, and a weekly plan that makes parents partners."
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: متابعة أولياء الأمور
-target_keyword_en: parent communication for tutoring centers
-secondary_keywords_ar: [التواصل مع أولياء الأمور, إشراك أولياء الأمور في متابعة الطالب, تقرير ولي الأمر]
-keyword_map_row: K26
-cover: "existing feat.portal.student-phone.phone.{ar,en} (a student in the portal: attendance rate, next session, marks); or new blog.following-up-with-parents.cover: a parent’s phone showing an absence message, the results link and the portal side by side"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-register-and-absences]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 يسأل ولي الأمر عادةً أربعة أسئلة: هل حضر ابني اليوم؟ كيف كان مستواه؟ ما المطلوب منه؟ ومتى الحصة القادمة؟ والمركز الذي يجيب عنها قبل أن تُطرح يكسب ثقة ولي الأمر، ويحتفظ بالطالب، ويأتيه طلاب جدد بالتوصية.
 
 لكن متابعة أولياء الأمور لا تعني أن يرسل الموظف عشرات الرسائل من هاتفه كل مساء. تعني خطة واضحة: معلومة صحيحة، في الوقت المناسب، بالأداة المناسبة. هذا الدليل يشرح الأدوات المتاحة ومتى تستخدم كلًا منها، وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![محادثة ولي أمر على رقم المركز: شهادة طبية عن غياب ابنه، ورد المركز بتسجيل الغياب بعذر](media:blog.following-up-with-parents.cover.desk.ar "browser: ولي الأمر يرسل العذر، والمركز يسجّله")
 
 ### القاعدة الأولى: أخبر ولي الأمر في يومه
 
@@ -116,6 +110,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 Parents usually ask four questions: Did my child attend today? How did they do? What is expected of them? When is the next session? The center that answers them before they are asked earns the parent’s trust, keeps the student, and gets new students by word of mouth.
 
 Keeping parents informed does not mean a staff member sending dozens of messages from their phone every evening. It means a clear plan: the right information, at the right time, through the right tool. This guide explains the tools available and when to use each, and is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![A parent’s chat on the center’s number: a medical certificate for an absence, and the center’s reply that it is recorded as excused](media:blog.following-up-with-parents.cover.desk.en "browser: the parent sends the reason, the center records it")
 
 ### Rule one: tell the parent the same day
 

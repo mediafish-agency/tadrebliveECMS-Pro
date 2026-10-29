@@ -1,6 +1,5 @@
 ---
 slug: from-excel-to-a-center-system
-category: guides
 tags: [إكسل, excel, الاستيراد, import]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,13 +9,6 @@ seo_title_ar: "إدارة المركز التعليمي بالإكسل: متى �
 seo_title_en: Running a tutoring center on Excel
 excerpt_ar: علامات تقول إن ملفات إكسل لم تعد تكفي مركزك، وخطة انتقال في أسبوع تبدأ بتنظيف الملفات وتنتهي بأول كشف حضور، دون أن تعيد كتابة طالب واحد.
 excerpt_en: Signs that Excel no longer fits your center, and a one-week plan from cleaning your files to the first attendance register, without retyping a single student.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: إدارة المركز التعليمي بالإكسل
-target_keyword_en: running a tutoring center on Excel
-secondary_keywords_ar: [شيت إكسل لإدارة سَنتر, شيت حسابات سَنتر, برنامج إكسل لإدارة السناتر]
-keyword_map_row: K27
-cover: "existing feat.import-export.students.desk.{ar,en} (the students list after an import, with search and filters); or new blog.from-excel-to-a-center-system.cover: the import wizard’s review step, valid rows beside rows with errors"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tutoring-groups]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 يبدأ أغلب المراكز التعليمية بملف إكسل: ورقة للطلاب، وورقة للمدفوعات، وربما ورقة للحضور. وهذا اختيار معقول في البداية؛ فإكسل مرن ومتاح، ويعرفه الجميع. لكن المركز يكبر، والملف يكبر معه، ويأتي يوم يصبح فيه الملف نفسه مصدرًا للأخطاء.
 
 في هذا الدليل: ما الذي يجيده إكسل، ومتى يصبح عبئًا، وخطة عملية لنقل بياناتك إلى نظام لإدارة المركز في أسبوع، دون أن تعيد كتابة طالب واحد. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![استيراد الطلاب من ملف إكسل: رفع الملف أو تنزيل النموذج الجاهز بالعربية](media:blog.from-excel-to-a-center-system.cover.desk.ar "browser: من ملف إكسل إلى قائمة الطلاب")
 
 ### ما الذي يجيده إكسل؟
 
@@ -132,6 +126,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 Most education centers start with an Excel file: a sheet for students, a sheet for payments, perhaps one for attendance. That is a sensible start; Excel is flexible, available and familiar to everyone. But the center grows, the file grows with it, and one day the file itself becomes a source of mistakes.
 
 In this guide: what Excel is good at, when it becomes a burden, and a practical plan to move your data into a center management system in a week, without retyping a single student. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![Importing students from an Excel file: upload it or download the ready Arabic template](media:blog.from-excel-to-a-center-system.cover.desk.en "browser: from an Excel file to your students list")
 
 ### What Excel is good at
 

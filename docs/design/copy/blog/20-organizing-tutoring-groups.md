@@ -1,6 +1,5 @@
 ---
 slug: organizing-tutoring-groups
-category: guides
 tags: [المجموعات, groups, المواعيد, schedules]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,13 +9,6 @@ seo_title_ar: تنظيم مجموعات الدروس الخصوصية ومواع
 seo_title_en: Organizing tutoring groups and schedules
 excerpt_ar: كيف تبني المجموعة وتحدد سعتها، وتضع مواعيدها الأسبوعية دون تعارض في القاعات، وتتعامل مع الحصة الملغاة والتعويضية والمجموعة المكتملة وقائمة الانتظار.
 excerpt_en: How to set up a group and its capacity, plan weekly schedules without room clashes, and handle cancelled and make-up sessions, full groups and waitlists.
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: تنظيم مجموعات الدروس الخصوصية
-target_keyword_en: organizing tutoring groups
-secondary_keywords_ar: [توزيع الطلاب على المجموعات, سعة المجموعة وقائمة الانتظار, الحصة التعويضية]
-keyword_map_row: K28
-cover: "existing feat.groups-schedules.sessions.desk.{ar,en} (this month’s sessions with lesson numbers, present and absent); or new blog.organizing-tutoring-groups.cover: a week of sessions across three rooms, colored by subject"
-links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-register-and-absences, /blog/from-excel-to-a-center-system]
 ---
 
 ## العربية
@@ -24,6 +16,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 المجموعة هي وحدة العمل في مركز الدروس الخصوصية: لها مدرس ومادة وصف، ومواعيد أسبوعية، وقاعة، وطلاب يدفعون بخطة واحدة غالبًا. وكلما زادت المجموعات زادت الأسئلة: أي قاعة متاحة يوم الثلاثاء في الخامسة؟ كم مكانًا بقي في مجموعة الكيمياء؟ وماذا نفعل بالطالب الذي فاتته حصة؟
 
 يشرح هذا الدليل كيف تنظم المجموعات ومواعيدها من البداية، حتى لا تتحول جداول المركز إلى سلسلة من المكالمات والتعديلات اليدوية. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
+
+![حصص هذا الأسبوع مجمّعة حسب القاعة: المجموعة والتاريخ والوقت ورقم الحصة في كل قاعة](media:blog.organizing-tutoring-groups.cover.desk.ar "browser: كل قاعة وحصصها هذا الأسبوع")
 
 ### المجموعة: ما الذي تحدده عند إنشائها؟
 
@@ -122,9 +116,11 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 ## English
 
-The group is the unit of work at a tutoring center: a teacher, a subject and a grade, a weekly schedule, a room, and students who usually pay on one plan. The more groups you run, the more questions come up: which room is free on Tuesday at five? How many places are left in the chemistry group? What do we do with the student who missed a session?
+The group is the unit of work at a tutoring center: a teacher, a subject and a grade, a weekly schedule, a room, and students who usually share a payment plan. The more groups you run, the more questions come up: which room is free on Tuesday at five? How many places are left in the chemistry group? What do we do with the student who missed a session?
 
 This guide shows how to organize groups and their schedules from the start, so your center’s timetable does not turn into a chain of phone calls and manual fixes. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+![This week’s sessions grouped by room: the group, date, time and lesson number in each room](media:blog.organizing-tutoring-groups.cover.desk.en "browser: each room and its sessions this week")
 
 ### The group: what to set when you create it
 

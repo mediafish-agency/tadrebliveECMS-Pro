@@ -1,6 +1,5 @@
 ---
 slug: online-learning-platform-for-teachers
-category: guides
 tags: [التعلم, learning, الفيديو المحمي, protected video]
 author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
@@ -10,14 +9,6 @@ seo_title_ar: "عمل منصة تعليمية للمدرس: ماذا تحتاج�
 seo_title_en: Building an online learning platform for teachers
 excerpt_ar: المقررات والدروس، والاختبارات الإلكترونية، ومن يدرس ماذا، وحماية الفيديو بحدودها الحقيقية: ما تحتاجه أي منصة تعليمية للمدرس، وما تسأل عنه قبل أن تبدأ.
 excerpt_en: "Courses and lessons, online quizzes, who studies what and video protection with its real limits: what a teacher’s platform needs, and what to ask first."
-# Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
-target_keyword_ar: عمل منصة تعليمية للمدرس
-target_keyword_en: building an online learning platform for teachers
-secondary_keywords_ar: [إنشاء منصة تعليمية خاصة, منصة تعليمية بفيديو محمي, حماية فيديوهات الدروس من التسريب]
-keyword_map_row: K31
-cover: "existing feat.learning.player.phone.{ar,en} (a protected video lecture in the student’s portal with the moving watermark); or new blog.online-learning-platform-for-teachers.cover: a course page with its units beside the same lesson on a student’s phone"
-links_after_publish: [/blog/private-tutoring-center-guide]
-claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/learning/claims.md (P2 approved 2026-10-22; protected video offered since 2026-10-23); no link to help/learning/protected-video (gate `video`)"
 ---
 
 ## العربية
@@ -25,6 +16,8 @@ claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/le
 يفكر كثير من المدرسين وأصحاب المراكز في منصة تعليمية خاصة بهم: مكان يرفعون فيه الشروحات والفيديوهات، ويختبرون فيه الطلاب، ويتابع منه أولياء الأمور. وغالبًا تبدأ الفكرة بسؤال «كم يتكلف عمل منصة؟»، بينما السؤال الأهم: ماذا يجب أن تفعل المنصة؟
 
 في هذا الدليل نعرض ما تحتاجه أي منصة تعليمية للمدرس أو المركز، وما الذي تسأل عنه قبل أن تبدأ، سواء قررت بناءها من الصفر أو استخدام منصة جاهزة. ونشير مع كل نقطة إلى ما يقدمه «التعلّم» في ECMS Pro.
+
+![مقررات المركز في «التعلّم»: المدرس والدروس المنشورة والمتعلمون وحالة كل مقرر](media:blog.online-learning-platform-for-teachers.cover.desk.ar "browser: مقررات المركز في «التعلّم»")
 
 ### ما الذي تحتاجه أي منصة تعليمية؟
 
@@ -117,6 +110,8 @@ claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/le
 Many teachers and center owners think about a learning platform of their own: a place to upload explanations and videos, test students, and let parents follow along. The idea usually starts with “how much does it cost to build a platform?”, while the more important question is: what should the platform do?
 
 In this guide we set out what any learning platform for a teacher or a center needs, and what to ask before you start, whether you decide to build one from scratch or use a ready one. At each point we note what “Learning” in ECMS Pro offers.
+
+![The center’s courses in Learning: the teacher, published lessons, learners and status of each](media:blog.online-learning-platform-for-teachers.cover.desk.en "browser: the center’s courses in Learning")
 
 ### What does any learning platform need?
 

@@ -380,10 +380,10 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('14 blog posts and 46 help articles, each in an existing category of its kind', () => {
-    // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides (the
-    // 13th, the newest, featured)
-    expect(BLOG_POSTS).toHaveLength(14);
+  it('24 blog posts and 46 help articles, each in an existing category of its kind', () => {
+    // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides; SEO-D
+    // phase 2: the 15th to 24th, the pillar guide (the newest, featured) and its nine cluster guides
+    expect(BLOG_POSTS).toHaveLength(24);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
@@ -394,7 +394,9 @@ describe('CMS seed: posts, categories, plan', () => {
     // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
     // مركزك في جوجل» (file 49)
     expect(HELP_ARTICLES).toHaveLength(46);
-    expect(SEED_POSTS).toHaveLength(60);
+    expect(SEED_POSTS).toHaveLength(70);
+    // SEO-D: the pillar is the featured post (posts.ts BLOG_ORDER's first)
+    expect(SEED_POSTS.filter((p) => p.kind === 'blog' && p.featured).map((p) => p.slug)).toEqual(['private-tutoring-center-guide']);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {
