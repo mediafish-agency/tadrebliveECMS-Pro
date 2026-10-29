@@ -293,6 +293,8 @@ export const ACC_ERRORS = {
   acc_bill_lines: { status: 422, message: { ar: 'أضف بندًا واحدًا على الأقل بمبلغ أكبر من صفر.', en: 'Add at least one line with an amount greater than zero.' } },
   /** details {accountId} */
   acc_bill_account: { status: 422, message: { ar: 'اختر حساب مصروف أو حساب أصل لهذا البند.', en: 'Choose an expense or asset account for this line.' } },
+  /** details {billNo, reference} */
+  acc_vendor_ref_duplicate: { status: 422, message: { ar: 'سُجّلت فاتورة لهذا المورد برقم فاتورته نفسه من قبل. راجع فواتير المورد قبل تسجيلها مرة أخرى.', en: "A bill with this vendor invoice number is already recorded for this vendor; check its bills before recording it again." } },
   acc_due_before_date: { status: 422, message: { ar: 'تاريخ الاستحقاق قبل تاريخ الفاتورة.', en: 'The due date is before the bill date.' } },
   /** details {billId, open} */
   acc_allocation_exceeds: { status: 422, message: { ar: 'المبلغ الموزَّع على الفاتورة أكبر من المتبقي عليها.', en: 'The amount allocated to a bill is more than what is left on it.' } },
@@ -935,10 +937,10 @@ export interface VendorBillDto {
   reference: string | null;
   note: string | null;
   amount: number;
-  /** receipt: the received value it cleared from 2105 */
-  grni: number;
-  /** receipt: amount − grni («فروق أسعار المشتريات») */
-  variance: number;
+  /** receipt: the received value it cleared from 2105 — null without report:finance */
+  grni: number | null;
+  /** receipt: amount − grni («فروق أسعار المشتريات») — null without report:finance */
+  variance: number | null;
   paid: number;
   open: number;
   state: VendorDocState;
@@ -948,7 +950,7 @@ export interface VendorBillDto {
   createdAt: string;
   entryId: number | null;
   lines: { accountId: number; code: string; name: string; amount: number; memo: string | null }[];
-  receipts: { id: number; no: string; date: string; grni: number }[];
+  receipts: { id: number; no: string; date: string; grni: number | null }[];
   allocations: { paymentId: number; paymentNo: string; date: string; amount: number }[];
 }
 
@@ -984,6 +986,8 @@ export interface VendorPaymentDto {
   unallocated: number;
   treasuryId: number;
   treasuryName: string;
+  /** paid from «جاري المالك» (3102): the owner paid it himself — its void gives the amount back there, not to a treasury */
+  ownerSide: boolean;
   sessionId: number | null;
   shiftNo: string | null;
   reference: string | null;
@@ -1018,10 +1022,10 @@ export interface UnbilledReceipt {
   /** null = received without a vendor (any vendor's bill may cover it) */
   vendorId: number | null;
   totalQty: number;
-  /** the cost written on the receipt */
-  totalCost: number;
-  /** the received value in 2105: Σ round2(qty × unit cost) of its moves (a line without a cost at the moving average) */
-  grni: number;
+  /** the cost written on the receipt — null without report:finance (a cost the center paid: canSeeCosts) */
+  totalCost: number | null;
+  /** the received value in 2105: Σ round2(qty × unit cost) of its moves (a line without a cost at the moving average) — null without report:finance */
+  grni: number | null;
 }
 
 /** GET API.acc.vendorOpen(id): what the bill and payment forms need about one vendor. */
@@ -1052,8 +1056,8 @@ export interface VendorSummary {
   overdue: number;
   /** unallocated payments */
   advance: number;
-  /** goods receipts of this vendor not billed yet (their received value) */
-  unbilled: number;
+  /** goods receipts of this vendor not billed yet (their received value) — null without report:finance */
+  unbilled: number | null;
 }
 
 /** GET report('vendor-statement') ?vendorId&from&to: the vendor's ledger of 2101 (credit-normal: the balance is what is owed). */

@@ -63,11 +63,11 @@ type Kind = 'vendor-bill' | 'vendor-payment';
             <thead><tr><th>{{ t('accounting.vendorDoc.receipt') }}</th><th class="n">{{ t('accounting.bill.received') }}</th></tr></thead>
             <tbody>
               @for (r of b.receipts; track r.id) {
-                <tr><td><a [routerLink]="['/m/inv-receipt', r.id]"><bdi dir="ltr" class="num">{{ r.no }}</bdi></a> · {{ r.date | appDate }}</td><td class="n">{{ r.grni | money }}</td></tr>
+                <tr><td><a [routerLink]="['/m/inv-receipt', r.id]"><bdi dir="ltr" class="num">{{ r.no }}</bdi></a> · {{ r.date | appDate }}</td><td class="n">@if (r.grni !== null) { {{ r.grni | money }} }</td></tr>
               }
             </tbody>
             <tfoot>
-              <tr><th>{{ t('accounting.bill.received') }}</th><th class="n">{{ b.grni | money }}</th></tr>
+              @if (b.grni !== null) { <tr><th>{{ t('accounting.bill.received') }}</th><th class="n">{{ b.grni | money }}</th></tr> }
               @if (b.variance) { <tr><th>{{ b.variance > 0 ? t('accounting.bill.varianceUp') : t('accounting.bill.varianceDown') }}</th><th class="n">{{ abs(b.variance) | money }}</th></tr> }
             </tfoot>
           </table>
@@ -97,7 +97,7 @@ type Kind = 'vendor-bill' | 'vendor-payment';
           <a tuiButton appearance="secondary" size="s" iconStart="@tui.truck" [routerLink]="['/accounting/vendors', p.vendorId]" [attr.data-testid]="TID.acc.vendorDocVendor">
             <bdi>{{ p.vendorName }}</bdi></a>
           @if (p.state === 'posted' && canVoid()) {
-            <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.circle-x" (click)="voidIt(p.no)" [attr.data-testid]="TID.acc.vendorDocVoid">{{ t('accounting.doc.void') }}</button>
+            <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.circle-x" (click)="voidIt(p.no, p.ownerSide)" [attr.data-testid]="TID.acc.vendorDocVoid">{{ t('accounting.doc.void') }}</button>
           }
           @if (canSeeJournal()) {
             <a tuiButton appearance="flat" size="s" iconStart="@tui.book-open-text" routerLink="/m/acc-entry" [queryParams]="entriesQuery(p.no)" [attr.data-testid]="TID.acc.vendorDocEntry">
@@ -182,9 +182,9 @@ export class VendorDocActions {
     });
   }
 
-  async voidIt(no: string) {
+  async voidIt(no: string, ownerSide = false) {
     const r = await this.dialogs.open<boolean | undefined, VoidDocData>(VoidDocDialog, {
-      data: { kind: this.kind(), id: this.recordId(), no, pending: false }, size: 's', closable: false, destroyRef: this.destroyRef,
+      data: { kind: this.kind(), id: this.recordId(), no, pending: false, ownerSide }, size: 's', closable: false, destroyRef: this.destroyRef,
     });
     if (r) {
       this.version.update((v) => v + 1);

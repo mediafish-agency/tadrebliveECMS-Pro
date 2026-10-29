@@ -515,7 +515,8 @@
     "noPayments": "Nothing paid yet.",
     "paidFrom": "Paid from: {{treasury}}",
     "billsPaid": "Bills it paid",
-    "noBills": "Not allocated to bills."
+    "noBills": "Not allocated to bills.",
+    "voidPaymentOwnerBody": "A reversal is posted today, the amount goes back to the owner's current account (3102) it was paid from, and the bills it paid reopen."
   },
   "aging": {
     "title": "Aging",

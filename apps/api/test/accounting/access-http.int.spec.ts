@@ -16,7 +16,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { ACC_LIMITS, API, cairoToday, type CashDocResponse, type RecordData, type VendorDocResponse } from '@ecms/shared';
+import { ACC_LIMITS, API, cairoToday, type CashDocResponse, type RecordData, type VendorDocResponse, type VendorOpenItems, type VendorSummary } from '@ecms/shared';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
@@ -247,6 +247,25 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     expect(await matrix('GET', API.acc.periodLock)).toEqual(only(staff, 200));
     const lock = await matrix('POST', API.acc.periodLock, { body: { lockDate: cairoToday() } });
     expect(lock).toEqual({ ...only(['owner', 'admin'], 422), accountant: 403 });
+    // the goods receipts' costs only with report:finance (review fix 8): a vendor clerk (the vendor models, no report:finance)
+    // sees the receipt and the bill, without their value
+    const clerkRole = `vendor_clerk_${RUN.replace(/\W/g, '')}`.slice(0, 40);
+    await db.execute(sql`insert into roles (key, name_ar, permissions, is_system) values (${clerkRole}, 'موظف المشتريات', ${pgArray(['vendor-bill:read', 'vendor-bill:create', 'vendor-payment:read'])}::text[], false)`);
+    const clerk = await mkUser(db, [clerkRole], { session: true });
+    users['clerk'] = clerk;
+    const clerkTok = await tokens.signAccess(clerk.id, 0, audience);
+    // a goods receipt of the vendor on account (rows as receiveGoods writes them; this app has no inventory module): 4 × 25
+    const item = ((await db.execute(sql`insert into inv_items (code, name_ar, kind, barcode, barcode_type) values (${`IT${RUN}`.slice(0, 20)}, ${`كتاب ${RUN}`}, 'book', ${`29${Date.now()}`.slice(0, 13)}, 'internal') returning id`)).rows[0] as { id: number }).id;
+    const gr = { receiptId: ((await db.execute(sql`insert into inv_receipts (receipt_no, supplier_id, total_qty, total_cost) values (${`GR-T-${RUN}`}, ${vendor}, 4, 100) returning id`)).rows[0] as { id: number }).id };
+    await db.execute(sql`insert into inv_moves (item_id, location_id, kind, qty, unit_cost, receipt_id) values (${item}, (select id from inv_locations where is_default), 'receive', 4, 25, ${gr.receiptId})`);
+    const asClerk = (await call('GET', API.acc.vendorOpen(vendor), { token: clerkTok })).json as VendorOpenItems;
+    expect(asClerk.receipts.find((r) => r.id === gr.receiptId)).toMatchObject({ totalCost: null, grni: null });
+    const asAccountant = (await call('GET', API.acc.vendorOpen(vendor), { token: tok['accountant'] })).json as VendorOpenItems;
+    expect(asAccountant.receipts.find((r) => r.id === gr.receiptId)).toMatchObject({ totalCost: 100, grni: 100 });
+    expect(((await call('GET', API.acc.vendors, { token: clerkTok })).json as VendorSummary[]).find((x) => x.id === vendor)?.unbilled).toBeNull();
+    const rb = (await call('POST', API.acc.vendorBills, { token: clerkTok, body: { vendorId: vendor, kind: 'receipt', receiptIds: [gr.receiptId], amount: 110 }, key: true })).json as VendorDocResponse;
+    expect((await call('GET', API.acc.vendorBill(rb.id), { token: clerkTok })).json).toMatchObject({ grni: null, variance: null, amount: 110 });
+    expect((await call('GET', API.acc.vendorBill(rb.id), { token: tok['accountant'] })).json).toMatchObject({ grni: 100, variance: 10 });
     // the opening balances: acc:journal
     expect(await matrix('GET', API.acc.opening)).toEqual(only(staff, 200));
     expect(await matrix('POST', API.acc.opening, { body: { date: cairoToday() }, key: true })).toEqual(only(staff, 422));

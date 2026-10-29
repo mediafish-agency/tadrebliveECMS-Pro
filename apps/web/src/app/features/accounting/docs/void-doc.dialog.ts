@@ -8,10 +8,13 @@ import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { AccountingApi } from '../accounting-api';
+import { voidBodyKey } from './void-text';
 
 export interface VoidDocData {
   /** a cash document, or (ACC-2) a vendor bill / payment */
   kind: CashDocKind | 'vendor-bill' | 'vendor-payment';
+  /** a vendor payment made from «جاري المالك»: its void gives the money back there (the body says so) */
+  ownerSide?: boolean;
   id: number;
   no: string;
   /** a pending expense: its cash left when it was recorded (the recorder's advance «عُهد وسلف»); «عادت النقدية» reverses that */
@@ -37,8 +40,7 @@ export interface VoidDocData {
           <p class="sub"><bdi dir="ltr" class="num">{{ data.no }}</bdi></p>
         </div>
       </div>
-      <p class="body">{{ data.pending ? t('accounting.doc.voidPendingBody') : data.kind === 'vendor-bill' ? t('accounting.vendorDoc.voidBillBody')
-        : data.kind === 'vendor-payment' ? t('accounting.vendorDoc.voidPaymentBody') : t('accounting.doc.voidBody') }}</p>
+      <p class="body">{{ t(bodyKey) }}</p>
       <form (ngSubmit)="submit()" novalidate>
         <tui-textfield>
           <label tuiLabel>{{ t('accounting.common.reason') }}</label>
@@ -74,6 +76,7 @@ export interface VoidDocData {
 export class VoidDocDialog {
   private readonly ctx = dialogContext<VoidDocData, boolean | undefined>();
   protected readonly data = this.ctx.data;
+  protected readonly bodyKey = voidBodyKey(this.data);
   private api = inject(AccountingApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);

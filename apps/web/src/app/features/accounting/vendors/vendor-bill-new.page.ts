@@ -9,7 +9,7 @@ import {
 } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiChip, TuiInputDate, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import {
-  ACC_LIMITS, TID, cairoToday, canPostJournal, canReadAccounts, canRecordVendorBill, parseMoney, round2,
+  ACC_LIMITS, TID, cairoToday, canPostJournal, canReadAccounts, canRecordVendorBill, canSeeCosts, parseMoney, round2,
   type AccAccountDto, type VendorDocResponse,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -97,12 +97,12 @@ const ATTACH_MAX = 3 * 1024 * 1024;
                           <input tuiCheckbox type="checkbox" [name]="'r' + r.id" [ngModel]="picked().has(r.id)" (ngModelChange)="toggle(r.id, $event)" />
                           <span><bdi dir="ltr" class="num">{{ r.no }}</bdi> · {{ r.date | appDate }}@if (r.reference) { · <bdi>{{ r.reference }}</bdi> }
                             @if (r.vendorId === null) { <small> · {{ t('accounting.bill.noVendor') }}</small> }</span>
-                          <span class="n">{{ r.grni | money }}</span>
+                          @if (r.grni !== null) { <span class="n">{{ r.grni | money }}</span> }
                         </label>
                       </li>
                     }
                   </ul>
-                  <p class="sum" [attr.data-testid]="TID.acc.billGrni">{{ t('accounting.bill.received') }}: <strong>{{ grni() | money }}</strong></p>
+                  @if (costs()) { <p class="sum" [attr.data-testid]="TID.acc.billGrni">{{ t('accounting.bill.received') }}: <strong>{{ grni() | money }}</strong></p> }
                 }
               </div>
               <tui-textfield>
@@ -110,7 +110,7 @@ const ATTACH_MAX = 3 * 1024 * 1024;
                 <input tuiInput name="amount" inputmode="decimal" dir="ltr" autocomplete="off" [placeholder]="grni() ? grni() + '' : ''" [ngModel]="amountText()"
                        (ngModelChange)="amountText.set($event)" [attr.data-testid]="TID.acc.billAmount" />
               </tui-textfield>
-              @if (variance() !== 0 && picked().size) {
+              @if (costs() && variance() !== 0 && picked().size) {
                 <p class="muted variance" [attr.data-testid]="TID.acc.billVariance">
                   {{ (variance() > 0 ? t('accounting.bill.varianceUp') : t('accounting.bill.varianceDown')) }}: {{ abs(variance()) | money }}</p>
               }
@@ -253,7 +253,9 @@ export class VendorBillNewPage {
   });
   readonly receipts = computed(() => (this.openRes.hasValue() ? this.openRes.value().receipts : []));
   readonly picked = signal<ReadonlySet<number>>(new Set());
-  readonly grni = computed(() => round2(this.receipts().filter((r) => this.picked().has(r.id)).reduce((s, r) => s + r.grni, 0)));
+  /** the goods' value: report:finance only (the API sends null otherwise — then the invoice amount is typed) */
+  readonly costs = computed(() => canSeeCosts(this.auth.user()));
+  readonly grni = computed(() => round2(this.receipts().filter((r) => this.picked().has(r.id)).reduce((s, r) => s + (r.grni ?? 0), 0)));
   readonly amountText = signal('');
   readonly amount = computed(() => (this.amountText().trim() ? (parseMoney(this.amountText()) ?? 0) : this.grni()));
   readonly variance = computed(() => round2(this.amount() - this.grni()));

@@ -98,7 +98,7 @@ import { AccountingApi, saveBlob } from '../accounting-api';
             <p class="muted">{{ t('accounting.vendor.unbilledHint') }}</p>
             <ul class="receipts">
               @for (r of o.receipts; track r.id) {
-                <li><bdi dir="ltr" class="num">{{ r.no }}</bdi> · {{ r.date | appDate }} · {{ r.grni | money }}
+                <li><bdi dir="ltr" class="num">{{ r.no }}</bdi> · {{ r.date | appDate }}@if (r.grni !== null) { · {{ r.grni | money }} }
                   @if (r.vendorId === null) { <small> · {{ t('accounting.bill.noVendor') }}</small> }
                   @if (canBill()) { <a routerLink="/accounting/vendor-bills/new" [queryParams]="{ vendorId: id(), receiptId: r.id }">{{ t('accounting.vendor.billIt') }}</a> }</li>
               }

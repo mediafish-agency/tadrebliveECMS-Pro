@@ -684,6 +684,18 @@ shift's payments, net of a void whose cash came back), and the shift report list
   payment first (`applyAdvances`, default on); «تسوية الدفعات المقدمة» on the vendor's page (`API.acc.vendorAllocate`)
   applies them to the open bills by hand. Allocation never posts: bills and payments both sit on 2101 with the vendor as
   the party.
+- **Vendor payments and the cashier's daily expense limit** (owner decision 2026-10-29, confirmed): a vendor payment is not
+  an expense — it settles a bill already in the books — so it never counts toward «حد المصروفات اليومي لكل كاشير». By
+  default only the owner, the admin and the accountant pay vendors (`vendor-payment:create`; never the secretary); a role
+  given it later pays from its own open shift's drawer, today, and the shift counts it in «سداد الموردين».
+- **One live bill per vendor invoice number** (fix round 8): a second bill of the same vendor with the same `reference`
+  (case and spaces ignored) is refused (422 `acc_vendor_ref_duplicate`, the first bill named); a voided bill and opening
+  bills don't count.
+- **Costs** (fix round 8): the goods receipts' written cost and received value, and a bill's received value and variance,
+  are costs the center paid — the API sends them only to report:finance (`canSeeCosts`, like every cost); without it the
+  vendor pages and the bill form show the receipts without their value, and the invoice amount is typed.
+- **A payment from «جاري المالك»** (`VendorPaymentDto.ownerSide`): its void dialog says the amount goes back to «جاري
+  المالك» (3102), never «to the treasury».
 - **Concurrency:** every change of one vendor's bills, payments and allocations (create, void, allocate, apply advances,
   the opening wizard) takes the vendor's advisory lock first (`pg_advisory_xact_lock(hashtext('acc-vendor'), vendor)`,
   held to the commit): two payments on one bill run one after the other — the second sees what the first left open and

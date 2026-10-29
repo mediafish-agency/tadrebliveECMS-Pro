@@ -30,7 +30,8 @@ import { reconcile } from '../../src/accounting/reconcile.js';
 import { apAging, arAging, balanceSheet } from '../../src/accounting/reports-acc2.js';
 import { closeShift, openShift, shiftCash } from '../../src/accounting/shifts.js';
 import {
-  allocateVendor, createVendorBill, createVendorPayment, unbilledReceipts, vendorOpen, vendorStatement, vendorSummaries, voidVendorBill, voidVendorPayment,
+  allocateVendor, createVendorBill, createVendorPayment, unbilledReceipts, vendorOpen, vendorPaymentDto, vendorStatement, vendorSummaries, voidVendorBill,
+  voidVendorPayment,
 } from '../../src/accounting/vendors.js';
 import { actor, balance, entriesOf, expectLedgerBalanced, keys, makeGroup, makeStudent, makeUser, net, shared as w, tag, today } from './fixtures.js';
 
@@ -171,6 +172,18 @@ describe('vendor bills', () => {
     expect(r.checks.find((c) => c.key === 'grni')).toMatchObject({ ok: true, diff: 0, details: [] });
   });
 
+  it('one live bill per vendor invoice number: a second is refused (whatever its case or spaces), another vendor\'s or after a void is fine (fix 8)', async (t) => {
+    need(t);
+    const v = await makeVendor();
+    const other = await makeVendor();
+    const line = [{ accountId: k.exp_supplies, amount: 40 }];
+    const first = await bill({ vendorId: v, kind: 'expense', lines: line, reference: 'INV-900a' });
+    expect(await failure(bill({ vendorId: v, kind: 'expense', lines: line, reference: '  inv-900A ' }))).toEqual({ status: 422, code: 'acc_vendor_ref_duplicate' });
+    await bill({ vendorId: other, kind: 'expense', lines: line, reference: 'INV-900a' });
+    await w.inTx((tx) => voidVendorBill(tx, first.id, 'سُجّلت بالخطأ', boss));
+    await bill({ vendorId: v, kind: 'expense', lines: line, reference: 'INV-900a' });
+  });
+
   it('the Idempotency-Key replays the bill (one number); another body under it is 409', async (t) => {
     need(t);
     const v = await makeVendor();
@@ -282,6 +295,9 @@ describe('vendor payments', () => {
     // the owner paid it himself: «جاري المالك» for an approver
     const byOwner = await pay({ vendorId: v, amount: 30, treasuryId: k.owner_current });
     expect(net(await entriesOf(w, 'vendor_payment', byOwner.id))).toEqual({ ap_vendors: 30, owner_current: -30 });
+    // its void gives the money back to «جاري المالك»: the page says so (fix 8)
+    expect((await w.inTenant(() => vendorPaymentDto(tdb(), byOwner.id, 'ar'))).ownerSide).toBe(true);
+    expect((await w.inTenant(() => vendorPaymentDto(tdb(), p.id, 'ar'))).ownerSide).toBe(false);
     // the void while the shift is open: the cash back into the same drawer and shift
     await w.inTx((tx) => voidVendorPayment(tx, p.id, 'سُدّد مرتين', boss));
     cash = await w.inTenant(() => shiftCash(tdb(), shift.id));

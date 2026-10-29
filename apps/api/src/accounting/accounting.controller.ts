@@ -32,7 +32,7 @@ import { sql } from 'drizzle-orm';
 import {
   ACC_ERRORS, ACC_LIMITS, ACC_VENDOR_PERMS, canApproveExpense, canCreateExpense, canCreateIncome, canLockPeriod, canPayVendor, canPostJournal, canReadAccounts,
   canRecordVendorBill, canSeeAccounting, canSeeVendors, canTransferCash, canUnlockPeriod, canUseCashPanel, canVoidVendorBill, canVoidVendorPayment,
-  cairoToday, canUseShift, isTeacherLimited, userCan,
+  cairoToday, canSeeCosts, canUseShift, isTeacherLimited, userCan,
   type OpeningResponse, type OpeningState, type PeriodLockState, type VendorBillDto, type VendorDocResponse, type VendorOpenItems, type VendorPaymentDto,
   type VendorSummary,
   type AccAccountDto, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccSettings, type CashDocKind, type CashDocResponse,
@@ -61,7 +61,8 @@ import { periodLockState, setPeriodLock } from './period.js';
 import { drainQueue } from './queue.js';
 import { closeShift, currentShift, openShift, shiftReport } from './shifts.js';
 import {
-  allocateVendor, createVendorBill, createVendorPayment, vendorBillDto, vendorOpen, vendorPaymentDto, vendorSummaries, voidVendorBill, voidVendorPayment,
+  allocateVendor, createVendorBill, createVendorPayment, hideReceiptCosts, vendorBillDto, vendorOpen, vendorPaymentDto, vendorSummaries, voidVendorBill,
+  voidVendorPayment,
 } from './vendors.js';
 
 const forbidden = (permission: string) => new ForbiddenException({ code: 'forbidden', details: { permission } });
@@ -256,16 +257,19 @@ export class AccountingController {
    * (declared before the cash documents' `:kind/:id/void`, which would take `vendor-bills/:id/void`) */
 
   @Get('vendors')
-  vendors(): Promise<VendorSummary[]> {
-    need(canSeeVendors(currentUser()), 'acc:read');
-    return vendorSummaries(tdb());
+  async vendors(): Promise<VendorSummary[]> {
+    const u = currentUser();
+    need(canSeeVendors(u), 'acc:read');
+    const list = await vendorSummaries(tdb());
+    return canSeeCosts(u) ? list : hideReceiptCosts.summaries(list);
   }
 
   @Get('vendors/:id/open')
-  vendorOpen(@Param('id', ParseIntPipe) id: number): Promise<VendorOpenItems> {
+  async vendorOpen(@Param('id', ParseIntPipe) id: number): Promise<VendorOpenItems> {
     const u = currentUser();
     need(canSeeVendors(u) || canRecordVendorBill(u) || canPayVendor(u), 'vendor-bill:create');
-    return vendorOpen(tdb(), id);
+    const o = await vendorOpen(tdb(), id);
+    return canSeeCosts(u) ? o : hideReceiptCosts.open(o);
   }
 
   @Post('vendors/:id/allocate')
@@ -275,7 +279,8 @@ export class AccountingController {
     need(canPayVendor(currentUser()), 'vendor-payment:create');
     const who = cashActor();
     await runInTx((tx) => allocateVendor(tx, id, who));
-    return vendorOpen(tdb(), id);
+    const o = await vendorOpen(tdb(), id);
+    return canSeeCosts(currentUser()) ? o : hideReceiptCosts.open(o);
   }
 
   @Post('vendor-bills')
@@ -288,10 +293,11 @@ export class AccountingController {
   }
 
   @Get('vendor-bills/:id')
-  vendorBillOf(@Param('id', ParseIntPipe) id: number): Promise<VendorBillDto> {
+  async vendorBillOf(@Param('id', ParseIntPipe) id: number): Promise<VendorBillDto> {
     const u = currentUser();
     need(canReadAccounts(u) || (!isTeacherLimited(u) && userCan(u, ACC_VENDOR_PERMS.billRead)), 'vendor-bill:read');
-    return vendorBillDto(tdb(), id, ctx().lang);
+    const b = await vendorBillDto(tdb(), id, ctx().lang);
+    return canSeeCosts(u) ? b : hideReceiptCosts.bill(b);
   }
 
   @Post('vendor-bills/:id/void')

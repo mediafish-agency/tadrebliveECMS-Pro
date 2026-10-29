@@ -243,6 +243,14 @@ export async function createVendorBill(tx: TenantConn, req: VendorBillRequest, k
   const date = billDate(req.date, pc);
   const dueDate = req.dueDate ?? date;
   if (dueDate < date) throw err('acc_due_before_date');
+  // one live bill per vendor invoice number (under the vendor's lock; a voided bill does not count)
+  const reference = req.reference?.trim() || null;
+  if (reference) {
+    const dup = await one<{ no: string }>(tx, sql`
+      select bill_no as no from acc_vendor_bills
+      where vendor_id = ${vendor.id} and state = 'posted' and kind <> 'opening' and lower(btrim(reference)) = lower(${reference}) limit 1`);
+    if (dup) throw err('acc_vendor_ref_duplicate', { billNo: dup.no, reference });
+  }
   const w: BillWrite = {
     vendor, kind: req.kind, date, dueDate, amount: 0, grni: 0, reference: req.reference?.trim() || null, note: req.note?.trim() || null,
     attachmentId: req.attachmentId ?? null, openingId: null, key, lines: [], receipts: [],
@@ -448,6 +456,17 @@ export async function allocateVendor(tx: TenantConn, vendorId: number, actor: Ca
 
 /* ------------------------------------------------------------------ reads */
 
+/**
+ * The goods receipts' costs (what the center paid for the books: their written cost, their received value, a bill's
+ * variance) only for report:finance (canSeeCosts, like every cost elsewhere — review fix 8); the bills' and payments'
+ * amounts are the vendor's balance, not costs.
+ */
+export const hideReceiptCosts = {
+  open: (o: VendorOpenItems): VendorOpenItems => ({ ...o, receipts: o.receipts.map((r) => ({ ...r, totalCost: null, grni: null })) }),
+  summaries: (list: VendorSummary[]): VendorSummary[] => list.map((v) => ({ ...v, unbilled: null })),
+  bill: (b: VendorBillDto): VendorBillDto => ({ ...b, grni: b.kind === 'receipt' ? null : b.grni, variance: b.kind === 'receipt' ? null : b.variance, receipts: b.receipts.map((r) => ({ ...r, grni: null })) }),
+};
+
 const apBalance = (vendor: ReturnType<typeof sql>) => sql`coalesce((select sum(l.credit - l.debit) from acc_lines l join acc_accounts a on a.id = l.account_id
   where a.system_key = 'ap_vendors' and l.party_type = 'vendor' and l.party_id = ${vendor}), 0)::float8`;
 
@@ -494,7 +513,7 @@ export async function vendorSummaries(conn: TenantConn, today: string = cairoTod
     from inv_suppliers v order by v.active desc, v.name, v.id`);
   const receipts = await unbilledReceipts(conn, null);
   const unbilled = new Map<number, number>();
-  for (const r of receipts) if (r.vendorId) unbilled.set(r.vendorId, round2((unbilled.get(r.vendorId) ?? 0) + r.grni));
+  for (const r of receipts) if (r.vendorId) unbilled.set(r.vendorId, round2((unbilled.get(r.vendorId) ?? 0) + (r.grni ?? 0)));
   return list.map((v) => ({
     ...v, balance: round2(v.balance), openAmount: round2(v.openAmount), due: round2(v.due), overdue: round2(v.overdue), advance: round2(v.advance),
     unbilled: unbilled.get(v.id) ?? 0,
@@ -520,7 +539,7 @@ export async function vendorBillDto(conn: TenantConn, id: number, lang: Lang): P
     select p.id as "paymentId", p.payment_no as "paymentNo", p.date, a.amount::float8 as amount
     from acc_vendor_allocations a join acc_vendor_payments p on p.id = a.payment_id where a.bill_id = ${id} order by p.date, p.id`);
   return {
-    ...b, createdAt: toIso(b.createdAt)!, variance: b.kind === 'receipt' ? round2(b.amount - b.grni) : 0,
+    ...b, createdAt: toIso(b.createdAt)!, variance: b.kind === 'receipt' ? round2(b.amount - (b.grni ?? 0)) : 0,
     open: b.state === 'posted' ? round2(b.amount - b.paid) : 0, lines, receipts, allocations,
     entryId: await entryOf(conn, { type: 'vendor_bill', id, purpose: 'post' }),
   };
@@ -532,7 +551,8 @@ export async function vendorPaymentDto(conn: TenantConn, id: number, lang: Lang)
   const p = await one<Omit<VendorPaymentDto, 'allocations' | 'entryId' | 'createdAt'> & { createdAt: Date }>(conn, sql`
     select p.id, p.payment_no as no, p.vendor_id as "vendorId", v.name as "vendorName", p.date, p.amount::float8 as amount,
       p.unallocated_amount::float8 as unallocated, p.treasury_id as "treasuryId", ${nm} as "treasuryName", p.session_id as "sessionId",
-      s.shift_no as "shiftNo", p.reference, p.note, p.state, p.void_reason as "voidReason", u.name as "createdBy", p.created_at as "createdAt"
+      s.shift_no as "shiftNo", p.reference, p.note, p.state, p.void_reason as "voidReason", u.name as "createdBy", p.created_at as "createdAt",
+    coalesce(a.system_key = 'owner_current', false) as "ownerSide"
     from acc_vendor_payments p join inv_suppliers v on v.id = p.vendor_id join acc_accounts a on a.id = p.treasury_id
     left join cash_sessions s on s.id = p.session_id left join users u on u.id = p.created_by where p.id = ${id}`);
   if (!p) throw err('acc_doc_not_found');

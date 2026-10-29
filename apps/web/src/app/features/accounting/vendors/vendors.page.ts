@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiSkeleton, TuiSwitch } from '@taiga-ui/kit';
-import { TID, canPayVendor, canRecordVendorBill, canSeeVendors, normalizeArabic, round2, type VendorSummary } from '@ecms/shared';
+import { TID, canPayVendor, canRecordVendorBill, canSeeCosts, canSeeVendors, normalizeArabic, round2, type VendorSummary } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -65,7 +65,7 @@ import { AccNotLive } from '../acc-not-live';
             <div><dt>{{ t('accounting.vendors.due') }}</dt><dd>{{ totals().due | money }}</dd></div>
             <div><dt>{{ t('accounting.vendors.overdue') }}</dt><dd [class.bad]="totals().overdue > 0">{{ totals().overdue | money }}</dd></div>
             <div><dt>{{ t('accounting.vendors.advances') }}</dt><dd>{{ totals().advance | money }}</dd></div>
-            <div><dt>{{ t('accounting.vendors.unbilled') }}</dt><dd>{{ totals().unbilled | money }}</dd></div>
+            @if (costs()) { <div><dt>{{ t('accounting.vendors.unbilled') }}</dt><dd>{{ totals().unbilled | money }}</dd></div> }
           </dl>
           <div class="card">
             <div class="tools">
@@ -89,7 +89,7 @@ import { AccNotLive } from '../acc-not-live';
                     <th>{{ t('accounting.vendors.vendor') }}</th><th class="hide-s">{{ t('accounting.vendors.phone') }}</th>
                     <th class="n">{{ t('accounting.vendors.balance') }}</th><th class="n hide-s">{{ t('accounting.vendors.openBills') }}</th>
                     <th class="n">{{ t('accounting.vendors.overdue') }}</th><th class="n hide-s">{{ t('accounting.vendors.advance') }}</th>
-                    <th class="n hide-s">{{ t('accounting.vendors.unbilled') }}</th>
+                    @if (costs()) { <th class="n hide-s">{{ t('accounting.vendors.unbilled') }}</th> }
                   </tr></thead>
                   <tbody>
                     @for (v of shown(); track v.id) {
@@ -101,7 +101,7 @@ import { AccNotLive } from '../acc-not-live';
                         <td class="n hide-s"><span class="num">{{ v.openBills | num }}</span> · {{ v.openAmount | money }}</td>
                         <td class="n" [class.bad]="v.overdue > 0">{{ v.overdue | money }}</td>
                         <td class="n hide-s">{{ v.advance | money }}</td>
-                        <td class="n hide-s">{{ v.unbilled | money }}</td>
+                        @if (costs()) { <td class="n hide-s">{{ (v.unbilled ?? 0) | money }}</td> }
                       </tr>
                     }
                   </tbody>
@@ -135,6 +135,8 @@ export class VendorsPage {
   readonly canBill = computed(() => canRecordVendorBill(this.auth.user()));
   readonly canPay = computed(() => canPayVendor(this.auth.user()));
   readonly canAddVendor = computed(() => this.auth.can('inv-supplier:create'));
+  /** the goods receipts' value: report:finance only (canSeeCosts; the API sends null otherwise) */
+  readonly costs = computed(() => canSeeCosts(this.auth.user()));
 
   protected readonly res = rxResource({ params: () => (this.allowed() ? true : undefined), stream: () => this.api.vendors() });
   readonly list = computed<VendorSummary[] | null>(() => (this.res.hasValue() ? this.res.value() : null));
