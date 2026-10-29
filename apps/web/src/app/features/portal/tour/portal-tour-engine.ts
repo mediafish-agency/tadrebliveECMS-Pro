@@ -85,7 +85,7 @@ export class PortalTourEngine {
 
   pageGuide(url: string): string | null {
     const help = portalPageTour(PORTAL_TOURS, url, this.viewer())?.help;
-    return help ? portalGuideUrl(this.svc.platformHost(), help, location) : null;
+    return help ? portalGuideUrl(this.svc.platformHost(), help, location, this.i18n.lang()) : null;
   }
 
   /** a page left the portal (a sign-out, the login page): its tour goes */
@@ -140,7 +140,7 @@ export class PortalTourEngine {
       before: s.before, advanceOn: s.advanceOn, at: s.at,
     }));
     let runner!: TourRunner<Element>;
-    const host = this.host(def.help ? portalGuideUrl(this.svc.platformHost(), def.help, location) : null, true, () => runner);
+    const host = this.host(def.help ? portalGuideUrl(this.svc.platformHost(), def.help, location, this.i18n.lang()) : null, true, () => runner);
     runner = new TourRunner(host, runSteps, {
       anchorWaitMs: TOUR_LIMITS.anchorWaitMs,
       taskWaitMs: TOUR_LIMITS.readyWaitMs,

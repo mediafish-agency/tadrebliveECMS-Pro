@@ -13,7 +13,7 @@
  * Inline styles only (one <style> element: CSP style-src allows 'unsafe-inline'); no inline script.
  */
 import type { TourPlacement } from '@ecms/shared';
-import { dimRects, dockCard, needsScroll, placeCard, type Box } from './placement';
+import { dimRects, dockCard, needsScroll, placeCard, revealPlan, type Box, type ScrollBox } from './placement';
 
 export interface TourLabels {
   next: string;
@@ -237,7 +237,7 @@ export class TourOverlay {
       // a task step docks its card at the bottom: a target in that band goes to the middle first
       if (needsScroll(box, vp) || (step.task && box.top + Math.min(box.height, vp.height / 2) > vp.height - 260)) {
         const reduce = this.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+        this.reveal(target, box, reduce ? 'auto' : 'smooth');
       }
     }
     this.position();
@@ -282,6 +282,25 @@ export class TourOverlay {
   /** the document's full-screen element (Taiga's root on the POS), else <body> */
   private container(): Element {
     return this.doc.fullscreenElement ?? this.doc.body;
+  }
+
+  /**
+   * The target to the middle of the screen (placement.ts revealPlan): each vertical scroll container on the way, then
+   * the window — never sideways, so a page wider than the screen (the reception screen on a phone) is not shifted, as
+   * scrollIntoView's `inline` did.
+   */
+  private reveal(target: Element, box: Box, behavior: ScrollBehavior): void {
+    const win = this.doc.defaultView!;
+    const els: Element[] = [];
+    const chain: ScrollBox[] = [];
+    for (let e = target.parentElement; e && e !== this.doc.body && e !== this.doc.documentElement; e = e.parentElement) {
+      if (!/^(?:auto|scroll|overlay)$/.test(win.getComputedStyle(e).overflowY)) continue;
+      els.push(e);
+      chain.push({ top: e.getBoundingClientRect().top + e.clientTop, clientHeight: e.clientHeight, scrollTop: e.scrollTop, scrollHeight: e.scrollHeight });
+    }
+    const plan = revealPlan(box, chain, this.viewport());
+    for (const m of plan.moves) els[m.i]!.scrollTo({ top: m.top, behavior });
+    if (Math.abs(plan.windowBy) >= 1) win.scrollBy({ top: plan.windowBy, behavior });
   }
 
   private viewport(): { width: number; height: number } {

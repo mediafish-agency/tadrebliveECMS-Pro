@@ -96,6 +96,36 @@ export function needsScroll(target: Box, viewport: { width: number; height: numb
   return target.top < 0 || target.top + Math.min(target.height, viewport.height * 0.6) > viewport.height;
 }
 
+/** A scroll container on the way from a target up to the page: its padding box's top on screen, its scroll state. */
+export interface ScrollBox {
+  top: number;
+  clientHeight: number;
+  scrollTop: number;
+  scrollHeight: number;
+}
+
+/**
+ * Brings a target to the middle of each vertical scroll container on its way (`moves`: the new scrollTop of the
+ * container at index `i`, inner first; each move counts the inner ones), then of the window (`windowBy`). Never
+ * sideways: Element.scrollIntoView's `inline` also moved the page — the reception screen at 390 px is wider than the
+ * screen (Taiga's root scrolls 79 px sideways), and its tour left the whole page shifted (tour-int, 2026-10-29). The
+ * tour only ever scrolls because a target is above or below the screen (needsScroll), so a page's own sideways strips
+ * keep their own reveal (the portal's tab strip, revealTab). A target taller than its container keeps its top in view.
+ */
+export function revealPlan(target: Box, chain: readonly ScrollBox[], viewport: { width: number; height: number }): { moves: { i: number; top: number }[]; windowBy: number } {
+  let dy = 0;
+  const moves: { i: number; top: number }[] = [];
+  chain.forEach((c, i) => {
+    if (c.scrollHeight <= c.clientHeight + 1) return;
+    const delta = target.top - dy + Math.min(target.height, c.clientHeight) / 2 - (c.top + c.clientHeight / 2);
+    const next = clamp(c.scrollTop + delta, 0, c.scrollHeight - c.clientHeight);
+    if (Math.abs(next - c.scrollTop) < 1) return;
+    moves.push({ i, top: next });
+    dy += next - c.scrollTop;
+  });
+  return { moves, windowBy: target.top - dy + Math.min(target.height, viewport.height) / 2 - viewport.height / 2 };
+}
+
 /** The four dim rectangles around a hole (the target plus `pad`), clipped to the viewport. */
 export function dimRects(hole: Box | null, viewport: { width: number; height: number }, pad = 6): Box[] {
   if (!hole) return [{ top: 0, left: 0, width: viewport.width, height: viewport.height }];

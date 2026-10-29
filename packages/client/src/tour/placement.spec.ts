@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dimRects, dockCard, needsScroll, physicalSide, placeCard } from './placement';
+import { dimRects, dockCard, needsScroll, physicalSide, placeCard, revealPlan } from './placement';
 
 const VP = { width: 1440, height: 900 };
 const CARD = { width: 360, height: 200 };
@@ -63,6 +63,27 @@ describe('tour card placement', () => {
       { top: 94, left: 306, width: 1134, height: 62 },
     ]);
     expect(dimRects(null, VP)).toEqual([{ top: 0, left: 0, width: 1440, height: 900 }]);
+  });
+
+  it('reveal: the middle of each vertical scroll container, then of the window; never sideways', () => {
+    const PHONE = { width: 390, height: 844 };
+    // the reception screen at 390: Taiga's root scrolls both ways (469 px wide inside), the amount field below the fold
+    // and 39 px past its start edge — only the vertical move is planned (there is no sideways move at all)
+    const root = { top: 0, clientHeight: 844, scrollTop: 0, scrollHeight: 2000 };
+    const plan = revealPlan({ top: 1000, left: -39, width: 300, height: 48 }, [root], PHONE);
+    expect(plan).toEqual({ moves: [{ i: 0, top: 1000 + 24 - 422 }], windowBy: 0 });
+    // already in the middle, or nothing to scroll there: no move (the window does it)
+    expect(revealPlan({ top: 398, left: 0, width: 300, height: 48 }, [root], PHONE).moves).toEqual([]);
+    expect(revealPlan({ top: 1000, left: 0, width: 300, height: 48 }, [{ ...root, scrollHeight: 844 }], PHONE)).toEqual({ moves: [], windowBy: 1000 + 24 - 422 });
+    // clamped to what the container can scroll; the window takes the rest
+    expect(revealPlan({ top: 1300, left: 0, width: 300, height: 48 }, [{ ...root, scrollHeight: 1400 }], PHONE))
+      .toEqual({ moves: [{ i: 0, top: 1400 - 844 }], windowBy: 1300 - 556 + 24 - 422 });
+    // a target taller than the container keeps its top in view
+    expect(revealPlan({ top: 600, left: 0, width: 300, height: 2000 }, [{ ...root, scrollHeight: 4000 }], PHONE).moves).toEqual([{ i: 0, top: 600 }]);
+    // an inner list scrolled 100 down moves the target 100 up for the page around it
+    const inner = { top: 600, clientHeight: 200, scrollTop: 0, scrollHeight: 600 };
+    expect(revealPlan({ top: 780, left: 0, width: 390, height: 40 }, [inner, root], PHONE).moves)
+      .toEqual([{ i: 0, top: 780 + 20 - 700 }, { i: 1, top: 780 - 100 + 20 - 422 }]);
   });
 
   it('scrolls a target out of view to the middle first', () => {

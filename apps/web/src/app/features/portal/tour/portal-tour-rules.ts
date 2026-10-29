@@ -2,7 +2,7 @@
  * «الجولة الإرشادية» of the portal — the pure rules the wrapper (portal-tour.service.ts, portal-tour-engine.ts) applies,
  * kept free of Angular and of the definitions so the unit spec reads them alone. Only @ecms/shared here.
  */
-import { autoTourDecision, tourAllowed, tourForUrl, type TourDef, type TourState, type TourViewer } from '@ecms/shared';
+import { autoTourDecision, tourAllowed, tourForUrl, type Lang, type TourDef, type TourState, type TourViewer } from '@ecms/shared';
 
 /** localStorage key that lets an automated browser get automatic tours (the staff wrapper's: core/tour/tour.service.ts) */
 export const PORTAL_TOUR_AUTOMATION_KEY = 'ecms.tours.automation';
@@ -75,8 +75,13 @@ export function portalAutoDecision(
   return { show: 'page', def: page! };
 }
 
-/** «دليل هذه الصفحة»: the help article on the platform site (absolute), from the platform's host. */
-export function portalGuideUrl(platformHost: string, path: string, loc: Pick<Location, 'protocol' | 'port'>): string {
+/**
+ * «دليل هذه الصفحة»: the help article on the platform site (absolute), from the platform's host, in the interface
+ * language: definitions name the Arabic path, the English article lives under `/en` (the staff side's help-url.ts).
+ */
+export function portalGuideUrl(platformHost: string, path: string, loc: Pick<Location, 'protocol' | 'port'>, lang: Lang = 'ar'): string {
   const port = loc.port ? `:${loc.port}` : '';
-  return `${loc.protocol}//${platformHost}${port}${path.startsWith('/') ? '' : '/'}${path}`;
+  const abs = `${path.startsWith('/') ? '' : '/'}${path}`;
+  const localized = lang === 'en' && /^\/help(?:[/?#]|$)/.test(abs) ? `/en${abs}` : abs;
+  return `${loc.protocol}//${platformHost}${port}${localized}`;
 }

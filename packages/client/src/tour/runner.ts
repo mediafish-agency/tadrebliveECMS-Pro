@@ -108,7 +108,9 @@ export class TourRunner<T> {
   }
 
   next(): Promise<void> {
-    if (this.state !== 'running') return Promise.resolve();
+    // «التالي» pressed again while the next step waits for its target (up to anchorWaitMs) or runs its `before`
+    // actions: that step is already on its way — starting it over would restart the wait at every press
+    if (this.state !== 'running' || this.showing) return Promise.resolve();
     if (this.index >= this.steps.length - 1) {
       this.end('done');
       return Promise.resolve();

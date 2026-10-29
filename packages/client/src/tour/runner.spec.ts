@@ -92,6 +92,29 @@ describe('TourRunner: an explain tour', () => {
     expect(host.current).toBe('a'); // «gone» skipped going back too
   });
 
+  it('«التالي» pressed again while the next step waits for its target does not start the wait over', async () => {
+    const { host, runner } = setup([step('a'), step('b', { orCenter: true }), step('c')], ['a-a', 'a-c']);
+    await runner.start();
+    let waits = 0;
+    let release!: () => void;
+    host.waitFor = async (ids: readonly string[]) => {
+      waits++;
+      await new Promise<void>((r) => { release = r; });
+      return ids.find((id) => host.present.has(id)) ?? null;
+    };
+    const first = runner.next();
+    await flush();
+    void runner.next();
+    void runner.next();
+    await flush();
+    expect(waits).toBe(1);
+    expect(host.current).toBe('a');
+    release();
+    await first;
+    expect(host.current).toBe('b');
+    expect(host.rendered.at(-1)).toMatchObject({ index: 1, target: null });
+  });
+
   it('the first visible anchor of the list is the target', async () => {
     const { host, runner } = setup([step('x', { anchors: ['table', 'cards'] })], ['cards']);
     await runner.start();

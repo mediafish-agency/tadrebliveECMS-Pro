@@ -32,7 +32,7 @@ reception screen and the student and guardian portal, plus the guided setup «ا
      perms: ['settings:center'],
      help: '/help/admin/center-settings',
      steps: [
-       { id: 'logo', anchors: [TID.settings.logoFile, TID.settings.logoPreview] },
+       { id: 'logo', anchors: [TID.settings.field('logo')] },   // the field's wrapper, not the hidden `<input type="file">`
        { id: 'save', anchors: [TID.settings.save], placement: 'top' },
      ],
    });

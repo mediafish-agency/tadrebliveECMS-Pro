@@ -82,6 +82,13 @@ describe('the portal tours\' rules (portal-tour-rules.ts)', () => {
     expect(portalGuideUrl('ecms.localhost', '/help/portal/portal', { protocol: 'http:', port: '4492' })).toBe('http://ecms.localhost:4492/help/portal/portal');
     expect(portalGuideUrl('ecms.tadreb.live', 'help/x', { protocol: 'https:', port: '' })).toBe('https://ecms.tadreb.live/help/x');
   });
+
+  it('«دليل هذه الصفحة» in English: the English article under /en', () => {
+    const loc = { protocol: 'https:', port: '' };
+    expect(portalGuideUrl('ecms.tadreb.live', '/help/portal/portal', loc, 'en')).toBe('https://ecms.tadreb.live/en/help/portal/portal');
+    expect(portalGuideUrl('ecms.tadreb.live', '/help/portal/portal', loc, 'ar')).toBe('https://ecms.tadreb.live/help/portal/portal');
+    expect(portalGuideUrl('ecms.tadreb.live', '/pricing', loc, 'en')).toBe('https://ecms.tadreb.live/pricing');
+  });
 });
 
 /* ------------------------------------------------------------------ the service */
