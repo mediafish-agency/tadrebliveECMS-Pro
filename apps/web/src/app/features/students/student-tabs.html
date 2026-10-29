@@ -1,5 +1,5 @@
 <ng-container *transloco="let t">
-  <tui-tabs class="tabs" role="tablist" [attr.data-testid]="TID.student.tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
+  <tui-tabs class="tabs tabs-wrap" role="tablist" [attr.data-testid]="TID.student.tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
     @for (tab of tabs(); track tab) {
       <button tuiTab type="button" role="tab" [id]="'student-tab-' + tab" [attr.aria-selected]="tab === current()" aria-controls="student-tabpanel"
         [iconStart]="icons[tab]" [attr.data-testid]="tab === 'lms' ? TID.lms.student.tab : TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
