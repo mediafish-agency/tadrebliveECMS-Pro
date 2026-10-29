@@ -1746,3 +1746,18 @@ Text 2 (the image ad), headline «A system that guides your setup», description
 >
 > Try ECMS Pro free for 14 days, no payment details.
 <!-- /gen:meta-live-start -->
+
+**Live 2026-10-29 (owner: «update meta running campaign»):** accounting and start published into ad set
+`120250303497180430` (campaign budget unchanged), placement-customized like §13.5, CTA SIGN_UP, display link
+`ecms.tadreb.live`, Advantage+ creative enhancements off. **camera is held** until the reception screen's phone layout
+is fixed (it overflows sideways at 390 px with a shift open, and text 2 sends tutors to it on a phone).
+
+| Ad | Ad id | Creative | Media |
+|---|---|---|---|
+| `accounting-v15_1x1_v1` (text 1) | `120250382604350430` | `1625378632395875` | videos `1848321512966133` (1:1, fallback) / `1092719940197029` (9:16: FB story + reels, IG story + reels) |
+| `accounting-img_4x5_v1` (text 2) | `120250382604760430` | `1882279546457549` | images `04112860d1ac2297fd67b8597c1e4718` (4:5, fallback) / `e8ea4b621c34c9ecd7351e1752d94895` (9:16) |
+| `start-v15_1x1_v1` (text 1) | `120250382605100430` | `1780026149956674` | videos `1125716113695483` (1:1, fallback) / `2362229377921661` (9:16) |
+| `start-img_4x5_v1` (text 2) | `120250382605520430` | `2586145728522618` | images `adba5715e3eb9b4a7d53106a3da90cc6` (4:5, fallback) / `90defc49dc7c00c2a703a220f51ddc53` (9:16) |
+
+Media went to Meta through the public bucket (`campaign-upload/acc/…`, deleted afterwards: 403). The VPS bot's
+`guard.mjs` CREATIVES and its CLAUDE.md now include the four creatives (30 ads); judge them from 2026-11-05.

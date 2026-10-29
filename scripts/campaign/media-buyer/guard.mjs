@@ -16,6 +16,10 @@ const CREATIVES = new Set([
   '2195723921006148', '1098330409854895', '3130146920524124', '1781655829738597', '1644915440710311', '3593977460778124',
   // books (2026-10-29): books-v15_1x1_v1 video, books-img_4x5_v1 image → /p/books
   '1003555596125157', '4423509487866138',
+  // accounting (2026-10-29): accounting-v15_1x1_v1 video, accounting-img_4x5_v1 image → /p/accounting
+  '1625378632395875', '1882279546457549',
+  // start (2026-10-29): start-v15_1x1_v1 video, start-img_4x5_v1 image → /features/dashboard
+  '1780026149956674', '2586145728522618',
 ]);
 
 const deny = (why) => {

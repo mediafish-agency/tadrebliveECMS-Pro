@@ -36,10 +36,16 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
   20,000 EGP (2,000,000 piastres), 2026-10-24 19:57 → 2026-11-23 23:59 Cairo (+02:00 from 2026-10-30), highest volume.
 - Ad set `120250303497180430` «M-A1_eg_broad_signup_img+vid»: Egypt, 22+, Advantage+ audience, optimizes
   CompleteRegistration on pixel 1592197298774594; destination the website.
-- 26 ads: 12 concepts (all, attend, wa, fees, groups, learn, portal, marks, chat, site, team, trial) × a video
-  (`<concept>-vid15_v3`) and an image (`<concept>-img_v3`), plus books (2026-10-29, landing `/p/books`): the video
-  `books-v15_1x1_v1` (ad 120250376816520430, creative 1003555596125157) and the image `books-img_4x5_v1` (ad
-  120250376817950430, creative 4423509487866138) — new on 10-29: judge them from 11-05 (7 days), not with the others. Each ad's `utm_content` is its name; read an ad's
+- 30 ads: 12 concepts (all, attend, wa, fees, groups, learn, portal, marks, chat, site, team, trial) × a video
+  (`<concept>-vid15_v3`) and an image (`<concept>-img_v3`), plus three concepts added on 2026-10-29, each a video
+  `<concept>-v15_1x1_v1` and an image `<concept>-img_4x5_v1`:
+  - books (landing `/p/books`): video ad 120250376816520430 (creative 1003555596125157), image ad 120250376817950430
+    (creative 4423509487866138);
+  - accounting (landing `/p/accounting`): video ad 120250382604350430 (creative 1625378632395875), image ad
+    120250382604760430 (creative 1882279546457549);
+  - start (landing `/features/dashboard`): video ad 120250382605100430 (creative 1780026149956674), image ad
+    120250382605520430 (creative 2586145728522618).
+  These six are new on 10-29: judge them from 11-05 (7 days), not with the others. Each ad's `utm_content` is its name; read an ad's
   `creative_id` from `ads_get_ad_entities` when you reuse it. Facebook Page tadreb.live `441909706357219`.
 
 ## Measuring
