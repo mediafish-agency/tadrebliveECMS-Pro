@@ -9342,3 +9342,175 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
 - **Help:** article 35 «الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال» (category `reception`, with its
   copy-deck mirror).
 - **e2e:** `e2e/books.spec.ts`.
+
+## Accounting «الحسابات» — ACC-1 (`acc-1`, from origin/main 708ad664; worktree `~/ecms-wt/s-acc`)
+
+The center's double-entry accounting, phase ACC-1 of `docs/ACCOUNTING-PLAN.md`: the chart of accounts, the journal posted
+from every money operation, treasuries and cash shifts «وردية الصندوق», the reception's «إيرادات ومصروفات أخرى», expenses
+with an approval limit, manual journals, reports, and the history backfill. The design — posting rules with worked
+examples, accrual on the due date, the outbox, the lock date, the reconciliation, the backfill — is `docs/ACCOUNTING.md`.
+ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlements) follow.
+
+### Rule
+- **Operations stay the source of truth.** The ledger is posted from the documents by one posting service and is never
+  edited: an entry is append-only and balanced (Σ debit = Σ credit, at commit), a correction is a reversal, a manual
+  journal is its own document (MJ-…).
+- **Revenue on the due date:** a charge is recognised when it falls due (at once when created due, else by the daily
+  pass); money paid ahead stays in 2103 «أرصدة دائنة للطلاب (مقدمات)» until then.
+- **The existing money behaviour is unchanged:** the hooks only attach the user's open shift to a cash document (and
+  refuse cash without one when the center requires it); CONTRACTS «Refunds», INVENTORY D1–D9, the student row lock and
+  «ملخص اليوم» (without a shift) are as before.
+- **Never for a teacher-limited user**, whatever the roles grant (the `canAcc*` helpers; every model `money: true`; the
+  ledger's amounts `finance: true`).
+
+### Shared (`@ecms/shared`)
+- **`accounting.ts`:**
+  - the chart: `ACC_TYPES` (+ `ACC_TYPE_LABELS`, `DEBIT_NORMAL`), `TREASURY_KINDS` (cash / drawer / bank / wallet, +
+    labels), `ACC_CATEGORIES` (expense / income), `ACC_KEYS` (the system keys), `ACC_CHART` (the Egyptian template
+    migration 0023 seeds), `REVENUE_KEY_BY_KIND` (installment kind → revenue; a book line's `extra` → `rev_books`),
+    `DEFAULT_METHOD_KEYS` (method → treasury);
+  - permissions: `ACC_PERMS`, `canReadAccounts`, `canPostJournal`, `canLockPeriod`, `canUseShift`, `canTransferCash`,
+    `canCreateExpense`, `canApproveExpense`, `canCreateIncome`, `canUseCashPanel`, `canSeeAccounting`;
+  - `ACC_LIMITS` (amounts ≤ 10,000,000, 50 journal lines, the default expense limit 500, reports ≤ 5,000 rows);
+  - `ACC_ERRORS` (thrown with `tableError(ACC_ERRORS, code)`): `acc_account_not_found`, `acc_account_group`,
+    `acc_account_inactive`, `acc_account_system`, `acc_account_used`, `acc_code_taken`, `acc_parent_invalid`,
+    `acc_not_treasury`, `acc_not_category`, `acc_same_treasury`, `acc_amount_positive`, `acc_date_future`,
+    `acc_period_locked` {lockDate}, `acc_journal_unbalanced`, `acc_journal_lines`, `acc_entry_not_found`,
+    `acc_entry_reversed`, `acc_entry_not_manual`, `acc_doc_not_found`, `acc_doc_void`, `acc_not_pending`,
+    `acc_approve_forbidden`, `acc_idempotency_mismatch` {fields}, `acc_shift_required`, `acc_shift_open`,
+    `acc_drawer_busy`, `acc_shift_not_found`, `acc_shift_closed`, `acc_shift_not_yours`, `acc_no_shift`,
+    `acc_variance_reason`, `acc_handover_exceeds`, `acc_not_ready`;
+  - DTOs: `AccSettings` / `AccSettingsUpdate` (+ `AccBackfillStatus`), `AccAccountDto` / `AccAccountInput`, `AccOptions`
+    (`AccOption` with `treasuryKind` / `pos`), shifts (`ShiftDto`, `ShiftOpenRequest`, `ShiftCloseRequest`, `ShiftCash`
+    with `other` and `pendingExpenses`, `ShiftLine`, `ShiftReport`, `CurrentShift`), cash documents (`ExpenseRequest`,
+    `IncomeRequest`, `TransferRequest` in / out / transfer, `VoidDocRequest` with `cashOut`, `CashDocResponse`,
+    `CashVoucherData`), the journal (`AccEntryDto`, `AccLineDto`, `AccSourceRef` with `link`, `ManualJournalRequest`),
+    reports (`ACC_REPORTS`, `TrialBalance`, `AccountLedger`, `DailyCash`, `IncomeStatement`, `ExpensesByCategory`,
+    `RevenueBySource`, `AccReconciliation` / `AccCheck`), `AccDashboard`, `ACC_SOURCE_LABELS`.
+- **`registry/accounting.ts`** (all `money: true`, read-only lists; the writes are `API.acc.*`): `expense` (EX-…;
+  `grantable: ['create']` = `expense:create`), `income` (OI-…; `income:create`), `cash-transfer` (CT-…), `cash-session`
+  (SH-…), `acc-entry` (`total` finance), `acc-line` (`debit` / `credit` finance), `acc-account` (archivable). The
+  secretary's record rule: her own documents and shifts (`$uid`).
+- **`perms.ts`:** the specials `acc:read`, `acc:journal`, `acc:close`, `cash:shift`, `cash:transfer`, `expense:approve`;
+  `ACC_SECRETARY_PERMS`, `ACC_ACCOUNTANT_PERMS`, `ACC_ADMIN_SPECIALS` (the defaults below).
+- **`inventory.ts`:** `GoodsReceiptRequest.paidFromId` (a treasury: the receipt paid at once).
+- **`routes.ts` `API.acc.*`:** `settings`, `options`, `accounts`, `account(id)`, `archiveAccount(id)`, `currentShift`,
+  `openShift`, `closeShift(id)`, `shiftReport(id)`, `expenses`, `approveExpense(id)`, `income`, `transfers`,
+  `voidDoc(kind, id)`, `voucher(kind, id)`, `attachments`, `attachment(id)`, `entry(id)`, `journals`, `reverseJournal(id)`,
+  `report(kind)`, `dashboard`.
+
+### Database: tenant `0023_accounting.sql` + `db/tenant.schema.ts`
+- **Tables:** `acc_accounts` (the chart; `system_key` unique; `treasury_kind`, `category`, `pos_visible`), `acc_entries`
+  (date, kind auto / sync / manual / reversal, source type + id + purpose, `source_ref`, `reversal_of`, `total`, `tx_id`),
+  `acc_lines` (account, debit or credit, the entry's date, party / group / teacher / shift / item), `acc_charge_state`,
+  `acc_stock_state`, `acc_queue` (kind + ref_id, `tx_id`, tries, last_error), `acc_settings` (singleton: `require_shift`
+  false, `expense_limit` 500, `method_accounts`, `lock_date`, `live`, `backfill`, `backfill_cursor`, `last_accrual_on`,
+  `reconcile`), `cash_sessions`, `acc_expenses`, `acc_other_income`, `acc_cash_transfers`, `acc_attachments`.
+- **New columns:** `payments.session_id`, `refunds.session_id`, `inv_cash_sales.session_id` (the shift, FK, partial
+  indexes), `inv_receipts.paid_account_id` (FK to the chart).
+- **Constraints and triggers:**
+  - `acc_entries_balanced` (deferred constraint trigger: ≥ 2 lines, Σ debit = Σ credit = total > 0);
+  - `acc_entries_append_only` / `acc_lines_append_only` (`ecms_inv_append_only`); `acc_lines_insert` (a line only in its
+    entry's transaction; copies the entry's date); `acc_entries_lock` (nothing on or before `lock_date`);
+  - `acc_entries_source_uq` (source type, id, purpose) WHERE kind <> 'sync'; `acc_entries_reversal_uq`;
+  - `cash_sessions_open_drawer_uq` / `cash_sessions_open_user_uq` (one open shift per drawer and per user);
+  - the queue triggers `acc_q_installments(_upd)`, `acc_q_allocations`, `acc_q_payments(_state)`, `acc_q_refunds(_state)`,
+    `acc_q_cash_sales`, `acc_q_receipts`, `acc_q_moves` → `ecms_acc_mark(kind, ref_id)`.
+- **Data:** the chart from `ACC_CHART`; `acc_settings` with the method map, `live = false` when the center already has
+  money or stock history (its backfill posts it first); the sequences `acc_expense` (EX), `acc_income` (OI),
+  `acc_transfer` (CT), `acc_shift` (SH), `acc_journal` (MJ) — also in `SEED_SEQUENCES`; the system roles' grants.
+- **Shape:** expand-only (a rollback is the symlink switch: the old release's writes just queue postings), the NOWAIT lock
+  preamble of 0022, safe to run again. The lead renumbers it at merge (tours and SEO-B also add migrations).
+
+### API (`apps/api/src/accounting/**`, `AccountingModule`)
+- **Posting** (`post.ts` postEntry / reverseEntry: lines merged per account and dimensions, balanced in code, dates past
+  the lock moved to the first open day — a user-dated document in a locked period is 422 `acc_period_locked`):
+  - `documents.ts`: a receipt's `collect` (Dr the shift's drawer, else the method's treasury / Cr 2103) and `void` (the
+    exact reversal); a refund's `refund` / `void`; a walk-in sale or return (treasury ↔ 4104); a goods receipt's `paid`
+    (Dr 2105 / Cr treasury);
+  - `sync-students.ts` syncStudents: per charge, Δ recognised (Dr 1105 / Cr revenue) and Δ applied (Dr 2103 / Cr 1105)
+    against `acc_charge_state`, under the student lock (SKIP LOCKED in the flusher); backfill mode dates a first
+    application per allocation;
+  - `sync-items.ts` syncItems: each move after `last_move_id` at `round2(qty × unit_cost)` (1106 against 2105 / 5101 /
+    5102 / 5103), then the item's 1106 brought to `round2(on_hand × avg_cost)` against 5101.
+- **The outbox** (`queue.ts`): the flusher (`registerBeforeCommit` with `always: true`: `runInTx` now runs such flushers
+  even when no notification is queued) posts this transaction's queue rows inside a savepoint — a failure is logged and
+  left to the sweep, the business write commits; `drainQueue` (the sweep every minute for the busy centers, the daily
+  pass, the backfill) claims other transactions' rows `FOR UPDATE SKIP LOCKED`, one savepoint per kind, recording
+  `tries` / `last_error`. Nothing posts while the center is not `live`.
+- **The daily pass** (`jobs.ts` `accountingDaily`, on `registerDailyCenterHook`): queue the students whose charges fell
+  due, drain, reconcile into `acc_settings.reconcile`.
+- **Endpoints** (`accounting.controller.ts`, all on center hosts):
+  - `GET settings` (acc:read | acc:journal | settings:center) · `PUT settings` (acc:journal | settings:center): require a
+    shift, the expense limit, the method → treasury map (treasuries only);
+  - `GET options` (any cash permission or an accounting one): the forms' treasuries, drawers, categories, the owner's
+    current account, the limit;
+  - `GET accounts` (acc:read with balances, or acc:journal) · `POST accounts`, `PATCH accounts/:id`,
+    `POST accounts/:id/archive`, `DELETE accounts/:id` (acc:journal; a system account only renamed, a used one archived);
+  - `GET shifts/current`, `POST shifts` (cash:shift) · `POST shifts/:id/close` (its cashier, or acc:journal) ·
+    `GET shifts/:id/report` (its cashier, or acc:read);
+  - `POST expenses` (expense:create) · `POST income` (income:create) · `POST transfers` (in / out: cash:shift, an open shift
+    required; transfer: cash:transfer) — each with an `Idempotency-Key` (400 `idempotency_key_required`; 409
+    `acc_idempotency_mismatch` for another body under the key);
+  - `POST expense/:id/approve` (expense:approve) · `POST :kind/:id/void` (expense: expense:approve; income: acc:journal |
+    expense:approve; transfer: cash:transfer) · `GET :kind/:id/voucher` (its recorder, acc:read or expense:approve);
+  - `POST attachments` (expense:create; multipart `file`, PNG / JPEG / WebP / PDF by their bytes, ≤ 3 MB, else 413
+    `acc_attachment_too_large`) · `GET attachments/:id` (expense:read | acc:read | expense:approve; nosniff, sandboxed);
+  - `GET entries/:id`, `GET reports/:kind` (`?from&to&accountId&by&date&format=xlsx`; `reconciliation` accrues first),
+    `GET dashboard` (acc:read) · `POST journals` (Idempotency-Key), `POST journals/:id/reverse` (acc:journal; manual
+    journals only).
+  - The lists are the generic engine (`/api/m/expense`, `income`, `cash-transfer`, `cash-session`, `acc-entry`,
+    `acc-line`, `acc-account`).
+- **Cash documents** (`cash-docs.ts`): an expense by a user without expense:approve above the limit is `pending` (no
+  entry) until approved (posted on its own date); voiding a posted document posts its reversal today; voiding a pending
+  expense posts nothing, or with `cashOut` Dr 1107 «عُهد وسلف» (the user who paid it) / Cr treasury. A document on a drawer
+  with an open shift counts in that shift.
+- **Shifts** (`shifts.ts`): open with the counted float (a difference from the drawer's balance is a transfer from / to
+  1101); expected = float + the shift's cash documents + the drawer's other movements while open; close = counted,
+  variance = counted − (expected − pending), a reason when non-zero (5209 «فروق الصندوق»), an optional handover to 1101;
+  the close snapshot is kept.
+- **Hooks in the existing services:** `cashShiftFor(tx, userId, method)` — a cash document of a user with an open shift
+  carries its `session_id` (`FOR SHARE` on the shift row: a close, `FOR UPDATE`, waits for it); without one and
+  `require_shift` on: 409 `acc_shift_required` — in `collectPayment` (before the receipt number), `refundCore` (commit) and
+  the walk-in sale / return (`insertCashSale`); `receiveGoods` stores `paidFromId` (422 `acc_not_treasury`).
+- **Backfill** (`backfill.ts` `runBackfill`, CLI `cli/acc-backfill.ts`): resumable steps students → payments → refunds →
+  walk-in sales → paid receipts → stock, then `live`, the drain and the reconciliation (stored in
+  `acc_settings.backfill.result`); `--dry-run` rolls back.
+- **Reports** (`reports.ts`): trial balance, ledger / cash book, journal, daily cash, income statement (vs the previous
+  period of the same length), expenses by category, revenue by source (fees by group / teacher / subject, books, other
+  income), reconciliation (`reconcile.ts`); Excel with `?format=xlsx`.
+- **Tests:** `apps/api/test/accounting/*.int.spec.ts` (the posting rules, replays, stock, shifts and cash documents, races;
+  the backfill, the lock date, `live` and the require-shift switch on a database of their own, `ECMS_ACC_ISOLATED_DB`).
+
+### Permissions and defaults
+| Permission | Default roles |
+|---|---|
+| `acc:read` | admin, accountant |
+| `acc:journal` | admin, accountant |
+| `acc:close` (ACC-2's lock) | admin |
+| `cash:shift` | admin, accountant, secretary |
+| `cash:transfer` | admin, accountant |
+| `expense:create` / `income:create` (model `create`) | admin, accountant, secretary |
+| `expense:approve` | admin, accountant |
+| the models' `read` / `export` | admin all; accountant all; secretary `expense:read`, `income:read`, `cash-transfer:read`, `cash-session:read` |
+
+Teacher, assistant and kiosk get none. Migration 0023 grants existing centers' system roles; new centers get them from
+`SEEDED_ROLES`.
+
+### Web (contract; the screens are `features/accounting/**` and `features/pos/**`)
+- **Menu «الحسابات»** gains: المصروفات، الإيرادات المتنوعة، الخزائن والورديات، القيود، شجرة الحسابات، التقارير المالية
+  (each behind its permission; never a teacher-limited user), and the accounting settings (require a shift, the expense
+  limit, the method → treasury map, the categories). Lists use the engine models above; the record pages of `expense`
+  offer «اعتماد» / «إلغاء»; the journal entry view links its document (`AccSourceRef.link`).
+- **POS:** the shift button in the header (`API.acc.currentShift` / `openShift` / `closeShift`), the «إيرادات ومصروفات أخرى»
+  panel (`expenses` / `income` / `transfers` with an Idempotency-Key, `options` for the forms), the printed vouchers
+  (`voucher`, 80 / 58 mm and A5 like the receipts), and «ملخص اليوم» → the shift report (`shiftReport`) while the user has
+  a shift today.
+- **Home page:** net profit this month and the cash position (`dashboard`, acc:read).
+- **Goods receipt form:** an optional «دُفعت من» treasury (`paidFromId`).
+
+### Docs and help
+- `docs/ACCOUNTING.md` (the design), `docs/POS-SETUP.md` §٧ج (shifts and the panel), `docs/INVENTORY.md` D7 (the ledger).
+- Help: the category `accounting` «الحسابات» (sort 12, icon `calculator`, no share image yet) and articles 40–45 —
+  «وردية الصندوق في شاشة الاستقبال», «إيرادات ومصروفات أخرى في شاشة الاستقبال», «المصروفات وحد الاعتماد», «الخزائن
+  والتحويلات وطرق الدفع», «شجرة الحسابات والقيود», «التقارير المالية» — with their copy-deck mirrors (no pictures yet).

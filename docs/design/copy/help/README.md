@@ -17,6 +17,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | `learning` | التعلّم | Learning | `presentation` |
 | `subscription` | اشتراك المركز | Center subscription | `credit-card` |
 | `admin` | الإدارة | Administration | `shield-check` |
+| `accounting` | الحسابات | Accounting | `calculator` |
 
 | # | File | Category | AR title | EN title |
 |---|---|---|---|---|
@@ -55,6 +56,12 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
 | 34 | `34-center-reset.md` | admin | إعادة تهيئة بيانات المركز | Reset your center’s data |
 | 35 | `35-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
+| 40 | `40-cash-shifts.md` | accounting | وردية الصندوق في شاشة الاستقبال | Cash shifts at the reception screen |
+| 41 | `41-other-income-and-expenses.md` | accounting | إيرادات ومصروفات أخرى في شاشة الاستقبال | Other income and expenses at the reception |
+| 42 | `42-expenses-and-approval.md` | accounting | المصروفات وحد الاعتماد | Expenses and the approval limit |
+| 43 | `43-treasuries-and-transfers.md` | accounting | الخزائن والتحويلات وطرق الدفع | Treasuries, transfers and payment methods |
+| 44 | `44-chart-of-accounts-and-journal.md` | accounting | شجرة الحسابات والقيود | The chart of accounts and journal entries |
+| 45 | `45-financial-reports.md` | accounting | التقارير المالية | Financial reports |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -105,3 +112,10 @@ owner's own mobile, the progress page; 20 links it. Article 28 gains steps 7–8
 have new pictures with the new ring numbers (`help.my-settings-and-devices.step9`–`step14`; the old `step6`–`step8` stay in
 the manifest, unused). 10, 14 and 33 say where a teacher's photo shows (the portal only with the teacher's consent, never on
 the results link; `help.portal.step10`, `e2e/showcase/shots/help-d.ts`).
+
+**ACC-1 (2026-10-29): «الحسابات».** A new category `accounting` «الحسابات» (`og.help.accounting`: no share image yet, the
+site falls back to its default) and articles 40–45 (36–39 are the books and tours articles of other branches: numbers kept
+free): the cash shift at the reception, the reception's «إيرادات ومصروفات أخرى», expenses and the approval limit, treasuries
+and transfers, the chart of accounts and journal entries, and the financial reports — the API's truth
+(`docs/ACCOUNTING.md`, `apps/api/src/accounting/`), without pictures yet (a later content pass adds the shots). The deck's
+lint forbids «إقفال»: the articles say «إغلاق الوردية» and «فترة مغلقة».

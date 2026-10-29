@@ -1,5 +1,5 @@
 /**
- * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 35 help articles in 11
+ * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 41 help articles in 12
  * categories (docs/design/copy/help/README.md) and the 12 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
@@ -42,6 +42,11 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'admin', sort: 11, icon: 'shield-check', name: l('الإدارة', 'Administration'),
     description: l('إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية، وإعادة تهيئة بيانات المركز.',
       'Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, the learning platform, and resetting the center’s data.') },
+  // ACC-1 (docs/ACCOUNTING.md): «الحسابات» — help 40–45 (cash shifts, the reception's other income and expenses, expenses and
+  // their approval, treasuries and transfers, the chart of accounts and journal entries, financial reports)
+  { kind: 'help', slug: 'accounting', sort: 12, icon: 'calculator', name: l('الحسابات', 'Accounting'),
+    description: l('وردية الصندوق، والإيرادات والمصروفات الأخرى، واعتماد المصروفات، والخزائن والتحويلات، وشجرة الحسابات والقيود، والتقارير المالية.',
+      'Cash shifts, other income and expenses, approving expenses, treasuries and transfers, the chart of accounts and journal entries, and financial reports.') },
   { kind: 'blog', slug: 'news', sort: 1, icon: 'megaphone', name: l('أخبار ECMS Pro', 'ECMS Pro news'), description: noText() },
   { kind: 'blog', slug: 'guides', sort: 2, icon: 'book-open', name: l('أدلة عملية', 'Practical guides'), description: noText() },
 ];

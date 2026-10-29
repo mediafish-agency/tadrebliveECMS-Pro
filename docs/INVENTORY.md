@@ -104,6 +104,17 @@ A free line is one copy at no price (`inv_order_lines_free_chk`).
   the stock, and a restocked return. Each fill takes the orders oldest first and sends `book.ready`.
 - The cost is a moving average: a receipt re-weights it, and each issued line keeps its cost (`unit_cost`).
 - Below zero only for an item with «السماح بالبيع بدون رصيد».
+- **The ledger «الحسابات» (docs/ACCOUNTING.md §7, ACC-1):** every move is posted at `round2(qty × unit_cost)` by
+  `accounting/sync-items.ts` (from the posting queue: the triggers of tenant migration 0023 queue each `inv_moves` insert):
+  a receipt Dr «مخزون الكتب والمذكرات» (1106) / Cr «حساب وسيط استلام بضاعة» (2105); a sale Dr «تكلفة الكتب المباعة»
+  (5101); a hand-over Dr «نسخ مجانية» (5102); a return the opposite (5102 when the returned line was free); an adjustment,
+  a count or a write-off «عجز وتلف المخزون» (5103). Then each item's 1106 is brought to `round2(on_hand × avg_cost)`
+  against 5101 (the average's rounding, a negative stock re-costed), so 1106 always equals Σ the stock's value (the
+  reconciliation checks it). A walk-in sale «بيع سريع» posts its cash against «مبيعات الكتب والمذكرات» (4104); a student's
+  book charge is 4104 revenue when it falls due (at once: it is due today).
+- **A goods receipt paid at once** (`GoodsReceiptRequest.paidFromId`, stored as `inv_receipts.paid_account_id`, a treasury
+  account; 422 `acc_not_treasury` otherwise) also posts Dr 2105 / Cr that treasury for its total cost; without it the
+  receipt stays on account in 2105 until ACC-2's vendor bill.
 
 ### D8: the internal barcode
 The internal barcode is an EAN-13 in the GS1 in-store range `29` + the `inv_barcode` counter (ten digits) + the check
