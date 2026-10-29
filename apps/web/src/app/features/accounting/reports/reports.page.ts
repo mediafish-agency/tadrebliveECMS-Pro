@@ -14,7 +14,7 @@ import {
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../../core/i18n/pipes';
+import { I18N_PIPES, ltrNumber } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -504,7 +504,9 @@ export class AccReportsPage {
   protected readonly byLabel = (b: By): string => this.i18n.t(`accounting.reports.byOption.${b}`);
   /** an empty cell instead of 0.00 (the trial balance and the ledgers read better) */
   protected z(v: number): string {
-    return v ? new Intl.NumberFormat(this.i18n.lang() === 'en' ? 'en-US' : 'ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) : '';
+    if (!v) return '';
+    const s = new Intl.NumberFormat(this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+    return this.i18n.lang() === 'ar' ? ltrNumber(s) : s;
   }
 
   pick(k: AccReportKind) {
