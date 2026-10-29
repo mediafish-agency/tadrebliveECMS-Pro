@@ -30,7 +30,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test';
 import {
-  ACC_STATION_HEADER, ACC_STATION_POS, API, TID, cairoToday,
+  ACC_STATION_HEADER, ACC_STATION_POS, API, TID, cairoToday, reconcileBlocksGoLive,
   type AccAccountDto, type AccGoLiveState, type AccOptions, type AccReconciliation, type AccSettings, type AccountLedger, type CashDocResponse,
   type CollectPaymentResponse, type RecordData, type ScheduleSlot, type ShiftDto, type ShiftReport,
 } from '@ecms/shared';
@@ -183,7 +183,7 @@ test('accounting ACC-1: go-live, a shift at the reception, the limit and approva
     for (const t of state.treasuries) await expect(form.getByTestId(TID.acc.goLiveBalance(t.id))).toBeVisible();
     await expect(form.getByTestId(TID.acc.goLiveRecon)).toBeVisible();
     await form.getByTestId(TID.acc.goLiveCashStopped).check();
-    if (state.lastReconcile?.ok === false) await form.getByTestId(TID.acc.goLiveAcknowledge).check();
+    if (reconcileBlocksGoLive(state.lastReconcile)) await form.getByTestId(TID.acc.goLiveAcknowledge).check();
     await form.getByTestId(TID.acc.goLiveSubmit).click();
     const live = posted(page, API.acc.goLive);
     await page.getByTestId(TID.acc.goLiveConfirm).click();

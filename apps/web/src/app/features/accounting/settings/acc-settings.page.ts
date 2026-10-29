@@ -7,7 +7,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiSelect, TuiSkeleton, TuiSwitch } from '@taiga-ui/kit';
 import {
-  STAFF_PAYMENT_METHODS, TID, canPostJournal, isTeacherLimited, parseMoney, round2, userCan, type AccGoLiveState, type AccSettings, type L, type TreasuryKind,
+  STAFF_PAYMENT_METHODS, TID, canPostJournal, isTeacherLimited, parseMoney, reconcileBlocksGoLive, round2, userCan, type AccGoLiveState, type AccSettings, type L, type TreasuryKind,
 } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { AccNotLive } from '../acc-not-live';
@@ -261,7 +261,8 @@ export class AccSettingsPage {
   /** «أوقفت التحصيل النقدي أثناء العد»: the counts hold only while no cash moves (required) */
   readonly cashStopped = signal(false);
   /** the last stored reconciliation failed: starting anyway needs «أبدأ رغم الفروق» */
-  readonly mismatch = computed(() => this.goLiveState()?.lastReconcile?.ok === false);
+  /** a failed check other than the queue (reconcileBlocksGoLive: the go-live posts what is queued first) */
+  readonly mismatch = computed(() => reconcileBlocksGoLive(this.goLiveState()?.lastReconcile));
   readonly acknowledge = signal(false);
   /** why the step cannot be sent yet: a balance not a number, the cash not stopped, the differences not acknowledged */
   readonly goLiveError = computed<string | null>(() => {

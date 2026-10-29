@@ -79,6 +79,7 @@ const DOC_ROUTE: Partial<Record<ShiftLineKind, (id: number) => string>> = {
               @if (r.cash.otherIncome) { <tr><td>{{ t('accounting.shift.otherIncome') }}</td><td class="n pos">+{{ r.cash.otherIncome | money }}</td></tr> }
               @if (r.cash.expenses) { <tr><td>{{ t('accounting.shift.expenses') }}</td><td class="n neg">−{{ r.cash.expenses | money }}</td></tr> }
               @if (r.cash.pendingExpenses) { <tr class="pending"><td>{{ t('accounting.shift.pending') }}</td><td class="n neg">−{{ r.cash.pendingExpenses | money }}</td></tr> }
+              @if (r.cash.rejectedExpenses) { <tr class="pending"><td>{{ t('accounting.shift.rejected') }}</td><td class="n neg">−{{ r.cash.rejectedExpenses | money }}</td></tr> }
               @if (r.cash.cashIn) { <tr><td>{{ t('accounting.shift.cashIn') }}</td><td class="n pos">+{{ r.cash.cashIn | money }}</td></tr> }
               @if (r.cash.cashOut) { <tr><td>{{ t('accounting.shift.cashOut') }}</td><td class="n neg">−{{ r.cash.cashOut | money }}</td></tr> }
               @if (r.cash.other) { <tr><td>{{ t('accounting.shift.other') }}</td><td class="n">{{ r.cash.other | money }}</td></tr> }

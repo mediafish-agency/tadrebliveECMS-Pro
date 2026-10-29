@@ -93,9 +93,11 @@ How it works:
    ms each. When the flag is set, it opens a savepoint **of its own**, posts this transaction's rows (§3.1; `tx_id =
    txid_current_if_assigned()`, the center `live`), deletes them, and makes the deferred balance check immediate (`SET
    CONSTRAINTS acc_entries_balanced IMMEDIATE`, then `DEFERRED`) before releasing it. Whatever fails there rolls back to
-   that savepoint and is logged — the business write commits and the queue rows stay. It never throws. (The core still
-   fails closed for any other flusher **without** a savepoint: its error fails the request, nothing commits, so a printed
-   receipt can never be silently rolled back.)
+   that savepoint and is logged — the business write commits and the queue rows stay. The flag's read itself is never
+   caught: when it fails (the transaction already aborted by a statement the business code swallowed, or the statement
+   cancelled) the error reaches the core, which fails closed for a flusher **without** a savepoint — the request fails
+   loudly and nothing commits, never a COMMIT that quietly rolls back an aborted transaction while the request answers
+   200 (a printed receipt can never be silently rolled back).
 3. **The sweep** (every minute, the centers whose pool is open) and **the daily pass** (after the monthly billing, every
    center) drain what is left (rows of other transactions: a failed flush, a job or script that wrote outside `runInTx`),
    oldest first, claiming rows with `FOR UPDATE SKIP LOCKED`, one savepoint per kind; a kind that fails is retried **row by
@@ -196,9 +198,10 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
     (entries not from this shift's own documents, e.g. an earlier shift's receipt voided at the desk now). The expenses'
     cash is read from the drawer's own lines of this shift's expense documents (`shiftCash`): a posted expense, a pending
     one's advance (its cash left the drawer when it was recorded, §6) and a rejected one whose cash did not come back are
-    all out of the drawer; a void that returned the cash brings it back. The report shows it as «مصروفات» (posted) and
-    «مصروفات معلقة» (= the rest: pending, and rejected with the cash kept) — a rejection during the open shift never
-    makes the close look short.
+    all out of the drawer; a void that returned the cash brings it back. The report shows it in three rows: «مصروفات»
+    (posted), «مصروفات في انتظار الاعتماد» (`pendingExpenses`) and «مصروفات مرفوضة لم تُرد نقديتها»
+    (`rejectedExpenses`: the rest, the recorder's advance) — a rejection during the open shift never makes the close
+    look short.
   - **Close** with the counted cash: variance = counted − expected, a reason required when it is not zero; the shift's
     queued documents — and the queued voids whose cash went into this shift — are posted first. Posted: Dr 5209 / Cr drawer for a shortage (or the reverse). Optional
     **handover** to the main treasury: Dr 1101 / Cr drawer; the rest is the next shift's expected float.
@@ -364,8 +367,9 @@ The CLI (`apps/api/src/cli/acc-backfill.ts`):
 On /accounting/settings (stage `opening`, `acc:journal`), the owner or accountant **stops cash collection**, counts, and
 enters the **real balance of every active treasury** (the cash box, the drawers, the bank, the wallets): one missing is
 422 `acc_golive_incomplete` (`details.missing`: their codes). The form shows the last stored reconciliation (the
-backfill's or a run's, with its time); when it failed, the step needs an explicit acknowledgement
-(`acknowledgeMismatch`, «أبدأ رغم الفروق»; 409 `acc_golive_mismatch` without it).
+backfill's or a run's, with its time); when a check other than the queue failed (`reconcileBlocksGoLive`: what is
+queued posts first), the step needs an explicit acknowledgement (`acknowledgeMismatch`, «أبدأ رغم الفروق»; 409
+`acc_golive_mismatch` without it).
 
 **As of when** (the cutoff — chosen over comparing with the ledger shown when the form loaded, because it is simpler and
 exact): the user confirms «أوقفت التحصيل النقدي أثناء العد» (`cashStopped`, required: 422 `acc_golive_cash_not_stopped`),
@@ -456,8 +460,8 @@ before opening or after closing):
 3. **Count and enter the real balance of every active treasury.** Count the cash in «الخزينة الرئيسية» and in each
    «صندوق الاستقبال». Take the bank and the e-wallet balances from their statements. Every active treasury must have a
    value; the form shows each one's difference from the books, and the total difference.
-4. Tick «أوقفت التحصيل النقدي أثناء العد». If the last reconciliation failed, also tick «أبدأ رغم الفروق»
-   (acknowledging that its differences stay to be fixed after the start).
+4. Tick «أوقفت التحصيل النقدي أثناء العد». If the last reconciliation failed (a check other than the queue), the form
+   also asks for «أبدأ رغم الفروق» (acknowledging that its differences stay to be fixed after the start).
 5. «بدء الحسابات», then confirm. The differences post to 3102 «جاري المالك» in one entry «أرصدة الخزائن عند بدء
    الحسابات». The center is live: shifts and «إيرادات ومصروفات أخرى» open at once, and the cashiers open their shifts
    with the counted floats.
@@ -470,7 +474,7 @@ The step cannot be repeated. A wrong count found later is corrected with a manua
 Each check lists its ledger and subledger amounts and the students or items behind the difference (§9).
 1. **Run it again first:** «تشغيل المطابقة الآن» (`acc:journal`). The stored run may be older than the last posting.
    A failed `queue` check alone means postings were still waiting; they post before the go-live, so it is not a real
-   difference.
+   difference and needs no acknowledgement.
 2. **A broken subledger identity** (§10.2: a receipt or refund written around the money services) is reported per
    document. The operator corrects that document's data on the server with a reviewed script — never the ledger.
    A change to charges or allocations queues the student through the triggers, and the next posting brings the ledger

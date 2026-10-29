@@ -28,7 +28,10 @@ export interface QueueRow {
   refId: number;
 }
 
-/** Specs only: faults injected into the flusher's probe and into a row's posting (docs/ACCOUNTING.md §3: the business write must still commit). */
+/**
+ * Specs only: faults injected into the flusher's posting (`probeFault`: at the start of its savepoint, once the flag said
+ * there is work) and into a row's posting (docs/ACCOUNTING.md §3: the business write must still commit).
+ */
 export const accFlushTestHooks: { probeFault: (() => void) | null; rowFault: ((rows: readonly QueueRow[]) => void) | null } = { probeFault: null, rowFault: null };
 
 const DOCS: readonly QueueKind[] = ['payment', 'refund', 'cash_sale', 'receipt'];
@@ -88,27 +91,24 @@ export async function checkBalancedNow(tx: TenantConn): Promise<void> {
 /**
  * The before-commit flusher (core/tenancy/tenant-context.ts). Every tenant transaction pays one round trip: the
  * transaction-local flag `ecms.acc_dirty` that the queue triggers set (ecms_acc_mark, tenant migration 0025) — a
- * transaction that queued nothing (every read, most writes) stops there. One that did gets a savepoint of its own: its
- * rows are posted inside it, and whatever fails (a posting, the balance check made immediate) rolls back to it — the
- * business write commits and its queue rows stay for the sweep. It never throws (the core gives it no savepoint).
+ * transaction that queued nothing (every read, most writes) stops there. That read is never caught: when it fails (the
+ * transaction is already aborted by a statement the business code swallowed, or the statement was cancelled) the error
+ * goes to the core, which fails the request loudly (no core savepoint: fail closed) — never a COMMIT that quietly rolls
+ * back an aborted transaction while the request answers 200. A transaction that queued something gets a savepoint of
+ * its own: its rows are posted inside it, and whatever fails there (a posting, the balance check made immediate) rolls
+ * back to it and is logged — the business write commits and its queue rows stay for the sweep.
  */
 const flusher = {
   always: true,
   hasDbWork: (): boolean => false,
   async flush(tx: TenantConn, c: ReqCtx): Promise<void> {
     if (c.kind !== 'tenant') return;
-    let dirty: boolean;
-    try {
-      accFlushTestHooks.probeFault?.();
-      // a center not migrated yet has no trigger: the flag is never set there
-      dirty = (await one<{ d: boolean }>(tx, sql`select coalesce(current_setting('ecms.acc_dirty', true), '') = '1' as d`))?.d ?? false;
-    } catch (e) {
-      log.warn(`posting left to the sweep (the business write is kept): ${errText(e)}`);
-      return;
-    }
+    // a center not migrated yet has no trigger: the flag is never set there
+    const dirty = (await one<{ d: boolean }>(tx, sql`select coalesce(current_setting('ecms.acc_dirty', true), '') = '1' as d`))?.d ?? false;
     if (!dirty) return;
     try {
       await tx.transaction(async (sp) => {
+        accFlushTestHooks.probeFault?.();
         const s = sp as unknown as TenantConn;
         await flushOwn(s);
         await checkBalancedNow(s);

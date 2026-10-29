@@ -5,7 +5,7 @@
  * box, the drawers, the bank, the wallets (422 acc_golive_incomplete otherwise) — confirming that cash collection is
  * stopped while they count (`cashStopped`, 422 acc_golive_cash_not_stopped): the counts are then as of the go-live
  * itself, and the differences are booked against the ledger at that moment. A failed last reconciliation must be
- * acknowledged (409 acc_golive_mismatch). Then:
+ * acknowledged (409 acc_golive_mismatch) — unless only its queue check failed (reconcileBlocksGoLive). Then:
  *   0. (the controller, before the transaction) the queue — operations recorded since the backfill — is drained as
  *      history in short transactions of its own, rows another transaction holds skipped;
  *   1. in the go-live transaction: the settings row locked (FOR UPDATE, for this short transaction only), what is still
@@ -17,7 +17,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  ACC_ERRORS, round2, type AccBackfillStatus, type AccGoLiveRequest, type AccGoLiveState, type AccReconciliation, type TreasuryKind,
+  ACC_ERRORS, reconcileBlocksGoLive, round2, type AccBackfillStatus, type AccGoLiveRequest, type AccGoLiveState, type AccReconciliation, type TreasuryKind,
 } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
 import type { TenantConn } from '../db/types.js';
@@ -60,7 +60,8 @@ export async function goLive(tx: TenantConn, req: AccGoLiveRequest, actor: AccAc
   if (s?.live) throw err('acc_already_live');
   if (!s?.backfilledAt) throw err('acc_not_ready');
   if (req.cashStopped !== true) throw err('acc_golive_cash_not_stopped');
-  if (s.reconcile && !s.reconcile.ok && !req.acknowledgeMismatch) throw err('acc_golive_mismatch');
+  // a failed check other than the queue (what is queued posts below, before the balances are compared)
+  if (reconcileBlocksGoLive(s.reconcile) && !req.acknowledgeMismatch) throw err('acc_golive_mismatch');
   // every active treasury, once
   const active = await rows<{ id: number; code: string }>(tx, sql`select id, code from acc_accounts where treasury_kind is not null and active order by code`);
   const given = new Map<number, number>();

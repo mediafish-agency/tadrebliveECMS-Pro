@@ -9440,8 +9440,9 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
     5102 / 5103), then the item's 1106 brought to `round2(on_hand × avg_cost)` against 5101.
 - **The outbox** (`queue.ts`): the flusher (`registerBeforeCommit` with `always: true`, `hasDbWork` false: `runInTx` runs
   it on every transaction without a core savepoint) reads `current_setting('ecms.acc_dirty', true)` — one statement —
-  and only when the transaction queued something posts its rows inside a savepoint of its own; a failure is logged and
-  left to the sweep, the business write commits; it never throws. `drainQueue` (the sweep every minute for the busy
+  and only when the transaction queued something posts its rows inside a savepoint of its own; a posting failure is
+  logged and left to the sweep, the business write commits. The flag's read is never caught: a failure there (an
+  aborted transaction) reaches the core and fails the request (fail closed). `drainQueue` (the sweep every minute for the busy
   centers, the daily pass, the backfill, the go-live) claims other transactions' rows `FOR UPDATE SKIP LOCKED`, one
   savepoint per kind, recording `tries` / `last_error`; an optional `deadline` (the night budget) stops between rounds.
   Nothing posts while the center is not `live` (except the backfill's and the go-live's own drains).
@@ -9478,7 +9479,8 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
     `POST go-live` (acc:journal; `AccGoLiveRequest`): the go-live step — the queue drained as history first (short
     transactions, SKIP LOCKED), then in one short transaction the real balance of **every** active treasury (422
     `acc_golive_incomplete`, `details.missing`), `cashStopped: true` (422 `acc_golive_cash_not_stopped`), a failed last
-    reconciliation acknowledged (`acknowledgeMismatch`, 409 `acc_golive_mismatch`), the differences against 3102 «جاري
+    reconciliation acknowledged (`acknowledgeMismatch`, 409 `acc_golive_mismatch`; the queue check left out:
+    `reconcileBlocksGoLive` in `@ecms/shared`), the differences against 3102 «جاري
     المالك» taken against the ledger at that moment, then live (409 `acc_not_ready` before the backfill finished, 409
     `acc_already_live`).
   - While the center is not live: shifts, cash documents and approvals answer 422 `acc_not_live`.
@@ -9500,8 +9502,9 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
   SHARE` while linked).
 - **Shifts** (`shifts.ts`): open with the counted float; a gap from the drawer's balance needs `floatReason` (422
   `acc_float_reason`) and posts as over / short (5209), never a transfer; expected = float + the shift's cash documents −
-  the cash its expenses took out (the drawer's lines of the shift's expense documents: posted, pending, rejected with
-  the cash kept) + the drawer's other movements while open; close (the shift's queued documents and the voids whose cash
+  the cash its expenses took out (the drawer's lines of the shift's expense documents: `expenses` posted,
+  `pendingExpenses` awaiting approval, `rejectedExpenses` rejected with the cash kept) + the drawer's other movements while
+  open; close (the shift's queued documents and the voids whose cash
   went into it posted first) = counted, variance = counted − expected, a reason when non-zero, an optional handover to
   1101; the close snapshot is kept.
 - **Hooks in the existing services:** `cashShiftFor(tx, userId, method)` — a live center: a cash-like document (`cash`,

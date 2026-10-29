@@ -24,8 +24,9 @@
 --   well (acc_*_no_truncate). acc_journal_keys: a manual journal's Idempotency-Key and the body it was sent with (a
 --   replay with another body is refused). acc_expenses.attachment_id: one expense per attachment, and the attachment
 --   cannot be deleted while an expense points at it. The cashier's daily expense limit defaults to 1,000 (owner decision).
--- Safe to run again: IF NOT EXISTS everywhere, constraints checked first, CREATE OR REPLACE for the functions and
---   triggers (the constraint trigger dropped and re-created), data appended only when missing.
+-- Safe to run again: IF NOT EXISTS everywhere (the columns added to its own tables by later builds of 0025 too: a dev /
+--   test database that applied an earlier build converges), constraints checked first, CREATE OR REPLACE for the
+--   functions and triggers (the constraint trigger dropped and re-created), data appended only when missing.
 -- Locks: the new columns and foreign keys take ACCESS EXCLUSIVE on payments, refunds, inv_cash_sales and inv_receipts
 --   (catalog changes: nullable columns, no rewrite; the foreign keys' validation scans a column of nulls), the triggers
 --   SHARE ROW EXCLUSIVE on installments, payment_allocations and inv_moves. All are taken FIRST, together, with NOWAIT and
@@ -271,6 +272,12 @@ CREATE TABLE IF NOT EXISTS "cash_sessions" (
 	CONSTRAINT "cash_sessions_float_chk" CHECK ("cash_sessions"."opening_float" >= 0),
 	CONSTRAINT "cash_sessions_closed_chk" CHECK (("cash_sessions"."state" = 'closed') = ("cash_sessions"."closed_at" is not null and "cash_sessions"."counted" is not null))
 );--> statement-breakpoint
+-- a database that applied an earlier build of 0025 (dev / test) converges: the columns added to its tables since
+ALTER TABLE "acc_journal_keys" ADD COLUMN IF NOT EXISTS "fingerprint" jsonb;--> statement-breakpoint
+ALTER TABLE "acc_settings" ADD COLUMN IF NOT EXISTS "backfilled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "acc_settings" ADD COLUMN IF NOT EXISTS "went_live_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "acc_settings" ADD COLUMN IF NOT EXISTS "went_live_by" integer;--> statement-breakpoint
+ALTER TABLE "acc_settings" ADD COLUMN IF NOT EXISTS "reconcile_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "inv_cash_sales" ADD COLUMN IF NOT EXISTS "session_id" integer;--> statement-breakpoint
 ALTER TABLE "inv_receipts" ADD COLUMN IF NOT EXISTS "paid_account_id" integer;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "session_id" integer;--> statement-breakpoint

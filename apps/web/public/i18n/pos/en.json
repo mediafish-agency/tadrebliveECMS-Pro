@@ -342,7 +342,8 @@
       "walkInReturns": "Walk-in returns",
       "otherIncome": "Other income",
       "expenses": "Expenses",
-      "pendingExpenses": "Pending or rejected expenses (advances)",
+      "pendingExpenses": "Expenses awaiting approval (advances)",
+      "rejectedExpenses": "Rejected expenses, cash not returned (advances)",
       "cashIn": "Cash in",
       "cashOut": "Cash out",
       "other": "Other drawer movements"
@@ -351,7 +352,7 @@
     "floatReason": "Reason for the difference in the float",
     "floatReasonRequired": "The float differs from what the drawer should hold: give the reason.",
     "floatGapHint": "The difference is posted as cash over / short in your name. If you added cash from the main treasury, open with the drawer's balance as it is, then record a “Cash in”.",
-    "pendingNote": "Includes the pending or rejected expenses: their cash left the drawer when they were recorded, and stays an advance on whoever recorded them until approved, returned or settled by the owner.",
+    "pendingNote": "The cash of the expenses awaiting approval, and of rejected ones whose cash was not returned, left the drawer when they were recorded; it stays an advance on whoever recorded them until approved, returned or settled by the owner.",
     "notLive": "Accounting has not started in this center yet: cash shifts and “Other income and expenses” work once the owner or accountant enters the treasuries' real balances in Accounting settings. Collecting works as usual."
   },
   "shiftReport": {
@@ -404,7 +405,8 @@
       "walkInReturns": "Walk-in returns",
       "otherIncome": "Other income",
       "expenses": "Expenses",
-      "pendingExpenses": "Pending or rejected expenses (advances)",
+      "pendingExpenses": "Expenses awaiting approval (advances)",
+      "rejectedExpenses": "Rejected expenses, cash not returned (advances)",
       "cashIn": "Cash in",
       "cashOut": "Cash out",
       "other": "Other drawer movements"

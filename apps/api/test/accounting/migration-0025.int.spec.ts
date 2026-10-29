@@ -152,6 +152,9 @@ describe.skipIf(!up)('tenant migration 0025_accounting (integration)', () => {
     // the migration queued nothing; a change does
     expect(await one(`select count(*)::int as n from acc_queue`)).toEqual({ n: 0 });
     const granted = await roles();
+    // a database that applied an earlier build of 0025 (dev / test): the columns added since come back on a rerun
+    await q(`alter table acc_journal_keys drop column fingerprint`);
+    await q(`alter table acc_settings drop column backfilled_at, drop column went_live_at, drop column went_live_by, drop column reconcile_at`);
     await rerun();
     await rerun();
     expect(await schema()).toEqual(first);

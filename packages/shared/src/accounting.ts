@@ -422,13 +422,18 @@ export interface ShiftCash {
   cashOut: number;
   /** other movements of the drawer while the shift was open (e.g. an earlier shift's receipt voided now) */
   other: number;
-  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending / advanced expenses + in − out + other */
+  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending − rejected expenses + in − out + other */
   expected: number;
   /**
-   * Expense cash out of the drawer not (or no longer) posted to a category: pending expenses, and rejected ones that stayed
-   * the recorder's advance — already counted in `expected` (derived from the drawer's lines of the shift's expenses)
+   * The cash of the shift's expenses awaiting approval: out of the drawer since they were recorded (the recorder's
+   * advance) — already counted in `expected` (from the drawer's lines of the shift's expenses)
    */
   pendingExpenses: number;
+  /**
+   * The cash of the shift's rejected expenses that did not come back to this drawer: it stays the recorder's advance
+   * (1107) — out of the drawer, counted in `expected`; never called pending. 0 in a snapshot taken before it existed.
+   */
+  rejectedExpenses: number;
 }
 
 export type ShiftLineKind = 'payment' | 'refund' | 'walk_in' | 'walk_in_return' | 'income' | 'expense' | 'cash_in' | 'cash_out';
@@ -732,6 +737,14 @@ export interface AccReconciliation {
   asOf: string;
   ok: boolean;
   checks: AccCheck[];
+}
+
+/**
+ * Whether a stored reconciliation stops the go-live without `acknowledgeMismatch` (docs/ACCOUNTING.md §10.1): a failed
+ * check other than the queue — the go-live posts what is queued first, so postings that were waiting are no difference.
+ */
+export function reconcileBlocksGoLive(r: AccReconciliation | null | undefined): boolean {
+  return !!r && r.checks.some((c) => c.key !== 'queue' && !c.ok);
 }
 
 /** GET API.acc.dashboard (acc:read): this month's result and the cash position. */

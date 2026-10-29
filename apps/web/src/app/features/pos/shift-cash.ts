@@ -6,8 +6,9 @@ import { cashRows } from './cash-math';
 
 /**
  * A shift's cash (docs/ACCOUNTING.md §5): the float, every movement that is not zero (in +, out −) — the pending expenses
- * among them (their cash left the drawer when recorded: the recorder's advance until approved) — and the expected cash, what
- * the drawer should hold now. Shown by «إغلاق الوردية» and the shift report.
+ * and the rejected ones whose cash did not come back among them (their cash left the drawer when recorded: the
+ * recorder's advance) — and the expected cash, what the drawer should hold now. Shown by «إغلاق الوردية» and the shift
+ * report.
  */
 @Component({
   selector: 'ecms-pos-shift-cash',
@@ -21,7 +22,7 @@ import { cashRows } from './cash-math';
         </div>
       }
       <div class="total" [attr.data-testid]="TID.pos.shift.expected"><dt>{{ t('expected') }}</dt><dd>{{ cash().expected | money }}</dd></div>
-      @if (cash().pendingExpenses) {
+      @if (cash().pendingExpenses || cash().rejectedExpenses) {
         <p class="pending" [attr.data-testid]="TID.pos.shift.pending">{{ t('pendingNote') }}</p>
       }
     </dl>

@@ -120,7 +120,7 @@ describe('a shift at the reception', () => {
 
     const cash = await w.inTenant(() => shiftCash(tdb() as TenantConn, sh.id));
     const expected = round2(500 + 1200 - 150 + 50 - 400 - (limit - 100));
-    expect(cash).toMatchObject({ openingFloat: 0, cashIn: 500, receipts: 1200, expenses: 150, otherIncome: 50, cashOut: 400, pendingExpenses: round2(limit - 100), other: 0, expected });
+    expect(cash).toMatchObject({ openingFloat: 0, cashIn: 500, receipts: 1200, expenses: 150, otherIncome: 50, cashOut: 400, pendingExpenses: round2(limit - 100), rejectedExpenses: 0, other: 0, expected });
     expect(await balance(w, drawer)).toBe(expected); // the drawer's ledger = the expected cash (pending included)
 
     // close short by 10 (a reason required)
@@ -184,9 +184,10 @@ describe('a shift at the reception', () => {
     const ex3 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: 7 }, key(), cashier(u, { canApprove: true })));
     await w.inTx((tx) => voidCashDoc(tx, 'expense', ex3.id, { reason: 'خطأ' }, boss));
     const counted = round2(top - A - B); // what the drawer physically holds
-    expect(await w.inTenant(() => shiftCash(tdb() as TenantConn, sh.id))).toMatchObject({ expenses: B, pendingExpenses: A, expected: counted });
+    expect(await w.inTenant(() => shiftCash(tdb() as TenantConn, sh.id))).toMatchObject({ expenses: B, pendingExpenses: 0, rejectedExpenses: A, expected: counted });
     const rep = await close(u, sh.id, counted);
-    expect(rep.shift).toMatchObject({ expected: counted, variance: 0, pendingExpenses: A });
+    expect(rep.shift).toMatchObject({ expected: counted, variance: 0, pendingExpenses: 0 });
+    expect(rep.cash).toMatchObject({ pendingExpenses: 0, rejectedExpenses: A });
     expect(await balance(w, 'advances', { user: u })).toBe(A);
     expect(await balance(w, 'cash_over_short', { user: u })).toBe(0);
     expect(net(await entriesOf(w, 'cash_session', sh.id))['cash_over_short']).toBeUndefined();

@@ -211,7 +211,9 @@ describe('a center with history: backfill, then the go-live step', () => {
       await w.inTx((tx) => tx.execute(sql`update acc_settings set reconcile = ${JSON.stringify({ ok: false, checks: [{ key: 'students_ar', ok: false }] })}::jsonb where id = 1`));
       expect((await w.inTenant(() => goLiveState(tdb() as TenantConn))).lastReconcile?.ok).toBe(false);
       expect(await failure(go({}))).toBe('acc_golive_mismatch');
-      await w.inTx((tx) => tx.execute(sql`update acc_settings set reconcile = ${JSON.stringify(kept!.r)}::jsonb where id = 1`));
+      // only the queue check failed (postings were waiting; the go-live posts them first): no acknowledgement needed
+      void kept;
+      await w.inTx((tx) => tx.execute(sql`update acc_settings set reconcile = ${JSON.stringify({ ok: false, checks: [{ key: 'queue', ok: false }, { key: 'students_ar', ok: true }] })}::jsonb where id = 1`));
       const entry = await go({});
       expect(entry).toBeTruthy();
       expect(await balance(w, 'cash_main')).toBe(round2(cash - 300));
@@ -444,6 +446,17 @@ describe('the outbox under faults', () => {
     expect(await balance(w, d1)).toBe(0);
     await drain(w);
     await expectStudentReconciled(w, s);
+  });
+
+  it('an aborted business transaction (a failed statement the code swallowed) fails loudly — never answered as a success', async (t) => {
+    need(t);
+    const s = await makeStudent(w, world.gradeId);
+    const outcome = await w.inTx(async (tx) => {
+      await tx.execute(sql`update students set name_ar = name_ar where id = ${s}`);
+      await tx.execute(sql`select 1 / 0`).catch(() => undefined); // swallowed: the transaction is aborted from here on
+      return 'ok';
+    }).then((v) => v, (e: { message?: string; cause?: { message?: string } }) => e.cause?.message ?? e.message);
+    expect(outcome).toMatch(/current transaction is aborted/); // the flusher's flag read failed: the request fails
   });
 
   it('the flusher costs one statement on a transaction that queued nothing', async (t) => {

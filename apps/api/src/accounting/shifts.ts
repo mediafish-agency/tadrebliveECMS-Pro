@@ -92,7 +92,7 @@ export async function loadShift(conn: TenantConn, id: number, lang: Lang = 'ar')
 
 /** The cash of a shift now (documents of the shift + other movements of its drawer while it was open). */
 export async function shiftCash(conn: TenantConn, shiftId: number): Promise<ShiftCash> {
-  const r = await one<Omit<ShiftCash, 'expected' | 'pendingExpenses'> & { expenseCash: number }>(conn, sql`
+  const r = await one<Omit<ShiftCash, 'expected' | 'pendingExpenses' | 'rejectedExpenses'> & { expenseCash: number; pendingCash: number }>(conn, sql`
     with s as (select * from cash_sessions where id = ${shiftId})
     select s.opening_float::float8 as "openingFloat",
       coalesce((select sum(p.amount) from payments p where p.session_id = s.id and p.state = 'posted'), 0)::float8 as receipts,
@@ -106,6 +106,10 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
       coalesce((select -sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
         where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'expense'
           and exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "expenseCash",
+      -- of which the expenses still awaiting approval
+      coalesce((select -sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
+        where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'expense'
+          and exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id and d.state = 'pending')), 0)::float8 as "pendingCash",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.to_id = s.drawer_id), 0)::float8 as "cashIn",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.from_id = s.drawer_id), 0)::float8 as "cashOut",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
@@ -125,11 +129,13 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
   if (!r) throw err('acc_shift_not_found');
   // a pending expense's cash left the drawer when it was recorded (Dr 1107 / Cr drawer), and stays out when it is rejected
   // without the cash coming back (the recorder's advance): the expected cash counts what the ledger says left the drawer
-  const { expenseCash, ...cash } = r;
-  const pendingExpenses = round2(expenseCash - r.expenses);
+  // posted (`expenses`), awaiting approval, and the rest: rejected ones whose cash did not come back to this drawer
+  const { expenseCash, pendingCash, ...cash } = r;
+  const pendingExpenses = round2(pendingCash);
+  const rejectedExpenses = round2(expenseCash - r.expenses - pendingCash);
   const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - expenseCash
     + r.cashIn - r.cashOut + r.other);
-  return { ...cash, pendingExpenses, expected };
+  return { ...cash, pendingExpenses, rejectedExpenses, expected };
 }
 
 /** The drawers (with who holds each), for the open dialog. */
@@ -161,7 +167,8 @@ export async function currentShift(conn: TenantConn, userId: number, lang: Lang)
 
 async function closedCash(conn: TenantConn, id: number): Promise<ShiftCash> {
   const r = await one<{ snap: ShiftCash | null }>(conn, sql`select close_snapshot as snap from cash_sessions where id = ${id}`);
-  return r?.snap ?? shiftCash(conn, id);
+  // a snapshot taken before `rejectedExpenses` existed has none: 0
+  return r?.snap ? { ...r.snap, rejectedExpenses: r.snap.rejectedExpenses ?? 0 } : shiftCash(conn, id);
 }
 
 /** POST API.acc.openShift (cash:shift). */

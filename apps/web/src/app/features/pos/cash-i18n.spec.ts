@@ -23,8 +23,8 @@ const FILES: Record<string, string> = {
 };
 /** keys built from a value: the prefix → its values */
 const BUILT: Record<string, readonly string[]> = {
-  'shift.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'cashIn', 'cashOut', 'other'],
-  'shiftReport.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'cashIn', 'cashOut', 'other'],
+  'shift.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'other'],
+  'shiftReport.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'other'],
   'shiftReport.kind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out'],
   'cash.actions.': ['income', 'expense', 'in', 'out'],
   'cash.hints.': ['income', 'expense', 'in', 'out'],

@@ -74,8 +74,8 @@ export function cashRows(c: ShiftCash): { key: keyof ShiftCash; amount: number; 
   const all: { key: keyof ShiftCash; sign: 1 | -1 }[] = [
     { key: 'openingFloat', sign: 1 }, { key: 'receipts', sign: 1 }, { key: 'refunds', sign: -1 }, { key: 'walkIns', sign: 1 },
     { key: 'walkInReturns', sign: -1 }, { key: 'otherIncome', sign: 1 }, { key: 'expenses', sign: -1 }, { key: 'pendingExpenses', sign: -1 },
-    { key: 'cashIn', sign: 1 }, { key: 'cashOut', sign: -1 }, { key: 'other', sign: 1 },
+    { key: 'rejectedExpenses', sign: -1 }, { key: 'cashIn', sign: 1 }, { key: 'cashOut', sign: -1 }, { key: 'other', sign: 1 },
   ];
-  // the float always shows; the rest only when not zero
-  return all.filter((r) => r.key === 'openingFloat' || c[r.key] !== 0).map((r) => ({ ...r, amount: c[r.key] }));
+  // the float always shows; the rest only when not zero (a figure an older snapshot lacks counts as 0)
+  return all.filter((r) => r.key === 'openingFloat' || (c[r.key] ?? 0) !== 0).map((r) => ({ ...r, amount: c[r.key] ?? 0 }));
 }

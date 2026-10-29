@@ -5,7 +5,7 @@ import { amountOf, cashRows, closeProblem, countTarget, floatGap, needsApproval,
 /** The fixture of docs/ACCOUNTING.md §11 example 10: the pending 800 left the drawer when it was recorded (already in `expected`). */
 const cash: ShiftCash = {
   openingFloat: 500, receipts: 1200, refunds: 0, walkIns: 0, walkInReturns: 0, otherIncome: 50, expenses: 150, cashIn: 0, cashOut: 400, other: 0,
-  expected: 400, pendingExpenses: 800,
+  expected: 400, pendingExpenses: 800, rejectedExpenses: 0,
 };
 
 describe('the shift close', () => {
@@ -36,6 +36,16 @@ describe('the shift close', () => {
     expect(cashRows(cash).map((r) => [r.key, r.sign * r.amount])).toEqual([
       ['openingFloat', 500], ['receipts', 1200], ['otherIncome', 50], ['expenses', -150], ['pendingExpenses', -800], ['cashOut', -400],
     ]);
+  });
+
+  it('a rejected expense whose cash did not come back is its own row (never called pending); a closed shift\'s older snapshot without it still adds up', () => {
+    const rej: ShiftCash = { ...cash, pendingExpenses: 0, rejectedExpenses: 800 };
+    expect(cashRows(rej).map((r) => [r.key, r.sign * r.amount])).toContainEqual(['rejectedExpenses', -800]);
+    expect(cashRows(rej).map((r) => r.key)).not.toContain('pendingExpenses');
+    expect(cashRows(rej).reduce((s, r) => s + r.sign * r.amount, 0)).toBe(rej.expected);
+    const old = { ...cash } as Partial<ShiftCash>;
+    delete old.rejectedExpenses;
+    expect(cashRows(old as ShiftCash).map((r) => r.key)).not.toContain('rejectedExpenses');
   });
 });
 

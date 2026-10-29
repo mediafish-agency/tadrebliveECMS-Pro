@@ -203,7 +203,7 @@ type By = (typeof BY)[number];
                                 @if (s.shift.state === 'open') { <small> · {{ t('accounting.shift.open') }}</small> }</td>
                               <td><bdi>{{ s.shift.drawerName }}</bdi></td><td><bdi>{{ s.shift.userName }}</bdi></td>
                               <td class="n">{{ s.cash.openingFloat | money }}</td><td class="n">{{ s.cash.receipts | money }}</td>
-                              <td class="n">{{ (s.cash.expenses + s.cash.pendingExpenses) | money }}</td>
+                              <td class="n">{{ (s.cash.expenses + s.cash.pendingExpenses + (s.cash.rejectedExpenses ?? 0)) | money }}</td>
                               <td class="n">{{ s.cash.expected | money }}</td>
                               <td class="n">{{ s.shift.counted === null ? '—' : (s.shift.counted | money) }}</td>
                               <td class="n" [class.neg]="(s.shift.variance ?? 0) < 0" [class.pos]="(s.shift.variance ?? 0) > 0">
