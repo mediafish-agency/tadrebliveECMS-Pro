@@ -10,6 +10,16 @@
  */
 import { defineConfig } from '@playwright/test';
 
+/**
+ * «مسح بالكاميرا» (2026-10-29, e2e/showcase/shots/accounting.ts `feat.reception.camera-scan`): with SHOWCASE_FAKE_CAMERA set
+ * to a .y4m / .mjpeg file, Chrome's fake camera plays it (no permission prompt) — a student card on a desk, its codes out of
+ * focus so the scanner stays open for the picture. Unset (every other run), Chrome has no camera, as before.
+ */
+function fakeCamera(): string[] {
+  const file = process.env['SHOWCASE_FAKE_CAMERA']?.trim();
+  return file ? ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${file}`] : [];
+}
+
 const chrome = {
   channel: 'chrome' as const,
   timezoneId: 'Africa/Cairo',
@@ -18,7 +28,7 @@ const chrome = {
   colorScheme: 'light' as const,
   actionTimeout: 15_000,
   navigationTimeout: 45_000,
-  launchOptions: { args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text'] },
+  launchOptions: { args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text', ...fakeCamera()] },
 };
 const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, isMobile: false, hasTouch: false };
 /** a 390 × 844 phone at 3x (Chrome on Android's user agent: the same engine as the capture) */
