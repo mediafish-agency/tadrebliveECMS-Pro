@@ -79,6 +79,10 @@ export interface ShiftCloseData {
     .sub { color: var(--ecms-text-3); margin-block-start: calc(var(--ecms-space-2) * -1); }
     .loading { display: grid; place-items: center; min-block-size: 160px; }
     .dialog-actions { display: flex; gap: var(--ecms-space-2); justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--ecms-space-2); }
+    /* a phone: the buttons share the row, a long one («إغلاق الوردية وطباعة التقرير») wraps instead of being cut */
+    @media (max-width: 599.98px) {
+      .dialog-actions [tuiButton] { flex: 1 1 auto; white-space: normal; block-size: auto; min-block-size: var(--t-size); line-height: 1.2; text-align: center; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

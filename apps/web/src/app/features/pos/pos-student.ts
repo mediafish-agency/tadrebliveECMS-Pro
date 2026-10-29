@@ -112,6 +112,8 @@ export function studentStatusText(i18n: I18nService, status: string, active: boo
     dl div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ecms-space-3); }
     dt { color: var(--ecms-text-2); }
     dd { margin: 0; font-weight: 600; text-align: end; }
+    /* a mobile number never breaks across lines: a long guardian name wraps beside it */
+    .contact dd { white-space: nowrap; }
     .money {
       padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
       .due dd { font: var(--ecms-font-kpi); font-size: 24px; }

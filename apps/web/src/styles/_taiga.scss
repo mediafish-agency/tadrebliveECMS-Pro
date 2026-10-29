@@ -186,6 +186,24 @@
       background: var(--tui-background-neutral-1-hover);
     }
   }
+  // On a touch screen wider than a phone (a tablet at the reception) the dialog's × gets the phones' 44px hitbox too
+  // (the recipe above, for compact icon buttons under 600px); the look is unchanged.
+  @media (pointer: coarse) {
+    tui-root tui-dialog > [tuiButtonX]:is([data-size='xs'], [data-size='s']) {
+      overflow: visible;
+
+      &::after {
+        content: '';
+        position: absolute;
+        display: block !important;
+        inline-size: max(100%, 44px);
+        block-size: max(100%, 44px);
+        margin: 0;
+        background: transparent;
+        mask: none;
+      }
+    }
+  }
 
   // Dialogs: a 20px sheet with 24px padding (Taiga draws 24/28) on the overlay layer.
   tui-root tui-dialog[data-appearance~='taiga'][data-size] {
@@ -212,6 +230,38 @@
       &:hover:not([data-focus='true'], :focus-within, [data-mode~='invalid'], [data-mode~='readonly']) {
         outline-color: var(--tui-border-hover);
       }
+    }
+  }
+
+  // Tabs that wrap (`<tui-tabs class="tabs-wrap">`, a bar with many tabs: the student page, a group, a course, the
+  // console's «القائمة والتذييل»): tabs that do not fit go to another row instead of behind Taiga's sideways scroll,
+  // whose scrollbar is hidden (the last tabs looked cut off, nothing said more existed). Every tab stays in the DOM (e2e
+  // and the guided tours find them by test id; not tui-tabs-with-more) and the arrow keys move as before (DOM order).
+  // Taiga draws the active underline once, at the bar's bottom edge under the active tab: wrong on a wrapped row, so
+  // each tab draws its own. On one row the bar looks as before: each tab keeps the bar's height (`--tabs-wrap-row`, for
+  // a bar with a border of its own), Taiga's start margin becomes the same column gap, the underline the same 2px.
+  // [data-size]:not([data-vertical]): Taiga's own bar rules (its fixed height) are injected after ours with that much specificity.
+  tui-tabs.tabs-wrap[data-size]:not([data-vertical]) {
+    flex-wrap: wrap;
+    row-gap: var(--ecms-space-1);
+    column-gap: var(--tui-tab-margin, 1.5rem);
+    block-size: auto;
+
+    &::before {
+      display: none;
+    }
+
+    > [tuiTab] {
+      margin-inline-start: 0;
+      min-block-size: var(--tabs-wrap-row, var(--tui-height-l));
+    }
+
+    &[data-size='m'] > [tuiTab] {
+      min-block-size: var(--tabs-wrap-row, var(--tui-height-m));
+    }
+
+    &._underline > [tuiTab]._active {
+      box-shadow: inset 0 -0.125rem var(--t-color);
     }
   }
 

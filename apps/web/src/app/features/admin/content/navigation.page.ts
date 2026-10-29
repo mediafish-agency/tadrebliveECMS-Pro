@@ -36,7 +36,7 @@ type NavTab = 'header' | 'footer' | 'contact' | 'social';
         <h1 class="signal-title">{{ 'cms.navigation.title' | transloco }}</h1>
         <p>{{ 'cms.navigation.subtitle' | transloco }}</p>
       </header>
-      <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+      <tui-tabs class="tabs tabs-wrap" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
         @for (t of tabs; track t) {
           <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'nav-tab-' + t" aria-controls="nav-panel">{{ ('cms.navigation.tab.' + t) | transloco }}</button>
         }
@@ -172,7 +172,8 @@ type NavTab = 'header' | 'footer' | 'contact' | 'social';
   styles: `
     .intro h1 { margin: 0; }
     .intro p { margin: var(--ecms-space-1) 0 0; color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; }
-    .tabs { border-block-end: 1px solid var(--ecms-border); }
+    /* the bar's 1px border is inside its height: a wrapped row of tabs is that much shorter (styles/_taiga.scss .tabs-wrap) */
+    .tabs { border-block-end: 1px solid var(--ecms-border); --tabs-wrap-row: calc(var(--tui-height-l) - 1px); }
     .cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ecms-space-5); align-items: start; }
     @media (max-width: 1199.98px) { .cols { grid-template-columns: minmax(0, 1fr); } }
     .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--ecms-space-4); align-items: start; }

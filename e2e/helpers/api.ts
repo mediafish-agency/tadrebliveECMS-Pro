@@ -55,6 +55,11 @@ export class ApiSession {
     return this.send<T>('PATCH', path, body);
   }
 
+  /** PUT a settings document, e.g. `put(API.portalAdmin.settings, { enabled: true })`. */
+  put<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>('PUT', path, body);
+  }
+
   /** GET a JSON endpoint, e.g. `getJson(`${API.reminders.history}?studentId=7`)`. */
   getJson<T>(path: string): Promise<T> {
     return this.send<T>('GET', path);
@@ -74,7 +79,7 @@ export class ApiSession {
     return { status: res.status(), json: (await res.json().catch(() => null)) as T };
   }
 
-  private async send<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+  private async send<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<T> {
     const call = () => this.request.fetch(this.baseUrl + path, { method, data: body, headers: this.headers() });
     let res = await call();
     if (res.status() === 401) {

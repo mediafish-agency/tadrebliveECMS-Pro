@@ -169,6 +169,8 @@ interface Done {
     .row { display: flex; gap: var(--ecms-space-2); flex-wrap: wrap; justify-content: center; }
     .dialog-actions { display: flex; gap: var(--ecms-space-2); justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--ecms-space-2); }
     @media (max-width: 599.98px) { .amount { inline-size: 100%; flex-basis: 100%; } }
+    /* an action that does not fit its column («إيراد متنوع», «سحب نقدية») wraps to two lines instead of being cut */
+    @media (max-width: 860px) { .action { white-space: normal; block-size: auto; min-block-size: 3.5rem; line-height: 1.2; text-align: center; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -41,7 +41,7 @@ type GroupTab = 'students' | 'sessions' | 'exams';
 
       @if (state.groupId()) {
         <section class="related">
-          <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs()[$event] ?? 'students')">
+          <tui-tabs class="tabs tabs-wrap" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs()[$event] ?? 'students')">
             <button tuiTab type="button" role="tab" id="group-tab-students" [attr.aria-selected]="tab() === 'students'" aria-controls="group-tabpanel"
               iconStart="@tui.users" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
             <button tuiTab type="button" role="tab" id="group-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" aria-controls="group-tabpanel"

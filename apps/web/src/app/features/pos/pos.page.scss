@@ -10,6 +10,9 @@
 
 .pos {
   display: grid;
+  // one column that never grows past the screen: an `auto` column takes the widest row's min-content (the scan bar's
+  // input, a long center name), and on a phone the whole screen was wider than the viewport
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto minmax(0, 1fr);
   block-size: 100dvh;
   overflow: hidden;
@@ -54,7 +57,8 @@
 }
 .scan-ico { font-size: 28px; color: var(--ecms-text-2); flex: none; }
 .scan-input {
-  flex: 1 1 auto; min-inline-size: 0; block-size: 100%; border: 0; outline: none; background: transparent; color: var(--ecms-text);
+  // inline-size 100%: a text input's own width (its `size`, ~20 characters of this big font) is not its minimum
+  flex: 1 1 auto; min-inline-size: 0; inline-size: 100%; block-size: 100%; border: 0; outline: none; background: transparent; color: var(--ecms-text);
   font: var(--ecms-font-title); font-weight: 500; line-height: 1.6;
   &::placeholder { color: var(--ecms-text-3); font-weight: 400; font-size: 18px; }
 }
@@ -231,24 +235,7 @@
   tui-icon { font-size: 64px; }
 }
 
-/* ---------------------------------------------------------------- narrower screens */
-/* the header keeps one row down to 1280px: no operator, «إيرادات ومصروفات أخرى» as its icon (a square button; the label is its hint) */
-@media (max-width: 1599px) {
-  .operator, .lbl { display: none; }
-}
-@media (max-width: 1100px) {
-  .collect { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 860px) {
-  .pos { block-size: auto; min-block-size: 100dvh; overflow: visible; }
-  .body { grid-template-columns: minmax(0, 1fr); }
-  .panel { overflow: visible; }
-  .top { flex-wrap: wrap; }
-  .scanbar { flex-wrap: wrap; }
-  .scan-field { flex-basis: 100%; }
-  .tab span { display: none; }
-  .actions [tuiButton]:not([tuiIconButton]) { padding-inline: var(--ecms-space-3); }
-}
+/* ---------------------------------------------------------------- narrower screens: pos.page.narrow.scss */
 
 @media (prefers-reduced-motion: reduce) {
   .msg { animation: none; }

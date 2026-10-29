@@ -1,0 +1,33 @@
+// «شاشة الاستقبال» below the landscape canvas (pos.page.scss): a 1280px tablet, a portrait tablet, a phone. Loaded after
+// pos.page.scss (styleUrls), so these rules win over the base ones at equal specificity.
+/* the header keeps one row down to 1280px: no operator, «إيرادات ومصروفات أخرى» as its icon (a square button; the label is its hint) */
+@media (max-width: 1599px) {
+  .operator, .lbl { display: none; }
+}
+@media (max-width: 1100px) {
+  .collect { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .pos { block-size: auto; min-block-size: 100dvh; overflow: visible; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .panel { overflow: visible; }
+  .top { flex-wrap: wrap; }
+  .scanbar { flex-wrap: wrap; }
+  .scan-field { flex-basis: 100%; }
+  .tab span { display: none; }
+  // «الحضور»: a session tile is 300px at least, but never wider than the panel (a 360px phone)
+  .sessions { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+  // a session's or an exam's long group name wraps in its tile instead of being cut
+  .tile-title .trunc { white-space: normal; overflow-wrap: anywhere; }
+  .actions [tuiButton]:not([tuiIconButton]) { padding-inline: var(--ecms-space-3); }
+  // «إيرادات ومصروفات أخرى» is its icon here: a square touch target like the icon buttons beside it
+  .actions .cash { min-inline-size: var(--tui-height-l); }
+  // a payment method that does not fit half the panel («فودافون كاش») wraps to two lines instead of being cut
+  .method { white-space: normal; block-size: auto; min-block-size: var(--t-size); line-height: 1.2; text-align: center; }
+}
+/* phones: the short placeholder (pos.page.ts `phone`) at 16px with a little more room, the quick amounts two by two */
+@media (max-width: 599.98px) {
+  .scan-field { gap: var(--ecms-space-2); padding-inline: var(--ecms-space-3); }
+  .scan-input::placeholder { font-size: 16px; }
+  .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

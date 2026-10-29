@@ -20,6 +20,7 @@
   "scan": {
     "label": "Find a student",
     "placeholder": "Scan the card, or type the code, name or mobile",
+    "placeholderShort": "Type the code, name or mobile",
     "submit": "Search",
     "byName": "Search by name",
     "clear": "Clear",

@@ -81,7 +81,7 @@ const TABS: Tab[] = ['content', 'settings', 'access', 'learners', 'analytics'];
           </div>
         }
         <div class="tabs">
-          <tui-tabs [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+          <tui-tabs class="tabs-wrap" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event]!)">
             @for (t of tabs; track t) {
               <button tuiTab type="button" [attr.data-testid]="TID.course.tabOf(t)">{{ 'learning.course.tabs.' + t | transloco }}</button>
             }
