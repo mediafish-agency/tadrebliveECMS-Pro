@@ -55,6 +55,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
 | 34 | `34-center-reset.md` | admin | إعادة تهيئة بيانات المركز | Reset your center’s data |
 | 35 | `35-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
+| 49 | `49-center-website-google.md` | website | ظهور موقع مركزك في جوجل | Get your center’s website on Google |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -105,3 +106,9 @@ owner's own mobile, the progress page; 20 links it. Article 28 gains steps 7–8
 have new pictures with the new ring numbers (`help.my-settings-and-devices.step9`–`step14`; the old `step6`–`step8` stay in
 the manifest, unused). 10, 14 and 33 say where a teacher's photo shows (the portal only with the teacher's consent, never on
 the results link; `help.portal.step10`, `e2e/showcase/shots/help-d.ts`).
+
+**SEO-B (2026-10-29): article 49 «ظهور موقع مركزك في جوجل»** (`website`, no pictures yet; numbers 36–48 are reserved for
+other work in flight). The builder's «جاهزية محركات البحث» card, the contact details' «المدينة أو الحي» and
+«مواعيد العمل بالتفصيل», the description and share image, the verification codes, the courses' and teachers' «محركات البحث»
+section, then Google Search Console, the sitemap, Bing, Google Business Profile and Facebook's domain check; the main
+domain's permanent redirect, slug-change redirects, no tracking. Article 13 points to it from its step 6.

@@ -25,7 +25,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 14 | WhatsApp messages (absences, dues) | `reminders` have | 09 have | `whatsapp` | 8 | closed |
 | 15 | WhatsApp Business | `whatsapp-business` have | 12 have | `whatsapp`, `chat` | 9 | closed |
 | 16 | WhatsApp chats | `whatsapp-chat` have | 15 have | `chat` **new** | 9 | closed |
-| 17 | Center website (and its `/learn` catalog) | `center-website` **expand** (`/learn`) | 13 have | `website` | 10 | closed |
+| 17 | Center website (and its `/learn` catalog) | `center-website` **expand** (`/learn`) | 13 have; SEO-B: 13 **expand** (a pointer), 49 `center-website-google` **new** («جاهزية محركات البحث», the courses' and teachers' «محركات البحث», verification codes, Search Console, Bing, Google Business Profile; no pictures yet) | `website` | 10 | closed (SEO-B's 13 and 49: pending on `seo-centers`) |
 | 18 | Center address and custom domain | `center-address` **expand** (+ help tour) | 01 have, 31 `center-domain` have (W2) | `team` | 10 | closed |
 | 19 | Student and guardian portal | `portal` **expand** (the «التعلّم» tab) | 14 have, 33 have (W2) | `portal` (videos **new**) | 11 | closed |
 | 20 | «التعلّم», staff side (courses, question bank, quizzes, grading, item analysis, lesson tools) | `learning` **expand** | 21, 24, 25 have (steps and pictures, W2), category `learning` have (W2: 301s from `/help/portal/…`) | `learning` | 12 | closed |
