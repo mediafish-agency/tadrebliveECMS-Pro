@@ -113,7 +113,8 @@
       "inventory": "Book stock = stock value",
       "drawers": "Open shifts' drawers = expected cash",
       "queue": "Operations waiting to post",
-      "ap_vendors": "Payables — vendors = open bills less advances"
+      "ap_vendors": "Payables — vendors = open bills less advances",
+      "grni": "Goods received not billed = receipts neither billed nor paid (and old residuals)"
     },
     "reconcileAt": "Last reconciled on {{date}}",
     "reconcileNever": "The reconciliation hasn't run yet. It runs every day by itself.",

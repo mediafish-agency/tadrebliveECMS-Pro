@@ -7,6 +7,9 @@
  *   inventory       1106 = Σ round2(on_hand × avg_cost)
  *   ap_vendors      2101 (credit balance) = Σ (amount − paid_amount) of posted vendor bills − Σ unallocated_amount of posted
  *                   vendor payments (ACC-2: an over-payment is the vendor's advance, a debit inside 2101)
+ *   grni            2105 (credit balance) = Σ the received value of goods receipts neither billed nor paid at receipt + the
+ *                   residual of receipts paid at receipt before fix round 5 (received value − what their payment cleared);
+ *                   a receipt billed or paid now holds 0 (docs/ACCOUNTING.md §7, §16)
  *   drawers         each open shift's drawer balance = its expected cash
  *   queue           nothing waiting
  * The ledger side counts every posted line (whatever its date): the subledgers are "now" too.
@@ -15,6 +18,7 @@ import { sql } from 'drizzle-orm';
 import { cairoToday, round2, type AccCheck, type AccReconciliation } from '@ecms/shared';
 import type { TenantConn } from '../db/types.js';
 import { one, rows } from '../modules/billing/sql.js';
+import { receivedValues } from './grni.js';
 import { shiftCash } from './shifts.js';
 
 const check = (key: AccCheck['key'], ledger: number, subledger: number, details: AccCheck['details'] = []): AccCheck => {
@@ -78,6 +82,30 @@ export async function reconcile(conn: TenantConn, asOf: string = cairoToday()): 
     from l full join s on s.id = l.id left join inv_items i on i.id = coalesce(l.id, s.id)
     where coalesce(l.v, 0) <> coalesce(s.v, 0) order by 1 limit 50`);
 
+  // 2105 per goods receipt: its own entries (the stock moves' credit, a payment at receipt's debit) less what live bills
+  // cleared of it, against what it should hold (unbilled and unpaid: its received value; billed: 0; paid at receipt: the
+  // residual of its payment — 0 since fix round 5)
+  const grniLedger = await one<{ v: number }>(conn, sql`select -${bal('grni')} as v`);
+  const receipts = await rows<{ id: number; no: string; paid: boolean; billed: boolean; billedGrni: number; own: number; paidDebit: number }>(conn, sql`
+    select r.id, r.receipt_no as no, r.paid_account_id is not null as paid,
+      exists (select 1 from acc_vendor_bill_receipts l where l.receipt_id = r.id and l.active) as billed,
+      coalesce((select sum(l.grni) from acc_vendor_bill_receipts l where l.receipt_id = r.id and l.active), 0)::float8 as "billedGrni",
+      coalesce((select sum(x.credit - x.debit) from acc_entries e join acc_lines x on x.entry_id = e.id join acc_accounts a on a.id = x.account_id
+        where e.source_type = 'inv_receipt' and e.source_id = r.id and a.system_key = 'grni'), 0)::float8 as own,
+      coalesce((select sum(x.debit) from acc_entries e join acc_lines x on x.entry_id = e.id join acc_accounts a on a.id = x.account_id
+        where e.source_type = 'inv_receipt' and e.source_id = r.id and e.purpose = 'paid' and a.system_key = 'grni'), 0)::float8 as "paidDebit"
+    from inv_receipts r order by r.id`);
+  const received = await receivedValues(conn, null);
+  let grniSub = 0;
+  const grniDetails: AccCheck['details'] = [];
+  for (const r of receipts) {
+    const value = received.get(r.id) ?? 0;
+    const expected = r.paid ? round2(value - r.paidDebit) : r.billed ? 0 : value;
+    const ledger = round2(r.own - r.billedGrni);
+    grniSub = round2(grniSub + expected);
+    if (ledger !== expected) grniDetails.push({ id: r.id, name: r.no, ledger, subledger: expected });
+  }
+
   // each open shift: the drawer's balance against its expected cash
   const open = await rows<{ id: number; shiftNo: string; drawerId: number; balance: number }>(conn, sql`
     select s.id, s.shift_no as "shiftNo", s.drawer_id as "drawerId",
@@ -99,6 +127,7 @@ export async function reconcile(conn: TenantConn, asOf: string = cairoToday()): 
     check('student_credit', t!.credit, credit?.v ?? 0),
     check('inventory', t!.inv, inv?.v ?? 0, items),
     check('ap_vendors', ap?.ledger ?? 0, ap?.sub ?? 0, vendors),
+    check('grni', grniLedger?.v ?? 0, grniSub, grniDetails),
     check('drawers', dl, ds, drawerDetails),
     check('queue', t!.queue, 0),
   ];

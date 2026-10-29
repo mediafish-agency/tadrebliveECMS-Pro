@@ -815,7 +815,7 @@ export interface ExpensesByCategory {
 }
 
 export interface AccCheck {
-  key: 'balanced' | 'students_ar' | 'student_credit' | 'inventory' | 'ap_vendors' | 'drawers' | 'queue';
+  key: 'balanced' | 'students_ar' | 'student_credit' | 'inventory' | 'ap_vendors' | 'grni' | 'drawers' | 'queue';
   ok: boolean;
   ledger: number;
   subledger: number;

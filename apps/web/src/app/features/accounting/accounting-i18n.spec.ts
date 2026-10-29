@@ -36,7 +36,7 @@ const BUILT: Record<string, readonly string[]> = {
   'doc.save.': KINDS,
   'docState.': ['pending', 'posted', 'void'],
   'entryKind.': ['auto', 'sync', 'manual', 'reversal'],
-  'reports.checks.': ['balanced', 'students_ar', 'student_credit', 'inventory', 'ap_vendors', 'drawers', 'queue'],
+  'reports.checks.': ['balanced', 'students_ar', 'student_credit', 'inventory', 'ap_vendors', 'grni', 'drawers', 'queue'],
   'reports.kind.': ACC_REPORTS,
   'settings.backfill.': ['pending', 'running', 'done', 'failed'],
   'notLive.': ['history', 'opening', 'live', 'unknown'],

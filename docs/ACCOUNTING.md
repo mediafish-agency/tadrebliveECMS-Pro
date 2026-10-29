@@ -276,8 +276,12 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
 
 Each move is valued `round2(qty × unit_cost)` (the move's cost: the receipt's unit cost, else the moving average).
 **Goods receipt decision (ACC-1):** a receipt always credits **2105** at the stock's value (goods received, not billed);
-when the receipt says it was paid from a treasury (`inv_receipts.paid_account_id`), a second entry Dr 2105 / Cr treasury
-for its total cost. ACC-2's vendor bill clears 2105 against 2101 (the difference, e.g. a line received without a cost, is a
+when the receipt says it was paid from a treasury (`inv_receipts.paid_account_id`), a second entry clears it: **Dr 2105
+its received value / Cr treasury its total cost / ± 5104 the difference** (fix round 5, `postReceiptPaid`; ACC-1 debited
+2105 by the total cost only, so a line received without a cost — written 0, valued at the moving average — left its value
+in 2105 for good). A center that paid such receipts before this fix keeps those residuals in 2105 (the entry is keyed and
+never posted again): it sees them in 2105's balance on the trial balance, and the `grni` check counts them as the
+receipts' «فروق قديمة» (received value − what the payment cleared), so the check stays green; nothing posts them away. ACC-2's vendor bill clears 2105 against 2101 (the difference, e.g. a line received without a cost, is a
 price variance: 5104, §16.2). So 2105 = what was received and not paid or billed yet.
 
 ## 8. Period lock «إقفال الفترة»
@@ -301,6 +305,7 @@ price variance: 5104, §16.2). So 2105 = what was received and not paid or bille
 | student credit | 2103 | Σ `unallocated_amount` of posted payments + Σ allocations to live charges not due yet |
 | inventory | 1106 | Σ `round2(on_hand × avg_cost)` |
 | AP — vendors (ACC-2) | 2101, credit balance | Σ (amount − paid_amount) of posted vendor bills − Σ unallocated_amount of posted vendor payments (§17.3) |
+| goods received not billed (fix round 5) | 2105, credit balance | Σ received value of goods receipts neither billed nor paid at receipt + the old residual of receipts paid at receipt (§7); the receipts whose own 2105 differs are listed |
 | each open shift's drawer | the drawer's balance | the shift's expected cash |
 | the queue | rows waiting / oldest | 0 |
 

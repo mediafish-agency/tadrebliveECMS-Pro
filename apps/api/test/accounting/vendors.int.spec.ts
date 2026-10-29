@@ -157,6 +157,20 @@ describe('vendor bills', () => {
     await expectLedgerBalanced(w);
   });
 
+  it('a goods receipt paid at once with a line without a cost: 2105 cleared at its received value, the difference to 5104; the grni check holds (fix round 5)', async (t) => {
+    need(t);
+    const item = await makeItem();
+    await receive(null, [{ itemId: item, qty: 10, unitCost: 30 }]);
+    const g = await receive(null, [{ itemId: item, qty: 2 }, { itemId: item, qty: 1, unitCost: 33 }], { paidFromId: k.cash_main });
+    const moves = await w.inTenant(() => rows<{ qty: number; c: number }>(tdb(), sql`select qty, unit_cost::float8 as c from inv_moves where receipt_id = ${g}`));
+    const received = round2(moves.reduce((s, m) => s + round2(m.qty * m.c), 0));
+    expect(received).toBeGreaterThan(33);
+    // before the fix the payment cleared only the written cost (33): the no-cost line's value stayed in 2105 for good
+    expect(net(await entriesOf(w, 'inv_receipt', g))).toEqual({ inventory: received, cash_main: -33, price_variance: round2(33 - received) });
+    const r = await w.inTenant(() => reconcile(tdb()));
+    expect(r.checks.find((c) => c.key === 'grni')).toMatchObject({ ok: true, diff: 0, details: [] });
+  });
+
   it('the Idempotency-Key replays the bill (one number); another body under it is 409', async (t) => {
     need(t);
     const v = await makeVendor();

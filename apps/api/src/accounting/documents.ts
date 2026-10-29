@@ -5,13 +5,15 @@
  *                  its drawer cash where the voiding request put it (recordVoidTarget)
  *   refund   RF-…  refund:  Dr 2103 / Cr treasury; void: the reversal
  *   walk-in  WS-…  sale:    Dr treasury / Cr 4104 book sales (a return row: the opposite)
- *   goods receipt GR-… paid from a treasury: Dr 2105 / Cr treasury (its stock moves are syncItems')
+ *   goods receipt GR-… paid from a treasury: Dr 2105 its received value / Cr treasury its cost / ± 5104 the difference
+ *                  (its stock moves are syncItems')
  * How a receipt's money meets the student's charges is syncStudents' (applications, accruals).
  */
 import { sql } from 'drizzle-orm';
 import { round2 } from '@ecms/shared';
 import type { TenantConn } from '../db/types.js';
 import { one } from '../modules/billing/sql.js';
+import { receivedValues } from './grni.js';
 import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, postOrFind, reverseEntry, voidCashSide, type Line, type PostingContext } from './post.js';
 
 /**
@@ -94,17 +96,28 @@ export async function postCashSale(tx: TenantConn, pc: PostingContext, saleId: n
   });
 }
 
-/** A goods receipt paid from a treasury: the interim account 2105 is settled by its total cost. */
+/**
+ * A goods receipt paid from a treasury: 2105 is cleared by the receipt's RECEIVED value (what its stock moves credited it:
+ * a line without a cost at the moving average), the treasury pays its cost, the difference goes to 5104 «فروق أسعار
+ * المشتريات» — so no residual stays in 2105 (fix round 5; a receipt paid before keeps the residual of its first posting:
+ * the entry is keyed and never posted again — docs/ACCOUNTING.md §7).
+ */
 export async function postReceiptPaid(tx: TenantConn, pc: PostingContext, receiptId: number): Promise<void> {
   const g = await one<{ id: number; no: string; date: string; total: number; paidAccountId: number | null; supplierId: number | null; by: number | null }>(tx, sql`
     select id, receipt_no as no, receipt_date as date, total_cost::float8 as total, paid_account_id as "paidAccountId",
       supplier_id as "supplierId", created_by as by
     from inv_receipts where id = ${receiptId}`);
-  if (!g?.paidAccountId || !(g.total > 0)) return;
+  if (!g?.paidAccountId) return;
+  const received = (await receivedValues(tx, [g.id])).get(g.id) ?? 0;
+  if (!(g.total > 0) && !(received > 0)) return;
   const party = g.supplierId ? { type: 'vendor' as const, id: g.supplierId } : null;
   await postEntry(tx, pc, {
     date: g.date, kind: 'auto', source: { type: 'inv_receipt', id: g.id, purpose: 'paid', ref: g.no }, memo: `سداد قيمة إذن الاستلام ${g.no}`,
     createdBy: g.by, dating: 'clamp',
-    lines: [dr(acct(pc, 'grni'), g.total, { party }), cr(g.paidAccountId, g.total, { party })],
+    lines: [
+      dr(acct(pc, 'grni'), received, { party }), cr(g.paidAccountId, g.total, { party }),
+      // what was paid beyond (+) or below (−) the received value
+      dr(acct(pc, 'price_variance'), round2(g.total - received), { party }),
+    ],
   });
 }

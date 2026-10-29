@@ -27,6 +27,7 @@ import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
 import { isUniqueViolation, one, pgArray, rows, toIso } from '../modules/billing/sql.js';
 import { docDate, positive, resolveTreasury, type CashActor } from './cash-docs.js';
+import { receivedValues } from './grni.js';
 import { sourceRef } from './journals.js';
 import {
   acct, assertOpen, cr, dr, entryOf, postEntry, postingContext, reverseEntry, voidCashSide, voidTargetNow, type Line, type PostingContext,
@@ -54,20 +55,6 @@ export async function vendorRow(conn: TenantConn, id: number): Promise<VendorRow
   const v = await one<VendorRow>(conn, sql`select id, name, phone, tax_id as "taxId", active from inv_suppliers where id = ${id}`);
   if (!v) throw err('acc_vendor_not_found', { vendorId: id });
   return v;
-}
-
-/**
- * The received value of goods receipts — exactly what syncItems credits 2105 for them: Σ round2(qty × unit cost) of their
- * `receive` moves (a line received without a cost carries the moving average as its cost).
- */
-export async function receivedValues(conn: TenantConn, ids: readonly number[]): Promise<Map<number, number>> {
-  const out = new Map<number, number>(ids.map((id) => [id, 0]));
-  if (!ids.length) return out;
-  const moves = await rows<{ receiptId: number; qty: number; unitCost: number | null }>(conn, sql`
-    select receipt_id as "receiptId", qty, unit_cost::float8 as "unitCost" from inv_moves
-    where receipt_id = any(${pgArray([...ids])}::int[]) and kind = 'receive' order by id`);
-  for (const m of moves) out.set(m.receiptId, round2((out.get(m.receiptId) ?? 0) + round2(m.qty * (m.unitCost ?? 0))));
-  return out;
 }
 
 /** Key lock + replay for the vendor documents (the pattern of cash-docs.ts: only the request that writes takes a number). */
