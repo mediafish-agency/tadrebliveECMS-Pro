@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { firstValueFrom, tap, type Observable } from 'rxjs';
 import {
-  INV_LIMITS, round2,
+  INV_LIMITS, normalizeBarcode, round2,
   type CheckoutLine, type CheckoutRequest, type CheckoutResponse, type DeliverRequest, type InvOrderSummary, type PosBookItem, type PosBooksCard,
   type PosFreeCopy,
 } from '@ecms/shared';
@@ -303,7 +303,11 @@ export class BooksState {
     return found;
   }
 
-  /** The catalog search (name, code or barcode); an empty text clears the results. */
+  /**
+   * The catalog search (name, code or barcode); an empty text clears the results. A text it does not find that can be a
+   * barcode (a label's own code — Code 128, not an EAN — or an ISBN-10 typed for an item stored as its ISBN-13) is then
+   * looked up as the exact barcode.
+   */
   search(text: string): void {
     const q = text.trim().slice(0, 100);
     this.query.set(text);
@@ -315,6 +319,27 @@ export class BooksState {
     }
     this.searching.set(true);
     this.deps.api.catalog({ q }).subscribe({
+      next: (items) => {
+        if (seq !== this.searchSeq) return;
+        const code = normalizeBarcode(q);
+        if (!items.length && code.ok) {
+          this.searchBarcode(code.code, seq);
+          return;
+        }
+        this.searching.set(false);
+        this.results.set(items);
+      },
+      error: (e) => {
+        if (seq !== this.searchSeq) return;
+        this.searching.set(false);
+        this.message.set({ kind: 'bad', error: e });
+      },
+    });
+  }
+
+  /** The search's second try: the exact barcode (nothing found = an empty list, as the name search answers). */
+  private searchBarcode(code: string, seq: number): void {
+    this.deps.api.catalog({ barcode: code }).subscribe({
       next: (items) => {
         if (seq !== this.searchSeq) return;
         this.searching.set(false);

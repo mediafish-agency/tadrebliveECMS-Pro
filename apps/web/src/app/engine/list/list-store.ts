@@ -2,7 +2,7 @@ import { Injectable, computed, inject, linkedSignal, signal } from '@angular/cor
 import { rxResource } from '@angular/core/rxjs-interop';
 import type { ParamMap } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { canSeeBalances, type ActiveFilter, type BulkRequest, type Domain, type ModelDef, type SearchRequest, type SearchResponse } from '@ecms/shared';
+import { type ActiveFilter, type BulkRequest, type Domain, type ModelDef, type SearchRequest, type SearchResponse } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import type { ExportDialogOptions } from '../export/export-dialog.service';
 import { AppContext } from '../../core/context/app-context';
@@ -13,7 +13,7 @@ import {
   addFieldValue, addTextValue, andDomains, defaultFacets, domainMentions, facetsToDomain, groupByKey, removeFacetAt,
   sanitizeFacets, toggleFilter, toggleGroupBy, type Facet, type FieldFacetValue, type FilterItem, type GroupBySpec,
 } from '../domain/facets';
-import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, viewerModel, type ModelAction } from '../domain/model-meta';
+import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, viewerModel, viewerRights, type ModelAction } from '../domain/model-meta';
 import { cycleSort, knownOrder, parseApiOrder, toApiOrder, type SortSpec } from '../domain/order';
 import { listUrlParams, readListUrl } from '../domain/url-state';
 import { CREATE_ROUTES } from '../../features/views';
@@ -156,7 +156,7 @@ export class ListStore {
   async init(o: ListInit): Promise<void> {
     // the model as this user may query it (no balance fields / filters for users who may not see balances)
     const found = resolveModel(o.model, this.ctx);
-    const meta = found ? viewerModel(found, canSeeBalances(this.auth.user())) : null;
+    const meta = found ? viewerModel(found, viewerRights(this.auth.user())) : null;
     this.ready.set(false);
     this.modelName.set(o.model);
     this.meta.set(meta);

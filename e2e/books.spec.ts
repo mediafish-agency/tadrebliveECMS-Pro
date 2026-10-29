@@ -6,8 +6,10 @@
  *   2. «تحصيل وطباعة» → one checkout with an Idempotency-Key: one receipt (RC-…) paying exactly the book, the free copy
  *      granted, the receipt printed; a second tap sends nothing;
  *   3. a second free copy is refused: no chip any more, and the API answers 409 inv_free_given;
- *   4. «بيع سريع»: a walk-in buyer (no card) buys the book by scanning it → WS-…;
- *   5. «ملخص اليوم» shows the receipt and the walk-in sale; no console errors.
+ *   4. «بيع سريع»: a walk-in buyer (no card) buys the book and an item whose label is not an EAN (Code 128) by scanning
+ *      them → WS-…;
+ *   5. «ملخص اليوم» shows the receipt and the walk-in sale; no console errors;
+ *   6. that Code 128 label with no card: no student has it, so it is the item → «امسح بطاقة الطالب أولًا».
  *   E2E_PLATFORM_URL=http://ecms.localhost:4484 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/books.spec.ts
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -24,6 +26,8 @@ import { bidiFree, pathIs } from './helpers/ui.js';
 const STUDENT = 'يوسف أحمد كامل';
 const BOOK = { name: 'كتاب الجبر للصف الثالث', price: 60 };
 const HANDOUT = 'مذكرة المراجعة النهائية';
+/** an item whose printed label is not an EAN (Code 128): the scan router sends it to the student lookup first */
+const LABEL = { name: 'كراسة التدريبات', price: 15 };
 
 function watchErrors(ctx: BrowserContext, into: string[]): void {
   ctx.on('console', (m) => {
@@ -66,6 +70,7 @@ test('books at the reception: scan, sell and hand over, a second free copy refus
   });
   const today = cairoToday();
   const ean = randomEan();
+  const labelCode = `LBL-${Date.now().toString(36).toUpperCase()}`;
 
   const center = await test.step('platform admin creates a center', async () => {
     await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
@@ -90,12 +95,14 @@ test('books at the reception: scan, sell and hand over, a second free copy refus
     const code = String((await owner.get('student', s.id))['code']);
     const book = await create('inv-item', { nameAr: BOOK.name, kind: 'book', price: BOOK.price, barcode: ean });
     const handout = await create('inv-item', { nameAr: HANDOUT, kind: 'handout', price: 25, freeForEnrolled: true, groupId: group.id });
+    const label = await create('inv-item', { nameAr: LABEL.name, kind: 'other', price: LABEL.price, barcode: labelCode });
+    expect(label['barcodeType']).toBe('other');
     expect(String(handout['barcode'])).toMatch(/^29\d{11}$/); // an internal EAN-13 for an item without one
     const receipt = await owner.post<GoodsReceiptResponse>(API.inventory.receipts, {
-      lines: [{ itemId: book.id, qty: 5, unitCost: 40 }, { itemId: handout.id, qty: 5, unitCost: 10 }],
+      lines: [{ itemId: book.id, qty: 5, unitCost: 40 }, { itemId: handout.id, qty: 5, unitCost: 10 }, { itemId: label.id, qty: 3, unitCost: 5 }],
     });
     expect(receipt.receiptNo).toMatch(/^GR-\d{4}-\d{6}$/);
-    return { studentId: s.id, code, bookId: book.id, handoutId: handout.id };
+    return { studentId: s.id, code, bookId: book.id, handoutId: handout.id, labelId: label.id };
   });
 
   await test.step('1. the card, the «الكتب» tab: the free handout offered; a scanned EAN and the chip fill the basket', async () => {
@@ -157,7 +164,7 @@ test('books at the reception: scan, sell and hand over, a second free copy refus
     await expect(page.getByTestId(TID.pos.books.free(setup.handoutId))).toHaveCount(0);
   });
 
-  const walkIn = await test.step('4. «بيع سريع»: a walk-in buyer, the book scanned, cash → WS-…', async () => {
+  const walkIn = await test.step('4. «بيع سريع»: a walk-in buyer, the book and a Code 128 label scanned, cash → WS-…', async () => {
     await page.getByTestId(TID.pos.clear).click();
     await page.getByTestId(TID.pos.books.quickSale).click();
     const quick = page.getByTestId(TID.pos.books.quickDialog);
@@ -165,14 +172,19 @@ test('books at the reception: scan, sell and hand over, a second free copy refus
     await quick.getByTestId(TID.pos.books.walkInName).fill('ولي أمر زائر');
     await scan(page, ean);
     await expect(quick.getByTestId(TID.pos.books.line(setup.bookId, false))).toBeVisible();
+    // a label that is not an EAN: tried as an item first while «بيع سريع» is open
+    await scan(page, labelCode);
+    await expect(quick.getByTestId(TID.pos.books.line(setup.labelId, false))).toBeVisible();
     const done = page.waitForResponse((r) => r.request().method() === 'POST' && pathIs(r.url(), API.inventory.checkout));
     await quick.getByTestId(TID.pos.books.checkout).click();
     const res = await done;
     expect(res.status(), await res.text()).toBe(201);
-    expect(res.request().postDataJSON()).toMatchObject({ walkIn: { name: 'ولي أمر زائر' }, lines: [{ itemId: setup.bookId, qty: 1, free: false }] });
+    expect(res.request().postDataJSON()).toMatchObject({
+      walkIn: { name: 'ولي أمر زائر' }, lines: [{ itemId: setup.bookId, qty: 1, free: false }, { itemId: setup.labelId, qty: 1, free: false }],
+    });
     const body = (await res.json()) as CheckoutResponse;
     expect(body.saleNo).toMatch(/^WS-\d{4}-\d{6}$/);
-    expect(body).toMatchObject({ paymentId: null, balance: null, total: BOOK.price });
+    expect(body).toMatchObject({ paymentId: null, balance: null, total: BOOK.price + LABEL.price });
     await expect(quick.getByTestId(TID.pos.books.done)).toContainText(body.saleNo!);
     return body;
   });
@@ -183,11 +195,27 @@ test('books at the reception: scan, sell and hand over, a second free copy refus
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(sale.receiptNo!);
     await expect(dialog).toContainText(walkIn.saleNo!);
-    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.pos.summaryNet).innerText())).toBe(2 * BOOK.price);
+    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.pos.summaryNet).innerText())).toBe(2 * BOOK.price + LABEL.price);
     await page.keyboard.press('Escape');
     const book = await owner.get<{ onHand: number }>('inv-item', setup.bookId);
     const handout = await owner.get<{ onHand: number }>('inv-item', setup.handoutId);
-    expect([book.onHand, handout.onHand]).toEqual([3, 4]);
+    const label = await owner.get<{ onHand: number }>('inv-item', setup.labelId);
+    expect([book.onHand, handout.onHand, label.onHand]).toEqual([3, 4, 2]);
+    expect(errors).toEqual([]);
+  });
+
+  await test.step('6. the Code 128 label with no card and «بيع سريع» closed: no student has it, so it is the item — «امسح بطاقة الطالب أولًا»', async () => {
+    const close = page.getByTestId(TID.pos.books.quickClose);
+    if (await close.isVisible()) await close.click();
+    await expect(page.getByTestId(TID.pos.books.quickDialog)).toHaveCount(0);
+    const asStudent = page.waitForResponse((r) => pathIs(r.url(), API.pos.lookup));
+    const asItem = page.waitForResponse((r) => pathIs(r.url(), API.inventory.posCatalog) && new URL(r.url()).searchParams.get('barcode') === labelCode);
+    await scan(page, labelCode);
+    await asStudent;
+    await asItem;
+    const hint = page.getByTestId(TID.pos.books.needCard);
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText(LABEL.name);
     expect(errors).toEqual([]);
   });
 });

@@ -158,6 +158,7 @@
     "postTitle": "Post the count",
     "postBody": "The stock of {{n}} items will be set to the counted quantity and the differences recorded as count moves. Posting cannot be undone.",
     "posted": "The count was posted.",
+    "requeued": "These ready orders went back to “Awaiting stock” because the count is below the copies held for them: {{orders}}. They become ready again when new stock is received.",
     "cancelTitle": "Cancel the count",
     "cancelBody": "The count will be closed without changing any stock."
   },

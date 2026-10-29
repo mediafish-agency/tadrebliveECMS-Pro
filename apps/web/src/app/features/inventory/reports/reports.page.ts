@@ -6,7 +6,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDropdown, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiChip, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import {
-  INV_ITEM_KIND_OPTIONS, INV_MOVE_KIND_OPTIONS, INV_REPORTS, TID, cairoToday, canSeeInventory,
+  INV_ITEM_KIND_OPTIONS, INV_MOVE_KIND_OPTIONS, INV_REPORTS, TID, cairoToday, canSeeBookSales, canSeeInventory,
   type InvFreeRow, type InvMoveRow, type InvReportKind, type InvSalesRow, type InvStockRow, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -24,8 +24,9 @@ const isKind = (v: unknown): v is InvReportKind => (INV_REPORTS as readonly unkn
  * /books/reports?kind= «التقارير» of «الكتب والمذكرات» (inv-item:read): the stock and its value («المخزون الحالي»), the
  * sales of a period (student sales and walk-ins, less returns), the free copies handed over per group, the items at or
  * below their reorder level, and the moves of a period. The cost columns (average cost, value, cost of sales, margin)
- * only show for report:finance (the API sends null otherwise); a report holds at most INV_LIMITS.reportRowsMax rows
- * (a note says when there were more).
+ * only show for report:finance (the API sends null otherwise); «المبيعات» itself only for money rights (canSeeBookSales:
+ * report:finance, or inv-order:read with the balances — the API answers 403 otherwise). A report holds at most
+ * INV_LIMITS.reportRowsMax rows (a note says when there were more).
  */
 @Component({
   selector: 'ecms-inv-reports-page',
@@ -43,7 +44,7 @@ const isKind = (v: unknown): v is InvReportKind => (INV_REPORTS as readonly unkn
         <div class="card"><ecms-empty-state icon="ban" [title]="t('inventory.common.notAllowed')" [message]="t('inventory.common.notAllowedHint')" /></div>
       } @else {
         <div class="tabs" role="tablist" [attr.aria-label]="t('inventory.reports.title')">
-          @for (k of kinds; track k) {
+          @for (k of kinds(); track k) {
             <button tuiChip type="button" size="s" role="tab" class="tab" [attr.aria-selected]="k === kind()" [appearance]="k === kind() ? 'primary' : 'neutral'"
                     (click)="pick(k)" [attr.data-testid]="TID.inv.reportTab(k)">{{ t('inventory.reports.kind.' + k) }}</button>
           }
@@ -218,14 +219,18 @@ export class ReportsPage {
   private router = inject(Router);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
-  protected readonly kinds = INV_REPORTS;
+  /** the reports this user may open: «المبيعات» (revenue) only with money rights (canSeeBookSales, as the API) */
+  protected readonly kinds = computed(() => INV_REPORTS.filter((k) => k !== 'sales' || canSeeBookSales(this.auth.user())));
   protected readonly itemKinds = INV_ITEM_KIND_OPTIONS;
   protected readonly moveKinds = INV_MOVE_KIND_OPTIONS;
 
   /** ?kind= (component input binding) */
   readonly kindParam = input<string | undefined>(undefined, { alias: 'kind' });
   private readonly picked = signal<InvReportKind | null>(null);
-  readonly kind = computed<InvReportKind>(() => this.picked() ?? (isKind(this.kindParam()) ? (this.kindParam() as InvReportKind) : 'stock'));
+  readonly kind = computed<InvReportKind>(() => {
+    const k = this.picked() ?? (isKind(this.kindParam()) ? (this.kindParam() as InvReportKind) : 'stock');
+    return this.kinds().includes(k) ? k : 'stock';
+  });
   readonly hasPeriod = computed(() => PERIOD_KINDS.has(this.kind()));
   readonly canRead = computed(() => {
     const u = this.auth.user();

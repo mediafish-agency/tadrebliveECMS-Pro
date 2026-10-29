@@ -46,6 +46,11 @@ export interface PosStateDeps {
   today?: () => string;
   /** where a payment sent without an answer is kept for the terminal session (sessionStorage in the app) */
   unconfirmedStore?: UnconfirmedStore;
+  /**
+   * A code no student has: the page tries it as a book's barcode (a label that is not an EAN — Code 128 — which the scan
+   * router sends to the student lookup); resolves true when it was one (no «غير موجود», the card on screen stays).
+   */
+  unknownCode?: (q: string) => Promise<boolean>;
 }
 
 export type PosMessageKind = 'ok' | 'warn' | 'bad';
@@ -206,10 +211,10 @@ export class PosState {
           this.more.set(r.more);
           this.message.set({ kind: 'warn', key: 'many', params: { n: r.candidates.length } });
           this.armIdle();
+        } else if (this.deps.unknownCode) {
+          void this.tryAsItem(q, seq);
         } else {
-          this.resetStudent();
-          this.message.set({ kind: 'bad', key: 'notFound', params: { q } });
-          this.beep('error');
+          this.notFound(q);
         }
       },
       error: (e) => {
@@ -219,6 +224,24 @@ export class PosState {
         this.beep('error');
       },
     });
+  }
+
+  /** Nobody has this code: maybe a book's label (deps.unknownCode); «غير موجود» when it is not one either. */
+  private async tryAsItem(q: string, seq: number): Promise<void> {
+    let taken = false;
+    try {
+      taken = await this.deps.unknownCode!(q);
+    } catch {
+      taken = false;
+    }
+    if (seq !== this.seq || this.disposed || taken) return;
+    this.notFound(q);
+  }
+
+  private notFound(q: string): void {
+    this.resetStudent();
+    this.message.set({ kind: 'bad', key: 'notFound', params: { q } });
+    this.beep('error');
   }
 
   /** A candidate from the list (or «بحث بالاسم»): fetch its card. */

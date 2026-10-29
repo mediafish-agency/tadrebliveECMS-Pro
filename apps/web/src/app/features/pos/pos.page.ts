@@ -10,7 +10,7 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, STAFF_PAYMENT_METHODS, TID, canCollectAtPos, canSellBooks, canSellPaidBooks, classifyScan, formatScore,
-  isTeacherLimited, toArabicDigits, userCan,
+  isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
   type CheckoutResponse, type MarkField, type PosBookItem, type PosExam, type PosSession, type PosStudentCard, type SelectionOption, type SessionCard,
   type StudentSessionMarksRequest,
 } from '@ecms/shared';
@@ -136,6 +136,7 @@ export class PosPage {
     settings: () => this.terminal(),
     beep: (kind) => this.beeper.play(kind),
     onCleared: () => this.afterClear(),
+    unknownCode: (q) => this.unknownAsItem(q),
   });
 
   /* ---------- who may do what ---------- */
@@ -321,7 +322,8 @@ export class PosPage {
   /**
    * A scan: a book's barcode (classifyScan) goes to «بيع سريع» when it is open, else to the «الكتب» basket of the student on
    * screen (switching to that tab); with no card, an item asks for the card first (and offers «بيع سريع»). A barcode no
-   * item has — and anything else — is the student lookup.
+   * item has — and anything else — is the student lookup; a code no student has either is tried as a book label that is
+   * not an EAN (unknownAsItem) before «غير موجود». While «بيع سريع» is open such a label is tried first (quickOther).
    */
   private routeScan(text: string) {
     const scan = classifyScan(text);
@@ -331,16 +333,56 @@ export class PosPage {
       return;
     }
     if (quick) {
-      // a student's card while «بيع سريع» is open: close it when nothing is in its basket, else say so
-      if (quick.lines().length && !quick.done()) {
-        quick.message.set({ kind: 'warn', key: 'quickOpen' });
-        this.beeper.play('warn');
-        return;
-      }
-      this.closeQuick();
+      void this.quickOther(quick, text);
+      return;
     }
     this.itemHint.set(null);
     this.state.lookup(text);
+  }
+
+  /**
+   * «بيع سريع» is open and the scan is not an EAN: a book's own label (Code 128) joins its basket; anything else is a
+   * student's card — it closes «بيع سريع» when nothing is in its basket, else says so.
+   */
+  private async quickOther(quick: BooksState, text: string) {
+    const label = normalizeBarcode(text);
+    if (label.ok && label.type === 'other' && (await quick.scan(label.code))) return;
+    if (this.walkIn() !== quick) return; // closed meanwhile
+    if (quick.lines().length && !quick.done()) {
+      quick.message.set({ kind: 'warn', key: 'quickOpen' });
+      this.beeper.play('warn');
+      return;
+    }
+    this.closeQuick();
+    this.itemHint.set(null);
+    this.state.lookup(text);
+  }
+
+  /**
+   * A code no student has (PosState's lookup, before «غير موجود»): a book whose label is not an EAN — Code 128, which the
+   * scan router sends to the student lookup. Routed like an item scan: the «الكتب» basket of the student on screen, or
+   * with no card the «امسح بطاقة الطالب أولًا» hint. True when it was a book.
+   */
+  private async unknownAsItem(raw: string): Promise<boolean> {
+    const label = normalizeBarcode(raw);
+    // an EAN was already tried as an item (scanItem) before the lookup
+    if (!this.canBooks() || !label.ok || label.type !== 'other') return false;
+    if (this.card()) {
+      if (!(await this.books.scan(label.code))) return false;
+      this.tab.set('books');
+      return true;
+    }
+    let item: PosBookItem | undefined;
+    try {
+      item = (await firstValueFrom(this.inventory.catalog({ barcode: label.code })))[0];
+    } catch {
+      item = undefined;
+    }
+    if (!item) return false;
+    this.state.clear('manual');
+    this.itemHint.set(item);
+    this.beeper.play('warn');
+    return true;
   }
 
   private async scanItem(code: string, raw: string) {

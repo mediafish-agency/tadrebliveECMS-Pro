@@ -41,7 +41,8 @@ function harness(over: Partial<BooksStateDeps> = {}, opts: { walkIn?: boolean } 
     },
     catalog: (q) => {
       calls.catalogs.push(q);
-      return of(q.barcode ? catalog.filter((i) => i.barcode === q.barcode) : catalog);
+      // the name search: the name or the code contains the text (an empty text: everything)
+      return of(q.barcode ? catalog.filter((i) => i.barcode === q.barcode) : catalog.filter((i) => !q.q || i.name.includes(q.q) || i.code.includes(q.q)));
     },
     checkout: (body, key) => {
       const res = new Subject<CheckoutResponse>();
@@ -221,6 +222,31 @@ describe('«الكتب»: checkout', () => {
     expect(state.lines().map((l) => l.itemId)).toEqual([1]);
     expect(await state.scan('9780306406150')).toBeNull();
     expect(state.lines()).toHaveLength(1);
+  });
+
+  it('the search box: a text no name or code has is tried as the exact barcode (a label\'s Code 128, an ISBN-10)', async () => {
+    const { state, calls, setCatalog } = harness();
+    setCatalog([item(1, { barcode: 'LBL-0042', barcodeType: 'other' }), item(2, { barcode: '9780306406157', barcodeType: 'isbn' })]);
+    state.search('LBL-0042');
+    await flush();
+    expect(calls.catalogs).toEqual([{ q: 'LBL-0042' }, { barcode: 'LBL-0042' }]);
+    expect(state.results()?.map((i) => i.id)).toEqual([1]);
+    expect(state.searching()).toBe(false);
+    // an ISBN-10 finds the item stored as its ISBN-13
+    state.search('0-306-40615-2');
+    await flush();
+    expect(calls.catalogs.at(-1)).toEqual({ barcode: '9780306406157' });
+    expect(state.results()?.map((i) => i.id)).toEqual([2]);
+    // a name found by the name search: no second call; a text that cannot be a barcode: none either
+    calls.catalogs.length = 0;
+    state.search('صنف 2');
+    await flush();
+    expect(calls.catalogs).toEqual([{ q: 'صنف 2' }]);
+    expect(state.results()?.map((i) => i.id)).toEqual([2]);
+    state.search('كتاب غير موجود');
+    await flush();
+    expect(calls.catalogs).toEqual([{ q: 'صنف 2' }, { q: 'كتاب غير موجود' }]);
+    expect(state.results()).toEqual([]);
   });
 
   it('«تسليم» a ready pre-order: its own key, kept after a failure; success prints and reloads', async () => {

@@ -20,7 +20,8 @@ import { changedLines, countedText, filterLines, parseCounted, scanIntoDraft } f
  * and a box for what is on the shelf (empty = not counted: left as it is); a scan of an item's barcode adds one copy to
  * its line; «حفظ» keeps the counted boxes, «ترحيل الجرد» saves them and posts each counted line as a `count` move of
  * counted − on hand NOW, «إلغاء الجرد» closes it without a move. Posted or cancelled: read-only, with the posted
- * differences.
+ * differences. A count below what ready orders hold sends the newest of them back to «في انتظار البضاعة»: the answer of
+ * «ترحيل الجرد» lists them (requeuedOrders), shown until the page is left.
  */
 @Component({
   selector: 'ecms-inv-count-page',
@@ -57,6 +58,11 @@ import { changedLines, countedText, filterLines, parseCounted, scanIntoDraft } f
 
         @if (open()) {
           <div tuiNotification appearance="info" size="s" icon="@tui.info">{{ t('inventory.counts.hint') }}</div>
+        }
+        @if (requeued()) {
+          <div tuiNotification appearance="warning" size="s" icon="@tui.triangle-alert" role="status" [attr.data-testid]="TID.inv.countRequeued">
+            {{ t('inventory.counts.requeued', { orders: requeued() }) }}
+          </div>
         }
 
         <div class="card">
@@ -167,6 +173,8 @@ export class CountPage {
   readonly dirty = computed(() => (this.changes() ?? []).length > 0);
   readonly countedCount = computed(() => (this.count()?.lines ?? []).filter((l) => typeof parseCounted(countedText(l, this.draft())) === 'number').length);
   protected readonly subtitle = computed(() => this.count()?.note ?? '');
+  /** the orders «ترحيل الجرد» sent back to waiting (only in its answer) */
+  protected readonly requeued = computed(() => (this.count()?.requeuedOrders ?? []).join(this.i18n.lang() === 'ar' ? '، ' : ', '));
 
   constructor() {
     effect(() => {
