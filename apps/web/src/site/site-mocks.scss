@@ -1,0 +1,10 @@
+/*
+ * The mock screens' stylesheet (SEO-A, docs/SITE.md §12): the mock UI kit, the screens and the Phase 6 screens — the
+ * rules of every HTML/CSS drawing of the real app (site-kit/mocks) and of the device frames' containers. Split out of
+ * site.css so the pages without a mock screen (posts, articles, legal texts, sign-in) never download or parse them:
+ * ecms-site links `/site-mocks.css?v=<sha8>` right after site.css on a page whose body holds one (site-kit/head.ts
+ * usesMockScreens()). Built like site.css (angular.json: bundleName "site-mocks", inject: false).
+ */
+@use 'mock-kit';
+@use 'mock-screens';
+@use 'mock-p6';

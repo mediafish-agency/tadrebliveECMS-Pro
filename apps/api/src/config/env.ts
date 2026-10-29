@@ -1,5 +1,5 @@
 import { resolve, sep } from 'node:path';
-import { RESERVED_SLUGS } from '@ecms/shared';
+import { INDEXNOW_KEY_RE, RESERVED_SLUGS } from '@ecms/shared';
 import { z } from 'zod';
 import { normalizeHost } from '../core/tenancy/host.js';
 
@@ -163,6 +163,19 @@ const EnvSchema = z.object({
   /** TikTok Events API v1.3 (https in production; a fake in tests) */
   TIKTOK_EVENTS_URL: z.string().url().default('https://business-api.tiktok.com/open_api/v1.3/event/track/'),
 
+  /* ---- SEO-A (docs/SITE.md §12, docs/OPS.md §4.9) */
+  /**
+   * The IndexNow key (indexnow.org: 8–128 of [A-Za-z0-9-]; `openssl rand -hex 16`, generated once per server and kept
+   * in api.env — public by design, never in git). ecms-site serves it as `/<key>.txt` on the platform and every center
+   * host; the API pings the changed URLs after a publish (cms/indexnow.ts). Unset = IndexNow off (no file, no ping).
+   */
+  INDEXNOW_KEY: optionalText.refine((v) => v === undefined || INDEXNOW_KEY_RE.test(v), 'INDEXNOW_KEY: 8–128 characters of A–Z, a–z, 0–9 and -'),
+  /**
+   * Where the pings go (default https://api.indexnow.org/indexnow, which shares them with Bing, Yandex, Seznam and
+   * Naver). Outside production a ping is sent ONLY when this is set (a fake in tests): development never pings the real one.
+   */
+  INDEXNOW_ENDPOINT: optionalText.refine((v) => v === undefined || /^https?:\/\/\S+$/.test(v), 'INDEXNOW_ENDPOINT must be an http(s) URL'),
+
   /* ---- Phase 7 P7-C (media platform) */
   /**
    * where the seed's media files are (cli/cms-sync's media step, `--media-dir`; scripts/media-ship.sh fills
@@ -237,6 +250,9 @@ const EnvSchema = z.object({
   /** the directory of the pg_dump / pg_restore a safety dump runs (their major version = the server's); unset = PATH */
   WIPE_PG_BIN_DIR: optionalText.refine((v) => v === undefined || /^\/[A-Za-z0-9_./-]{1,200}$/.test(v), 'WIPE_PG_BIN_DIR: an absolute directory'),
 }).superRefine((e, ctx) => {
+  if (e.NODE_ENV === 'production' && e.INDEXNOW_ENDPOINT && !e.INDEXNOW_ENDPOINT.startsWith('https://')) {
+    ctx.addIssue({ code: 'custom', path: ['INDEXNOW_ENDPOINT'], message: 'INDEXNOW_ENDPOINT must be https in production' });
+  }
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
   }

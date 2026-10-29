@@ -2,7 +2,8 @@
  * The `<head>` SEO of a page (docs/SAAS-DESIGN.md §1.5): `<title>` and description per language, `rel=canonical` (the
  * public path, never the query), `hreflang` ar-EG / en / x-default ONLY when both languages are offered and complete,
  * Open Graph and Twitter cards with the 1200×630 JPEG variant (an absolute URL: the media CDN's while the media live
- * on Spaces, else the site's own), the allowlisted verification tags, noindex.
+ * on Spaces, else the site's own) and its alt text, the allowlisted verification tags, and the robots line: `noindex`
+ * (`noindex, follow` for a thin listing), else `max-image-preview:large` (SEO-A).
  */
 import { HREFLANG, OG_IMAGE, VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, missingRequired, parseSection, seoTitle, type Lang, type SitePageDoc } from '@ecms/shared';
 import { attrs, html, join, type SafeHtml } from './html.js';
@@ -18,8 +19,24 @@ export interface HeadSeo {
   /** public paths of the language versions: only those offered AND complete; both or none are emitted */
   alternates: Partial<Record<Lang, string>>;
   ogType: 'website' | 'article';
+  /** the share image of THIS language's page (an English page passes its own when it has one: SiteSeo.ogImageMediaIdEn) */
   ogImageMediaId: number | null;
   noindex: boolean;
+  /** SEO-A: a noindex page whose links still count (`noindex, follow`: a blog tag, an empty listing) */
+  follow?: boolean;
+}
+
+/** The share image of a page's SEO in `lang`: the English one when the page has it (SEO-A), else the common one. */
+export function ogImageIdFor(seo: { ogImageMediaId: number | null; ogImageMediaIdEn?: number | null } | null | undefined, lang: Lang): number | null {
+  if (!seo) return null;
+  return (lang === 'en' && seo.ogImageMediaIdEn) || seo.ogImageMediaId;
+}
+
+/** The robots meta / X-Robots-Tag value of a page: null = indexable (the meta then asks for large image previews). */
+export function robotsValue(s: Pick<HeadSeo, 'noindex' | 'follow'>, preview: boolean): string | null {
+  if (preview) return 'noindex';
+  if (!s.noindex) return null;
+  return s.follow ? 'noindex, follow' : 'noindex';
 }
 
 /**
@@ -54,7 +71,10 @@ export function headSeo(ctx: RenderCtx, s: HeadSeo): SafeHtml {
       html`<link rel="alternate" hreflang="${HREFLANG.default}" href="${origin + s.alternates.ar}">`,
     ])
     : '';
-  const og = ogImage(ctx, s.ogImageMediaId) ?? ogImage(ctx, ctx.globals.seoDefaults?.ogImageMediaId);
+  const ogId = ogImage(ctx, s.ogImageMediaId) ? s.ogImageMediaId : ctx.globals.seoDefaults?.ogImageMediaId ?? null;
+  const og = ogImage(ctx, ogId);
+  // the picture's own alt text in this language (the media library's): what a share card reads out
+  const ogAlt = og && ogId ? tl(ctx.media.get(ogId)?.alt, lang) : '';
   const ogTags = join([
     html`<meta property="og:type" content="${s.ogType}">`,
     html`<meta property="og:site_name" content="${ctx.product}">`,
@@ -65,14 +85,17 @@ export function headSeo(ctx: RenderCtx, s: HeadSeo): SafeHtml {
     // Phase 7: the other language's locale, when the page is offered in both
     s.alternates.ar && s.alternates.en ? html`<meta property="og:locale:alternate" content="${lang === 'ar' ? 'en_US' : 'ar_EG'}">` : '',
     og ? html`<meta property="og:image" content="${mediaUrl(ctx, og.path)}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
+    og && ogAlt ? html`<meta property="og:image:alt" content="${ogAlt}">` : '',
     html`<meta name="twitter:card" content="${og ? 'summary_large_image' : 'summary'}">`,
     html`<meta name="twitter:title" content="${title}">`,
     description ? html`<meta name="twitter:description" content="${description}">` : '',
     og ? html`<meta name="twitter:image" content="${mediaUrl(ctx, og.path)}">` : '',
+    og && ogAlt ? html`<meta name="twitter:image:alt" content="${ogAlt}">` : '',
   ]);
   const verification = Object.entries(ctx.globals.seoDefaults?.verification ?? {})
     .filter(([name, value]) => (VERIFICATION_META_NAMES as readonly string[]).includes(name) && VERIFICATION_VALUE_RE.test(value))
     .map(([name, value]) => html`<meta${attrs({ name, content: value })}>`);
-  const robots = s.noindex || ctx.preview ? html`<meta name="robots" content="noindex">` : '';
+  const rv = robotsValue(s, ctx.preview);
+  const robots = html`<meta name="robots" content="${rv ?? 'max-image-preview:large'}">`;
   return html`<title>${title}</title>${description ? html`<meta name="description" content="${description}">` : ''}${robots}<link rel="canonical" href="${canonical}">${alt}${ogTags}${verification}`;
 }

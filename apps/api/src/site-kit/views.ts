@@ -5,17 +5,17 @@
  * SEO and JSON-LD; layout.ts wraps it.
  */
 import { API, SLUG_RE, type Lang } from '@ecms/shared';
-import { categoryGrid, dateText, helpSearchForm, postCard, postPath, postsFor } from './blocks/data.js';
+import { categoryGrid, dateText, helpSearchForm, postCard, postOffered, postPath, postsFor } from './blocks/data.js';
 import { proseOptions } from './blocks/media.js';
 import { pageHeroFor } from './blocks/index.js';
 import { attrs, html, type SafeHtml } from './html.js';
 import { t, tHtml, tl } from './i18n.js';
 import { icon } from './icons.js';
-import { article, blogPosting, breadcrumbList, plainText } from './jsonld.js';
+import { article, blogPosting, breadcrumbList, itemList, plainText, webPage, type ListEntry } from './jsonld.js';
 import { num, numText } from './num.js';
 import { renderMarkdown, type MarkdownHeading } from './richtext.js';
 import type { SitePageType } from './page-types.js';
-import type { HeadSeo } from './seo.js';
+import { ogImageIdFor, type HeadSeo } from './seo.js';
 import type { SiteCategoryView, SitePostView } from './types.js';
 import { langPath, whatsAppUrl } from './url.js';
 import { button, hrefOf, image, mediaUrl, ogImage, type RenderCtx } from './context.js';
@@ -45,12 +45,17 @@ export type SiteView =
 
 const other = (lang: Lang): Lang => (lang === 'ar' ? 'en' : 'ar');
 const both = (path: string): Partial<Record<Lang, string>> => ({ ar: langPath(path, 'ar'), en: langPath(path, 'en') });
+/** SEO-A: hreflang only when BOTH languages answer 200 with content (`has(lang)`); else none (both or none, seo.ts). */
+const bothIf = (path: string, has: (lang: Lang) => boolean): Partial<Record<Lang, string>> => (has('ar') && has('en') ? both(path) : {});
+/** A post's alternates: both languages only when the post has a page in each (postOffered: what server.ts answers). */
+const postAlternates = (p: SitePostView, path: string) => bothIf(path, (l) => postOffered(p, l));
 
 function seo(ctx: RenderCtx, path: string, title: string, description: string, o: Partial<HeadSeo> = {}): HeadSeo {
   return { title, description, path: langPath(path, ctx.lang), alternates: both(path), ogType: 'website', ogImageMediaId: null, noindex: false, ...o };
 }
 
-function breadcrumb(ctx: RenderCtx, items: { name: string; path: string | null }[]): SafeHtml {
+/** The visible breadcrumb trail (`nav.crumbs`): every item but the last a link (SEO-A: feature pages show it too). */
+export function breadcrumbNav(ctx: RenderCtx, items: { name: string; path: string | null }[]): SafeHtml {
   return html`<nav class="crumbs" aria-label="${t('breadcrumb', ctx.lang)}"><ol role="list">${items.map((it, i) => (it.path && i < items.length - 1
     ? html`<li><a href="${it.path}">${numText(it.name)}</a></li>`
     : html`<li aria-current="page">${numText(it.name)}</li>`))}</ol></nav>`;
@@ -79,7 +84,8 @@ const PAGE_SIZE = 12;
 function blogIndex(ctx: RenderCtx, page: number): View | null {
   const { lang } = ctx;
   const posts = postsFor(ctx, 'blog');
-  const pages = Math.max(1, Math.ceil(posts.length / PAGE_SIZE));
+  const pagesIn = (l: Lang) => Math.max(1, Math.ceil(postsFor(ctx, 'blog', null, l).length / PAGE_SIZE));
+  const pages = pagesIn(lang);
   // a page past the last one does not exist: the 404 (never stored), so `?page=1…9999` cannot fill the HTML cache
   if (page > pages) return null;
   const n = Math.max(1, page);
@@ -93,9 +99,18 @@ function blogIndex(ctx: RenderCtx, page: number): View | null {
       tHtml('pageOf', lang, { n: num(n), total: num(pages) })}</span>${n < pages ? html`<a class="btn btn-secondary btn-s" rel="next" href="${`${base}?page=${n + 1}`}">${t('next', lang)}</a>` : ''}</nav>`
     : '';
   const main = html`${pageHeroFor(t('blogH1', lang), numText(t('blogLead', lang)))}<section class="band band-white" aria-label="${t('latest', lang)}"><div class="wrap">${list}${pager}</div></section>`;
-  // a later page is its own canonical (never folded into page 1), with its own alternates
+  // a later page is its own canonical (never folded into page 1) with a numbered title; SEO-A: its alternates only when
+  // the other language has that page too (both must answer 200), and a language without posts is noindex
   const self = n > 1 ? `/blog?page=${n}` : '/blog';
-  return { main, seo: seo(ctx, self, t('blogH1', lang), t('blogLead', lang)), pageType: 'blog', status: 200, otherLangPath: langPath(self, other(lang)) };
+  const has = (l: Lang) => postsFor(ctx, 'blog', null, l).length > 0 && n <= pagesIn(l);
+  const title = n > 1 ? t('pageTitleN', lang, { title: t('blogSeoTitle', lang), n }) : t('blogSeoTitle', lang);
+  const url = ctx.origin + langPath(self, lang);
+  const entries: ListEntry[] = slice.flatMap((p) => { const href = postPath(ctx, p); return href ? [{ name: tl(p.title, lang), url: ctx.origin + href }] : []; });
+  return {
+    main, pageType: 'blog', status: 200, otherLangPath: has(other(lang)) ? langPath(self, other(lang)) : null,
+    seo: seo(ctx, self, title, t('blogSeoDescription', lang), { alternates: bothIf(self, has), noindex: !posts.length, follow: true }),
+    jsonLd: [webPage(ctx, 'CollectionPage', url, title, itemList(entries))],
+  };
 }
 
 function blogTag(ctx: RenderCtx, tag: string): View {
@@ -105,7 +120,13 @@ function blogTag(ctx: RenderCtx, tag: string): View {
   const list = posts.length ? html`<div class="post-grid">${posts.map((p) => postCard(ctx, p, 'h2'))}</div>` : html`<p class="empty">${t('tagEmpty', lang)}</p>`;
   const main = html`${pageHeroFor(title, html`${t('tagLead', lang)} ${tHtml('tagCount', lang, { n: num(posts.length) })}`)}<section class="band band-white"><div class="wrap">${list}<p class="back"><a class="link" href="${langPath('/blog', lang)}">${t('allPosts', lang)}</a></p></div></section>`;
   const path = `/blog/tag/${encodeURIComponent(tag)}`;
-  return { main, seo: seo(ctx, path, title, t('tagLead', lang), { noindex: posts.length === 0 }), pageType: 'blog-tag', status: posts.length ? 200 : 404, otherLangPath: langPath(path, other(lang)) };
+  // SEO-A: a tag page is a thin listing — never indexed, its links followed (it is not in the sitemap either); the other
+  // language's switch only when the tag has posts there
+  const there = postsFor(ctx, 'blog', tag, other(lang)).length > 0;
+  return {
+    main, seo: seo(ctx, path, title, t('tagLead', lang), { alternates: {}, noindex: true, follow: true }), pageType: 'blog-tag', status: posts.length ? 200 : 404,
+    otherLangPath: there ? langPath(path, other(lang)) : null,
+  };
 }
 
 function blogPost(ctx: RenderCtx, p: SitePostView): View {
@@ -127,18 +148,19 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
   const related = postsFor(ctx, 'blog').filter((x) => x.id !== p.id && x.tags.some((tg) => p.tags.includes(tg))).slice(0, 3);
   const relatedHtml = related.length ? html`<section class="band band-paper" aria-labelledby="related"><div class="wrap"><h2 id="related" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('related', lang)}</h2><div class="post-grid">${related.map((r) => postCard(ctx, r))}</div></div></section>` : '';
   const cover = image(ctx, p.coverMediaId ? { mediaId: p.coverMediaId } : null, { priority: true, sizes: '(max-width: 760px) 100vw, 760px', cls: 'post-hero-img' });
-  const head = html`<header class="page-hero post-head"><div class="wrap">${breadcrumb(ctx, [{ name: t('blogH1', lang), path: langPath('/blog', lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${meta}</div></header>`;
+  const head = html`<header class="page-hero post-head"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('blogH1', lang), path: langPath('/blog', lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${meta}</div></header>`;
   const article = html`<article class="post">${head}<div class="band band-white post-band"><div class="wrap post-layout">${toc(ctx, body.headings, 'toc')}<div class="prose prose-narrow">${cover}${body.html}${tags}${share}</div></div></div></article>`;
   const main = html`${article}${relatedHtml}${postCta(ctx)}`;
-  const og = ogImage(ctx, p.seo?.ogImageMediaId ?? p.coverMediaId);
+  const ogId = ogImageIdFor(p.seo, lang) ?? p.coverMediaId;
+  const og = ogImage(ctx, ogId);
   const jsonLd = [
     blogPosting(ctx, { url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt, author: author || null, image: og ? mediaUrl(ctx, og.path) : null }),
     breadcrumbList([{ name: t('blogH1', lang), url: ctx.origin + langPath('/blog', lang) }, { name: title, url }]),
   ];
-  const alternates = p.langs.includes('en') && p.title.en && p.body.en ? both(path) : {};
+  const alternates = postAlternates(p, path);
   return {
-    main, jsonLd, pageType: 'blog-post', status: 200, otherLangPath: alternates.ar && alternates.en ? langPath(path, other(lang)) : null,
-    seo: { title: tl(p.seo?.title, lang) || title, description: tl(p.seo?.description, lang) || tl(p.excerpt, lang), path: langPath(path, lang), alternates, ogType: 'article', ogImageMediaId: p.seo?.ogImageMediaId ?? p.coverMediaId, noindex: !!p.seo?.noindex },
+    main, jsonLd, pageType: 'blog-post', status: 200, otherLangPath: postOffered(p, other(lang)) ? langPath(path, other(lang)) : null,
+    seo: { title: tl(p.seo?.title, lang) || title, description: tl(p.seo?.description, lang) || tl(p.excerpt, lang), path: langPath(path, lang), alternates, ogType: 'article', ogImageMediaId: ogId, noindex: !!p.seo?.noindex },
   };
 }
 
@@ -161,7 +183,16 @@ function helpHub(ctx: RenderCtx): View {
   const featured = postsFor(ctx, 'help').filter((p) => p.featured).slice(0, 6);
   const main = html`${helpHero(ctx)}<section class="band band-white" aria-labelledby="cats"><div class="wrap"><h2 id="cats" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('categories', lang)}</h2>${categoryGrid(ctx)}</div></section>${
     featured.length ? html`<section class="band band-paper" aria-labelledby="start"><div class="wrap"><h2 id="start" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('helpFeatured', lang)}</h2><ul class="article-list" role="list">${featured.map((p) => articleItem(ctx, p))}</ul></div></section>` : ''}<section class="band band-white"><div class="wrap">${contactBox(ctx)}</div></section>`;
-  return { main, seo: seo(ctx, '/help', t('helpH1', lang), t('helpLead', lang)), pageType: 'help', status: 200, otherLangPath: langPath('/help', other(lang)) };
+  // SEO-A: the hub is indexed in a language that has articles; hreflang only when both have them
+  const has = (l: Lang) => postsFor(ctx, 'help', null, l).length > 0;
+  const title = t('helpSeoTitle', lang);
+  const cats = ctx.posts.categories.filter((c) => c.kind === 'help' && tl(c.name, lang) && postsFor(ctx, 'help').some((p) => p.categoryId === c.id));
+  const url = ctx.origin + langPath('/help', lang);
+  return {
+    main, seo: seo(ctx, '/help', title, t('helpSeoDescription', lang), { alternates: bothIf('/help', has), noindex: !has(lang), follow: true }), pageType: 'help', status: 200,
+    otherLangPath: has(other(lang)) ? langPath('/help', other(lang)) : null,
+    jsonLd: [webPage(ctx, 'CollectionPage', url, title, itemList(cats.map((c) => ({ name: tl(c.name, lang), url: ctx.origin + langPath(`/help/${c.slug}`, lang) }))))],
+  };
 }
 
 function articleItem(ctx: RenderCtx, p: SitePostView): SafeHtml {
@@ -178,10 +209,22 @@ function helpCategory(ctx: RenderCtx, c: SiteCategoryView): View {
   const others = ctx.posts.categories.filter((x) => x.kind === 'help' && x.id !== c.id && tl(x.name, lang));
   const path = `/help/${c.slug}`;
   const list = posts.length ? html`<ul class="article-list" role="list">${posts.map((p) => articleItem(ctx, p))}</ul>` : html`<p class="empty">${t('categoryEmpty', lang)}</p>`;
-  const main = html`<section class="page-hero" aria-labelledby="page-title"><div class="wrap">${breadcrumb(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name, path: null }])}<h1 id="page-title">${numText(name)}</h1>${
+  const main = html`<section class="page-hero" aria-labelledby="page-title"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name, path: null }])}<h1 id="page-title">${numText(name)}</h1>${
     tl(c.description, lang) ? html`<p>${numText(tl(c.description, lang))}</p>` : ''}<p class="post-meta">${tHtml('articleCount', lang, { n: num(posts.length) })}</p></div></section><section class="band band-white"><div class="wrap">${list}</div></section>${
     others.length ? html`<section class="band band-paper" aria-labelledby="others"><div class="wrap"><h2 id="others" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('otherCategories', lang)}</h2><ul class="chips" role="list">${others.map((x) => html`<li><a class="tag" href="${langPath(`/help/${x.slug}`, lang)}">${numText(tl(x.name, lang))}</a></li>`)}</ul></div></section>` : ''}`;
-  return { main, seo: seo(ctx, path, name, tl(c.description, lang), { alternates: c.name.en ? both(path) : {} }), pageType: 'help-category', status: 200, otherLangPath: c.name.en ? langPath(path, other(lang)) : null };
+  // SEO-A: a category has a page in a language where it has a name (server.ts: else 404); it is indexed (and in the
+  // sitemap) only with articles there, and hreflang names both only when both have them
+  const has = (l: Lang) => !!tl(c.name, l) && postsFor(ctx, 'help', null, l).some((p) => p.categoryId === c.id);
+  const url = ctx.origin + langPath(path, lang);
+  const entries: ListEntry[] = posts.flatMap((p) => { const href = postPath(ctx, p); return href ? [{ name: tl(p.title, lang), url: ctx.origin + href }] : []; });
+  return {
+    main, pageType: 'help-category', status: 200, otherLangPath: tl(c.name, other(lang)) ? langPath(path, other(lang)) : null,
+    seo: seo(ctx, path, name, tl(c.description, lang), { alternates: bothIf(path, has), noindex: !posts.length, follow: true }),
+    jsonLd: [
+      webPage(ctx, 'CollectionPage', url, name, itemList(entries)),
+      breadcrumbList([{ name: t('helpCenter', lang), url: ctx.origin + langPath('/help', lang) }, { name, url }]),
+    ],
+  };
 }
 
 function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View {
@@ -195,7 +238,7 @@ function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View
   const updated = dateText(p.updatedAt ?? p.publishedAt);
   const related = postsFor(ctx, 'help').filter((x) => x.categoryId === c.id && x.id !== p.id).slice(0, 4);
   const contact = hrefOf(ctx, '/contact') ?? '/contact';
-  const main = html`<article class="post"><header class="page-hero post-head"><div class="wrap">${breadcrumb(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name: cat, path: langPath(`/help/${c.slug}`, lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${
+  const main = html`<article class="post"><header class="page-hero post-head"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name: cat, path: langPath(`/help/${c.slug}`, lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${
     updated ? html`<p class="post-meta">${tHtml('updated', lang, { date: num(updated) })}</p>` : ''}</div></header><div class="band band-white post-band"><div class="wrap post-layout">${toc(ctx, body.headings, 'tocArticle')}<div class="prose prose-narrow">${body.html}<p class="article-contact"><a class="link" href="${contact}">${t('articleContact', lang)}</a></p></div></div></div></article>${
     related.length ? html`<section class="band band-paper" aria-labelledby="related"><div class="wrap"><h2 id="related" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('relatedArticles', lang)}</h2><ul class="article-list" role="list">${related.map((r) => articleItem(ctx, r))}</ul><p class="back"><a class="link" href="${langPath(`/help/${c.slug}`, lang)}">${t('backTo', lang, { category: cat })}</a></p></div></section>` : ''}`;
   // Phase 7: the article itself (its image: the first figure of the body)
@@ -208,10 +251,10 @@ function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View
       { name: t('helpCenter', lang), url: ctx.origin + langPath('/help', lang) }, { name: cat, url: ctx.origin + langPath(`/help/${c.slug}`, lang) }, { name: title, url },
     ]),
   ];
-  const alternates = p.langs.includes('en') && p.title.en && p.body.en ? both(path) : {};
+  const alternates = postAlternates(p, path);
   return {
-    main, jsonLd, pageType: 'help-article', status: 200, otherLangPath: alternates.en ? langPath(path, other(lang)) : null,
-    seo: { title: tl(p.seo?.title, lang) || title, description: tl(p.seo?.description, lang) || tl(p.excerpt, lang), path: langPath(path, lang), alternates, ogType: 'article', ogImageMediaId: p.seo?.ogImageMediaId ?? null, noindex: !!p.seo?.noindex },
+    main, jsonLd, pageType: 'help-article', status: 200, otherLangPath: postOffered(p, other(lang)) ? langPath(path, other(lang)) : null,
+    seo: { title: tl(p.seo?.title, lang) || title, description: tl(p.seo?.description, lang) || tl(p.excerpt, lang), path: langPath(path, lang), alternates, ogType: 'article', ogImageMediaId: ogImageIdFor(p.seo, lang), noindex: !!p.seo?.noindex },
   };
 }
 
@@ -249,7 +292,7 @@ function signin(ctx: RenderCtx, v: Extract<SiteView, { kind: 'signin' }>): View 
     error ? html`<p class="field-error" id="${id}-err" role="alert">${error}</p>` : ''}</div>`;
   const signup = hrefOf(ctx, '/signup') ?? '/signup';
   const main = html`<section class="page-hero signin" aria-labelledby="page-title"><div class="wrap"><h1 id="page-title">${t('signinH1', lang)}</h1><p>${t('signinLead', lang)}</p><div class="form-card signin-card"><form class="signin-form" method="get" action="${langPath('/signin', lang)}" data-signin-form>${field}<button class="btn btn-primary btn-l" type="submit"><span>${t('signin', lang)}</span></button></form><p class="signin-links"><a class="link" href="${langPath('/signin', lang)}?find=1">${t('signinForgot', lang)}</a></p><p class="field-hint">${t('signinCustomDomain', lang)}</p></div><p class="signin-links"><a class="link" href="${signup}">${t('signinNoAccount', lang)}</a></p></div></section>`;
-  return { main, seo: seo(ctx, '/signin', t('signinH1', lang), t('signinLead', lang)), pageType: 'signin', status: 200, otherLangPath: langPath('/signin', other(lang)) };
+  return { main, seo: seo(ctx, '/signin', t('signinSeoTitle', lang), t('signinSeoDescription', lang)), pageType: 'signin', status: 200, otherLangPath: langPath('/signin', other(lang)) };
 }
 
 function findCenter(ctx: RenderCtx, baseDomain: string): View {
@@ -263,7 +306,7 @@ function findCenter(ctx: RenderCtx, baseDomain: string): View {
 <div class="find-step" data-step="result" hidden tabindex="-1"><h2>${t('findResult', lang)}</h2><ul class="center-list" role="list" data-centers></ul></div>
 <p class="form-status" role="alert" data-form-status hidden></p></div><p class="signin-links"><a class="link" href="${langPath('/signin', lang)}">${t('backToSignin', lang)}</a></p></div></section>`;
   // the view is noindex with the canonical /signin (docs/design/copy/signin.md)
-  return { main, seo: seo(ctx, '/signin', t('findH1', lang), t('findLead', lang), { noindex: true }), pageType: 'signin-find', status: 200, otherLangPath: `${langPath('/signin', other(lang))}?find=1` };
+  return { main, seo: seo(ctx, '/signin', t('findH1', lang), t('findSeoDescription', lang), { noindex: true }), pageType: 'signin-find', status: 200, otherLangPath: `${langPath('/signin', other(lang))}?find=1` };
 }
 
 /* ------------------------------------------------------------------ system */

@@ -10,6 +10,7 @@ import {
   type CmsMediaVariant, type L, type Lang, type SaasPlansResponse, type SiteFrame, type SiteLink, type SiteMediaRef, type VideoPlayback,
 } from '@ecms/shared';
 import type { CspNeeds } from './csp.js';
+import type { PreloadImage } from './head.js';
 import { attrs, html, type HtmlValue, type SafeHtml } from './html.js';
 import { t, tl } from './i18n.js';
 import { icon } from './icons.js';
@@ -51,6 +52,8 @@ export interface RenderCtx {
    * the CSP's img-src gains its origin); null = same-origin `/files/…` as before
    */
   mediaBase: string | null;
+  /** SEO-A: the page's first `priority` picture (its LCP): layout.ts preloads it (head.ts imagePreload) */
+  lcp?: PreloadImage | null;
 }
 
 /** What resolving a media path needs (the platform's RenderCtx and the centers' CenterCtx both have it). */
@@ -184,8 +187,11 @@ export function image(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: I
   const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
   const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
   const alt = o.decorative ? '' : tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
+  const sizes = o.sizes ?? '(max-width: 1200px) 100vw, 1200px';
+  // the first above-the-fold picture is the page's LCP: the head preloads it (SEO-A)
+  if (o.priority && !ctx.lcp) ctx.lcp = { src, srcset, sizes };
   return html`<img${attrs({
-    class: o.cls ?? null, src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px', width: m.width, height: m.height, alt,
+    class: o.cls ?? null, src, srcset, sizes, width: m.width, height: m.height, alt,
     loading: o.priority ? null : 'lazy', fetchpriority: o.priority ? 'high' : null, decoding: 'async',
   })}>`;
 }
@@ -231,9 +237,9 @@ export interface VideoOpts {
  * start by itself); a click-to-play video is not (Phase 11: the product tour's music plays when the visitor presses
  * play, and nothing — site.js included — mutes it). The page's CSP gains `media-src` (the media CDN's origin when it has
  * one).
- * A loop's still is a responsive, LAZY `<img class="vid-still">` under the video (its `srcset`, never fetched before it
- * nears the screen) rather than a `poster` attribute, which every browser fetches at once, whole: below the fold a
- * clip then costs the page's first paint nothing. A click-to-play video keeps its `poster`.
+ * Its still is a responsive, LAZY `<img class="vid-still">` under the video (its `srcset`, never fetched before it nears
+ * the screen) rather than a `poster` attribute, which every browser fetches at once, whole: below the fold a clip then
+ * costs the page's first paint nothing. SEO-A: a click-to-play video's too (it kept a `poster` before).
  */
 export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: VideoOpts): SafeHtml {
   if (!ref) return html``;
@@ -242,13 +248,16 @@ export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o:
   if (!m || !file) return html``;
   ctx.needs.videoFile = true;
   const loop = o.playback === 'loop';
-  const poster = loop ? null : videoPoster(ctx, m, o.poster);
+  // SEO-A: a click-to-play video's still too is the lazy, responsive `<img class="vid-still">` under the player (the
+  // narrowest variant the screen needs, fetched only near the viewport) — never a `poster` attribute, which every
+  // browser fetches at once and whole (a 1280 px WebP on a phone)
   const stillRef = o.poster ?? (m.posterMediaId ? { mediaId: m.posterMediaId } : null);
-  const still = loop && stillRef ? image(ctx, { mediaId: stillRef.mediaId }, { sizes: o.sizes, cls: 'vid-still', decorative: true }) : html``;
+  const stillMedia = stillRef ? ctx.media.get(stillRef.mediaId) : undefined;
+  const still = stillRef && stillMedia && !isVideo(stillMedia) ? image(ctx, { mediaId: stillRef.mediaId }, { sizes: o.sizes, cls: 'vid-still', decorative: true }) : html``;
   const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   const type = file.codec && /^avc[13]\.[0-9A-F]{6}$/.test(file.codec) ? `video/mp4; codecs="${file.codec}"` : 'video/mp4';
   const video = html`<video${attrs({
-    muted: loop, playsinline: true, preload: 'none', poster: poster ? mediaSrc(ctx, poster.path) : null, width: m.width, height: m.height,
+    muted: loop, playsinline: true, preload: 'none', width: m.width, height: m.height,
     controls: true, 'data-play': o.playback, disableremoteplayback: true, 'aria-label': alt || null,
   })}><source${attrs({ src: mediaSrc(ctx, file.path), type })}></video>`;
   const toggle = loop

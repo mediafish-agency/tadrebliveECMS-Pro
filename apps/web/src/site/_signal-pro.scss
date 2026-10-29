@@ -131,6 +131,10 @@ a { color: inherit; }
    (§1.7: the home page's mock screens are most of its DOM); the remembered size keeps the scrollbar steady */
 main > section + section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 @media (max-width: 720px) { main > section + section { contain-intrinsic-size: auto 1100px; } }
+/* SEO-A: the same for what follows a post or an article (related posts, the CTA band) and for the footer: a post's first
+   layout is its article alone */
+main > article + section, .site-footer:not(.is-minimal) { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+@media (max-width: 720px) { main > article + section, .site-footer:not(.is-minimal) { contain-intrinsic-size: auto 1000px; } }
 .band-paper { background: var(--sp-paper); }
 .band-white { background: var(--sp-surface); }
 .band-ink { background: var(--sp-ink); color: var(--sp-on-ink); }
@@ -364,113 +368,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
                 linear-gradient(#000 0 0) top / 100% calc(100% - var(--zig) + 1px) no-repeat;
 }
 
-/* ---------------------------------------------------------------- mock UI kit (scales with its frame)
-   Design a screen at --w × --h em (1em = 10px) and size everything in em. A transform scales it to its frame
-   (_mock-screens.scss, «fitted screens»); in a browser without what that needs, these rules make the frame a size
-   container and 1em = frame width / --w. Text-size adjustment (iOS text autosizing) never touches a drawing. */
-.ui {
-  --w: 100;
-  font-size: calc(100cqi / var(--w) * var(--z, 1)); inline-size: calc(var(--w) * 1em); /* --z > 1 zooms in and crops at the end side */
-  font-family: var(--sp-font); color: #2b2b2b; line-height: 1.45; background: #f5f4f1;
-  -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: none; text-size-adjust: none;
-}
-.ui * { line-height: inherit; }
-.ui .m-card { background: #fff; border-radius: 1.2em; box-shadow: 0 0 0 0.1em rgb(24 24 24 / 7%), 0 0.1em 0.3em rgb(24 24 24 / 5%); }
-.ui .m-muted { color: #6d6d6a; }
-.ui .m-cap { font-size: 1.15em; color: #6d6d6a; }
-.ui .m-b { font-weight: 600; }
-.ui .m-ltr { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
-.ui .m-chev { display: inline-block; inline-size: 0.95em; block-size: 1.35em; background: #dc0022; clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%); }
-[dir='rtl'] .ui .m-chev { transform: scaleX(-1); }
-.ui .m-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; padding: 0.7em 1.3em; border-radius: 0.9em; font-weight: 600; font-size: 1.3em; background: rgba(68,68,68,.07); color: #2b2b2b; white-space: nowrap; }
-.ui .m-btn.red { background: #dc0022; color: #fff; }
-.ui .m-btn.ink { background: #444; color: #fff; }
-.ui .m-btn.line { background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.2); }
-.ui .m-chip { display: inline-flex; align-items: center; gap: 0.4em; padding: 0.25em 0.75em; border-radius: 99em; font-size: 1.15em; font-weight: 500; background: rgba(68,68,68,.08); white-space: nowrap; }
-.ui .m-chip.ok { background: #e7f4ec; color: #18794e; }
-.ui .m-chip.warn { background: #fff3df; color: #9a5b00; }
-.ui .m-chip.bad { background: #fde9ec; color: #c4001f; }
-.ui .m-chip.info { background: #e8f0f8; color: #2b5c8a; }
-.ui .m-dot { inline-size: 0.6em; block-size: 0.6em; border-radius: 50%; background: currentColor; }
-.ui .m-av { display: grid; place-items: center; flex: none; inline-size: 3.6em; block-size: 3.6em; border-radius: 50%; background: rgba(68,68,68,.09); font-weight: 600; font-size: 1.15em; color: #444; }
-.ui .m-av.ink { background: #444; color: #fff; }
-.ui .m-ico { display: inline-block; flex: none; inline-size: 1.6em; block-size: 1.6em; }
-.ui .m-ico svg { inline-size: 100%; block-size: 100%; }
-.ui .m-field { display: flex; align-items: center; gap: 0.8em; padding: 0 1.2em; block-size: 4.4em; border-radius: 1em; background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.16); font-size: 1.3em; color: #6d6d6a; }
-.ui .m-field.focus { box-shadow: inset 0 0 0 0.15em #2b2b2b; color: #2b2b2b; }
-.ui .m-bar { block-size: 0.6em; border-radius: 1em; background: rgba(68,68,68,.1); overflow: hidden; }
-.ui .m-bar > i { display: block; block-size: 100%; background: #18794e; border-radius: inherit; }
-.ui .m-kpi { padding: 1.6em 1.8em; display: grid; gap: 0.4em; }
-.ui .m-kpi .lbl { font-size: 1.25em; color: #5c5c5a; font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
-.ui .m-kpi .val { font-size: 2.8em; font-weight: 600; line-height: 1.15; }
-.ui .m-kpi .val.bad { color: #c4001f; }
-.ui .m-kpi .hint { font-size: 1.1em; color: #6d6d6a; }
-.ui .m-tile { display: grid; place-items: center; inline-size: 2.8em; block-size: 2.8em; border-radius: 0.8em; background: rgba(68,68,68,.07); }
-.ui .m-tile.bad { background: #fde9ec; color: #c4001f; }
-.ui .m-tile svg { inline-size: 1.6em; block-size: 1.6em; }
-.ui .m-sidebar { background: #2b2b2b; color: #fff; padding: 1.6em 1.2em; display: grid; align-content: start; gap: 0.4em; }
-.ui .m-sidebar .it { display: flex; align-items: center; gap: 0.9em; padding: 0.75em 1em; border-radius: 0.8em; font-size: 1.25em; color: rgba(255,255,255,.86); white-space: nowrap; position: relative; }
-.ui .m-sidebar .it.on { background: #555; color: #fff; }
-.ui .m-sidebar .it.on::after { content: ''; position: absolute; inset-inline-start: 0; inset-block: 22%; inline-size: 0.32em; border-radius: 0.3em; background: #dc0022; }
-.ui .m-sidebar .it svg { inline-size: 1.4em; block-size: 1.4em; flex: none; opacity: .9; }
-.ui .m-topbar { display: flex; align-items: center; gap: 1em; padding: 1.2em 2em; background: #fff; border-block-end: 0.1em solid rgba(68,68,68,.11); }
-.ui .m-title { display: flex; align-items: center; gap: 0.7em; font-size: 2.2em; font-weight: 600; line-height: 1.3; }
-.ui .m-title .m-chev { inline-size: 0.42em; block-size: 0.6em; }
-.ui table { border-collapse: collapse; inline-size: 100%; }
-.ui th { font-size: 1.15em; font-weight: 500; color: #5c5c5a; text-align: start; padding: 0.8em 1em; background: rgba(68,68,68,.05); }
-.ui td { font-size: 1.25em; padding: 0.8em 1em; border-block-start: 0.08em solid rgba(68,68,68,.1); text-align: start; white-space: nowrap; }
-
-/* status segmented control of the attendance sheet */
-.ui .m-seg { display: inline-flex; gap: 0.3em; padding: 0.35em; border-radius: 1em; background: rgba(68,68,68,.06); }
-.ui .m-seg span { display: inline-flex; align-items: center; gap: 0.4em; padding: 0.55em 0.9em; border-radius: 0.75em; font-size: 1.2em; font-weight: 500; color: #5c5c5a; white-space: nowrap; }
-.ui .m-seg span svg { inline-size: 1.2em; block-size: 1.2em; }
-.ui .m-seg .p.on { background: #fff; color: #18794e; box-shadow: 0 0 0 0.1em #18794e; }
-.ui .m-seg .l.on { background: #fff; color: #9a5b00; box-shadow: 0 0 0 0.1em #9a5b00; }
-.ui .m-seg .e.on { background: #fff; color: #2b5c8a; box-shadow: 0 0 0 0.1em #2b5c8a; }
-.ui .m-seg .a.on { background: #fff; color: #c4001f; box-shadow: 0 0 0 0.1em #c4001f; }
-.ui .m-score { display: inline-flex; align-items: center; justify-content: space-between; gap: 0.6em; inline-size: 11em; white-space: nowrap; block-size: 3.8em; padding-inline: 1em; border-radius: 0.9em; background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.18); font-size: 1.15em; }
-.ui .m-score b { font-size: 1.25em; font-weight: 600; }
-.ui .m-score.off { background: transparent; color: #6d6d6a; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.12); }
-
-/* WhatsApp chat (guardian's phone) */
-.ui.wa { background: #efeae2; }
-.ui .wa-head { display: flex; align-items: center; gap: 1em; padding: 4.2em 1.4em 1.2em; background: #f7f7f5; border-block-end: 0.1em solid rgba(0,0,0,.06); }
-.ui .wa-head .m-av { inline-size: 3.8em; block-size: 3.8em; background: #2b2b2b; color: #fff; }
-.ui .wa-body { padding: 1.4em 1.2em 2.4em; display: grid; gap: 1em; align-content: start; }
-.ui .wa-day { justify-self: center; align-self: start; white-space: nowrap; padding: 0.3em 1em; border-radius: 0.7em; background: #fff; font-size: 1.3em; color: #5c5c5a; }
-.ui .wa-msg { justify-self: start; max-inline-size: 92%; padding: 1em 1.2em 0.6em; border-radius: 1.1em; border-start-start-radius: 0.3em; background: #fff; font-size: 1.3em; line-height: 1.6; box-shadow: 0 0.1em 0.1em rgba(0,0,0,.08); white-space: pre-line; }
-.ui .wa-msg .t { display: block; text-align: end; font-size: 0.9em; color: #6d6d6a; margin-block-start: 0.2em; }
-.ui .wa-msg .lnk { color: #1d6fb8; direction: ltr; unicode-bidi: isolate; word-break: break-all; }
-.ui .wa-input { margin: 0 1.2em 1.4em; display: flex; align-items: center; gap: 0.8em; padding: 0 1.2em; block-size: 4.2em; border-radius: 3em; background: #fff; color: #70706d; font-size: 1.25em; }   /* 5:1, a readable placeholder */
-
-/* thermal receipt (pure black, like the 80 mm print) */
-.ui.rc { background: #fff; color: #111; padding: 2.4em 2.2em 3.4em; display: grid; gap: 1.1em; font-size: calc(100cqi / var(--w)); }
-.ui.rc .c { text-align: center; }
-.ui.rc .logo { justify-self: center; display: grid; place-items: center; inline-size: 4.4em; block-size: 4.4em; border-radius: 50%; border: 0.18em solid #111; font-weight: 700; font-size: 1.3em; }
-.ui.rc .rule { border-block-start: 0.12em dashed #111; }
-.ui.rc .row { display: flex; justify-content: space-between; gap: 1em; font-size: 1.2em; }
-.ui.rc .big { font-size: 2em; font-weight: 700; }
-.ui.rc .qr { justify-self: center; inline-size: 9em; block-size: 9em; }
-.ui.rc .pb { display: grid; justify-items: center; gap: 0.3em; font-size: 1.2em; direction: ltr; }
-.ui.rc .pb .tl-logo { block-size: 1.6em; filter: grayscale(1) contrast(4); }
-
-/* the scan line + toast in the hero (one orchestrated load moment) */
-.toast {
-  display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px 10px 14px; border-radius: 14px;
-  background: #fff; box-shadow: var(--sp-elev-3); font-size: 14px; font-weight: 500; color: var(--sp-ink); white-space: nowrap;
-}
-.toast .ok { display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%; background: var(--sp-ok-bg); color: var(--sp-ok); flex: none; }
-.toast .ok svg { inline-size: 14px; block-size: 14px; }
-.scanline { position: absolute; inset-inline: 4%; block-size: 0.25em; border-radius: 1em; background: #dc0022; box-shadow: 0 0 1.4em 0.3em rgba(220, 0, 34, 0.45); opacity: 0; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .scanline { animation: scan 1.4s 0.5s var(--sp-ease) 1 both; }
-  @keyframes scan { 0% { inset-block-start: 8%; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { inset-block-start: 88%; opacity: 0; } }
-  .stage .toast { animation: toast-in 0.5s 1.7s var(--sp-ease) both; }
-  @keyframes toast-in { from { translate: 0 10px; scale: 0.96; } }
-  .stage .paper-receipt { animation: receipt-out 0.9s 2s var(--sp-ease) both; }
-  @keyframes receipt-out { from { translate: 0 -28px; } }
-}
+/* ---------------------------------------------------------------- mock UI kit: _mock-kit.scss (site-mocks.css, SEO-A) */
 
 /* ---------------------------------------------------------------- trust bar (closes the hero, on the same paper) */
 .trust { background: var(--sp-paper); border-block-start: 1px solid var(--sp-line); }
@@ -504,6 +402,10 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
   .pair .was::before { content: attr(data-label); display: block; font-size: var(--sp-fs-caption); font-weight: 600; color: var(--sp-text-3); }
   .pair .to { display: none; }
 }
+
+/* ---------------------------------------------------------------- SEO-A: the feature pages' breadcrumb, on the hero's paper */
+.crumbs-bar { background: var(--sp-paper); padding-block: var(--sp-4) 0; }
+.crumbs-bar + .hero, .crumbs-bar + .page-hero { padding-block-start: var(--sp-5); }
 
 /* ---------------------------------------------------------------- feature bento */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-4); }

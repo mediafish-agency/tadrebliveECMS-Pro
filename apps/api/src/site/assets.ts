@@ -12,6 +12,9 @@
  *    `site-tags-<sha8>.js`: scripts/site-bundles.mjs, run by the web build and release.sh), those are linked instead of
  *    `?v=` — an address always answers the bytes its SRI names, even while scripts/deploy.sh has switched the web
  *    directory and this process (of the release before) still renders; without them (a bare `ng build`) `?v=` as before;
+ *  - SEO-A (additive): the brand icons hashed the same way (`/favicon.ico?v=<sha8>`, `/brand/mark.svg?v=…`, the
+ *    apple-touch icon, the 192 / 512 marks — immutable at Caddy like every `?v=` asset), the other Rubik subset a
+ *    language also needs early (`fontsAlso`), and the mock screens' stylesheet `site-mocks.css` when the build has it;
  *  - Phase 3 (S2, additive): the center sites' own stylesheet `center.css` (hashed the same way, `/center.css?v=<sha8>`)
  *    and the woff2 file each center font pair's body text preloads per language, read from center.css's `./media/…`
  *    URLs (site-kit/themes/center.ts CENTER_FONT_FILES). The platform's `urls` are unchanged.
@@ -22,6 +25,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_FONT_PAIRS, type Lang, type SiteFontPair } from '@ecms/shared';
 import type { SiteAssetUrls } from '../site-kit/api.js';
+import type { SiteBrandUrls } from '../site-kit/types.js';
 import { centerFontUrls } from '../site-kit/themes/center.js';
 
 /** The web build: WEB_DIST_DIR, else the release layout (`<release>/web`), else the repo's `apps/web/dist/web/browser`. */
@@ -90,26 +94,52 @@ export function centerAssets(dir: string | null, js: string): CenterAssetUrls {
   return { css: css ? `/center.css?v=${sha8(css)}` : '/center.css', js, fonts };
 }
 
+/** SEO-A: a file of the build as `<path>?v=<sha8>`, else the plain path (a build without it). */
+const versioned = (dir: string | null, path: string): string => {
+  const buf = read(dir, path.slice(1));
+  return buf ? `${path}?v=${sha8(buf)}` : path;
+};
+
+/** SEO-A: the brand icons the pages link, versioned. */
+export function brandUrls(dir: string | null): SiteBrandUrls {
+  return {
+    favicon: versioned(dir, '/favicon.ico'), markSvg: versioned(dir, '/brand/mark.svg'), appleTouch: versioned(dir, '/brand/apple-touch-icon.png'),
+    mark192: versioned(dir, '/brand/mark-192.png'), mark512: versioned(dir, '/brand/mark-512.png'),
+  };
+}
+
 export function loadWebAssets(dir: string | null): WebAssets {
   const css = read(dir, 'site.css');
   const js = read(dir, 'site.js');
   const tags = read(dir, 'site-tags.js');
+  const mocks = read(dir, 'site-mocks.css');
   const cssText = css?.toString('utf8') ?? '';
   const fonts: SiteAssetUrls['fonts'] = {};
+  const fontsAlso: NonNullable<SiteAssetUrls['fontsAlso']> = {};
   const ar = fontUrl(cssText, 'arabic');
   const en = fontUrl(cssText, 'latin');
   if (ar) fonts.ar = ar;
   if (en) fonts.en = en;
+  // an Arabic page's spaces, digits and Latin words come from the Latin file (unicode-range): it is needed at once too
+  if (en) fontsAlso.ar = en;
   const urls: SiteAssetUrls = {
-    css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? bundleUrl(dir, 'site.js', js) : '/site.js', fonts,
+    css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? bundleUrl(dir, 'site.js', js) : '/site.js', fonts, fontsAlso,
     ...(js ? { jsIntegrity: sri(js) } : {}),
     ...(tags ? { tagsJs: bundleUrl(dir, 'site-tags.js', tags), tagsJsIntegrity: sri(tags) } : {}),
+    ...(dir ? { brand: brandUrls(dir) } : {}),
+    ...(mocks ? { mocksCss: `/site-mocks.css?v=${sha8(mocks)}` } : {}),
   };
   return { urls, spaIndex: read(dir, 'index.html'), dir, center: centerAssets(dir, urls.js) };
 }
 
-/** The SPA-index fallback (Phase 3): the identical index.html bytes, no-cache, no CSP header (Caddy's default applies). */
+/**
+ * The SPA-index fallback (Phase 3): the identical index.html bytes, no-cache, no CSP header (Caddy's default applies).
+ * SEO-A: never indexed (`X-Robots-Tag: noindex, nofollow`), exactly as Caddy's own SPA answers (spa.caddy `spa_noindex`).
+ */
 export function spaIndexResponse(assets: WebAssets): { status: number; headers: Record<string, string>; body: Buffer } {
   if (!assets.spaIndex) return { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '30' }, body: Buffer.from('ECMS Pro') };
-  return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, body: assets.spaIndex };
+  return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': SPA_ROBOTS }, body: assets.spaIndex };
 }
+
+/** The robots header of every SPA answer (Caddy's spa.caddy `spa_noindex` sends the same). */
+export const SPA_ROBOTS = 'noindex, nofollow';

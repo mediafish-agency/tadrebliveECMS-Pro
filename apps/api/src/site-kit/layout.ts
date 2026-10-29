@@ -17,6 +17,7 @@ import { jsonLdScript, scriptJson } from './jsonld.js';
 import { TADREB_LOGO } from './mocks/index.js';
 import { num, numText } from './num.js';
 import type { SitePageType } from './page-types.js';
+import { imagePreload, mediaPreconnect, usesMockScreens } from './head.js';
 import { headSeo, type HeadSeo } from './seo.js';
 import { dirOf, hrefOf, type RenderCtx } from './context.js';
 import type { SiteAssetUrls } from './types.js';
@@ -303,8 +304,15 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
   const font = assets.fonts?.[lang];
-  const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${headSeo(ctx, d.seo)}<meta name="theme-color" content="#F5F4F1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark.svg"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">${
-    font ? html`<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>` : ''}<link rel="stylesheet" href="${assets.css}"><script${attrs({ src: assets.js, defer: true, integrity: assets.jsIntegrity ?? null })}></script>${jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
+  // SEO-A: the other Rubik subset this language needs at once (an Arabic page's spaces and digits: no reflow when it lands)
+  const fontAlso = assets.fontsAlso?.[lang];
+  const brandIcons = assets.brand ?? { favicon: '/favicon.ico', markSvg: '/brand/mark.svg', appleTouch: '/brand/apple-touch-icon.png' };
+  // SEO-A: the mock screens' rules only where the body shows one (the editor's preview has no asset list: the plain path)
+  const mocksCss = usesMockScreens(body.html) ? (assets.mocksCss ?? (d.assets ? null : '/site-mocks.css')) : null;
+  const preload = (href: string | undefined) => (href ? html`<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>` : '');
+  const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${headSeo(ctx, d.seo)}<meta name="theme-color" content="#F5F4F1">${
+    mediaPreconnect(ctx.mediaBase)}<link rel="icon" href="${brandIcons.favicon}" sizes="any"><link rel="icon" type="image/svg+xml" href="${brandIcons.markSvg}"><link rel="apple-touch-icon" href="${brandIcons.appleTouch}">${ctx.preview ? '' : html`<link rel="manifest" href="/site.webmanifest">`}${
+    preload(font)}${fontAlso && fontAlso !== font ? preload(fontAlso) : ''}${imagePreload(ctx.lcp)}<link rel="stylesheet" href="${assets.css}">${mocksCss ? html`<link rel="stylesheet" href="${mocksCss}">` : ''}<script${attrs({ src: assets.js, defer: true, integrity: assets.jsIntegrity ?? null })}></script>${jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
   const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
     scriptJson(clientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CLIENT_API)}</script>`);
   return `<!doctype html>\n<html lang="${lang}" dir="${dirOf(lang)}"><head>${head.html}</head><body>${sprite.html}<a class="skip-link" href="#main">${t('skip', lang)}</a>${body.html}${data.html}</body></html>`;

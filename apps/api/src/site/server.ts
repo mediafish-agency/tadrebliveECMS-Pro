@@ -5,7 +5,12 @@
  *    Caddy answers 404 there on every host anyway;
  *  - the platform host's routes: Arabic at `/…`, English at `/en/…` (home, CMS pages, blog, help, /signin), robots.txt,
  *    sitemap.xml, /.well-known/security.txt, cms_redirects (301 / 302), trailing slashes (301), real 404 / 500 pages;
- *  - every HTML answer from the HTML LRU when it can be (cache.ts key rules), with a weak ETag and 304s;
+ *  - every HTML answer from the HTML LRU when it can be (cache.ts key rules), with a weak ETag and 304s; SEO-A: a
+ *    cacheable, indexable platform page (200, stored, no X-Robots-Tag) also tells a shared cache it may keep it a minute
+ *    (SITE_EDGE_CACHE_CONTROL: Cloudflare's Cache Rule, docs/OPS.md §4.9) — the proof that nothing it renders depends on a
+ *    cookie or a request header is test/site/edge-cache.spec.ts;
+ *  - SEO-A: `/llms.txt` (site-kit/llms.ts) and `/site.webmanifest` on the platform host, cached per epoch like the
+ *    sitemap; the IndexNow key file `/<INDEXNOW_KEY>.txt` on EVERY host (platform and centers);
  *  - any other host (a center): the center handler's answer (site/center-seam.ts, S2), else the FAIL-OPEN fallback —
  *    robots `Disallow: /` and the SPA-index bytes for every other path, exactly as before Phase 3 (also when the
  *    handler throws or is slow).
@@ -14,19 +19,21 @@ import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import {
-  SITE_INTERNAL_PATHS, SITE_INTERNAL_PREFIX, SITE_KEY_HEADER, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, SITE_SCOPE_PLATFORM, TRACKING_QUERY_KEYS,
+  SITE_EDGE_CACHE_CONTROL, SITE_INTERNAL_PATHS, SITE_INTERNAL_PREFIX, SITE_KEY_HEADER, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, SITE_SCOPE_PLATFORM, TRACKING_QUERY_KEYS,
   cmsRedirectFrom, type Lang,
 } from '@ecms/shared';
 import { isLoopback, normalizeHost } from '../core/tenancy/host.js';
 import {
   renderPlatformPage, renderPlatformView, type PlatformRenderInput, type PlatformViewRenderInput, type RenderResult, type SitePageView, type SitePostView, type SiteView,
 } from '../site-kit/api.js';
+import { postOffered } from '../site-kit/blocks/data.js';
+import { llmsTxt } from '../site-kit/llms.js';
 import { siteKeyMatches } from '../site-kit/site-key.js';
-import { robotsTxt, securityTxt, sitemapEntries, sitemapXml } from '../site-kit/sitemap.js';
+import { indexNowKeyFile, robotsTxt, securityTxt, sitemapEntries, sitemapXml, webManifest } from '../site-kit/sitemap.js';
 import { langPath, splitLang } from '../site-kit/url.js';
 import { slugFromSigninInput } from '../site-kit/views.js';
 import { spaIndexResponse, type WebAssets } from './assets.js';
-import { etagMatches, htmlCacheKey, weakEtag, type CachedResponse, type HtmlCache, type PayloadCache } from './cache.js';
+import { centerKeyPrefix, etagMatches, htmlCacheKey, isPlatformKey, weakEtag, type CachedResponse, type HtmlCache, type PayloadCache } from './cache.js';
 import { centerAnswerOrFallback, type CenterSiteHandler } from './center-seam.js';
 import type { WindowLimiter } from './limiter.js';
 import type { Snapshot, SiteStore } from './store.js';
@@ -53,6 +60,8 @@ export interface SiteServerDeps {
   center?: CenterSiteHandler;
   /** Phase 5: the media CDN the pages link uploaded files through (object-store.ts mediaCdnBase()); null / absent = `/files/…` */
   mediaBase?: string | null;
+  /** SEO-A: INDEXNOW_KEY — its file `/<key>.txt` on every host; null / absent = no key file (IndexNow off) */
+  indexNowKey?: string | null;
 }
 
 /** /__site/* comes from the API on this machine only: never through Caddy (which answers 404 there anyway). */
@@ -142,12 +151,15 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       write(res, req, hit.status, { ...hit.headers, 'Cache-Control': NO_STORE }, hit.body);
       return;
     }
+    // SEO-A: a stored, indexable HTML page (no X-Robots-Tag) may be kept a minute by a shared cache (Cloudflare); the
+    // browser still revalidates every time. Only answers that depend on nothing but the URL key reach this line.
+    const cacheControl = edgeCacheable(hit) ? SITE_EDGE_CACHE_CONTROL : hit.headers['Cache-Control'] ?? REVALIDATE;
     if (hit.status === 200 && etagMatches(req.headers['if-none-match'] as string | undefined, hit.etag)) {
-      res.writeHead(304, { ETag: hit.etag, 'Cache-Control': hit.headers['Cache-Control'] ?? REVALIDATE });
+      res.writeHead(304, { ETag: hit.etag, 'Cache-Control': cacheControl });
       res.end();
       return;
     }
-    write(res, req, hit.status, { ...hit.headers, ETag: hit.etag }, hit.body);
+    write(res, req, hit.status, { ...hit.headers, 'Cache-Control': cacheControl, ETag: hit.etag }, hit.body);
   };
 
   const originOf = (hostHeader: string): string => (d.production ? `https://${d.platformHost}` : `http://${hostHeader}`);
@@ -212,7 +224,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     }
     if (path.startsWith('/blog/')) {
       const post = snap.blogBySlug.get(path.slice('/blog/'.length));
-      if (!post || !post.langs.includes(lang) || !post.title[lang] || !post.body[lang]) return missing();
+      if (!post || !postOffered(post, lang)) return missing();
       return { type: 'view', view: { kind: 'blog-post', post }, lang, path: fullPath, query: {}, cache: true };
     }
     if (path === '/help') {
@@ -241,7 +253,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
         return { type: 'view', view: { kind: 'help-category', category }, lang, path: fullPath, query: {}, cache: true };
       }
       const hit = snap.helpByPath.get(`${cat}/${slug}`);
-      if (!hit || !hit.post.langs.includes(lang) || !hit.post.title[lang] || !hit.post.body[lang]) return missing();
+      if (!hit || !postOffered(hit.post, lang)) return missing();
       return { type: 'view', view: { kind: 'help-article', category: hit.category, post: hit.post }, lang, path: fullPath, query: {}, cache: true };
     }
     if (path === '/signin') {
@@ -304,15 +316,20 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
           d.store.lastError = String((e as Error)?.message ?? e);
           return d.store.snapshot?.epoch ?? -1;
         });
-        if (now !== before) d.html.clear();
+        // only the platform's entries: the centers' pages never read the platform's snapshot (SEO-A)
+        if (now !== before) d.html.deleteWhere(isPlatformKey);
         return write(res, req, now >= epoch ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: now >= epoch, epoch: now }));
       }
       const m = /^t:(\d{1,9})$/.exec(scope);
       if (m) {
-        d.payloads.delete(Number(m[1]));
+        const tenantId = Number(m[1]);
+        d.payloads.delete(tenantId);
         // the center handler's own caches of it too: its hosts carry the status / access of the 503 page
-        try { d.center?.purge?.(Number(m[1])); } catch { /* a purge never fails on the handler */ }
-        d.html.clear();
+        try { d.center?.purge?.(tenantId); } catch { /* a purge never fails on the handler */ }
+        // SEO-A: only THIS center's pages (production keys carry its id); development keys name the Host header, so
+        // there every center's entries go, as before — never the platform's
+        const prefix = centerKeyPrefix(tenantId);
+        d.html.deleteWhere(d.production ? (k) => k.startsWith(prefix) : (k) => !isPlatformKey(k));
         return write(res, req, 200, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: true }));
       }
       return write(res, req, 400, TEXT, 'Bad Request');
@@ -357,6 +374,9 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     const hostHeader = String(req.headers.host ?? '').toLowerCase();
     const host = normalizeHost(hostHeader);
     if (!host) return write(res, req, 400, TEXT, 'Bad Request');
+    // SEO-A: the IndexNow key file, the same on every host ecms-site answers (the platform and the centers)
+    const keyFile = indexNowKeyFile(rawPath, d.indexNowKey);
+    if (keyFile) return write(res, req, 200, { ...TEXT, 'Cache-Control': 'public, max-age=86400' }, keyFile);
     if (host !== d.platformHost) {
       // center hosts (Phase 3): the center handler's answer when it has one (a published site's page, its 404, the 503
       // of a locked center)… A long LINK (a campaign URL's query) is no reason to refuse a center's page: before Phase 3
@@ -372,6 +392,8 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA — with
       // the index's weak ETag, so a browser's revalidation of a center's `/` stays a 304 (as Caddy's file_server answers)
       if (rawPath === '/robots.txt') return write(res, req, 200, { ...TEXT, 'Cache-Control': REVALIDATE }, robotsTxt('unpublished', ''));
+      // SEO-A: a center without a published site has no sitemap (never the SPA's index.html under that name)
+      if (rawPath === '/sitemap.xml') return write(res, req, 404, { ...TEXT, 'Cache-Control': NO_STORE, 'X-Robots-Tag': 'noindex' }, 'Not Found');
       const spa = spaIndexResponse(d.assets);
       if (spa.status !== 200) return write(res, req, spa.status, spa.headers, spa.body);
       const etag = spaEtag(spa.body);
@@ -402,6 +424,21 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       return answer(req, res, `${keyHost}|sitemap|${snap.epoch}`, () => ({
         status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
         body: sitemapXml(origin, sitemapEntries({ pages: snap.pages, posts: [...snap.posts.blog, ...snap.posts.help], categories: snap.posts.categories, media: snap.media }), d.mediaBase ?? null),
+      }));
+    }
+    if (rawPath === '/llms.txt') {
+      return answer(req, res, `${keyHost}|llms|${snap.epoch}`, () => ({
+        status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
+        body: llmsTxt({ origin, product: productOf(snap, 'en'), pages: snap.pages, posts: snap.posts, plans: snap.plans }),
+      }));
+    }
+    if (rawPath === '/site.webmanifest') {
+      return answer(req, res, `${keyHost}|manifest|${snap.epoch}`, () => ({
+        status: 200, headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
+        body: webManifest({
+          product: productOf(snap, 'ar'), description: snap.globals.seoDefaults?.description?.ar ?? '',
+          ...(d.assets.urls.brand ? { icons: { s192: d.assets.urls.brand.mark192, s512: d.assets.urls.brand.mark512 } } : {}),
+        }),
       }));
     }
     if (rawPath === '/.well-known/security.txt') {
@@ -443,6 +480,18 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     });
   };
 }
+
+/**
+ * SEO-A: whether a stored answer may sit in a shared cache — an HTML 200 that is indexable (no X-Robots-Tag). The caller
+ * only asks for answers keyed by the URL alone (the HTML LRU's rule: no query the route reads but its own keys, no lead
+ * page with campaign keys, never /help?q= or /signin?center=).
+ */
+export function edgeCacheable(r: Pick<CachedResponse, 'status' | 'headers'>): boolean {
+  return r.status === 200 && /^text\/html\b/.test(r.headers['Content-Type'] ?? '') && !r.headers['X-Robots-Tag'];
+}
+
+/** The product name of the platform's brand in `lang` (the pages' own fallback). */
+const productOf = (snap: Snapshot, lang: Lang): string => snap.settings.brand.productName[lang] || snap.settings.brand.productName.ar || 'ECMS Pro';
 
 /** The request body as text, at most `max` bytes (null when larger: the connection is told to close). */
 function readBody(req: IncomingMessage, max: number): Promise<string | null> {

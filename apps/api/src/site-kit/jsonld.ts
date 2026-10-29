@@ -1,11 +1,14 @@
 /**
  * Structured data of the platform site (docs/SAAS-DESIGN.md §1.5): Organization, WebSite, SoftwareApplication with one
  * `Offer` per live EGP price (VAT included), FAQPage, BlogPosting and BreadcrumbList; Phase 7 (docs/PHASE7-PLAN.md
- * §C.3): BreadcrumbList on feature pages, Article on help articles, VideoObject for click-to-play videos. Emitted as JSON data blocks
+ * §C.3): BreadcrumbList on feature pages, Article on help articles, VideoObject for click-to-play videos; SEO-A: the
+ * SoftwareApplication's `@id`, CollectionPage + ItemList on the listings (the blog, the help center and its categories,
+ * the features hub), AboutPage / ContactPage, BreadcrumbList on pricing and the help categories (the shapes are pinned by
+ * test/site/jsonld-shape.spec.ts). Emitted as JSON data blocks
  * (`<script type="application/ld+json">`, not executed: CSP-clean) with `<`, `>`, `&` and the line separators escaped,
  * so no text can close the element.
  */
-import { isSafeHref, type SaasPeriod, type SocialGlobal } from '@ecms/shared';
+import { isSafeHref, parseSection, type Lang, type SaasPeriod, type SocialGlobal } from '@ecms/shared';
 import { trusted, type SafeHtml } from './html.js';
 import { tl } from './i18n.js';
 import type { RenderCtx } from './context.js';
@@ -68,7 +71,7 @@ export function softwareApplication(ctx: RenderCtx, url: string): Json {
     },
   })));
   return {
-    '@type': 'SoftwareApplication', name: ctx.product, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url,
+    '@type': 'SoftwareApplication', '@id': `${ctx.origin}/#software`, name: ctx.product, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url,
     inLanguage: ['ar', 'en'], publisher: { '@id': `${ctx.origin}/#org` }, ...(offers.length ? { offers } : {}),
   };
 }
@@ -146,4 +149,60 @@ export function videoObject(v: VideoObjectInput): Json {
 
 export function breadcrumbList(items: readonly { name: string; url: string }[]): Json {
   return { '@type': 'BreadcrumbList', itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: it.url })) };
+}
+
+/* ------------------------------------------------------------------ SEO-A: listings and page types */
+
+const inLang = (lang: Lang): string => (lang === 'ar' ? 'ar-EG' : 'en');
+
+/** One entry of a listing (an absolute URL and its visible name). */
+export interface ListEntry {
+  name: string;
+  url: string;
+}
+
+/** An ItemList of the entries a listing shows, in its order (null when it shows none). */
+export function itemList(entries: readonly ListEntry[]): Json | null {
+  if (!entries.length) return null;
+  return {
+    '@type': 'ItemList', numberOfItems: entries.length,
+    itemListElement: entries.map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: e.name, url: e.url })),
+  };
+}
+
+/**
+ * A page that is what its type says — a listing (CollectionPage, its ItemList as `mainEntity`), «من نحن» (AboutPage),
+ * «تواصل معنا» (ContactPage) — part of the site (`isPartOf` the WebSite of the home page's graph).
+ */
+export function webPage(ctx: Pick<RenderCtx, 'origin' | 'lang'>, type: 'CollectionPage' | 'AboutPage' | 'ContactPage' | 'WebPage', url: string, name: string, mainEntity: Json | null = null): Json {
+  return {
+    '@type': type, '@id': `${url}#page`, url, name, inLanguage: inLang(ctx.lang), isPartOf: { '@id': `${ctx.origin}/#website` },
+    ...(mainEntity ? { mainEntity } : {}),
+  };
+}
+
+/**
+ * The feature pages a features hub links to, in its order: every link of its visible sections to `/features/<slug>`
+ * with a label in `lang` (the overview cards' `link`), once each.
+ */
+export function featureItems(sections: readonly unknown[], lang: Lang, origin: string): ListEntry[] {
+  const out: ListEntry[] = [];
+  const seen = new Set<string>();
+  const walk = (v: unknown, depth: number): void => {
+    if (depth > 8 || !v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
+    const o = v as Record<string, unknown>;
+    const href = typeof o['href'] === 'string' ? o['href'] : null;
+    const label = o['label'] && typeof o['label'] === 'object' ? tl(o['label'] as { ar: string; en: string }, lang) : '';
+    if (href && /^\/features\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(href) && label && !seen.has(href)) {
+      seen.add(href);
+      out.push({ name: label, url: origin + (lang === 'en' ? `/en${href}` : href) });
+    }
+    for (const x of Object.values(o)) walk(x, depth + 1);
+  };
+  for (const raw of sections) {
+    const r = parseSection(raw);
+    if (r.success && !r.data.hidden?.[lang]) walk(r.data.data, 0);
+  }
+  return out;
 }

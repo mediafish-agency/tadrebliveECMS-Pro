@@ -194,6 +194,28 @@ describe('publish validation', () => {
     for (const href of ['/nothing', '/en/nothing', '/files/p/ab/missing-640.webp']) expect(internalLinkOk(href, ctx()), href).toBe(false);
   });
 
+  it('SEO-A: the title limit counts the <title> as it renders — the SEO title (else the page\'s / post\'s own) + « | <product>»', () => {
+    const d = doc(hero());
+    // 49 + « | ECMS Pro» (11) = 60: fits; 50: one over
+    d.seo.title.ar = 'ع'.repeat(49);
+    expect(pageIssues(d, page, ctx()).filter((i) => i.code === 'seo_title_long')).toEqual([]);
+    d.seo.title.ar = 'ع'.repeat(50);
+    expect(pageIssues(d, page, ctx()).filter((i) => i.code === 'seo_title_long')).toEqual([{ sectionId: null, path: 'seo.title', lang: 'ar', code: 'seo_title_long' }]);
+    // the brand's own product name, from platform_settings (a shorter one leaves more room)
+    expect(pageIssues(d, page, ctx({ product: { ar: 'X', en: 'X' } })).filter((i) => i.code === 'seo_title_long')).toEqual([]);
+    // no SEO title: the page's own title is what renders — the home page shows the product alone
+    d.seo.title.ar = '';
+    const long = { ...page, title: L('ع'.repeat(50), 'Pricing') };
+    expect(pageIssues(d, long, ctx()).filter((i) => i.code === 'seo_title_long')).toEqual([{ sectionId: null, path: 'seo.title', lang: 'ar', code: 'seo_title_long' }]);
+    expect(pageIssues(d, { ...long, kind: 'home' as const }, ctx()).filter((i) => i.code === 'seo_title_long')).toEqual([]);
+    // a post likewise
+    const post = { title: L('ع'.repeat(50), 'A post'), bodyMd: L('نص', 'Text'), langs: ['ar', 'en'] as const, seo: d.seo, coverMediaId: null };
+    expect(postIssues({ ...post, langs: [...post.langs] }, ctx()).filter((i) => i.code === 'seo_title_long')).toEqual([{ sectionId: null, path: 'seo.title', lang: 'ar', code: 'seo_title_long' }]);
+    // the English share image is checked like the common one
+    (d.seo as { ogImageMediaIdEn?: number | null }).ogImageMediaIdEn = 999;
+    expect(pageIssues(d, page, ctx()).filter((i) => i.path === 'seo.ogImageMediaIdEn')).toEqual([{ sectionId: null, path: 'seo.ogImageMediaIdEn', lang: null, code: 'link_broken' }]);
+  });
+
   it('requires the self-hosted poster of a video facade', () => {
     const v = newSection('video', 'video1');
     Object.assign(v.data, { youtubeId: 'dQw4w9WgXcQ', title: L('جولة', 'Tour') });

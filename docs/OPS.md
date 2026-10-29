@@ -940,6 +940,46 @@ Manager is bought. Proxying a center or the console without it is a certificate 
 5. **Ranges change rarely:** compare https://www.cloudflare.com/ips-v4 and /ips-v6 with the Caddyfile and the spec, update
    both, then deploy-caddy.
 6. **Rollback:** the orange cloud → grey. That takes effect at once; the Caddy change is harmless without the proxy.
+7. **The HTML edge cache (SEO-A, the owner's decision 2026-10-29)** — after the SEO-A release is live (its pages say
+   `s-maxage=60`: `curl -sI https://ecms.tadreb.live/pricing | grep -i cache-control` →
+   `public, max-age=0, s-maxage=60, stale-while-revalidate=600`). ecms-site decides what may be kept (docs/SITE.md §12:
+   only indexable pages that depend on nothing but the URL; never a page with campaign keys and a lead form, a noindex
+   page, an error, the API); the rule only lets Cloudflare follow it:
+   - Cloudflare dashboard → the `tadreb.live` zone → **Caching → Cache Rules → Create rule**. Name: `ecms HTML (origin TTL)`.
+   - **When incoming requests match → Edit expression:**
+     `(http.host eq "ecms.tadreb.live" and not starts_with(http.request.uri.path, "/api/") and not starts_with(http.request.uri.path, "/signup") and not starts_with(http.request.uri.path, "/admin"))`
+   - **Then:** Cache eligibility **Eligible for cache**; Edge TTL **Use cache-control header if present, bypass cache
+     if not**; Browser TTL **Respect origin TTL**; leave the cache key as it is (the query string stays part of it) and
+     «Serve stale content while revalidating» on. **Deploy.**
+   - **Check** (a minute after deploying it): `for i in 1 2; do curl -sI https://ecms.tadreb.live/pricing | grep -iE 'cf-cache-status|^age'; done`
+     → the second says `cf-cache-status: HIT` (the first `MISS` or `EXPIRED`). `curl -sI 'https://ecms.tadreb.live/signin?find=1' | grep -i cf-cache-status`
+     → never `HIT` (`DYNAMIC`, `EXPIRED` or `REVALIDATED`: noindex, revalidated every time);
+     `curl -sI https://ecms.tadreb.live/api/public/health | grep -i cf-cache-status` → `DYNAMIC`;
+     `curl -sI 'https://ecms.tadreb.live/demo?utm_source=x' | grep -iE 'cf-cache-status|cache-control'` → `no-store`, never `HIT`.
+     A publish in `/admin/content` shows on the site within about a minute (one visitor may still get the old page
+     while Cloudflare fetches the new one).
+   - **An urgent fix that cannot wait a minute:** Caching → Configuration → **Custom Purge** → the page's URL (or Purge
+     Everything). **Rollback:** disable the rule (at once; the pages' headers are harmless without it).
+   - While there: turn off **Web Analytics** for the zone (still pending from step 3: it injects a script the CSP blocks).
+8. **Search Console, Bing and IndexNow (SEO-A / SEO-E)** — the owner's steps, once:
+   - **IndexNow key** (on the server, before or with the SEO-A deploy):
+     `ssh root@162.243.84.124 'grep -q ^INDEXNOW_KEY= /etc/ecms/api.env || echo "INDEXNOW_KEY=$(openssl rand -hex 16)" >> /etc/ecms/api.env'`
+     then `systemctl restart ecms-api ecms-site` (a deploy restarts both anyway). The key is public by design (it is
+     served at `/<key>.txt`), never in git. Check: `K=$(ssh root@162.243.84.124 "sed -n 's/^INDEXNOW_KEY=//p' /etc/ecms/api.env")`;
+     `curl -s https://ecms.tadreb.live/$K.txt` and `curl -s https://demo.ecms.tadreb.live/$K.txt` both print the key.
+     The next publish (or `cms-sync --apply`, which prints `indexnow: N URL(s) announced`) announces its URLs; the API
+     log shows `indexnow ping sent` (a `refused` line with 403 = the key file does not answer: check the curl above).
+   - **Google Search Console:** search.google.com/search-console → Add property → **Domain** → `tadreb.live` → copy
+     the `google-site-verification=…` TXT value → Cloudflare → DNS → Add record: Type **TXT**, Name **@**, Content the
+     value, TTL Auto → back in Search Console **Verify**. It covers ecms.tadreb.live and every `*.ecms.tadreb.live`
+     center site. Then Sitemaps → submit `https://ecms.tadreb.live/sitemap.xml`. (A center on its own domain adds its
+     own property: the help article SEO-B writes.)
+   - **Bing Webmaster Tools:** bing.com/webmasters → Sign in → **Import from Google Search Console** → choose
+     `tadreb.live` → Import. IndexNow then needs nothing more: Bing → IndexNow shows the URLs the site announced.
+   - **Social profiles:** the Facebook page is seeded (`cms-sync --apply` updates the `social` global: the footer's link and
+     the home page's `Organization.sameAs`); add other profiles in `/admin/content` → «حسابات التواصل الاجتماعي».
+   - **After 1–2 weeks:** Search Console → Pages: the indexed pages are the sitemap's (`/p/*`, the legal drafts, the
+     app's pages and the token pages stay «Excluded by noindex» / «Blocked by robots.txt» on purpose).
 
 ## 5. Rollback order
 
