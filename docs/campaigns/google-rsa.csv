@@ -209,6 +209,27 @@ p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,3,تظهر ا
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,path1,1,محادثات-واتساب,14,15
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,path2,2,الفريق,6,15
+p7_leads_intent_202611,books,ar,/p/books,headline,1,برنامج مخزن الكتب والمذكرات,27,30
+p7_leads_intent_202611,books,ar,/p/books,headline,2,بيع الكتب من شاشة الاستقبال,27,30
+p7_leads_intent_202611,books,ar,/p/books,headline,3,نسخة مجانية لكل طالب مشترك,26,30
+p7_leads_intent_202611,books,ar,/p/books,headline,4,أصناف برموزها الشريطية,22,30
+p7_leads_intent_202611,books,ar,/p/books,headline,5,ملصقات تطبعها بنفسك,19,30
+p7_leads_intent_202611,books,ar,/p/books,headline,6,استلام البضاعة والجرد,21,30
+p7_leads_intent_202611,books,ar,/p/books,headline,7,تقارير المخزون والمبيعات,24,30
+p7_leads_intent_202611,books,ar,/p/books,headline,8,بيع سريع لمن يشتري من الخارج,28,30
+p7_leads_intent_202611,books,ar,/p/books,headline,9,ثمن الكتب لا يختلط بالمستحقات,29,30
+p7_leads_intent_202611,books,ar,/p/books,headline,10,طلبات مسبقة للكتب الناقصة,25,30
+p7_leads_intent_202611,books,ar,/p/books,headline,11,المرتجعات تعود إلى المخزن,25,30
+p7_leads_intent_202611,books,ar,/p/books,headline,12,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,books,ar,/p/books,headline,13,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,books,ar,/p/books,headline,14,«كتبي» في بوابة ولي الأمر,25,30
+p7_leads_intent_202611,books,ar,/p/books,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,books,ar,/p/books,description,1,سجّل كتبك ومذكراتك برموزها الشريطية، واطبع ملصقاتها، واستلمها في المخزن بتكلفتها.,81,90
+p7_leads_intent_202611,books,ar,/p/books,description,2,امسح بطاقة الطالب فتظهر نسخه المجانية، ثم بِع الكتب بإيصال من شاشة الاستقبال.,77,90
+p7_leads_intent_202611,books,ar,/p/books,description,3,تقارير المخزون وقيمته والمبيعات والنسخ المجانية لكل مجموعة، والجرد والمرتجعات.,78,90
+p7_leads_intent_202611,books,ar,/p/books,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,books,ar,/p/books,path1,1,الكتب,5,15
+p7_leads_intent_202611,books,ar,/p/books,path2,2,المذكرات,8,15
 p7_leads_intent_202611,en-software,en,/en,headline,1,Education Center Software,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,2,Tuition Center Management,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,3,Try ECMS Pro Free for 14 Days,29,30
