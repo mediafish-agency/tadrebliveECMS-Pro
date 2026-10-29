@@ -73,7 +73,32 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'book:sell': { ar: 'بيع الكتب والمذكرات وتسليمها', en: 'Sell and hand over books' },
   'book:return': { ar: 'مرتجعات الكتب والمذكرات', en: 'Book returns' },
   'stock:manage': { ar: 'إدارة المخزون', en: 'Manage stock' },
+  /**
+   * «الحسابات» (accounting.ts ACC_PERMS, docs/ACCOUNTING.md; never a teacher-limited user): `acc:read` = reports, the
+   * journal and the chart; `acc:journal` = manual journals, the chart's edits and the accounting settings; `acc:close` =
+   * the period lock (ACC-2); `cash:shift` = one's own cash shift and the POS cash in / out; `cash:transfer` = back-office
+   * transfers between treasuries; `expense:approve` = approving the expenses over the limit. Recording expenses and other
+   * income are the models' `expense:create` / `income:create`.
+   */
+  'acc:read': { ar: 'عرض الحسابات والتقارير المالية', en: 'View accounts and financial reports' },
+  'acc:journal': { ar: 'القيود اليدوية وشجرة الحسابات', en: 'Manual journals and the chart of accounts' },
+  'acc:close': { ar: 'إقفال الفترات المحاسبية', en: 'Lock accounting periods' },
+  'cash:shift': { ar: 'وردية الصندوق وإيداع وسحب النقدية', en: 'Cash shift and cash in / out' },
+  'cash:transfer': { ar: 'التحويل بين الخزائن', en: 'Transfers between treasuries' },
+  'expense:approve': { ar: 'اعتماد المصروفات', en: 'Approve expenses' },
 };
+
+/** «الحسابات»: the model permissions of each default role (tenant migration 0023 grants existing centers the same). */
+export const ACC_SECRETARY_PERMS = [
+  'cash:shift', 'expense:create', 'income:create', 'expense:read', 'income:read', 'cash-transfer:read', 'cash-session:read',
+] as const;
+export const ACC_ACCOUNTANT_PERMS = [
+  'acc:read', 'acc:journal', 'cash:shift', 'cash:transfer', 'expense:approve',
+  'acc-account:read', 'acc-account:export', 'acc-entry:read', 'acc-entry:export', 'acc-line:read', 'acc-line:export',
+  'expense:read', 'expense:create', 'expense:export', 'income:read', 'income:create', 'income:export',
+  'cash-transfer:read', 'cash-transfer:export', 'cash-session:read', 'cash-session:export',
+] as const;
+export const ACC_ADMIN_SPECIALS = ['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve'] as const;
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
 
@@ -190,7 +215,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade', 'book:sell', 'book:return', 'stock:manage']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade', 'book:sell', 'book:return', 'stock:manage', ...ACC_ADMIN_SPECIALS]),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -209,6 +234,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'chat:read', 'chat:reply',
       // «الكتب والمذكرات»: sells and hands over at the reception (tenant migration 0022 grants existing centers)
       'book:sell', 'inv-item:read', 'inv-order:read', 'inv-free-grant:read',
+      // «الحسابات»: her own shift, expenses up to the limit and other income at the reception (tenant migration 0023)
+      ...ACC_SECRETARY_PERMS,
     ],
   },
   {
@@ -222,6 +249,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       // «الكتب والمذكرات»: returns and the reports (tenant migration 0022 grants existing centers)
       'book:return', 'inv-item:read', 'inv-order:read', 'inv-order:export', 'inv-order-line:read', 'inv-move:read', 'inv-move:export',
       'inv-free-grant:read', 'inv-receipt:read', 'inv-count:read', 'inv-supplier:read',
+      // «الحسابات»: everything but the period lock (tenant migration 0023 grants existing centers)
+      ...ACC_ACCOUNTANT_PERMS,
     ],
   },
   {

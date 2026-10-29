@@ -4,7 +4,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  INV_ERRORS, INV_LIMITS, cairoToday, round2,
+  ACC_ERRORS, INV_ERRORS, INV_LIMITS, cairoToday, round2,
   type CountCreateRequest, type CountLinesRequest, type GoodsReceiptRequest, type GoodsReceiptResponse, type InvCountDto, type InvCountLineDto,
   type InvMoveRow, type ItemStockCard, type LabelItem, type Lang, type StockAdjustRequest,
 } from '@ecms/shared';
@@ -46,11 +46,15 @@ export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, act
   const waiting = await lockOrdersThenStock(tx, req.lines.map((l) => l.itemId), ['awaiting_stock'], location);
   const totalQty = req.lines.reduce((s, l) => s + l.qty, 0);
   const totalCost = round2(req.lines.reduce((s, l) => s + l.qty * (l.unitCost ?? 0), 0));
+  // «الحسابات»: paid at once from a treasury (else on account until the vendor's bill)
+  if (req.paidFromId && !(await one(tx, sql`select 1 from acc_accounts where id = ${req.paidFromId} and treasury_kind is not null and active`))) {
+    throw tableError(ACC_ERRORS, 'acc_not_treasury', { accountId: req.paidFromId });
+  }
   const [receiptNo] = await nextSequence(tx, 'inv_receipt');
   const r = await one<{ id: number }>(tx, sql`
-    insert into inv_receipts (receipt_no, supplier_id, receipt_date, reference, note, total_qty, total_cost, created_by, updated_by)
+    insert into inv_receipts (receipt_no, supplier_id, receipt_date, reference, note, total_qty, total_cost, created_by, updated_by, paid_account_id)
     values (${receiptNo}, ${req.supplierId ?? null}, ${date}, ${req.reference?.trim() || null}, ${req.note?.trim() || null}, ${totalQty}, ${totalCost},
-      ${actor.userId}, ${actor.userId})
+      ${actor.userId}, ${actor.userId}, ${req.paidFromId ?? null})
     returning id`);
   const receiptId = r!.id;
   await receiveStock(tx, req.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitCost: l.unitCost ?? null })), 'receive',

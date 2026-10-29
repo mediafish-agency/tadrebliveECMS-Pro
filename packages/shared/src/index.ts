@@ -12,6 +12,7 @@ export * from './receipt.js';
 export * from './marks.js';
 export * from './pos.js';
 export * from './inventory.js';
+export * from './accounting.js';
 export * from './reminders.js';
 export * from './notifications.js';
 export * from './lms.js';

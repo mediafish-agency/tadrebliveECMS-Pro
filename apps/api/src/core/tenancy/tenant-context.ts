@@ -149,6 +149,11 @@ export function assertCan(permission: string): void {
  * rolls back the business write. A flusher without SQL this time (only callbacks) runs without a savepoint.
  */
 export interface BeforeCommitFlusher {
+  /**
+   * Run even when nothing is queued on the notification bus (the accounting posting outbox, accounting/queue.ts: its own
+   * savepoint, only when the transaction queued postings). Such a flusher must never leave the transaction aborted.
+   */
+  always?: boolean;
   /** true when flush() will run SQL for this context (then it gets a savepoint); false = callbacks only */
   hasDbWork(c: ReqCtx): boolean;
   flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void>;
@@ -174,8 +179,11 @@ function discardPending(c: ReqCtx): void {
 }
 
 async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Promise<void> {
-  if (!flushers.length || !hasPending(c)) return;
+  if (!flushers.length) return;
+  const pending = hasPending(c);
+  if (!pending && !flushers.some((f) => f.always)) return;
   for (const f of flushers) {
+    if (!pending && !f.always) continue;
     try {
       const done = f.hasDbWork(c) ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
       if (done) after.push(done);

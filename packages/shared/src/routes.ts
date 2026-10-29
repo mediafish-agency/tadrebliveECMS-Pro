@@ -157,6 +157,57 @@ export const API = {
     /** GET ?from=&to= (InvReport): stock | sales | free | low | moves; inv-item:read (cost columns with report:finance) */
     report: (kind: string) => `/api/inventory/reports/${kind}`,
   },
+  /**
+   * «الحسابات» (accounting.ts, docs/ACCOUNTING.md; never a teacher-limited user). The lists of the documents, shifts
+   * and journal are the generic engine (`/api/m/expense`, `income`, `cash-transfer`, `cash-session`, `acc-entry`,
+   * `acc-line`, `acc-account`); these post.
+   */
+  acc: {
+    /** GET (AccSettings): acc:read | acc:journal | settings:center · PUT AccSettingsUpdate: acc:journal | settings:center */
+    settings: '/api/acc/settings',
+    /** GET (AccOptions): the cash forms' treasuries and categories; any cash permission */
+    options: '/api/acc/options',
+    /** GET (AccAccountDto[], the whole chart; balances with acc:read) · POST AccAccountInput (acc:journal) */
+    accounts: '/api/acc/accounts',
+    /** PATCH Partial<AccAccountInput> · DELETE (acc:journal; system accounts and used ones refuse) */
+    account: (id: number) => `/api/acc/accounts/${id}`,
+    /** POST {active} (acc:journal): archive / restore */
+    archiveAccount: (id: number) => `/api/acc/accounts/${id}/archive`,
+    /** GET (CurrentShift): the user's open shift (or today's last) and the drawers; cash:shift */
+    currentShift: '/api/acc/shifts/current',
+    /** POST ShiftOpenRequest (ShiftDto); cash:shift */
+    openShift: '/api/acc/shifts',
+    /** POST ShiftCloseRequest (ShiftReport); its cashier (cash:shift) or acc:journal */
+    closeShift: (id: number) => `/api/acc/shifts/${id}/close`,
+    /** GET (ShiftReport); its cashier or acc:read */
+    shiftReport: (id: number) => `/api/acc/shifts/${id}/report`,
+    /** POST ExpenseRequest + Idempotency-Key (CashDocResponse); expense:create */
+    expenses: '/api/acc/expenses',
+    /** POST (CashDocResponse); expense:approve */
+    approveExpense: (id: number) => `/api/acc/expense/${id}/approve`,
+    /** POST IncomeRequest + Idempotency-Key (CashDocResponse); income:create */
+    income: '/api/acc/income',
+    /** POST TransferRequest + Idempotency-Key (CashDocResponse); in / out at the POS: cash:shift; transfer: cash:transfer */
+    transfers: '/api/acc/transfers',
+    /** POST VoidDocRequest (CashDocResponse): void an expense (expense:approve), income (acc:journal) or transfer (cash:transfer) */
+    voidDoc: (kind: 'expense' | 'income' | 'transfer', id: number) => `/api/acc/${kind}/${id}/void`,
+    /** GET (CashVoucherData): the printable voucher; its recorder or acc:read */
+    voucher: (kind: 'expense' | 'income' | 'transfer', id: number) => `/api/acc/${kind}/${id}/voucher`,
+    /** POST multipart `file` (image / PDF) → {id}: an expense's photo or receipt; expense:create */
+    attachments: '/api/acc/attachments',
+    /** GET the attachment's bytes; expense:read | acc:read */
+    attachment: (id: number) => `/api/acc/attachments/${id}`,
+    /** GET (AccEntryDto); acc:read */
+    entry: (id: number) => `/api/acc/entries/${id}`,
+    /** POST ManualJournalRequest + Idempotency-Key (AccEntryDto); acc:journal */
+    journals: '/api/acc/journals',
+    /** POST {reason} (AccEntryDto: the reversal); acc:journal — manual journals only */
+    reverseJournal: (id: number) => `/api/acc/journals/${id}/reverse`,
+    /** GET ?from&to&accountId&by&date[&format=xlsx] (the report's DTO, or an Excel file); acc:read */
+    report: (kind: string) => `/api/acc/reports/${kind}`,
+    /** GET (AccDashboard); acc:read */
+    dashboard: '/api/acc/dashboard',
+  },
   /** the self check-in device «جهاز الحضور الذاتي» (pos.ts) */
   kiosk: {
     /** POST KioskCheckInRequest (KioskCheckInResult, always 200); kiosk:checkin, POS_LIMITS.kioskPerMinute */

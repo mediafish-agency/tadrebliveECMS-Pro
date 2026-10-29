@@ -16,6 +16,7 @@ import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBa
 import { ensureMonthlyCharges } from './plans.js';
 import { newReceiptToken } from './receipt-link.js';
 import { isUniqueViolation, one, rows } from './sql.js';
+import { cashShiftFor } from '../../accounting/shifts.js';
 
 const ERR = {
   studentNotFound: () => apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' }),
@@ -162,6 +163,8 @@ export async function collectPayment(
     result = allocate(amount, open);
   }
 
+  // «الحسابات»: cash taken by a user with an open shift belongs to it (409 acc_shift_required when the center requires one)
+  const sessionId = await cashShiftFor(tx, actor.userId, req.method);
   const [receiptNo] = await nextSequence(tx, 'receipt');
   let paymentId: number;
   try {
@@ -176,6 +179,7 @@ export async function collectPayment(
       receivedBy: actor.userId,
       unallocatedAmount: result.leftover,
       idempotencyKey,
+      sessionId,
       publicToken: newReceiptToken(),
       createdBy: actor.userId,
       updatedBy: actor.userId,

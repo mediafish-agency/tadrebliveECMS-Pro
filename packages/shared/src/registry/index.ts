@@ -15,6 +15,7 @@ import { siteInquiryModel } from './site.js';
 import {
   invCountModel, invFreeGrantModel, invItemModel, invMoveModel, invOrderLineModel, invOrderModel, invReceiptModel, invSupplierModel,
 } from './inventory.js';
+import { accAccountModel, accEntryModel, accLineModel, cashSessionModel, cashTransferModel, expenseModel, incomeModel } from './accounting.js';
 
 export * from './common.js';
 export * from './master-data.js';
@@ -27,6 +28,7 @@ export * from './lms.js';
 export * from './marks.js';
 export * from './site.js';
 export * from './inventory.js';
+export * from './accounting.js';
 export * from './json-widgets.js';
 
 const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
@@ -43,6 +45,8 @@ export const MODELS: Record<string, ModelDef> = byName([
   siteInquiryModel,
   // «الكتب والمذكرات» (inventory.ts, docs/INVENTORY.md)
   invItemModel, invSupplierModel, invMoveModel, invFreeGrantModel, invReceiptModel, invCountModel, invOrderModel, invOrderLineModel,
+  // «الحسابات» (accounting.ts, docs/ACCOUNTING.md)
+  accAccountModel, accEntryModel, accLineModel, expenseModel, incomeModel, cashTransferModel, cashSessionModel,
 ]);
 
 /** Models served on the platform host (ecms.tadreb.live). */

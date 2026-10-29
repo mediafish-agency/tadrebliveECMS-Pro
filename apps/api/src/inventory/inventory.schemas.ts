@@ -52,6 +52,7 @@ export const GoodsReceiptSchema = z.object({
   note: z.string().max(INV_LIMITS.noteMax).nullish(),
   lines: z.array(z.object({ itemId: id, qty: z.number().int().min(1).max(100_000), unitCost: money(INV_LIMITS.costMax).nullish() }))
     .min(1, 'v.lines').max(INV_LIMITS.receiptLinesMax),
+  paidFromId: id.nullish(),
 });
 
 export const AdjustSchema = z.object({

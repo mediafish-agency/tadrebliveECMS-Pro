@@ -35,6 +35,7 @@ import { isUniqueViolation, one, pgArray, rows } from '../modules/billing/sql.js
 import { notifyBadges } from '../modules/notifications/bus.js';
 import { portalPushEvent } from '../modules/push/hooks.js';
 import { defaultLocation, issueStock, lockStock, receiveStock, reserveStock, unreserveStock, type IssueLine } from './stock.js';
+import { cashShiftFor } from '../accounting/shifts.js';
 
 /** installments.note of a book charge cancelled by a return (the account shows it cancelled). */
 export const BOOK_RETURN_NOTE = 'book return';
@@ -409,11 +410,13 @@ async function insertCashSale(tx: TenantConn, s: {
   orderId: number; kind: 'sale' | 'return'; amount: number; method: string; reference: string | null; buyerName: string | null; buyerPhone: string | null;
   returnOf: number | null; key: string | null; actor: Actor;
 }): Promise<{ id: number; saleNo: string }> {
+  // «الحسابات»: a cash walk-in sale / return goes through the user's open shift (409 acc_shift_required when required)
+  const sessionId = await cashShiftFor(tx, s.actor.userId, s.method);
   const [saleNo] = await nextSequence(tx, 'inv_sale');
   const r = await one<{ id: number }>(tx, sql`
-    insert into inv_cash_sales (sale_no, order_id, kind, amount, method, reference, buyer_name, buyer_phone, return_of, received_by, idempotency_key, created_by)
+    insert into inv_cash_sales (sale_no, order_id, kind, amount, method, reference, buyer_name, buyer_phone, return_of, received_by, idempotency_key, created_by, session_id)
     values (${saleNo}, ${s.orderId}, ${s.kind}, ${s.amount}, ${s.method}, ${s.reference}, ${s.buyerName}, ${s.buyerPhone}, ${s.returnOf},
-      ${s.actor.userId}, ${s.key}, ${s.actor.userId})
+      ${s.actor.userId}, ${s.key}, ${s.actor.userId}, ${sessionId})
     returning id`);
   await audit(tx, {
     userId: s.actor.userId, model: 'inv-cash-sale', recordId: r!.id, action: s.kind === 'sale' ? 'create' : 'return', ip: s.actor.ip,

@@ -1,0 +1,186 @@
+/**
+ * The posting outbox acc_queue (docs/ACCOUNTING.md §3): rows written by the migration's triggers in the business
+ * transaction itself — (student | payment | refund | cash_sale | receipt | item, id, tx_id).
+ *   - the flusher (before the outermost commit of every runInTx): this transaction's rows, inside a savepoint — a
+ *     failure is logged and rolled back to it (the rows stay), the business write commits;
+ *   - drainQueue (the sweep, the daily pass, the backfill's last step, the specs): the rows of other transactions,
+ *     claimed FOR UPDATE SKIP LOCKED, oldest first, each kind in its own savepoint (a failing row is retried later with
+ *     its error recorded, never blocking the others).
+ * Nothing posts while the center is not `live` (its backfill first posts the history, then drains).
+ */
+import { Logger } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { cairoToday } from '@ecms/shared';
+import { registerBeforeCommit, type ReqCtx } from '../core/tenancy/tenant-context.js';
+import type { TenantConn } from '../db/types.js';
+import { one, pgArray, rows } from '../modules/billing/sql.js';
+import { postCashSale, postPayment, postReceiptPaid, postRefund } from './documents.js';
+import { postingContext, type PostingContext } from './post.js';
+import { syncItems } from './sync-items.js';
+import { syncStudents, type SyncMode } from './sync-students.js';
+
+const log = new Logger('Accounting');
+
+export type QueueKind = 'student' | 'payment' | 'refund' | 'cash_sale' | 'receipt' | 'item';
+export interface QueueRow {
+  kind: QueueKind;
+  refId: number;
+}
+
+const DOCS: readonly QueueKind[] = ['payment', 'refund', 'cash_sale', 'receipt'];
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
+
+/**
+ * Post what these rows stand for. Returns the rows done (a student or item another transaction holds is not: it stays
+ * queued). Documents first, then the students and the items.
+ */
+export async function processRows(
+  tx: TenantConn, pc: PostingContext, list: readonly QueueRow[], opts: { mode: SyncMode; skipLocked: boolean; asOf?: string },
+): Promise<QueueRow[]> {
+  const done: QueueRow[] = [];
+  const asOf = opts.asOf ?? pc.today;
+  const of = (k: QueueKind) => [...new Set(list.filter((r) => r.kind === k).map((r) => r.refId))].sort((a, b) => a - b);
+  for (const id of of('payment')) await postPayment(tx, pc, id);
+  for (const id of of('refund')) await postRefund(tx, pc, id);
+  for (const id of of('cash_sale')) await postCashSale(tx, pc, id);
+  for (const id of of('receipt')) await postReceiptPaid(tx, pc, id);
+  done.push(...list.filter((r) => DOCS.includes(r.kind)));
+  const students = await syncStudents(tx, pc, of('student'), { asOf, mode: opts.mode, skipLocked: opts.skipLocked });
+  done.push(...students.map((refId) => ({ kind: 'student' as const, refId })));
+  const items = await syncItems(tx, pc, of('item'), { asOf, mode: opts.mode, skipLocked: opts.skipLocked });
+  done.push(...items.map((refId) => ({ kind: 'item' as const, refId })));
+  return done;
+}
+
+async function deleteRows(tx: TenantConn, list: readonly QueueRow[], own: boolean): Promise<void> {
+  if (!list.length) return;
+  await tx.execute(sql`
+    delete from acc_queue q using unnest(${pgArray(list.map((r) => r.kind))}::text[], ${pgArray(list.map((r) => r.refId))}::bigint[]) as d(kind, ref_id)
+    where q.kind = d.kind and q.ref_id = d.ref_id ${own ? sql`and q.tx_id = txid_current()` : sql``}`);
+}
+
+/**
+ * This transaction's queue rows, posted now (the flusher's work; specs call it directly). Nothing when the transaction
+ * wrote no queue row (one query; no xid assigned = nothing written) or the center is not live.
+ */
+export async function flushOwn(tx: TenantConn, asOf?: string): Promise<number> {
+  const list = await rows<QueueRow>(tx, sql`
+    select q.kind, q.ref_id as "refId" from acc_queue q
+    where q.tx_id = txid_current_if_assigned() and (select live from acc_settings where id = 1)`);
+  if (!list.length) return 0;
+  const pc = await postingContext(tx);
+  const done = await processRows(tx, pc, list, { mode: 'live', skipLocked: true, asOf });
+  await deleteRows(tx, done, true);
+  return done.length;
+}
+
+/** Center databases known to have the queue (tenant migration 0023): checked once per database and process. */
+const migrated = new Set<string>();
+
+/** The before-commit flusher (core/tenancy/tenant-context.ts): always runs, its own savepoint only when there is work. */
+const flusher = {
+  always: true,
+  hasDbWork: (): boolean => false,
+  async flush(tx: TenantConn, c: ReqCtx): Promise<void> {
+    if (c.kind !== 'tenant') return;
+    // never a statement that could fail outside a savepoint (it would abort the business transaction): a center not
+    // migrated to 0023 yet has no queue and nothing to post
+    const dbName = c.tenant?.dbName ?? '';
+    if (!migrated.has(dbName)) {
+      const t = await one<{ ok: boolean }>(tx, sql`select to_regclass('public.acc_queue') is not null and to_regclass('public.acc_settings') is not null as ok`);
+      if (!t?.ok) return;
+      migrated.add(dbName);
+    }
+    const has = await one<{ n: boolean }>(tx, sql`
+      select exists (select 1 from acc_queue where tx_id = txid_current_if_assigned()) and coalesce((select live from acc_settings where id = 1), false) as n`);
+    if (!has?.n) return;
+    try {
+      await tx.transaction(async (sp) => {
+        await flushOwn(sp as unknown as TenantConn);
+      });
+    } catch (e) {
+      log.warn(`posting left to the sweep (the business write is kept): ${errText(e)}`);
+    }
+  },
+};
+registerBeforeCommit(flusher);
+
+export interface DrainResult {
+  done: number;
+  failed: number;
+  left: number;
+}
+
+/**
+ * Drain the queue rows of other transactions (oldest first, `batch` per round, at most `maxRounds` rounds), each round
+ * in its own transaction on `db`. A kind that fails is rolled back to its savepoint, its rows marked (tries, error) and
+ * left for the next sweep. Nothing while the center is not live (unless `force`: the backfill's own run).
+ */
+export async function drainQueue(
+  db: TenantConn, opts: { batch?: number; maxRounds?: number; mode?: SyncMode; force?: boolean; asOf?: string } = {},
+): Promise<DrainResult> {
+  const batch = opts.batch ?? 200;
+  const out: DrainResult = { done: 0, failed: 0, left: 0 };
+  for (let round = 0; round < (opts.maxRounds ?? 50); round++) {
+    const r = await db.transaction(async (tx) => {
+      const t = tx as unknown as TenantConn;
+      const live = await one<{ live: boolean }>(t, sql`select live from acc_settings where id = 1`);
+      if (!live?.live && !opts.force) return null;
+      const claimed = await rows<QueueRow & { tries: number }>(t, sql`
+        select kind, ref_id as "refId", tries from acc_queue
+        where tx_id <> txid_current()
+        order by tries, queued_at, kind, ref_id
+        limit ${batch}
+        for update skip locked`);
+      if (!claimed.length) return { done: 0, failed: 0, claimed: 0 };
+      const pc = await postingContext(t, cairoToday());
+      let done = 0;
+      let failed = 0;
+      // one savepoint per kind: a failing kind never blocks the others
+      const kinds = [...new Set(claimed.map((c) => c.kind))];
+      for (const k of kinds) {
+        const part = claimed.filter((c) => c.kind === k);
+        try {
+          const ok = await t.transaction(async (sp) => {
+            const s = sp as unknown as TenantConn;
+            const d = await processRows(s, pc, part, { mode: opts.mode ?? 'live', skipLocked: true, asOf: opts.asOf });
+            await deleteRows(s, d, false);
+            return d.length;
+          });
+          done += ok;
+        } catch (e) {
+          failed += part.length;
+          await t.execute(sql`
+            update acc_queue set tries = tries + 1, last_error = ${errText(e)}
+            where kind = ${k} and ref_id = any(${pgArray(part.map((p) => p.refId))}::bigint[])`);
+          log.warn(`posting ${k} failed for ${part.length} row(s), retried later: ${errText(e)}`);
+        }
+      }
+      return { done, failed, claimed: claimed.length };
+    });
+    if (!r) break;
+    out.done += r.done;
+    out.failed += r.failed;
+    if (r.claimed < batch || r.done === 0) break;
+  }
+  const left = await one<{ n: number }>(db, sql`select count(*)::int as n from acc_queue`);
+  out.left = left?.n ?? 0;
+  return out;
+}
+
+/** Queue every student whose charges fell due and are not recognised yet (the daily accrual). */
+export async function queueDueStudents(db: TenantConn, asOf: string): Promise<number> {
+  const r = await rows<{ n: number }>(db, sql`
+    with due as (
+      select distinct i.student_id from installments i
+      left join acc_charge_state st on st.installment_id = i.id
+      where (i.state in ('open', 'paid') and i.due_date <= ${asOf}::date and coalesce(st.accrued, 0) <> greatest(i.amount - i.discount_amount, 0))
+    ),
+    ins as (
+      insert into acc_queue (kind, ref_id, tx_id) select 'student', student_id, 0 from due
+      on conflict (kind, ref_id) do nothing
+      returning 1
+    )
+    select count(*)::int as n from ins`);
+  return r[0]?.n ?? 0;
+}

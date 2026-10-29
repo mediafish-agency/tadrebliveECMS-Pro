@@ -19,6 +19,15 @@ export const SEED_SEQUENCES = [
   { code: 'inv_receipt', prefix: 'GR', padding: 6, nextValue: 1, reset: 'yearly' as const },
   { code: 'inv_sale', prefix: 'WS', padding: 6, nextValue: 1, reset: 'yearly' as const },
   { code: 'inv_barcode', prefix: '29', padding: 10, nextValue: 1, reset: 'never' as const },
+  /**
+   * «الحسابات» (tenant migration 0023 adds them to existing centers): expenses EX-YYYY-NNNNNN, other income OI-…, cash in /
+   * out and transfers CT-…, cash shifts SH-…, manual journals MJ-…
+   */
+  { code: 'acc_expense', prefix: 'EX', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'acc_income', prefix: 'OI', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'acc_transfer', prefix: 'CT', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'acc_shift', prefix: 'SH', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'acc_journal', prefix: 'MJ', padding: 6, nextValue: 1, reset: 'yearly' as const },
 ];
 
 export const SEED_GRADES = [
