@@ -62,6 +62,7 @@ import { AccNotLive } from '../acc-not-live';
         } @else if (list(); as all) {
           <dl class="facts card" [attr.data-testid]="TID.acc.vendorsTotal">
             <div><dt>{{ t('accounting.vendors.owed') }}</dt><dd>{{ totals().balance | money }}</dd></div>
+            <div><dt>{{ t('accounting.vendors.due') }}</dt><dd>{{ totals().due | money }}</dd></div>
             <div><dt>{{ t('accounting.vendors.overdue') }}</dt><dd [class.bad]="totals().overdue > 0">{{ totals().overdue | money }}</dd></div>
             <div><dt>{{ t('accounting.vendors.advances') }}</dt><dd>{{ totals().advance | money }}</dd></div>
             <div><dt>{{ t('accounting.vendors.unbilled') }}</dt><dd>{{ totals().unbilled | money }}</dd></div>
@@ -148,7 +149,7 @@ export class VendorsPage {
   });
   readonly totals = computed(() => {
     const all = this.list() ?? [];
-    const s = (k: 'balance' | 'overdue' | 'advance' | 'unbilled') => round2(all.reduce((t, v) => t + v[k], 0));
-    return { balance: s('balance'), overdue: s('overdue'), advance: s('advance'), unbilled: s('unbilled') };
+    const s = (k: 'balance' | 'due' | 'overdue' | 'advance') => round2(all.reduce((t, v) => t + v[k], 0));
+    return { balance: s('balance'), due: s('due'), overdue: s('overdue'), advance: s('advance'), unbilled: round2(all.reduce((t, v) => t + (v.unbilled ?? 0), 0)) };
   });
 }

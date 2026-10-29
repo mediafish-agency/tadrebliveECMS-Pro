@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { addDays, agingBucket, round2 } from '@ecms/shared';
+import { addDays, agingBucket, isDue, isOverdue, round2 } from '@ecms/shared';
 import { tdb } from '../../src/core/tenancy/tenant-context.js';
 import { installments } from '../../src/db/tenant.schema.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
@@ -30,7 +30,7 @@ import { reconcile } from '../../src/accounting/reconcile.js';
 import { apAging, arAging, balanceSheet } from '../../src/accounting/reports-acc2.js';
 import { closeShift, openShift, shiftCash } from '../../src/accounting/shifts.js';
 import {
-  allocateVendor, createVendorBill, createVendorPayment, unbilledReceipts, vendorOpen, vendorStatement, voidVendorBill, voidVendorPayment,
+  allocateVendor, createVendorBill, createVendorPayment, unbilledReceipts, vendorOpen, vendorStatement, vendorSummaries, voidVendorBill, voidVendorPayment,
 } from '../../src/accounting/vendors.js';
 import { actor, balance, entriesOf, expectLedgerBalanced, keys, makeGroup, makeStudent, makeUser, net, shared as w, tag, today } from './fixtures.js';
 
@@ -246,9 +246,11 @@ describe('vendor payments', () => {
     // «تسوية الدفعات المقدمة»: p3's 50 to the oldest open bill
     expect(await w.inTx((tx) => allocateVendor(tx, v, boss))).toBe(50);
     expect((await billState(b1.id))!.paid).toBe(50);
-    // a bill's void: what payments had paid of it is theirs again (an advance)
+    // a bill's void: what payments had paid of it goes to the other open bills, oldest payment and bill first (fix 7):
+    // p2's 150 and 100 of p3's to b1 (open 250), 100 to b2; the rest (150) stays p3's advance
     await w.inTx((tx) => voidVendorBill(tx, b3.id, 'فاتورة خاطئة', boss));
-    expect([(await payState(p2.id))!.left, (await payState(p3.id))!.left]).toEqual([150, 350]);
+    expect([(await payState(p2.id))!.left, (await payState(p3.id))!.left]).toEqual([0, 150]);
+    expect([(await billState(b1.id))!.paid, (await billState(b2.id))!.paid]).toEqual([300, 200]);
     expect(await expectVendorReconciled(v)).toBe(-150); // bills 600 − payments 750: an advance of 150
     // the reconciliation's AP check holds center-wide
     const r = await w.inTenant(() => reconcile(tdb()));
@@ -288,6 +290,32 @@ describe('vendor payments', () => {
     expect(report.shift.variance).toBe(0);
     expect(report.lines.filter((l) => l.kind === 'vendor_payment').map((l) => l.state)).toEqual(['void']);
     expect(await expectVendorReconciled(v)).toBe(270);
+  });
+
+  it('a void frees what payments had paid of a bill — at once to the vendor\'s other open bills, oldest first (fix 7)', async (t) => {
+    need(t);
+    const v = await makeVendor();
+    const exp = (amount: number, date: string) => bill({ vendorId: v, kind: 'expense', lines: [{ accountId: k.exp_supplies, amount }], date, dueDate: date });
+    const b1 = await exp(100, addDays(today, -9));
+    const p = await pay({ vendorId: v, amount: 100, treasuryId: k.cash_main });
+    const b2 = await exp(60, addDays(today, -4));
+    const b3 = await exp(80, addDays(today, -2));
+    expect((await billState(b1.id))!.paid).toBe(100);
+    await w.inTx((tx) => voidVendorBill(tx, b1.id, 'فاتورة مكررة', boss));
+    // before: the 100 stayed an advance while b2 and b3 were open
+    expect([(await billState(b2.id))!.paid, (await billState(b3.id))!.paid, (await payState(p.id))!.left]).toEqual([60, 40, 0]);
+    expect(await expectVendorReconciled(v)).toBe(40);
+  });
+
+  it('due and overdue, one definition: due = due date ≤ today, overdue = due date < today (fix 7)', async (t) => {
+    need(t);
+    expect([isDue(today, today), isOverdue(today, today), isOverdue(addDays(today, -1), today), isDue(addDays(today, 1), today)]).toEqual([true, false, true, false]);
+    const v = await makeVendor();
+    await bill({ vendorId: v, kind: 'expense', lines: [{ accountId: k.exp_supplies, amount: 50 }] });
+    await bill({ vendorId: v, kind: 'expense', lines: [{ accountId: k.exp_supplies, amount: 30 }], date: addDays(today, -1), dueDate: addDays(today, -1) });
+    await bill({ vendorId: v, kind: 'expense', lines: [{ accountId: k.exp_supplies, amount: 20 }], dueDate: addDays(today, 5) });
+    const row = (await w.inTenant(() => vendorSummaries(tdb(), today))).find((x) => x.id === v)!;
+    expect([row.openAmount, row.due, row.overdue]).toEqual([100, 80, 30]);
   });
 
   it('two payments on one bill at once: one after the other, never more than the bill; the same key at once: one payment', async (t) => {

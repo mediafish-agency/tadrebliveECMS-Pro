@@ -7,7 +7,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiSelect, TuiSkeleton, TuiSwitch } from '@taiga-ui/kit';
 import {
-  ACC_LIMITS, TID, cairoToday, canApproveExpense, canPayVendor, canTransferCash, canUseShift, parseMoney, round2,
+  ACC_LIMITS, TID, cairoToday, isOverdue, canApproveExpense, canPayVendor, canTransferCash, canUseShift, parseMoney, round2,
   type VendorDocResponse, type VendorOpenBill,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -135,7 +135,7 @@ export function oldestFirst(bills: readonly VendorOpenBill[], amount: number): M
                     @for (b of bills(); track b.id) {
                       <tr [attr.data-testid]="TID.acc.payBill(b.id)">
                         <td><bdi dir="ltr" class="num">{{ b.no }}</bdi>@if (b.reference) { <br /><small><bdi>{{ b.reference }}</bdi></small> }</td>
-                        <td class="nowrap" [class.bad]="b.dueDate < today">{{ b.dueDate | appDate }}</td>
+                        <td class="nowrap" [class.bad]="overdue(b.dueDate)">{{ b.dueDate | appDate }}</td>
                         <td class="n hide-s">{{ b.open | money }}</td>
                         <td class="n">
                           @if (auto()) { {{ (autoAlloc().get(b.id) ?? 0) | money }} } @else {
@@ -186,6 +186,8 @@ export class VendorPaymentNewPage {
   private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly today = cairoToday();
+  /** past its due date (isOverdue: one definition everywhere) */
+  protected readonly overdue = (due: string) => isOverdue(due, this.today);
   protected readonly maxDay = isoToDay(cairoToday());
   protected readonly noteMax = ACC_LIMITS.noteMax;
   protected readonly refMax = ACC_LIMITS.referenceMax;

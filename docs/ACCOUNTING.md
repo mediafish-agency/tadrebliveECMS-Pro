@@ -638,8 +638,9 @@ that do run on the isolated one. `e2e/accounting.spec.ts` drives the reception's
 ### 16.3 Voids
 
 - **A bill's void** (`vendor-bill:delete`, a reason): its entry reversed today; the payments that had paid it get their
-  parts back as unallocated (the vendor's advance — never refunded by a guess); its receipts' links go inactive (billable
-  again).
+  parts back and those go at once to the vendor's other open bills, oldest payment and bill first — the rule a new bill
+  follows (fix round 7); what is left is the vendor's advance (never refunded by a guess); its receipts' links go
+  inactive (billable again).
 - **A payment's void** (`vendor-payment:delete`, a reason): its entry reversed today (the cash side as above); its
   allocations are released, the bills reopen.
 
@@ -760,7 +761,11 @@ the go-live step does not hold.
   - The page says whether the total matches the ledger (`ledger`); Excel and print.
 - **The vendor statement** `report('vendor-statement') ?vendorId&from&to` (acc:read or the vendor models): the vendor's
   2101 lines with a running balance (credit-normal: what is owed), its open bills and advance. Excel and print.
-- The dashboard's `AccDashboard` gains `payables` (2101) and `payablesDue` (open bills due today or earlier).
+- The dashboard's `AccDashboard` gains `payables` (2101) and `payablesDue` (the open bills **due**).
+- **Due and overdue — one definition** (fix round 7; `isDue` / `isOverdue` in `@ecms/shared`): a bill is **due** on its due
+  date and after it (due date ≤ today: «مستحق حتى اليوم» on the dashboard and the vendors page); it is **overdue** once the
+  due date has passed (due date < today: «المتأخر بعد الاستحقاق», the red dates). Aging counts the days from the due date
+  itself (due today = 0 days, in 0–30).
 
 ## 21. Worked examples (ACC-2) and tests
 

@@ -287,7 +287,8 @@ export async function createVendorBill(tx: TenantConn, req: VendorBillRequest, k
 
 /**
  * POST API.acc.voidVendorBill(id) (vendor-bill:delete): its entry reversed today (moved past the lock date); what payments
- * had paid of it goes back to them (the vendor's advance); its goods receipts can be billed again.
+ * had paid of it goes back to them, then to the vendor's other open bills, oldest first (what is left is the vendor's
+ * advance); its goods receipts can be billed again.
  */
 export async function voidVendorBill(tx: TenantConn, id: number, reason: string, actor: CashActor): Promise<VendorDocResponse> {
   const head = await one<{ vendorId: number }>(tx, sql`select vendor_id as "vendorId" from acc_vendor_bills where id = ${id}`);
@@ -314,7 +315,10 @@ export async function voidVendorBill(tx: TenantConn, id: number, reason: string,
     update acc_vendor_bills set state = 'void', paid_amount = 0, void_reason = ${why}, voided_by = ${actor.userId}, voided_at = now(), updated_at = now(),
       updated_by = ${actor.userId}
     where id = ${id}`);
-  await audit(tx, { userId: actor.userId, model: 'vendor-bill', recordId: id, action: 'void', ip: actor.ip, changes: { state: ['posted', 'void'], reason: why, released } });
+  // what the void freed goes to the vendor's other open bills at once, oldest first — the rule a new bill follows (fix 7);
+  // after the state change, so the voided bill is never among them
+  const applied = released.length ? await applyAdvances(tx, head.vendorId, actor.userId) : 0;
+  await audit(tx, { userId: actor.userId, model: 'vendor-bill', recordId: id, action: 'void', ip: actor.ip, changes: { state: ['posted', 'void'], reason: why, released, applied } });
   return { id, no: b.no, state: 'void', amount: b.amount, entryId };
 }
 
@@ -484,6 +488,7 @@ export async function vendorSummaries(conn: TenantConn, today: string = cairoTod
       ${apBalance(sql`v.id`)} as balance,
       (select count(*)::int from acc_vendor_bills b where b.vendor_id = v.id and b.state = 'posted' and b.paid_amount < b.amount) as "openBills",
       coalesce((select sum(b.amount - b.paid_amount) from acc_vendor_bills b where b.vendor_id = v.id and b.state = 'posted'), 0)::float8 as "openAmount",
+      coalesce((select sum(b.amount - b.paid_amount) from acc_vendor_bills b where b.vendor_id = v.id and b.state = 'posted' and b.due_date <= ${today}::date), 0)::float8 as due,
       coalesce((select sum(b.amount - b.paid_amount) from acc_vendor_bills b where b.vendor_id = v.id and b.state = 'posted' and b.due_date < ${today}::date), 0)::float8 as overdue,
       coalesce((select sum(p.unallocated_amount) from acc_vendor_payments p where p.vendor_id = v.id and p.state = 'posted'), 0)::float8 as advance
     from inv_suppliers v order by v.active desc, v.name, v.id`);
@@ -491,7 +496,8 @@ export async function vendorSummaries(conn: TenantConn, today: string = cairoTod
   const unbilled = new Map<number, number>();
   for (const r of receipts) if (r.vendorId) unbilled.set(r.vendorId, round2((unbilled.get(r.vendorId) ?? 0) + r.grni));
   return list.map((v) => ({
-    ...v, balance: round2(v.balance), openAmount: round2(v.openAmount), overdue: round2(v.overdue), advance: round2(v.advance), unbilled: unbilled.get(v.id) ?? 0,
+    ...v, balance: round2(v.balance), openAmount: round2(v.openAmount), due: round2(v.due), overdue: round2(v.overdue), advance: round2(v.advance),
+    unbilled: unbilled.get(v.id) ?? 0,
   }));
 }
 

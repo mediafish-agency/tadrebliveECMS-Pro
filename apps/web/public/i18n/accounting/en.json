@@ -417,7 +417,7 @@
     "aging": "Aging",
     "add": "Add a vendor",
     "owed": "Owed to vendors",
-    "overdue": "Overdue",
+    "overdue": "Overdue (past due)",
     "advances": "Advances",
     "unbilled": "Receipts not billed",
     "search": "Search by vendor name or mobile",
@@ -431,7 +431,8 @@
     "openBills": "Open bills",
     "advance": "Advance",
     "archived": "Archived",
-    "balanceHint": "A negative balance is the vendor's advance, taken off its next bills."
+    "balanceHint": "A negative balance is the vendor's advance, taken off its next bills.",
+    "due": "Due by today"
   },
   "vendor": {
     "title": "Vendor",

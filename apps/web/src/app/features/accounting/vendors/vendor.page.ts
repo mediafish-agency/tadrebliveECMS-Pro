@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDropdown, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
-import { TID, addDays, cairoToday, canPayVendor, canRecordVendorBill, canSeeVendors, type VendorStatement } from '@ecms/shared';
+import { TID, addDays, cairoToday, isOverdue, canPayVendor, canRecordVendorBill, canSeeVendors, type VendorStatement } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -81,7 +81,7 @@ import { AccountingApi, saveBlob } from '../accounting-api';
                     <tr>
                       <td><a [routerLink]="['/m/vendor-bill', b.id]"><bdi dir="ltr" class="num">{{ b.no }}</bdi></a></td>
                       <td class="nowrap hide-s">{{ b.date | appDate }}</td>
-                      <td class="nowrap" [class.bad]="b.dueDate < today">{{ b.dueDate | appDate }}</td>
+                      <td class="nowrap" [class.bad]="overdue(b.dueDate)">{{ b.dueDate | appDate }}</td>
                       <td class="hide-s"><bdi>{{ b.reference ?? '' }}</bdi></td>
                       <td class="n hide-s">{{ b.amount | money }}</td><td class="n">{{ b.open | money }}</td>
                     </tr>
@@ -175,6 +175,8 @@ export class VendorPage {
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly today = cairoToday();
+  /** past its due date (isOverdue: one definition everywhere) */
+  protected readonly overdue = (due: string) => isOverdue(due, this.today);
 
   /** :id (component input binding) */
   readonly idParam = input<string>('', { alias: 'id' });

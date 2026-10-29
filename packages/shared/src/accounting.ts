@@ -846,7 +846,7 @@ export interface AccDashboard {
   cash: { id: number; name: string; kind: TreasuryKind; balance: number }[];
   cashTotal: number;
   pendingExpenses: number;
-  /** ACC-2: what the center owes its vendors (2101) and the part of it due today or earlier */
+  /** ACC-2: what the center owes its vendors (2101) and the open bills DUE (due date ≤ today: isDue) */
   payables?: number;
   payablesDue?: number;
   live: boolean;
@@ -1046,7 +1046,9 @@ export interface VendorSummary {
   balance: number;
   openBills: number;
   openAmount: number;
-  /** open amount of the bills due before today */
+  /** open amount of the bills DUE: due date today or earlier (isDue) */
+  due: number;
+  /** open amount of the bills OVERDUE: due date before today (isOverdue) */
   overdue: number;
   /** unallocated payments */
   advance: number;
@@ -1070,6 +1072,14 @@ export interface VendorStatement {
 }
 
 /* ------------------------------------------------------------------ aging «أعمار الديون» */
+
+/**
+ * One definition everywhere (vendors page, dashboard, aging, the bill and payment pages): a bill is DUE on its due date
+ * and after it — due date ≤ today («مستحق حتى اليوم»); it is OVERDUE once its due date has passed — due date < today
+ * («متأخر»). Aging's 0–30 days counts from the due date itself (due today = 0 days).
+ */
+export const isDue = (dueDate: string, today: string): boolean => dueDate <= today;
+export const isOverdue = (dueDate: string, today: string): boolean => dueDate < today;
 
 /** `current` = not due yet (AP only: a charge is not a receivable before its due date); then days past due. */
 export const AGING_BUCKETS = ['current', 'd0_30', 'd31_60', 'd61_90', 'd90'] as const;
