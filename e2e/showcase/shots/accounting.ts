@@ -95,9 +95,11 @@ async function cashOutForm(k: ShotKit): Promise<void> {
 async function closeForm(k: ShotKit): Promise<void> {
   await k.tid(TID.pos.shift.chip).click();
   await k.tid(TID.pos.shift.closeDialog).waitFor();
-  const expected = (await k.page.evaluate((id) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '', TID.pos.shift.expected))
-    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[^\d.]/g, '');
-  const counted = Math.max(0, Math.round(Number(expected)) - 5);
+  // the amount of «النقدية المتوقعة» («ج.م. 1,350» / «EGP 1,350»: the currency's dots are not the number's)
+  const text = (await k.tid(TID.pos.shift.expected).innerText()).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[٬,]/g, '');
+  const expected = Number(/\d+(?:\.\d+)?/.exec(text)?.[0] ?? NaN);
+  if (!Number.isFinite(expected) || expected <= 0) throw new Error(`the shift's expected cash: «${text}»`);
+  const counted = Math.round(expected) - 5;
   await k.tid(TID.pos.shift.counted).fill(String(counted));
   await k.tid(TID.pos.shift.reason).fill(k.t('فرق في الفكة', 'Short on change'));
   await k.tid(TID.pos.shift.handover).fill(String(Math.max(0, counted - 300)));
