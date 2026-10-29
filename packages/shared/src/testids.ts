@@ -25,6 +25,8 @@ export const TID = {
     ackExport: 'center-reset-ack-export', ackFinal: 'center-reset-ack-final', next: 'center-reset-next', slug: 'center-reset-slug',
     sendCode: 'center-reset-send-code', code: 'center-reset-code', resend: 'center-reset-resend', confirm: 'center-reset-confirm',
     error: 'center-reset-error', progress: 'center-reset-progress', done: 'login-center-reset-done',
+    /** the section's «ما يُحذف نهائيًا» and «ما يبقى» lists and its export notice (the guided tour's anchors) */
+    goes: 'center-reset-goes', stays: 'center-reset-stays', export: 'center-reset-export',
   },
   shell: {
     sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,
@@ -43,11 +45,15 @@ export const TID = {
     /** one notification row (panel and page), by NotificationItem.id */
     item: (id: number) => `notif-item-${id}`,
     markAllRead: 'notif-mark-all-read', viewAll: 'notif-view-all', page: 'notif-page', filterUnread: 'notif-filter-unread',
+    /** the page's category chips («المالية»، «الحضور»…) */
+    categories: 'notif-categories',
     /** a category chip on the page, by NotifCategory */
     category: (c: string) => `notif-category-${c}`,
     /** the mute switch of a MutableCategory, and the desktop-popups switch («إعداداتي» → «الإشعارات») */
     prefsMute: (c: string) => `notif-mute-${c}`, prefsDesktop: 'notif-desktop',
     announceTitle: 'announce-title', announceBody: 'announce-body', announceAudience: 'announce-audience', announceSend: 'announce-send',
+    /** the announcements section's «الإعلانات السابقة» list */
+    announceHistory: 'announce-history',
   },
   /** the pin-to-Favorites toggle (page headers, list titles) */
   pin: { toggle: 'pin-toggle' },
@@ -56,18 +62,37 @@ export const TID = {
     toggle: 'cp-toggle', filter: (key: string) => `cp-filter-${key}`, groupBy: (field: string) => `cp-groupby-${field}`,
     saveFavorite: 'cp-save-favorite', favoriteName: 'cp-favorite-name', favoriteSubmit: 'cp-favorite-submit', favorite: (name: string) => `cp-favorite-${name}`,
     pager: 'cp-pager', next: 'cp-next', prev: 'cp-prev', new: 'cp-new', actions: 'cp-actions', import: 'cp-import', export: 'cp-export',
+    /** the list's title row and the «الأعمدة» chooser */
+    title: 'cp-title', columns: 'cp-columns',
   },
-  list: { table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total' },
-  form: { root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}` },
+  list: {
+    table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total',
+    /** the phone's record cards (instead of the table) and the bulk bar's «تعديل جماعي» */
+    cards: 'list-cards', massEdit: 'list-mass-edit',
+  },
+  form: {
+    root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}`,
+    /** the breadcrumbs (back to the list), the record pager, the ⋮ actions (archive / delete), the status bar, the fields */
+    crumbs: 'form-crumbs', pager: 'form-pager', more: 'form-more', status: 'form-status', body: 'form-body',
+  },
+  /** the student page (engine form of `student`): its header, the dues stat, the tab row */
+  student: { header: 'student-header', due: 'student-header-due', tabs: 'student-tabs' },
   m2o: { option: (i: number) => `m2o-option-${i}` },
   schedule: { add: 'schedule-add', day: (i: number) => `schedule-day-${i}`, start: (i: number) => `schedule-start-${i}`, end: (i: number) => `schedule-end-${i}`, remove: (i: number) => `schedule-remove-${i}` },
   import: {
-    file: 'import-file', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
+    /** the hidden <input type=file> and its drop zone (shared/ui/file-drop.ts: `<testId>-zone`) */
+    file: 'import-file', fileZone: 'import-file-zone', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
     validate: 'import-validate', validCount: 'import-valid-count', invalidCount: 'import-invalid-count', commit: 'import-commit', done: 'import-done',
     saveTemplate: 'import-save-template', templateName: 'import-template-name', createdCount: 'import-created-count',
+    /** the wizard's step row, the file drop zone (its frame; `file` is the input inside it) and «تنزيل نموذج إكسل» */
+    stepper: 'import-stepper', drop: 'import-drop', downloadTemplate: 'import-download-template',
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
-  group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
+  group: {
+    enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions',
+    /** the group page's header (its schedule editor is TID.form.field('schedule')) */
+    header: 'group-header',
+  },
   attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}`,
     /** the add-a-student-from-another-group button (toolbar) */
     addGuest: 'att-add-guest',
@@ -106,6 +131,10 @@ export const TID = {
     sent: (key: string) => `att-sent-${key}`,
     /** the sheet's WhatsApp queue bar and its send-next link («إرسال للتالي»); never `att-wa-…` (that prefix is the absence link's) */
     waQueue: 'att-msg-queue', waQueueNext: 'att-msg-queue-next',
+    /** the day view: its day navigation, and the day's sessions (the cards, or the «لا توجد حصص في هذا اليوم» panel) */
+    dayNav: 'att-day-nav', daySessions: 'att-day-sessions',
+    /** the sheet: the student rows, the first row's «تسميع» / «واجب» boxes (marks on), the save bar at the bottom */
+    rows: 'att-rows', scores: 'att-scores', savebar: 'att-savebar',
   },
   /** «الدرجات»: settings section, the student tab, the public results page */
   marks: {
@@ -113,6 +142,8 @@ export const TID = {
     settings: {
       section: 'marks-settings', recitationEnabled: 'marks-recitation-enabled', homeworkEnabled: 'marks-homework-enabled',
       recitationMax: 'marks-recitation-max', homeworkMax: 'marks-homework-max', ratings: 'marks-ratings',
+      /** one mark's block (its switch and «الدرجة العظمى»), by key: 'recitation' | 'homework' */
+      kind: (key: string) => `marks-kind-${key}`,
     },
     /** the student page's «الدرجات» tab */
     student: {
@@ -159,6 +190,11 @@ export const TID = {
     /** a scored row's WhatsApp links: guardian ('exam') and student ('exam_student') */
     waGuardian: (studentId: number) => `exam-wa-${studentId}`, waStudent: (studentId: number) => `exam-wa-student-${studentId}`,
     waQueue: 'exam-wa-queue', waQueueNext: 'exam-wa-queue-next',
+    /**
+     * the exam page's header (group, subject, teacher, date, maximum), its published state, the «تعديل بيانات الاختبار»
+     * section; the sheet's counters, its list of students and its autosave bar
+     */
+    header: 'exam-header', state: 'exam-state', details: 'exam-details', summary: 'exam-summary', rows: 'exam-rows', saveBar: 'exam-save-bar',
   },
   payment: {
     collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no',
@@ -194,6 +230,16 @@ export const TID = {
     page: 'pos-page',
     /** the scan bar: the text box, «بحث» and «بحث بالاسم» (RecordPicker), «مسح» (clear the card) */
     scan: 'pos-scan', scanSubmit: 'pos-scan-submit', nameSearch: 'pos-name-search', clear: 'pos-clear',
+    /** «مسح بالكاميرا»: the camera button at the start of the scan box (only where the browser has a camera API) */
+    camera: 'pos-camera',
+    /**
+     * The camera scanner (shared/camera-scan, a full-screen dialog): the dialog, its video, «إلغاء», «تبديل الكاميرا», the
+     * torch, the error panel and «إعادة المحاولة»
+     */
+    cameraScan: {
+      dialog: 'camera-scan', video: 'camera-scan-video', cancel: 'camera-scan-cancel', switch: 'camera-scan-switch', torch: 'camera-scan-torch',
+      error: 'camera-scan-error', retry: 'camera-scan-retry',
+    },
     /** the lookup's candidates list and one candidate (by student id) */
     candidates: 'pos-candidates', candidate: (studentId: number) => `pos-candidate-${studentId}`,
     /** the student card: name, code, the status / archived badge, dues («المستحق») and credit («الرصيد») */
@@ -252,6 +298,8 @@ export const TID = {
       /** the lists of the panel (free copies, the student's items, the pre-orders, the search results), the basket, the reference, «إغلاق» of «بيع سريع» */
       freeList: 'pos-books-free-list', items: 'pos-books-items', orders: 'pos-books-orders', results: 'pos-books-results', basket: 'pos-books-basket',
       reference: 'pos-books-reference', quickClose: 'pos-quick-close', clear: 'pos-books-clear',
+      /** «مسح بالكاميرا» beside the catalog search (a camera read goes where a scanner's would) */
+      camera: 'pos-books-camera',
     },
   },
   /** the self check-in device «جهاز الحضور الذاتي» (/kiosk) */
@@ -276,18 +324,70 @@ export const TID = {
     qr: (studentId: number) => `student-card-qr-${studentId}`,
     barcode: (studentId: number) => `student-card-barcode-${studentId}`,
     print: 'cards-print', empty: 'cards-empty',
+    /** the layout choice (both buttons), the printing hints under the toolbar, every card's frame (repeated: the first visible one) */
+    layouts: 'cards-layouts', hints: 'cards-hints', one: 'cards-one',
   },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: {
     save: 'settings-save', lang: 'settings-lang',
-    /** identity section: the logo file input (hidden <input type=file>), its preview and «إزالة الشعار» */
-    logoFile: 'logo-file', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
+    /** identity section: the logo file input (hidden <input type=file>), its drop zone, its preview and «إزالة الشعار» */
+    logoFile: 'logo-file', logoDrop: 'logo-file-zone', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
     /** academic section: «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» (CenterSettings.selfCheckinBeforeMin) */
     selfCheckinBefore: 'settings-self-checkin-before',
+    /**
+     * the center-settings page (/settings/center/:section): the section list (vertical tabs; a row of chips below 960 px),
+     * one section's tab (by its key), and a field's wrapper in a section (label, box and hint; by the form control's name)
+     */
+    tabs: 'settings-tabs', tab: (key: string) => `settings-tab-${key}`, field: (key: string) => `settings-field-${key}`,
+    /** identity section: «معاينة» (the center's name as it shows at the top of every page) */
+    identityPreview: 'settings-identity-preview',
+    /**
+     * «رسائل واتساب» section, by ReminderKind: one message's block, its field chips, its text box (the same pattern as
+     * WA_TID.template on «واتساب للأعمال», another route), «معاينة ببيانات تجريبية» and «استعادة النص الأصلي»
+     */
+    waKind: (kind: string) => `wa-kind-${kind}`, waChips: (kind: string) => `wa-chips-${kind}`, waText: (kind: string) => `wa-template-${kind}`,
+    waPreview: (kind: string) => `wa-preview-${kind}`, waReset: (kind: string) => `wa-reset-${kind}`,
+    /** domain section: «رابط المركز» (the center's own link on the platform) */
+    primaryDomain: 'center-primary-domain',
   },
-  dashboard: { kpi: (key: string) => `kpi-${key}` },
-  /** the home page's «ابدأ مركزك في خمس خطوات» card (onboarding.ts): the card, a step's link (by OnboardingStepKey), «إخفاء القائمة» */
-  onboarding: { card: 'onboarding-card', step: (key: string) => `onboarding-step-${key}`, dismiss: 'onboarding-dismiss' },
+  /** a center's domains (core/ui/domain-list: the domain section and the console): the list, «إضافة نطاق» and «إضافة» */
+  domains: { list: 'domain-list', input: 'domain-input', add: 'domain-add' },
+  /** the home page: a KPI tile; the greeting, the KPI row, the shortcuts, «حصص اليوم», the overdue students, the chart */
+  dashboard: {
+    kpi: (key: string) => `kpi-${key}`,
+    hello: 'dash-hello', kpis: 'dash-kpis', quick: 'dash-quick', sessions: 'dash-sessions', overdue: 'dash-overdue', chart: 'dash-chart',
+    /** the shortcuts «طالب جديد» and «استيراد طلاب» (TID.payment.collect is «تحصيل») */
+    newStudent: 'dash-new-student', importStudents: 'dash-import-students', attendance: 'dash-attendance',
+  },
+  /**
+   * The home page's «ابدأ مركزك خطوة بخطوة» card (onboarding.ts): the card, a step's link (by OnboardingStepKey), «أرني كيف»
+   * of a step (its task tour), «إخفاء القائمة», the notice naming the next step once one is ticked.
+   */
+  onboarding: {
+    card: 'onboarding-card', step: (key: string) => `onboarding-step-${key}`, dismiss: 'onboarding-dismiss',
+    showMe: (key: string) => `onboarding-show-me-${key}`, nextNotice: 'onboarding-next-notice',
+  },
+  /**
+   * «الجولة الإرشادية» (tours.ts; packages/client/src/tour): the «؟» button and its menu (staff top bar, the POS header,
+   * the portal), the tour card, the invitation of older accounts and the «استكمال الجولة» chip of a paused task tour.
+   */
+  tour: {
+    /** «؟» (top bar), its menu and the menu's entries */
+    help: 'tour-help', menu: 'tour-menu', page: 'tour-page', welcome: 'tour-welcome', setup: 'tour-setup', guide: 'tour-guide',
+    auto: 'tour-auto',
+    /** the POS header's own «؟» */
+    posHelp: 'pos-tour-help',
+    /** the card: the dialog, its title, text and «الخطوة 2 من 6», the buttons, «اقرأ الدليل الكامل», «عدم إظهار الجولات تلقائيًا» */
+    card: 'tour-card', title: 'tour-title', text: 'tour-text', progress: 'tour-progress',
+    next: 'tour-next', prev: 'tour-prev', finish: 'tour-finish', skip: 'tour-skip', close: 'tour-close', readGuide: 'tour-read-guide',
+    never: 'tour-never',
+    /** the ring around the target, and the dim layer */
+    ring: 'tour-ring', dim: 'tour-dim',
+    /** «استكمال الجولة» (a paused task tour) and its close */
+    resume: 'tour-resume', resumeClose: 'tour-resume-close',
+    /** the one-time invitation «جديد: الجولة الإرشادية» and its answers */
+    invite: 'tour-invite', inviteStart: 'tour-invite-start', inviteLater: 'tour-invite-later',
+  },
   /**
    * LMS integration (features/lms, settings section «المنصة التعليمية», student tab «المنصة»). `month` is a
    * periodMonth ('YYYY-MM-01'; only 'YYYY-MM' is used), `status` an LmsSyncStatus.
@@ -304,6 +404,8 @@ export const TID = {
       save: 'lms-save', pausedNotice: 'lms-paused-notice', serverKeyNotice: 'lms-server-key-notice',
       /** the confirm dialog before switching to production: its confirm button */
       confirmProduction: 'lms-confirm-production', mappingLink: 'lms-mapping-link',
+      /** the «مفاتيح الربط» block and the environment control («التجريبية» / «الفعلية») as a whole */
+      keys: 'lms-keys', environments: 'lms-environments',
     },
     /** «ربط الدورات بالصفوف» (/lms/courses) */
     mapping: {
@@ -315,6 +417,11 @@ export const TID = {
       /** «تخصيص حسب المادة»: expand a grade row into its subject rows */
       expand: (gradeId: number) => `lms-grade-expand-${gradeId}`,
       month: (month: string) => `lms-month-${month.slice(0, 7)}`,
+      /**
+       * the hint and the legend above the grid; «إعدادات المنصة» in the header; the «تخصيص حسب المادة» label inside every
+       * grade's expand button (repeated: the first visible one is the tour's target)
+       */
+      intro: 'lms-mapping-intro', settingsLink: 'lms-mapping-settings', bySubject: 'lms-mapping-by-subject',
     },
     /** the course picker dialog */
     picker: {
@@ -344,6 +451,8 @@ export const TID = {
       retryFailed: 'lms-retry-failed', retry: 'lms-sub-retry', skip: 'lms-sub-skip', resolveAccount: 'lms-sub-resolve', openStudent: 'lms-sub-open-student',
       /** the confirm-in-doubt dialog's confirm button */
       confirmInDoubt: 'lms-confirm-in-doubt',
+      /** the row of status chips («تصفية حسب الحالة») and «ربط الدورات» in the header */
+      chips: 'lms-subscriptions-chips', mappingLink: 'lms-subscriptions-mapping',
     },
     /** a status chip (anywhere), by LmsSyncStatus */
     status: (status: string) => `lms-status-${status}`,
@@ -357,6 +466,8 @@ export const TID = {
     /** continue: the selection is done, walk the other unsent rows */
     queueContinue: 'rem-queue-continue',
     unsentOnly: 'rem-unsent-only', scope: (scope: string) => `rem-scope-${scope}`,
+    /** the tab row («الغياب» / «المستحقات»), the absences tab's day navigation, the message list, «تعديل نصوص الرسائل» */
+    tabs: 'rem-tabs', dayNav: 'rem-day-nav', list: 'rem-list', editTemplates: 'rem-edit-templates',
   },
   /* ---------------------------------------------------------------- sales & marketing (docs/SAAS-DESIGN.md, Phase 1) */
   /** the /signup wizard (W3): «بياناتك» → «تأكيد الرقم» → «بيانات مركزك» → «تجهيز مركزك» */
@@ -375,7 +486,11 @@ export const TID = {
   /** «اشتراك المركز» on a center host: the page (owner only) and the shell banner slot (W3) */
   subscription: {
     page: 'subscription-page', state: 'subscription-state', plan: 'subscription-plan', daysLeft: 'subscription-days-left',
+    /** the summary card: the plan, the state badge, the days left and the dates */
+    summary: 'subscription-summary',
     subscribe: 'subscription-subscribe', contact: 'subscription-contact',
+    /** center settings → «اشتراك المركز» (the owner's section) and its «عرض اشتراك المركز» */
+    settingsSection: 'settings-subscription', settingsLink: 'subscription-page-link',
     banner: 'subscription-banner', bannerAction: 'subscription-banner-action', bannerDismiss: 'subscription-banner-dismiss',
     /* Phase 2 (W4): checkout, billing details, the open invoice, the Pay-at-Fawry card, invoices, cancellation, the paywall */
     period: (p: string) => `subscription-period-${p}`, checkout: 'subscription-checkout', testEnvironment: 'subscription-test-environment',
@@ -501,6 +616,8 @@ export const TID = {
     nav: (key: string) => `cms-nav-${key}`, newPost: 'cms-new-post', postRow: (id: number) => `cms-post-${id}`, newRedirect: 'cms-new-redirect',
     globalSave: 'cms-global-save', globalPublish: 'cms-global-publish', secret: (key: string) => `cms-secret-${key}`,
     analyticsSave: 'cms-analytics-save', createSystemPage: (kind: string) => `cms-create-${kind}`,
+    /** the editor's panes switch below 1100 px («الأقسام» / «المعاينة» / «الخصائص»; «الجولة الإرشادية») */
+    panes: 'cms-panes',
   },
   /**
    * «الموقع الإلكتروني» — a center's website builder (Phase 3, W5; the page editor itself reuses TID.cms.* through
@@ -518,6 +635,15 @@ export const TID = {
     groupRow: (id: number) => `website-group-${id}`, groupVisible: (id: number) => `website-group-visible-${id}`,
     consent: (path: string) => `website-consent-${path}`, canonical: (domainId: number) => `website-canonical-${domainId}`,
     inquiryRow: (id: number) => `website-inquiry-${id}`, inquiryRegister: 'website-inquiry-register', mediaQuota: 'website-media-quota',
+    /** an inquiry's page: the actions above it (call, WhatsApp, «تسجيل طالب جديد بهذه البيانات» / «فتح الطالب») */
+    inquiryActions: 'website-inquiry-actions',
+    /**
+     * «الجولة الإرشادية»: the builder's tab strip; a screen's card or list by key (`website-area-<key>`: status, enable,
+     * gallery, pages, add-pages, teachers, groups, groups-rules, settings-show, settings-contact, settings-domain); a row's
+     * visibility switch and «تعديل» (the same id on every row: the first one is the tour's target); the contrast check
+     */
+    tabs: 'website-tabs', area: (key: string) => `website-area-${key}`, rowShow: 'website-row-show', rowEdit: 'website-row-edit',
+    contrast: 'website-contrast',
   },
   /**
    * «بوابة الطلاب وأولياء الأمور» — the portal's own pages (Phase 4, W6: /portal/**) — Q4's suites and W6's e2e use these.
@@ -532,8 +658,18 @@ export const TID = {
     nextSession: 'portal-next-session', attendanceRate: 'portal-attendance-rate',
     devices: 'portal-devices', device: (id: number) => `portal-device-${id}`, deviceEnd: (id: number) => `portal-device-end-${id}`,
     endOthers: 'portal-end-others', installHint: 'portal-install-hint', devicesLink: 'portal-devices-link',
+    /**
+     * «الجولة الإرشادية»: the home's student cards; a student's switcher, head and tab strip; inside a tab (one tab shows at
+     * a time, so each id is shared by the tabs): its heading row, its list, a row's status chip, a row's score, «عرض
+     * المزيد», a subject card (النتائج), a group card (المواعيد); «الأجهزة»'s list and «تسجيل الخروج من هذا الجهاز»
+     */
+    children: 'portal-children', switcher: 'portal-switcher', head: 'portal-student-head', tabs: 'portal-tabs',
+    panelHead: 'portal-panel-head', rows: 'portal-rows', chip: 'portal-chip', score: 'portal-score', more: 'portal-more',
+    subject: 'portal-subject', group: 'portal-group', deviceList: 'portal-devices-list', logoutHere: 'portal-logout-here',
     /** «كتبي» (inventory.ts): one order (by its number) and one free copy (by position) */
     bookOrder: (orderNo: string) => `portal-book-order-${orderNo}`, bookGiven: (i: number) => `portal-book-given-${i}`,
+    /** «الجولة الإرشادية»: «كتبي»'s list of orders */
+    bookOrders: 'portal-book-orders',
   },
   /** «الكتب والمذكرات» (inventory.ts; features/inventory) */
   inv: {
@@ -553,6 +689,8 @@ export const TID = {
     receive: 'inv-receive', receiveScan: 'inv-receive-scan', receiveQty: (itemId: number) => `inv-receive-qty-${itemId}`,
     receiveCost: (itemId: number) => `inv-receive-cost-${itemId}`, receiveSupplier: 'inv-receive-supplier', receiveReference: 'inv-receive-reference',
     receiveSave: 'inv-receive-save', receiveDone: 'inv-receive-done',
+    /** «الجولة الإرشادية»: the «الأصناف المستلمة» card */
+    receiveLines: 'inv-receive-lines',
     /** «استلام بضاعة»: a search result (by item), a line (by item) and its remove, the date, the note, «استلام جديد» */
     receiveResult: (itemId: number) => `inv-receive-result-${itemId}`, receiveLine: (itemId: number) => `inv-receive-line-${itemId}`,
     receiveRemove: (itemId: number) => `inv-receive-remove-${itemId}`, receiveDate: 'inv-receive-date', receiveNote: 'inv-receive-note',
@@ -602,5 +740,7 @@ export const TID = {
     agree: 'portal-admin-agree', state: 'portal-admin-state', moneyWarning: 'portal-admin-money-warning',
     erase: (i: number) => `portal-erase-${i}`, eraseReason: 'portal-erase-reason', eraseBlock: 'portal-erase-block',
     eraseContacts: 'portal-erase-contacts', eraseConfirm: 'portal-erase-confirm', eraseResult: 'portal-erase-result', eraseDone: 'portal-erase-done',
+    /** a block of the settings section: 'enable' (the switch and the link), 'who', 'show', 'otp', 'devices' */
+    part: (key: string) => `portal-admin-part-${key}`,
   },
 } as const;

@@ -33,12 +33,12 @@ const KIND_ICONS: Record<AverageKind, string> = { recitation: '@tui.mic', homewo
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
           @let d = load.data()!;
-          <div class="panel-head">
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead">
             <h2>{{ t('portal.tabs.results') }}</h2>
             <span class="count">{{ t(d.period.academicYear ? 'portal.results.periodYear' : 'portal.results.periodRecent', { from: (d.period.from | appDate), to: (d.period.to | appDate) }) }}</span>
           </div>
           @for (s of d.subjects; track $index) {
-            <article class="box sub-card">
+            <article class="box sub-card" [attr.data-testid]="TID.portal.subject">
               <header class="sub-head">
                 <span class="sub-ico" aria-hidden="true"><tui-icon icon="@tui.book-open" /></span>
                 <div class="sub-titles">

@@ -76,5 +76,9 @@ export const APP_WEB_TID = {
   /** `/app` and `/app/pair` on center hosts */
   appLanding: { page: 'app-landing', badges: 'app-landing-badges', soon: 'app-landing-soon', staff: 'app-landing-staff', portal: 'app-landing-portal', pair: 'app-pair' },
   /** the center settings' «تطبيق المحمول» section (the printable poster QR) */
-  centerApp: { section: 'center-app', poster: 'center-app-poster', print: 'center-app-print' },
+  centerApp: {
+    section: 'center-app', poster: 'center-app-poster', print: 'center-app-print',
+    /** the rows «جهاز الحضور الذاتي» and «الإشعارات» */
+    kiosk: 'center-app-kiosk', push: 'center-app-push',
+  },
 } as const;

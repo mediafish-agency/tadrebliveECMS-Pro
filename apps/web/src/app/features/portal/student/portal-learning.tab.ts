@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiProgress, TuiSkeleton } from '@taiga-ui/kit';
-import { LEARN_TID, type LearnSummary } from '@ecms/shared';
+import { LEARN_TID, TID as APP_TID, type LearnSummary } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LearnApi } from '../learn/learn-api';
@@ -36,7 +36,7 @@ import { SECTION_STYLES } from './section-styles';
           @case ('failed') { <ecms-learn-problem [problem]="load.problem()" (retry)="reload()" /> }
           @default {
             @if (load.data(); as s) {
-              <div class="panel-head"><h2>{{ t('portal.learn.guardian.courses') }}</h2>
+              <div class="panel-head" [attr.data-testid]="PTID.panelHead"><h2>{{ t('portal.learn.guardian.courses') }}</h2>
                 <span class="count">{{ t('portal.learn.guardian.coursesCount', { n: (s.courses.length | num) }) }}</span></div>
               @if (s.courses.length) {
                 <ul class="box rows" role="list">
@@ -59,7 +59,7 @@ import { SECTION_STYLES } from './section-styles';
                 <div class="box empty"><tui-icon icon="@tui.book-open" /><strong>{{ t('portal.learn.guardian.noCourses') }}</strong></div>
               }
 
-              <div class="panel-head"><h2>{{ t('portal.learn.guardian.quizzes') }}</h2></div>
+              <div class="panel-head" [attr.data-testid]="PTID.panelHead"><h2>{{ t('portal.learn.guardian.quizzes') }}</h2></div>
               @if (s.quizzes.length) {
                 <ul class="box rows" role="list">
                   @for (q of s.quizzes; track q.quizId + '-' + q.submittedAt) {
@@ -97,6 +97,8 @@ import { SECTION_STYLES } from './section-styles';
 })
 export class PortalLearningTab {
   protected readonly TID = LEARN_TID;
+  /** the portal's shared tab ids («الجولة الإرشادية»: the tab's heading rows) */
+  protected readonly PTID = APP_TID.portal;
   protected readonly state = inject(LearnState);
   private readonly api = inject(LearnApi);
   private readonly i18n = inject(I18nService);

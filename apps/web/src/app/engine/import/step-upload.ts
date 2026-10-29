@@ -14,7 +14,7 @@ import { ImportStore } from './import-store';
   template: `
     <div class="wrap" *transloco="let t">
       <ecms-file-drop-zone accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-        [busy]="store.busy() === 'upload'" [testid]="TID.import.file" (file)="store.pickFile($event)">
+        [busy]="store.busy() === 'upload'" [testid]="TID.import.file" [attr.data-testid]="TID.import.drop" (file)="store.pickFile($event)">
         <strong class="drop">{{ t('import.upload.drop') }}</strong>
         <span class="limits">{{ t('import.upload.limits', { mb: maxMb, rows: (maxRows | num) }) }}</span>
       </ecms-file-drop-zone>
@@ -50,7 +50,7 @@ import { ImportStore } from './import-store';
 
       <div class="template">
         <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.download"
-                [loading]="store.busy() === 'download'" (click)="store.downloadTemplate()">
+                [loading]="store.busy() === 'download'" (click)="store.downloadTemplate()" [attr.data-testid]="TID.import.downloadTemplate">
           {{ t('import.upload.template') }}
         </button>
         <span class="hint">{{ t('import.upload.templateHint') }}</span>

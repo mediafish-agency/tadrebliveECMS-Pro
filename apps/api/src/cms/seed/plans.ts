@@ -41,6 +41,8 @@ export const SEED_PLAN_TAGLINE: L = l('كل ما يحتاجه مركزك لإد�
 export const SEED_PLAN_FEATURES: SaasPlanFeature[] = [
   { icon: 'clipboard-check', text: l('الحضور والحضور الذاتي وبطاقات الطلاب', 'Attendance, self check-in and student cards') },
   { icon: 'scan-line', text: l('شاشة الاستقبال والإيصالات الحرارية', 'The reception screen and thermal receipts') },
+  // 2026-10-29: «الكتب والمذكرات» (every center; cms-sync never writes plans: production's row is the owner's, /admin/plans)
+  { icon: 'book', text: l('الكتب والمذكرات: المخزون والبيع والنسخ المجانية', 'Books and handouts: stock, sales and free copies') },
   { icon: 'banknote', text: l('المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds') },
   { icon: 'graduation-cap', text: l('الدرجات والاختبارات ورابط النتائج', 'Marks, exams and the results link') },
   { icon: 'message-circle', text: l('رسائل واتساب والإشعارات', 'WhatsApp messages and notifications') },

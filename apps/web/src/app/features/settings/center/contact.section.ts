@@ -28,7 +28,7 @@ type ContactForm = ReturnType<typeof buildForm>;
     <ecms-settings-section icon="phone" [title]="'settings.center.sections.contact' | transloco" [hint]="'settings.center.hints.contact' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('phone')">
           <tui-textfield iconStart="@tui.phone">
             <label tuiLabel>{{ 'settings.center.phone' | transloco }}</label>
             <input tuiInput formControlName="phone" dir="ltr" class="ltr" inputmode="tel" placeholder="02 2345 6789" aria-describedby="phone-receipt-hint" />
@@ -36,7 +36,7 @@ type ContactForm = ReturnType<typeof buildForm>;
           <tui-error formControlName="phone" />
           <small class="field-hint" id="phone-receipt-hint">{{ 'settings.center.phoneReceiptHint' | transloco }}</small>
         </div>
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('whatsapp')">
           <tui-textfield iconStart="@tui.message-circle">
             <label tuiLabel>{{ 'settings.center.whatsapp' | transloco }}</label>
             <input tuiInput formControlName="whatsapp" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678" />
@@ -54,7 +54,7 @@ type ContactForm = ReturnType<typeof buildForm>;
             </tui-data-list>
           </tui-textfield>
         </div>
-        <div class="field span-2">
+        <div class="field span-2" [attr.data-testid]="TID.settings.field('address')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.address' | transloco }}</label>
             <textarea tuiTextarea formControlName="address" [min]="2" [max]="4" maxlength="300"></textarea>

@@ -1,6 +1,6 @@
 <section class="page dash enter" *transloco="let t">
   <header class="hero">
-    <div class="hello">
+    <div class="hello" [attr.data-testid]="TID.dashboard.hello">
       <h1 class="signal-title">
         @if (userName()) { {{ t('dashboard.greeting.withName', { greeting: t(greetingKey()), name: userName() }) }} }
         @else { {{ t(greetingKey()) }} }
@@ -10,19 +10,19 @@
         <span>{{ clock().date | appDate: 'weekday' }}</span>
       </p>
     </div>
-    <nav class="quick" [attr.aria-label]="t('dashboard.quick.label')">
+    <nav class="quick" [attr.aria-label]="t('dashboard.quick.label')" [attr.data-testid]="TID.dashboard.quick">
       @if (canCollect()) {
         <button tuiButton type="button" appearance="accent" iconStart="@tui.banknote" (click)="collect()" [attr.data-testid]="TID.payment.collect">
           {{ t('dashboard.quick.collect') }}
         </button>
       }
       @if (canCreateStudent()) {
-        <a tuiButton [appearance]="canCollect() ? 'secondary' : 'accent'" iconStart="@tui.user-plus" routerLink="/m/student/new">{{ t('dashboard.quick.newStudent') }}</a>
+        <a tuiButton [appearance]="canCollect() ? 'secondary' : 'accent'" iconStart="@tui.user-plus" routerLink="/m/student/new" [attr.data-testid]="TID.dashboard.newStudent">{{ t('dashboard.quick.newStudent') }}</a>
       }
       @if (canImport()) {
-        <a tuiButton appearance="secondary" iconStart="@tui.file-up" routerLink="/m/student/import">{{ t('dashboard.quick.importStudents') }}</a>
+        <a tuiButton appearance="secondary" iconStart="@tui.file-up" routerLink="/m/student/import" [attr.data-testid]="TID.dashboard.importStudents">{{ t('dashboard.quick.importStudents') }}</a>
       }
-      <a tuiButton appearance="secondary" iconStart="@tui.clipboard-check" routerLink="/attendance">{{ t('dashboard.quick.attendance') }}</a>
+      <a tuiButton appearance="secondary" iconStart="@tui.clipboard-check" routerLink="/attendance" [attr.data-testid]="TID.dashboard.attendance">{{ t('dashboard.quick.attendance') }}</a>
     </nav>
   </header>
 
@@ -39,7 +39,7 @@
       </ecms-empty-state>
     </div>
   } @else {
-    <div class="kpis stagger">
+    <div class="kpis stagger" [attr.data-testid]="TID.dashboard.kpis">
       @if (data()) {
         @for (k of kpis(); track k.key) {
           @if (k.link) {
@@ -60,7 +60,7 @@
     </div>
 
     <div class="cols" [class.single]="!showMoney()">
-      <section tuiCardLarge class="panel sessions" [attr.aria-busy]="!data()">
+      <section tuiCardLarge class="panel sessions" [attr.aria-busy]="!data()" [attr.data-testid]="TID.dashboard.sessions">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">
             {{ t('dashboard.sessions.title') }}
@@ -111,7 +111,7 @@
       </section>
 
       @if (showMoney()) {
-      <section tuiCardLarge class="panel overdue" [attr.aria-busy]="!data()">
+      <section tuiCardLarge class="panel overdue" [attr.aria-busy]="!data()" [attr.data-testid]="TID.dashboard.overdue">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">{{ t('dashboard.overdue.title') }}</h2>
           <div tuiAccessories><a class="more nudge-chevron" routerLink="/m/student">{{ t('dashboard.overdue.all') }}<span class="chevron" aria-hidden="true"></span></a></div>
@@ -153,7 +153,7 @@
     </div>
 
     @if (showMoney()) {
-    <section tuiCardLarge class="panel chart" [attr.aria-busy]="!data()">
+    <section tuiCardLarge class="panel chart" [attr.aria-busy]="!data()" [attr.data-testid]="TID.dashboard.chart">
       <header tuiHeader class="panel-head">
         <h2 tuiTitle class="ttl">{{ t(hasRefunds() ? 'dashboard.chart.titleNet' : 'dashboard.chart.title') }}</h2>
         @if (data()?.collectionsByMonth?.length) {

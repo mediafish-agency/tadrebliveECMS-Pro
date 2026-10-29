@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, type InvOrderSummary, type PosBookItem, type SelectionOption } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
@@ -13,13 +13,14 @@ const SEARCH_DEBOUNCE_MS = 250;
 /**
  * The «الكتب» tab of the reception screen and «بيع سريع» (inventory.ts; the logic is BooksState): on the inline-start
  * side what can go in the basket — the free copies the student is due (chips), the items of their groups, the ready
- * pre-orders («تسليم») and the catalog search (a scan anywhere on the page adds the item too); on the inline-end side the
+ * pre-orders («تسليم») and the catalog search (a scan anywhere on the page adds the item too, and «مسح بالكاميرا» beside the
+ * search reads it with the device's camera); on the inline-end side the
  * basket, the total, the method and «تسليم وطباعة» / «تحصيل وطباعة» (never Enter). A walk-in basket («بيع سريع») takes an
  * optional name and phone instead and has no free copies.
  */
 @Component({
   selector: 'ecms-pos-books',
-  imports: [TuiButton, TuiButtonLoading, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, TranslocoDirective, ...I18N_PIPES],
+  imports: [TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, TranslocoDirective, ...I18N_PIPES],
   template: `
     <div class="books" *transloco="let t; read: 'pos.books'" [attr.data-testid]="state().walkIn ? TID.pos.books.quickDialog : TID.pos.books.panel">
       @let s = state();
@@ -93,11 +94,17 @@ const SEARCH_DEBOUNCE_MS = 250;
           }
         }
 
-        <tui-textfield class="search" iconStart="@tui.search">
-          <label tuiLabel>{{ t('search') }}</label>
-          <input tuiInput autocomplete="off" [value]="s.query()" [placeholder]="t('searchHint')" [attr.data-testid]="TID.pos.books.search"
-                 (input)="onSearch($any($event.target).value)" (keydown.enter)="noEnter($event)" />
-        </tui-textfield>
+        <div class="search-row">
+          <tui-textfield class="search" iconStart="@tui.search">
+            <label tuiLabel>{{ t('search') }}</label>
+            <input tuiInput autocomplete="off" [value]="s.query()" [placeholder]="t('searchHint')" [attr.data-testid]="TID.pos.books.search"
+                   (input)="onSearch($any($event.target).value)" (keydown.enter)="noEnter($event)" />
+          </tui-textfield>
+          @if (camera()) {
+            <button tuiIconButton type="button" size="l" appearance="secondary" iconStart="@tui.scan-barcode" [tuiHint]="i18n.t('pos.camera.open')"
+                    [attr.data-testid]="TID.pos.books.camera" (click)="cameraScan.emit()">{{ i18n.t('pos.camera.open') }}</button>
+          }
+        </div>
         @if (s.searching()) { <tui-loader size="s" /> }
         @if (s.results(); as list) {
           <div class="list" [attr.data-testid]="TID.pos.books.results">
@@ -200,6 +207,7 @@ const SEARCH_DEBOUNCE_MS = 250;
     .strong { font-weight: 600; }
     .bad { color: var(--ecms-bad); }
     .trunc { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .search-row { display: flex; align-items: center; gap: var(--ecms-space-2); .search { flex: 1 1 auto; min-inline-size: 0; } }
     .buyer { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); .grow { flex: 1 1 200px; } }
     .chips { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     .chip { min-block-size: 56px; max-inline-size: 100%; }
@@ -254,6 +262,9 @@ export class PosBooks {
   readonly methods = input.required<readonly SelectionOption[]>();
   /** this desk prints after a sale (the button says «… وطباعة») */
   readonly autoPrint = input(true);
+  /** «مسح بالكاميرا» beside the search (the page opens the scanner; the read goes where a scanner's would) */
+  readonly camera = input(false);
+  readonly cameraScan = output<void>();
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 

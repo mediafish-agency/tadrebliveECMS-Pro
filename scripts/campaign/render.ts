@@ -129,11 +129,6 @@ function checkInputs(): void {
   if (missing.length) throw new Error(`missing showcase media:\n  ${[...new Set(missing)].join('\n  ')}`);
 }
 
-/** Each clip of the kit's storyboards once as 30 fps JPEG frames (the stage swaps them frame by frame). */
-function extractClips(): Record<string, number> {
-  return clipFrames(CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' && s.pic.src.startsWith('clip:') ? [s.pic.src.slice(5)] : []))));
-}
-
 /** The named clips as 30 fps JPEG frames under work/clips/<name>/ (kept while the clip is unchanged); the frame counts. */
 export function clipFrames(list: Iterable<string>): Record<string, number> {
   const names = new Set(list);
@@ -360,7 +355,6 @@ function bedsFor(jobs: { c: Concept; f: VideoFormat }[]): Map<string, Bed> {
 }
 
 async function renderVideos(browser: Browser, origin: string, rows: ManifestRow[]): Promise<number> {
-  const clipFrames = extractClips();
   const jobs: { c: Concept; lang: Lang; f: VideoFormat; cut: Cut }[] = [];
   for (const lang of LANGS) {
     for (const id of videoConcepts(lang)) {
@@ -372,12 +366,14 @@ async function renderVideos(browser: Browser, origin: string, rows: ManifestRow[
       }
     }
   }
+  // only the clips the picked videos use become frames (2026-10-29: an --only run of a shots-only concept extracts none)
+  const frames = clipFrames(jobs.flatMap((j) => j.cut.scenes.flatMap((sc) => (sc.kind === 'pic' && sc.pic.src.startsWith('clip:') ? [sc.pic.src.slice(5)] : []))));
   const beds = bedsFor(jobs);
   let failed = 0;
   const queue = [...jobs];
   await Promise.all(Array.from({ length: Math.max(1, WORKERS) }, async () => {
     for (let j = queue.shift(); j; j = queue.shift()) {
-      const row = await renderVideo(browser, origin, j.c, j.lang, j.f, j.cut, clipFrames, beds.get(`${j.c.id}_${j.f.seconds}`)!);
+      const row = await renderVideo(browser, origin, j.c, j.lang, j.f, j.cut, frames, beds.get(`${j.c.id}_${j.f.seconds}`)!);
       if (row.checks !== 'ok') failed++;
       rows.push(row);
     }

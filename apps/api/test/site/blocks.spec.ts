@@ -161,6 +161,21 @@ describe('blocks', () => {
     expect(en).toContain('<bdi dir="ltr"><small>EGP</small> 1,140</bdi>');
   });
 
+  it('draws each plan feature with its own icon from /admin/plans, the check for an unknown or empty icon', () => {
+    const cards = showcaseSections().find((s) => s.type === 'pricing' && s.variant === 'cards')!;
+    const p = plans(true);
+    p.plans[0]!.features = [
+      { icon: 'book', text: { ar: 'الكتب والمذكرات', en: 'Books and handouts' } },
+      { icon: 'no-such-icon', text: { ar: 'ميزة بلا أيقونة معروفة', en: 'A feature with an unknown icon' } },
+      { icon: '', text: { ar: 'ميزة بلا أيقونة', en: 'A feature with no icon' } },
+    ];
+    const h = renderPlatformPage(live(page(docOf([cards])), { plans: p })).html;
+    expect(h).toContain('<li class="has-icon"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-book"/></svg><span>الكتب والمذكرات</span></li>');
+    expect(h).toContain('<li>ميزة بلا أيقونة معروفة</li>');
+    expect(h).toContain('<li>ميزة بلا أيقونة</li>');
+    expect(h).toContain('id="i-book"'); // the page's sprite holds the symbol
+  });
+
   it('never shows a lead form success text\'s {{phone}} raw: a slot site.js fills, a neutral wording without JS (Q1)', () => {
     const ar = leadSuccessText('سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض.', 'ar').html;
     expect(ar).not.toContain('{{');

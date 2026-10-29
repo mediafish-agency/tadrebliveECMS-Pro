@@ -70,7 +70,7 @@ export class HomePage {
   readonly data = computed(() => (this.dashboard.hasValue() ? this.dashboard.value() : null));
 
   /**
-   * «ابدأ مركزك في خمس خطوات» (onboarding.ts): the owner's checklist on a new center — where the signup handoff lands
+   * «ابدأ مركزك خطوة بخطوة» (onboarding.ts): the owner's checklist on a new center — where the signup handoff lands
    * (docs/SAAS-DESIGN.md §5.4). Asked for only by the owner; its card (onboarding-checklist.ts) is a chunk of its own,
    * imported only once the API says it is visible (an established center never downloads it). A dynamic import and
    * NgComponentOutlet, like model-host's form overrides — not `@defer`, whose runtime would add ~6 kB to the initial bundle.

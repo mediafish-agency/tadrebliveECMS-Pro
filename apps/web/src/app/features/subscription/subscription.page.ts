@@ -87,7 +87,7 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
         @switch (store.load()) {
           @case ('ready') {
             @let v = store.view()!;
-            <div class="card summary">
+            <div class="card summary" [attr.data-testid]="TID.subscription.summary">
               <div class="head">
                 <span class="plan-ico" aria-hidden="true"><tui-icon icon="@tui.badge-check" /></span>
                 <div class="plan-text">

@@ -4,7 +4,7 @@ import { TuiButton, TuiCheckbox, TuiIcon } from '@taiga-ui/core';
 import { TuiChip, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, roleMatrixActions, type CrudAction, type L, type ModelDef } from '@ecms/shared';
+import { CRUD_ACTIONS, MODELS, PEOPLE_TID, SPECIAL_PERMS, roleMatrixActions, type CrudAction, type L, type ModelDef } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -50,6 +50,7 @@ function expandWildcards(perms: readonly string[]): Set<string> {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RolesSection {
+  protected readonly PTID = PEOPLE_TID.roles;
   protected readonly i18n = inject(I18nService);
   private models = inject(ModelApi);
   private toast = inject(Toast);

@@ -35,7 +35,7 @@ type ColorKey = 'primary' | 'accent';
         <span class="section-icon"><tui-icon icon="@tui.palette" /></span>
         <div class="heads"><h2>{{ 'website.theme.galleryTitle' | transloco }}</h2><div class="hint">{{ 'website.theme.galleryHint' | transloco }}</div></div>
       </header>
-      <div class="gallery" role="radiogroup" [attr.aria-label]="'website.theme.galleryTitle' | transloco">
+      <div class="gallery" role="radiogroup" [attr.aria-label]="'website.theme.galleryTitle' | transloco" [attr.data-testid]="TID.website.area('gallery')">
         @for (k of keys; track k) {
           <button type="button" role="radio" class="theme" [class.on]="draft().key === k" [attr.aria-checked]="draft().key === k" [disabled]="!canEdit()"
                   [attr.data-testid]="TID.website.theme(k)" (click)="choose(k)">
@@ -96,7 +96,7 @@ type ColorKey = 'primary' | 'accent';
         <div class="live">
           <span class="field-label">{{ 'website.theme.preview' | transloco }}</span>
           <ecms-theme-preview [draft]="draft()" />
-          <div class="check" [class.bad]="issues().length > 0" role="status" aria-live="polite" data-testid="website-contrast">
+          <div class="check" [class.bad]="issues().length > 0" role="status" aria-live="polite" [attr.data-testid]="TID.website.contrast">
             @if (issues().length) {
               <p class="check-head"><tui-icon icon="@tui.circle-alert" />{{ 'website.theme.contrastFails' | transloco }}</p>
               <ul>

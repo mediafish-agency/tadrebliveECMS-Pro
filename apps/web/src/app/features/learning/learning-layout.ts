@@ -44,10 +44,10 @@ const TABS: readonly Tab[] = [
     <div class="page enter">
       <ecms-page-header [title]="'learning.title' | transloco" [subtitle]="'learning.subtitle' | transloco" />
       <div class="layout">
-        <nav class="tabs" [attr.aria-label]="'learning.title' | transloco">
+        <nav class="tabs" [attr.aria-label]="'learning.title' | transloco" [attr.data-testid]="TID.nav">
           @for (t of tabs(); track t.key) {
             <a tuiCell class="tab" [routerLink]="t.link ? base + '/' + t.link : base" [class.on]="t.key === current()" [class.signal-notch]="t.key === current()"
-               [attr.aria-current]="t.key === current() ? 'page' : null" [attr.data-testid]="TID.nav + '-' + t.key">
+               [attr.aria-current]="t.key === current() ? 'page' : null" [attr.data-testid]="TID.navTab(t.key)">
               <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + t.icon" aria-hidden="true"></span>
               <span tuiTitle class="tab-text">
                 <span class="tab-title">{{ 'learning.nav.' + t.key | transloco }}</span>

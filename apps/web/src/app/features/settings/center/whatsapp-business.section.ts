@@ -99,7 +99,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
 
         <form class="wa-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
           <!-- the way there: the steps (while one is left) and the short guide -->
-          <section class="block intro" aria-labelledby="wa-steps-title">
+          <section class="block intro" aria-labelledby="wa-steps-title" [attr.data-testid]="TID.part('steps')">
             @if (!allDone()) {
               <h3 class="block-title" id="wa-steps-title"><tui-icon icon="@tui.list-checks" />{{ 'whatsapp.steps.title' | transloco }}</h3>
               <ol class="steps">
@@ -122,7 +122,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
           </section>
 
           <!-- «بيانات الربط»: ids, the write-only token and App Secret, the test -->
-          <section class="block" id="wa-creds" aria-labelledby="wa-creds-title">
+          <section class="block" id="wa-creds" aria-labelledby="wa-creds-title" [attr.data-testid]="TID.part('creds')">
             <h3 class="block-title" id="wa-creds-title"><tui-icon icon="@tui.key-round" />{{ 'whatsapp.creds.title' | transloco }}</h3>
             <p class="block-hint">{{ 'whatsapp.creds.hint' | transloco }}</p>
             <div class="form-grid">
@@ -224,14 +224,14 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
           </section>
 
           <!-- «الاستقبال» -->
-          <section class="block" id="wa-webhook" aria-labelledby="wa-webhook-title">
+          <section class="block" id="wa-webhook" aria-labelledby="wa-webhook-title" [attr.data-testid]="TID.part('webhook')">
             <h3 class="block-title" id="wa-webhook-title"><tui-icon icon="@tui.webhook" />{{ 'whatsapp.webhook.title' | transloco }}</h3>
             <p class="block-hint">{{ 'whatsapp.webhook.hint' | transloco }}</p>
             <ecms-wa-webhook-block />
           </section>
 
           <!-- «قوالب الرسائل» -->
-          <section class="block" id="wa-templates" aria-labelledby="wa-templates-title">
+          <section class="block" id="wa-templates" aria-labelledby="wa-templates-title" [attr.data-testid]="TID.part('templates')">
             <h3 class="block-title" id="wa-templates-title"><tui-icon icon="@tui.file-text" />{{ 'whatsapp.templates.title' | transloco }}</h3>
             <p class="block-hint">{{ 'whatsapp.templates.hint' | transloco }}</p>
             <ecms-wa-templates-block [configured]="s.configured" />
@@ -281,7 +281,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
           </section>
 
           <!-- «تفعيل واتساب للأعمال»: locked until the notice + a token + a phone number id -->
-          <section class="block" id="wa-enable" aria-labelledby="wa-enable-title">
+          <section class="block" id="wa-enable" aria-labelledby="wa-enable-title" [attr.data-testid]="TID.part('enable')">
             <h3 class="sr-only" id="wa-enable-title">{{ 'whatsapp.enable.label' | transloco }}</h3>
             <label class="enable" [class.on]="v().enabled" [class.locked]="form.controls.enabled.disabled">
               <input tuiSwitch type="checkbox" formControlName="enabled" [attr.data-testid]="TID.enable" />
@@ -305,7 +305,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
           </section>
 
           <!-- «الإرسال» -->
-          <section class="block" aria-labelledby="wa-options-title">
+          <section class="block" aria-labelledby="wa-options-title" [attr.data-testid]="TID.part('options')">
             <h3 class="block-title" id="wa-options-title"><tui-icon icon="@tui.send-horizontal" class="rtl-flip" />{{ 'whatsapp.options.title' | transloco }}</h3>
             <p class="block-hint">{{ 'whatsapp.options.hint' | transloco }}</p>
             <label class="switch">
@@ -351,7 +351,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
           </section>
 
           <!-- «محادثات واتساب» -->
-          <section class="block" aria-labelledby="wa-chat-title">
+          <section class="block" aria-labelledby="wa-chat-title" [attr.data-testid]="TID.part('chat')">
             <h3 class="block-title" id="wa-chat-title"><tui-icon icon="@tui.messages-square" />{{ 'whatsapp.chat.title' | transloco }}</h3>
             <div class="switches">
               <label class="switch">

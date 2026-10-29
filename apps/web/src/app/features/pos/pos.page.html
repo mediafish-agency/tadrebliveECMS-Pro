@@ -31,6 +31,9 @@
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
                 (click)="openSummary()">{{ t('header.summary') }}</button>
       }
+      <!-- «؟»: this screen's guided tour (TourService; full screen: the overlay goes inside the full-screen element) -->
+      <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.circle-help" [tuiHint]="t('header.tour')"
+              [attr.data-testid]="TID.tour.posHelp" (click)="tour()">{{ t('header.tour') }}</button>
       <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.settings-2" [tuiHint]="t('header.settings')"
               [attr.data-testid]="TID.pos.settings" (click)="openTerminal()">{{ t('header.settings') }}</button>
       <button tuiIconButton type="button" size="l" appearance="flat" [iconStart]="fullscreen() ? '@tui.minimize' : '@tui.maximize'"
@@ -45,9 +48,15 @@
 
   <!-- ======================= scan bar ======================= -->
   <section class="scanbar" role="search" [attr.aria-label]="t('scan.label')">
-    <label class="scan-field">
-      <tui-icon icon="@tui.scan-line" class="scan-ico" aria-hidden="true" />
-      <input #scanBox class="scan-input" type="text" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
+    <label class="scan-field" for="pos-scan-input">
+      @if (cameraOk) {
+        <!-- «مسح بالكاميرا»: the read goes where a scanner's would (onScan) -->
+        <button #cameraBtn tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.scan-line"
+                [tuiHint]="t('camera.open')" [attr.data-testid]="TID.pos.camera" (click)="scanCamera()">{{ t('camera.open') }}</button>
+      } @else {
+        <tui-icon icon="@tui.scan-line" class="scan-ico" aria-hidden="true" />
+      }
+      <input #scanBox id="pos-scan-input" class="scan-input" type="text" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
              [attr.aria-label]="t('scan.label')" [placeholder]="t('scan.placeholder')" [attr.data-testid]="TID.pos.scan"
              (keydown.enter)="$event.preventDefault(); submitScan(scanBox)" />
       @if (state.searching() || state.opening() !== null) { <tui-loader size="m" /> }
@@ -111,7 +120,7 @@
             <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.x" [disabled]="q.pending()" [attr.data-testid]="TID.pos.books.quickClose"
                     (click)="closeQuick()">{{ t('books.quickClose') }}</button>
           </header>
-          <ecms-pos-books [state]="q" [methods]="methods()" [autoPrint]="terminal().autoPrint" />
+          <ecms-pos-books [state]="q" [methods]="methods()" [autoPrint]="terminal().autoPrint" [camera]="cameraOk" (cameraScan)="scanCamera()" />
         </div>
       </section>
     } @else if (card(); as c) {
@@ -230,7 +239,7 @@
 
             <!-- ================= «الكتب» ================= -->
             @case ('books') {
-              <ecms-pos-books [state]="books" [methods]="methods()" [autoPrint]="terminal().autoPrint" />
+              <ecms-pos-books [state]="books" [methods]="methods()" [autoPrint]="terminal().autoPrint" [camera]="cameraOk" (cameraScan)="scanCamera()" />
             }
 
             <!-- ================= «الحضور» ================= -->

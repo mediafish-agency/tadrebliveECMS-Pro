@@ -98,7 +98,7 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
 
         <form class="lms-form" [formGroup]="form" (ngSubmit)="save()">
           <!-- keys -->
-          <section class="block" aria-labelledby="lms-keys-title">
+          <section class="block" aria-labelledby="lms-keys-title" [attr.data-testid]="TID.lms.settings.keys">
             <h3 id="lms-keys-title" class="block-title"><tui-icon icon="@tui.key-round" />{{ 'lms.settings.credentials' | transloco }}</h3>
             <p class="block-hint">{{ 'lms.settings.credentialsHint' | transloco }}</p>
             <div class="form-grid">
@@ -148,7 +148,7 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
 
               <div class="field span-2">
                 <span class="field-label" id="lms-env-label">{{ 'lms.settings.environment' | transloco }}</span>
-                <tui-segmented class="env" aria-labelledby="lms-env-label">
+                <tui-segmented class="env" aria-labelledby="lms-env-label" [attr.data-testid]="TID.lms.settings.environments">
                   @for (e of environments; track e) {
                     <label>
                       <input type="radio" formControlName="environment" [value]="e" [attr.data-testid]="TID.lms.settings.environment(e)" />

@@ -9,7 +9,10 @@
  * A small ZIP writer (no dependency): PNG / MP4 stored (already compressed), text deflated, UTF-8 names, CRC-32 from
  * node:zlib, one fixed timestamp (the kit's date) so the archive's bytes depend only on its contents.
  *
- *   npx tsx scripts/campaign/zip.ts [--date YYYY-MM-DD]
+ *   npx tsx scripts/campaign/zip.ts [--date YYYY-MM-DD] [--concept <name>]
+ *
+ * `--concept <name>` (2026-10-29): one concept added to a released kit — `ECMS-Pro-campaign-kit-<name>-<date>.zip` holds
+ * only that concept's files (by platform), with the same copy CSVs, CAMPAIGNS.md, manifest and music licence record.
  */
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -159,7 +162,7 @@ Names and links
 ---------------
 Campaigns: p7_<objective>_<audience>_<yyyymm> (this kit: ${MONTH}); ads: the utm_content of plan/utm-urls.csv.
 Landing pages: https://ecms.tadreb.live/p/whatsapp-messages, /p/attendance-reception, /p/fees-receipts,
-/p/center-website, /p/learning-video, /, /pricing, and the feature pages (/features/portal, /features/marks,
+/p/center-website, /p/learning-video, /p/books, /, /pricing, and the feature pages (/features/portal, /features/marks,
 /features/roles, /features/whatsapp-chat, /features/groups-schedules). Sales WhatsApp: ${WA_SALES.display}.
 
 Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» ${PRICE.basic.month} EGP a month or
@@ -176,11 +179,14 @@ ${total} files.
 function main(): void {
   const di = process.argv.indexOf('--date');
   const date = di >= 0 ? process.argv[di + 1]! : today();
+  const ci = process.argv.indexOf('--concept');
+  const concept = ci >= 0 ? process.argv[ci + 1]! : null;
+  if (concept && !CONCEPTS.some((c) => c.name === concept)) throw new Error(`--concept ${concept}: no such concept`);
   const manifestPath = resolve(KIT, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error('no manifest: run scripts/campaign/render.ts first');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { file: string; checks: string; platforms: string[]; kind: string; audio: string; music: string }[];
   const byFile = new Map(manifest.map((m) => [m.file, m]));
-  const expected = parseCsv(csvFiles().get('creatives.csv')!).slice(1).map((r) => r[0]!);
+  const expected = parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((r) => !concept || r[2] === concept).map((r) => r[0]!);
   const missing = expected.filter((f) => byFile.get(f)?.checks !== 'ok' || !existsSync(resolve(KIT, f)));
   if (missing.length) throw new Error(`not packing a kit with missing or failing files:\n  ${missing.join('\n  ')}`);
   // Phase 11: only licensed music — every video's bed a downloaded track with the record's sha256, never the placeholder
@@ -188,7 +194,7 @@ function main(): void {
   const music = musicProblems(true);
   if (unlicensed.length || music.length) throw new Error(`not packing a kit without its licensed music:\n  ${[...music, ...unlicensed.map((f) => `${f}: ${byFile.get(f)!.music || 'no music'}`)].join('\n  ')}`);
 
-  const root = `ECMS-Pro-campaign-kit-${date}`;
+  const root = concept ? `ECMS-Pro-campaign-kit-${concept}-${date}` : `ECMS-Pro-campaign-kit-${date}`;
   const entries: Entry[] = [];
   const counts: Record<string, Record<string, number>> = {};
   for (const f of expected) {
@@ -204,11 +210,16 @@ function main(): void {
   }
   const csv = csvFiles();
   for (const [folder, names] of Object.entries(COPY_FOR)) for (const n of names) entries.push({ name: `${root}/${folder}/${n}`, data: Buffer.from(csv.get(n)!, 'utf8'), compress: true });
-  entries.push({ name: `${root}/manifest.csv`, data: readFileSync(resolve(KIT, 'manifest.csv')), compress: true });
+  const manifestCsv = readFileSync(resolve(KIT, 'manifest.csv'), 'utf8');
+  const keepRow = (line: string, i: number) => i === 0 || !concept || expected.some((f) => line.startsWith(`${f},`) || line.startsWith(`"${f}"`));
+  entries.push({ name: `${root}/manifest.csv`, data: Buffer.from(manifestCsv.split('\n').filter((x, i) => !x || keepRow(x, i)).join('\n'), 'utf8'), compress: true });
   entries.push({ name: `${root}/CAMPAIGNS.md`, data: readFileSync(resolve(ROOT, 'docs/CAMPAIGNS.md')), compress: true });
   entries.push(...musicEntries(root));
   const total = entries.length + 1;
-  entries.unshift({ name: `${root}/README.txt`, data: Buffer.from(readme(date, counts, total), 'utf8'), compress: true });
+  const intro = concept
+    ? `This archive adds ONE concept to the released kit: ${CONCEPTS.find((c) => c.name === concept)!.title} (${concept}_*), in Arabic and English, every format.\nIts Meta ads, copy and links: CAMPAIGNS.md §13.5.\n\n`
+    : '';
+  entries.unshift({ name: `${root}/README.txt`, data: Buffer.from(intro + readme(date, counts, total), 'utf8'), compress: true });
   entries.sort((a, b) => (a.name.endsWith('README.txt') ? -1 : b.name.endsWith('README.txt') ? 1 : a.name.localeCompare(b.name)));
 
   const out = resolve(OUT, `${root}.zip`);

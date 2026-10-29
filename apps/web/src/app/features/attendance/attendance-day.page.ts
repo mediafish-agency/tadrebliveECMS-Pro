@@ -32,7 +32,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
             @if (isToday()) { <span class="today-chip">{{ t('common.today') }}</span> }
           </p>
         </div>
-        <nav class="nav" [attr.aria-label]="t('attendance.day.navLabel')">
+        <nav class="nav" [attr.aria-label]="t('attendance.day.navLabel')" [attr.data-testid]="TID.attendance.dayNav">
           <button tuiIconButton type="button" appearance="secondary" iconStart="@tui.chevron-left" class="rtl-flip-icon"
                   [tuiHint]="t('attendance.day.prev')" (click)="go(-1)">{{ t('attendance.day.prev') }}</button>
           <button tuiButton type="button" appearance="secondary" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
@@ -68,13 +68,13 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
           <span>{{ t('attendance.day.summary', { n: list().length }) }}</span>
           @if (liveCount()) { <span class="live"><span class="live-dot" aria-hidden="true"></span>{{ t('attendance.day.liveNow', { n: liveCount() }) }}</span> }
         </p>
-        <div class="grid stagger">
+        <div class="grid stagger" [attr.data-testid]="TID.attendance.daySessions">
           @for (s of list(); track s.id; let i = $index) {
             <ecms-session-card [session]="s" [phase]="phases()[i]!" [testid]="TID.attendance.card(i)" />
           }
         </div>
       } @else {
-        <div class="panel">
+        <div class="panel" [attr.data-testid]="TID.attendance.daySessions">
           <ecms-empty-state icon="calendar-check" [title]="t('attendance.day.empty')" [message]="t('attendance.day.emptyHint')" />
         </div>
       }

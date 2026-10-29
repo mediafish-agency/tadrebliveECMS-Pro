@@ -1,7 +1,7 @@
 <section class="page lms-map enter" *transloco="let t" [attr.data-testid]="TID.lms.mapping.page">
   <ecms-page-header [title]="t('lms.mapping.title')" [subtitle]="subtitle()">
     @if (lms.canManage()) {
-      <a tuiButton appearance="flat" size="s" iconStart="@tui.settings" routerLink="/settings/center/lms">{{ t('lms.mapping.settings') }}</a>
+      <a tuiButton appearance="flat" size="s" iconStart="@tui.settings" routerLink="/settings/center/lms" [attr.data-testid]="TID.lms.mapping.settingsLink">{{ t('lms.mapping.settings') }}</a>
     }
   </ecms-page-header>
 
@@ -29,7 +29,7 @@
     </div>
   } @else {
     @let gr = grid()!;
-    <div class="intro">
+    <div class="intro" [attr.data-testid]="TID.lms.mapping.intro">
       <p class="hint">{{ canEdit() ? t('lms.mapping.hint') : t('lms.mapping.readOnly') }}</p>
       <ul class="legend" [attr.aria-label]="t('lms.mapping.legend')">
         <li><span class="cell demo" data-state="mapped"><span class="course">{{ t('lms.mapping.legendCourse') }}</span></span></li>
@@ -73,7 +73,7 @@
                     @if (g.subjects.length) {
                       <button type="button" class="expand" [attr.aria-expanded]="open" (click)="toggle(g)" [attr.data-testid]="TID.lms.mapping.expand(g.id)">
                         <tui-icon [icon]="open ? '@tui.chevron-up' : '@tui.chevron-down'" />
-                        <span>{{ t('lms.mapping.bySubject') }}</span>
+                        <span [attr.data-testid]="TID.lms.mapping.bySubject">{{ t('lms.mapping.bySubject') }}</span>
                         @if (g.hasOverrides) { <span class="dot" aria-hidden="true"></span> }
                       </button>
                     }

@@ -50,7 +50,7 @@ describe('@ecms/client\'s boundary', () => {
       for (const spec of importsOf(readFileSync(f, 'utf8'))) {
         if (!spec.startsWith('.')) continue;
         const target = relative(SRC, resolve(dirname(f), spec)).replaceAll('\\', '/');
-        if (!/^(?:portal|i18n|format)\//.test(target)) hits.push(`${relative(SRC, f)}: ${spec}`);
+        if (!/^(?:portal|i18n|format|tour)\//.test(target)) hits.push(`${relative(SRC, f)}: ${spec}`);
       }
     }
     expect(hits).toEqual([]);

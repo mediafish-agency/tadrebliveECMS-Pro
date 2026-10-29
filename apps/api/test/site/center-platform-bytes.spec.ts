@@ -24,18 +24,22 @@ import { platformFingerprints } from './center-platform-renders.js';
  * «اشتراك المركز» mock screen names the Basic plan («الباقة الأساسية» / "Basic plan", site-kit/mocks/screens-p6.ts) —
  * page 2 and its preview only (with the mock's old name these renders give the previous hashes); then the owner's consent
  * decision of 2026-10-25: «قبول الكل» the primary button, the banner's hidden asking line and its tabindex — every live
- * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash); then SEO-A
- * (docs/SITE.md §12), on purpose, every render: the robots meta (`max-image-preview:large` / `noindex, follow`),
- * og:image:alt, the web manifest link, the views' own SEO titles and descriptions, the listings' CollectionPage JSON-LD,
- * the help category's BreadcrumbList, hreflang only where both languages answer, the hero's `.sr-only` h1, the 404 / 500
- * views' robots line. Re-record with the branch's own site-kit whenever the platform's output changes deliberately; the
- * center renderer must never move these.
+ * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash); then the
+ * owner's report of 2026-10-29: each plan feature shows its own icon from /admin/plans (`<li class="has-icon">`) — page 0
+ * (the plan cards) and its preview only, AR and EN (with the icon branch off these renders give the previous hashes); then
+ * SEO-A (docs/SITE.md §12), on purpose, every render: the robots meta (`max-image-preview:large` / `noindex, follow`),
+ * og:image:alt, the web manifest link (on every live render, the 404 / 500 views included), the views' own SEO titles and
+ * descriptions, the listings' CollectionPage JSON-LD, the help category's BreadcrumbList, hreflang only where both
+ * languages answer, the hero's `.sr-only` h1. Merged (seo-tech × main df60b7e5): the two together move only page 0 and its
+ * preview from SEO-A's own recording (with the icon branch off, the merged renders give SEO-A's 34 hashes). Re-record with
+ * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
+ * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': '11ea531b7c0a1ba6',
-  'preview-0-ar': '1442b780c14e4199',
-  'page-0-en': '554601e12b6d4a98',
-  'preview-0-en': 'b22734bbdf4da7a3',
+  'page-0-ar': '2afbc266709a2f60',
+  'preview-0-ar': '3869ff0bc93727d0',
+  'page-0-en': '51c7cdb86543b684',
+  'preview-0-en': '1c0d8a8969504b94',
   'page-1-ar': '2910a00d4ed8ba30',
   'preview-1-ar': '653f9d3eb4d98c64',
   'page-1-en': '3f113fef40f6c41c',

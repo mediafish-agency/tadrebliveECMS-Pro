@@ -144,7 +144,10 @@ describe.skipIf(!w.up)('portal sign-in: request → verify → session', () => {
     const s = await otpSignIn(w, w.c1, PHONES.G1, { lang: 'en' });
     const me = await w.call<PortalMe>('GET', '/api/portal/me', { token: s.access });
     expect(forbiddenPortalKeys(me.body)).toEqual([]);
-    expect(me.body).toEqual({ phoneMasked: '010****0101', lang: 'en', notice: { required: PORTAL_PRIVACY_NOTICE.version, accepted: null }, studentCount: 2 });
+    // «الجولة الإرشادية»: GET me also carries this identity's tours (a new identity: automatic tours on, nothing seen)
+    expect(me.body).toEqual({
+      phoneMasked: '010****0101', lang: 'en', notice: { required: PORTAL_PRIVACY_NOTICE.version, accepted: null }, studentCount: 2, tours: { auto: true, seen: {} },
+    });
     expect(Object.keys(me.body)).not.toContain('phone');
     expect((await w.call('GET', '/api/portal/children', { token: s.access })).body).toMatchObject({ code: 'portal_notice_required' });
     const outdated = await w.call('POST', '/api/portal/me/notice', { token: s.access, body: { version: PORTAL_PRIVACY_NOTICE.version + 1 } });

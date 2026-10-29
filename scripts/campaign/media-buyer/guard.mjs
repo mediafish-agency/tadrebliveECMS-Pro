@@ -4,7 +4,7 @@
 //  - ads_update_entity: pause an ad or ad set (never the campaign), or set the campaign's lifetime budget ≤ CEILING;
 //  - ads_activate_entity: publish/activate inside account ACCOUNT; a campaign only if it is CAMPAIGN;
 //  - ads_create_ad_set: only under CAMPAIGN, no budget of its own (the campaign's budget is shared), Egypt only;
-//  - ads_create_ad: only with one of the 24 approved creatives (their copy passed the claims check);
+//  - ads_create_ad: only with one of the approved creatives (their copy passed the claims check);
 //  - ads_create_custom_audience: website, engagement or lookalike audiences only (no uploaded customer lists).
 const ACCOUNT = '1321600021826195';
 const CAMPAIGN = '120250303493740430';
@@ -14,6 +14,8 @@ const CREATIVES = new Set([
   '1383900743819401', '2292700064861476', '1100261912981705', '1720578329523475', '1669415361449187', '1809884720279008',
   '1086837601016621', '1104942612265214', '1654300006058463', '1148047384823530', '1623624039552392', '1584537429653137',
   '2195723921006148', '1098330409854895', '3130146920524124', '1781655829738597', '1644915440710311', '3593977460778124',
+  // books (2026-10-29): books-v15_1x1_v1 video, books-img_4x5_v1 image → /p/books
+  '1003555596125157', '4423509487866138',
 ]);
 
 const deny = (why) => {
@@ -72,7 +74,7 @@ if (name === 'ads_create_ad') {
   const creative = json(input.creative);
   const keys = creative && typeof creative === 'object' ? Object.keys(creative) : [];
   if (keys.length === 1 && keys[0] === 'creative_id' && CREATIVES.has(String(creative.creative_id))) allow();
-  deny('new ads must use exactly {"creative_id": <one of the 24 approved creatives>}; new copy goes through the owner');
+  deny('new ads must use exactly {"creative_id": <one of the approved creatives>}; new copy goes through the owner');
 }
 
 if (name === 'ads_create_custom_audience') {

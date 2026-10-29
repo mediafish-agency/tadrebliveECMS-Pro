@@ -64,7 +64,7 @@ import { PortalHomeStore, type CardFigures } from '@ecms/client/portal/portal-ho
         }
         @default {
           @if (store.children().length) {
-            <ul class="cards" role="list">
+            <ul class="cards" role="list" [attr.data-testid]="TID.portal.children">
               @for (c of store.children(); track c.id) {
                 @let f = store.figures()[c.id] ?? { state: 'loading' };
                 <li>

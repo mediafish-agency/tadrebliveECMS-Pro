@@ -485,9 +485,12 @@ const FEATURES: FeatureCopy[] = [
         'Who is behind on fees, and collecting in one tap', 'The students most behind on fees, each with the overdue amount, mobile number and code, and a “Collect” button that opens the payment with the overdue amount filled in. Further down, a chart of net collections over the last 6 months.'],
       ['لكل مستخدم ما يخصه', 'تظهر الاختصارات («تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور») حسب صلاحيات كل مستخدم. ويرى المدرس مؤشرات مجموعاته وحصصها فقط، ولا تظهر له أي مبالغ. ويختار كل مستخدم الصفحة التي تفتح بعد الدخول من «إعداداتي».',
         'Each user sees their own', 'The shortcuts (“Collect”, “New student”, “Import students” and “Take attendance”) follow each user’s permissions. A teacher sees the figures and sessions of their own groups only, and no amounts. Each user picks the page that opens after signing in under “My settings”.'],
-      ['ابدأ مركزك في خمس خطوات', 'يجد مالك المركز الجديد على الصفحة الرئيسية قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». ولكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة.',
-        'Start your center in five steps', 'A new center’s owner finds a five-step list on the home page: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and the progress updates on its own as you complete each step.',
+      ['ابدأ مركزك خطوة بخطوة', 'يجد مالك المركز الجديد على الصفحة الرئيسية قائمة بسبع خطوات: «أضف شعار مركزك»، و«أضف أول مدرس»، و«أنشئ مجموعة وولّد حصصها»، و«أضف طلابك أو استوردهم من إكسل»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة»، و«حصّل أول دفعة». ولكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة، وبجوار كل خطوة «أرني كيف»: جولة ترشدك وأنت تنفذها بنفسك.',
+        'Set up your center step by step', 'A new center’s owner finds a seven-step list on the home page: “Add your center’s logo”, “Add your first teacher”, “Create a group and generate its sessions”, “Add your students or import them from Excel”, “Print the student cards”, “Take your first session’s attendance” and “Collect your first payment”. Each step has a button that opens its screen, the progress updates on its own as you complete each step, and “Show me how” beside each step guides you while you do it yourself.',
         link('دليل إنشاء حسابك وتجهيز مركزك', 'Create your account and set up your center', '/help/getting-started/create-your-center')],
+      ['جولة إرشادية في كل شاشة', 'أول مرة يفتح أي مستخدم شاشة، تشرحها جولة قصيرة خطوة بخطوة، بحسب صلاحياته وبلغته. وتبدأ «الجولة الترحيبية» عند أول دخول، ويعيد زر «؟» أي جولة متى شاء ويفتح دليل الشاشة. ولبوابة الطلاب وأولياء الأمور جولاتها أيضًا.',
+        'A guided tour of every screen', 'The first time anyone opens a screen, a short tour explains it step by step, following their permissions and their language. The “Welcome tour” starts at the first sign-in, the “?” button replays any tour whenever they like and opens the screen’s guide, and the student and guardian portal has tours of its own.',
+        link('دليل الجولة الإرشادية وقائمة البدء', 'Guided tours and the start checklist', '/help/getting-started/guided-tours')],
       ['الإشعارات والإعلانات', 'يعرض جرس الإشعارات التحصيل والاسترداد، وتغيّر الحصص، واكتمال المجموعات، وطلبات الالتحاق الجديدة، وانتهاء الاستيراد لحظة وقوعها، مع تنبيهات سطح المكتب إن فعّلتها. وبعد كل حصة يصل ملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، وكل يوم ملخص المتأخرين في السداد. وترسل الإدارة إعلانًا إلى كل المستخدمين أو إلى أدوار محددة.',
         'Notifications and announcements', 'The bell shows payments and refunds, session changes, full groups, new website inquiries and finished imports as they happen, with desktop alerts if you turn them on. After each session comes a summary of the absent students, or a reminder when attendance was not taken, and every day a summary of the students behind on fees. The administration sends announcements to every user or to chosen roles.',
         link('دليل الإشعارات والإعلانات', 'Notifications and announcements', '/help/admin/notifications')],
@@ -497,12 +500,14 @@ const FEATURES: FeatureCopy[] = [
         'Do all staff see the amounts?', 'No. The collection and overdue figures show only to users whose permissions cover finance, and never to a teacher.'],
       ['هل يمكن إيقاف بعض الإشعارات؟', 'نعم. يختار كل مستخدم من «إعداداتي» أنواع الإشعارات التي تصله: المالية، والحضور، والمجموعات والحصص، والنظام. وتصل إشعارات الحساب والإعلانات دائمًا.',
         'Can I turn some notifications off?', 'Yes. Each user chooses under “My settings” which kinds reach them: money, attendance, groups and sessions, and system. Account notifications and announcements always arrive.'],
-      ['متى تختفي قائمة «ابدأ مركزك في خمس خطوات»؟', 'عند إكمال خطواتها الخمس، أو عند الضغط على «إخفاء القائمة»، ولا تعود بعد ذلك. وتبقى كل خطوة متاحة من القائمة الجانبية.',
-        'When does the five-step list go away?', 'Once its five steps are done, or when you press “Hide this list”; it does not come back. Every step stays in the side menu.'],
+      ['متى تختفي قائمة «ابدأ مركزك خطوة بخطوة»؟', 'عند إكمال خطواتها السبع، أو عند الضغط على «إخفاء القائمة»، ولا تعود بعد ذلك. وتبقى كل خطوة متاحة من القائمة الجانبية.',
+        'When does the start list go away?', 'Once its seven steps are done, or when you press “Hide this list”; it does not come back. Every step stays in the side menu.'],
+      ['هل يمكن إيقاف الجولات الإرشادية؟', 'نعم. في كل بطاقة جولة «تخطي الجولة» و«عدم إظهار الجولات تلقائيًا»، ومن زر «؟» يشغّل كل مستخدم الجولات التلقائية أو يوقفها. ولا تبدأ الجولات وحدها في الحسابات التي أُنشئت قبل إضافتها بأكثر من 30 يومًا، وتبقى متاحة لها من «؟».',
+        'Can the guided tours be turned off?', 'Yes. Every tour card has “Skip tour” and “Don’t show tours automatically”, and each user turns automatic tours on or off from the “?” button. Tours don’t start by themselves for accounts created more than 30 days before they were added, and stay available there from “?”.'],
     ],
     tryName: ['لوحة المتابعة', 'the dashboard'],
-    seo: ['لوحة متابعة المركز التعليمي', 'مؤشرات المركز اليوم: الطلاب المستمرون وحصص اليوم ونسبة الحضور والمحصَّل والمتأخرات، وإشعارات فورية لفريقك، وقائمة «ابدأ مركزك في خمس خطوات».',
-      'Education center dashboard', 'Today’s figures at a glance: active students, today’s sessions, attendance rate, collections and overdue amounts, live team notifications and a five-step start.'],
+    seo: ['لوحة متابعة المركز التعليمي', 'مؤشرات المركز اليوم: الطلاب المستمرون وحصص اليوم ونسبة الحضور والمحصَّل والمتأخرات، وإشعارات فورية لفريقك، وقائمة «ابدأ مركزك خطوة بخطوة».',
+      'Education center dashboard', 'Today’s figures at a glance: active students, today’s sessions, attendance rate, collections and overdue amounts, live team notifications and a guided start.'],
   },
   {
     slug: 'groups-schedules', key: 'groups', order: 17, mock: null,
@@ -569,6 +574,46 @@ const FEATURES: FeatureCopy[] = [
     tryName: ['إدارة الطلاب', 'student records'],
     seo: ['إدارة بيانات الطلاب وأولياء الأمور', 'صفحة لكل طالب: بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب بالتصفية والتجميع والتصدير، واستيراد الطلاب من إكسل.',
       'Student records and guardians', 'A page for every student: details, guardian, groups, attendance, marks and payments, a students list with filters, grouping and export, and Excel import.'],
+  },
+  // 2026-10-29: «الكتب والمذكرات» (phase 1, docs/INVENTORY.md; live since 96413b86) — every sentence checked against
+  // apps/api/src/inventory, features/inventory, the POS «الكتب» tab and the portal «كتبي», and help 35–38. Phase 1 only:
+  // nothing about shipping, and no push notification to guardians (book.ready is an app push; the app is not offered).
+  // In both plans (no plan gate). `order` 19: after the students' 18, so no order moves.
+  {
+    slug: 'books', key: 'books', order: 19, mock: null, isNew: true,
+    title: ['الكتب والمذكرات', 'Books and handouts'],
+    lead: ['أصناف مركزك من كتب ومذكرات برموزها الشريطية وملصقاتها: تستلمها في المخزن، وتبيعها أو تسلّم النسخ المجانية لطلاب المجموعات من شاشة الاستقبال بمسح بطاقة الطالب، والمخزون والتقارير أمامك.',
+      'Your center’s books and handouts with their barcodes and labels: receive them into stock, sell them or hand free copies to your groups’ students at the reception screen with a card scan, and keep the stock and the reports in view.'],
+    rows: [
+      ['أصناف برموزها الشريطية', 'كتاب أو مذكرة أو صنف آخر بسعره، ورقم ISBN أو EAN المطبوع عليه، أو رمز داخلي ينشئه النظام إن لم يكن له رمز. يرفض النظام الرقم الخاطئ، ويحوّل رقم ISBN القديم من 10 أرقام إلى 13 رقمًا. وتستورد الأصناف من ملف إكسل.',
+        'Items with their barcodes', 'A book, a handout or any other item with its price, and the ISBN or EAN printed on it, or an internal code the system creates when it has none. A wrong number is refused, and an old 10-digit ISBN becomes its 13-digit one. Items import from Excel too.'],
+      ['ملصقات تطبعها بنفسك', 'اطبع ملصقات الأصناف باسمها وسعرها ورمزها الشريطي على ورق A4 (24 ملصقًا في الورقة)، أو على طابعة ملصقات 50×25 مم أو 40×30 مم، فيقرؤها قارئ الرموز في شاشة الاستقبال.',
+        'Labels you print yourself', 'Print item labels with the name, price and barcode on A4 (24 labels a sheet) or on a 50×25 mm or 40×30 mm label printer, and the reception screen’s scanner reads them.'],
+      ['استلام البضاعة والمخزون', 'امسح كل نسخة في «استلام بضاعة»، واكتب تكلفة الوحدة والمورد إن أردت، فيزيد الرصيد فورًا. ولكل صنف رصيده والمحجوز منه والمتاح ومتوسط تكلفته وكل حركاته، مع «تسوية» و«إعدام تالف» و«الجرد».',
+        'Receiving goods, and the stock', 'Scan each copy under “Receive goods”, add the unit cost and the supplier if you like, and the stock goes up at once. Every item has its on-hand, reserved and available copies, its average cost and all its moves, with adjustments, write-offs and stock counts.',
+        link('دليل استلام البضاعة والجرد والتقارير', 'Receiving goods, stock counts and reports', '/help/books/books-receiving-and-counts')],
+      ['البيع والنسخ المجانية في شاشة الاستقبال', 'امسح بطاقة الطالب ثم افتح «الكتب»: تظهر نسخه المجانية المستحقة وأصناف مجموعاته. امسح الكتاب ثم «تحصيل وطباعة». يسدد المبلغ الكتب وحدها، ولا يُستخدم رصيد الطالب فيها، والنسخة المجانية تُسلَّم مرة واحدة لكل طالب.',
+        'Sales and free copies at the reception', 'Scan the student’s card, then open “Books”: their free copies due and their groups’ items show. Scan the book, then “Collect and print”. The money pays the books only, the student’s credit is never used for them, and a free copy is handed to each student once.',
+        link('دليل البيع والتسليم في شاشة الاستقبال', 'Selling and handing over at the reception', '/help/books/books-at-the-reception')],
+      ['بيع سريع لمن يشتري من خارج المركز', 'لولي أمر زائر أو أي مشترٍ: اسمه ورقم محموله اختياريان، وإيصال بيع خاص لا يدخل في حساب أي طالب، ويظهر في «ملخص اليوم» مع النسخ المجانية المسلّمة.',
+        'A quick sale to buyers from outside', 'For a visiting parent or any buyer: their name and mobile are optional, with a sale receipt of its own that goes to no student’s account, and it shows in today’s summary with the free copies handed over.'],
+      ['الطلبات والمرتجعات والتقارير', 'اطلب للطالب صنفًا غير متوفر فيُحجز له مع البضاعة التالية، وأبلغ ولي الأمر برسالة واتساب جاهزة. وأرجع ما يعود إلى المخزن فيصبح ثمنه رصيدًا للطالب تصرفه بـ«استرداد». وتقارير المخزون وقيمته والمبيعات والنسخ المجانية لكل مجموعة، ويتابع ولي الأمر طلباته في «كتبي».',
+        'Orders, returns and reports', 'Pre-order an item that is out of stock and it is held for the student with the next goods, then tell the guardian with a ready WhatsApp message. Take returns back into stock and their money becomes the student’s credit, paid out with a refund. Reports of the stock and its value, sales and free copies per group, and parents follow their orders in “My books”.',
+        link('دليل الطلبات والمرتجعات', 'Book orders and returns', '/help/books/books-orders-and-returns')],
+    ],
+    faq: [
+      ['هل أستخدم الرمز الشريطي المطبوع على الكتاب؟', 'نعم: اكتب رقم ISBN أو EAN المطبوع على الصنف، أو امسحه بقارئ الرموز. وإن لم يكن للصنف رمز، مثل المذكرات التي يطبعها المركز، ينشئ النظام رمزًا داخليًا تطبعه على ملصقاته.',
+        'Can I use the barcode printed on the book?', 'Yes: enter the ISBN or EAN printed on the item, or scan it. When an item has none, such as the handouts your center prints, the system creates an internal code that you print on its labels.'],
+      ['هل يختلط ثمن الكتب بمستحقات الطالب؟', 'لا. المبلغ الذي يُدفع في الكتب يسددها وحدها، فلا يُخصم منه شيء لمستحقات قديمة، ولا يُستخدم رصيد الطالب في سداد الكتب. ويُطبع في إيصال الطالب المعتاد «اسم الصنف × العدد».',
+        'Does book money mix with the student’s dues?', 'No. What is paid for books pays the books only: none of it goes to old dues, and the student’s credit never pays for books. The student’s usual receipt prints “item name × quantity”.'],
+      ['هل أحتاج إلى قارئ رموز؟', 'لا. ابحث عن الصنف بالاسم أو الكود، أو اضغطه من أصناف مجموعات الطالب، والقارئ يجعل البيع أسرع.',
+        'Do I need a scanner?', 'No. Search for the item by name or code, or press it among the student’s group items; a scanner just makes selling faster.'],
+      ['هل الكتب والمذكرات في الباقتين؟', 'نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.',
+        'Are books and handouts in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
+    ],
+    tryName: ['الكتب والمذكرات', 'books and handouts'],
+    seo: ['الكتب والمذكرات: المخزون والبيع في مركزك', 'أصناف برموزها الشريطية وملصقاتها، واستلام البضاعة والجرد، والبيع وتسليم النسخ المجانية من شاشة الاستقبال، والبيع السريع، والمرتجعات والتقارير.',
+      'Books and handouts: stock and sales', 'Items with barcodes and labels, receiving goods and stock counts, sales and free copies at the reception, quick sales, returns and reports.'],
   },
 ];
 
@@ -745,7 +790,10 @@ const overview: SeedPage = {
           'Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
+      // 2026-10-29: «الكتب والمذكرات», the newest, first (five cards: three columns)
       group('featuresnew', l('الجديد', 'New'), [
+        card('book', 'books', ['الكتب والمذكرات', 'Books and handouts'],
+          ['أصناف برموزها الشريطية، وبيع ونسخ مجانية من شاشة الاستقبال.', 'Items with barcodes, and sales and free copies at the reception.'], true),
         card('message-circle', 'whatsapp-business', ['واتساب للأعمال', 'WhatsApp Business'],
           ['رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة.', 'The center’s messages from its own number, with delivered and read ticks.'], true),
         card('messages-square', 'whatsapp-chat', ['محادثات واتساب', 'WhatsApp chats'],
@@ -754,7 +802,7 @@ const overview: SeedPage = {
           ['موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات ونموذج تسجيل.', 'A public site you edit yourself, with group schedules and a sign-up form.'], true),
         card('smartphone', 'portal', ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
           ['دخول برقم المحمول لمتابعة الحضور والدرجات.', 'Sign in with a mobile number to follow attendance and marks.'], true),
-      ], 'white', 2),
+      ], 'white'),
       group('featuresdaily', l('العمل اليومي', 'Day to day'), [
         card('layout-dashboard', 'dashboard', ['لوحة المتابعة', 'Dashboard'], ['مؤشرات اليوم وحصصه والمتأخرون، وإشعارات فورية.', 'Today’s figures, sessions and overdue students, with live notifications.']),
         card('clipboard-check', 'attendance', ['الحضور والحضور الذاتي', 'Attendance and self check-in'], ['كشف لكل حصة، ومسح البطاقة عند الباب.', 'A register for every session, and card scans at the door.']),
@@ -775,7 +823,9 @@ const overview: SeedPage = {
       // Phase 10: «التعلّم» (the Learning plan only, as its card says) beside the tadreb.live connection, two by two
       group('featuresfamilies', l('الطلاب وأولياء الأمور', 'Students and parents'), [
         card('graduation-cap', 'marks', ['الدرجات ونتائج واتساب', 'Marks and WhatsApp results'], ['تسميع وواجب واختبارات، ورابط نتائج لكل طالب.', 'Recitation, homework and exams, with a results link for every student.']),
-        card('bell', 'reminders', ['رسائل التذكير والإشعارات', 'Reminders and notifications'], ['رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك.', 'Ready messages for parents, live alerts for your team.']),
+        // 2026-10-29: the card carries the home bento's former reminders tile text (the tile gave its place to «الكتب والمذكرات»)
+        card('bell', 'reminders', ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
+          ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.']),
         card('presentation', 'learning', ['التعلّم الإلكتروني', 'Online learning'],
           ['في باقة التعلّم: مقررات ودروس واختبارات إلكترونية في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب.',
             'In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account.'], true),

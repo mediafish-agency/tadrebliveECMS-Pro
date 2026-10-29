@@ -38,7 +38,7 @@ import { PortalDevicesStore, deviceIcon } from './portal-devices.store';
         }
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="store.problem()" (retry)="store.load()" /></div> }
         @default {
-          <ul class="box list" role="list">
+          <ul class="box list" role="list" [attr.data-testid]="TID.portal.deviceList">
             @for (d of store.sessions(); track d.id) {
               <li class="device" [attr.data-testid]="TID.portal.device(d.id)" [attr.data-current]="d.current || null">
                 <span class="dev-ico" aria-hidden="true"><tui-icon [icon]="iconOf(d)" /></span>
@@ -73,7 +73,8 @@ import { PortalDevicesStore, deviceIcon } from './portal-devices.store';
                         [attr.data-testid]="TID.portal.endOthers">{{ t('portal.devices.endOthers') }}</button>
               }
             }
-            <button tuiButton type="button" appearance="flat" size="m" iconStart="@tui.log-out" [disabled]="store.busy() !== null" (click)="store.logout()">
+            <button tuiButton type="button" appearance="flat" size="m" iconStart="@tui.log-out" [disabled]="store.busy() !== null" (click)="store.logout()"
+                    [attr.data-testid]="TID.portal.logoutHere">
               {{ t('portal.devices.logoutHere') }}</button>
           </div>
         }

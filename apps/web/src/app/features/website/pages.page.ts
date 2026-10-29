@@ -47,7 +47,7 @@ export function missingFixedKinds(list: readonly CenterSitePageListItem[]): Excl
   selector: 'ecms-website-pages',
   imports: [TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, AppDatePipe, LabelPipe, NumPipe, EmptyState, PublishChip],
   template: `
-    <section class="card flush">
+    <section class="card flush" [attr.data-testid]="TID.website.area('pages')">
       <header class="section-header pad">
         <span class="section-icon"><tui-icon icon="@tui.files" /></span>
         <div class="heads"><h2>{{ 'website.nav.pages' | transloco }}</h2>
@@ -100,7 +100,7 @@ export function missingFixedKinds(list: readonly CenterSitePageListItem[]): Excl
     </section>
 
     @if (canEdit() && missing().length && rows().length) {
-      <section class="card">
+      <section class="card" [attr.data-testid]="TID.website.area('add-pages')">
         <header class="section-header">
           <span class="section-icon"><tui-icon icon="@tui.file-plus" /></span>
           <div class="heads"><h2>{{ 'website.pages.missingTitle' | transloco }}</h2><div class="hint">{{ 'website.pages.missingHint' | transloco }}</div></div>

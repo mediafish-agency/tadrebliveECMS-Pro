@@ -10,6 +10,7 @@
     "logoutTitle": "Sign out of the reception screen?",
     "logoutBody": "This device will need to sign in again.",
     "operator": "User",
+    "tour": "Tour of this screen",
     "quickSale": "Quick sale"
   },
   "scan": {
@@ -22,6 +23,27 @@
     "pickLabel": "Student",
     "pickPlaceholder": "Type the student's name or code",
     "pickHint": "Pick the student to open their card."
+  },
+  "camera": {
+    "open": "Scan with camera",
+    "title": "Scan with camera",
+    "hint": "Point the camera at a QR code or barcode",
+    "starting": "Starting the camera…",
+    "cancel": "Cancel",
+    "switch": "Switch camera",
+    "torchOn": "Turn the torch on",
+    "torchOff": "Turn the torch off",
+    "retry": "Try again",
+    "errorTitle": "The camera did not start",
+    "failedToOpen": "Couldn't open the camera. Try again.",
+    "errors": {
+      "denied": "Allow the browser to use the camera in the site settings, then try again.",
+      "noCamera": "This device has no camera.",
+      "busy": "Another app is using the camera. Close it, then try again.",
+      "insecure": "The camera works over a secure connection (https) only. Open the system from its secure link.",
+      "unsupported": "This browser can't use the camera. Use the latest Chrome or Safari.",
+      "failed": "Couldn't start the camera. Try again."
+    }
   },
   "empty": {
     "title": "Scan the student's card",
