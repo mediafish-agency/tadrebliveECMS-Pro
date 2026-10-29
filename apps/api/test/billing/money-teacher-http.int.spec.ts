@@ -39,7 +39,7 @@ import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkTeacher, mkUser, openNot
 
 const { up, end } = await openNotifDb();
 const { db, pool } = devTenantDb(DB_NAME);
-const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: 'ecms_platform', max: 1 });
+const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: process.env['PLATFORM_DB'] ?? 'ecms_platform', max: 1 });
 const tokens = new TokenService(new JwtService({ secret: process.env['JWT_SECRET'] }));
 
 let app: NestExpressApplication | undefined;

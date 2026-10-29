@@ -1,0 +1,166 @@
+/**
+ * «الحسابات» over HTTP (a real Nest server with the global guards; the domain test DB, ECMS_DOMAIN_TEST_DB; the platform
+ * pool on PLATFORM_DB): who may do what, per seeded role (docs/ACCOUNTING.md §13) — owner, admin, accountant, secretary,
+ * teacher, assistant, the kiosk device — and a teacher-limited user who also holds the accountant role (never anything of
+ * it, whatever the roles grant). Plus: the secretary's lists show her own documents only; the report's Excel file;
+ * 401 signed out.
+ */
+import '../core/test-env.js';
+import 'reflect-metadata';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { APP_FILTER } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { JwtService } from '@nestjs/jwt';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { API, type CashDocResponse, type RecordData } from '@ecms/shared';
+import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
+import { configureApp } from '../../src/core/http/app-setup.js';
+import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { AuthModule } from '../../src/auth/auth.module.js';
+import { TokenService } from '../../src/auth/token.service.js';
+import { pg } from '../../src/db/pg.js';
+import * as platformSchema from '../../src/db/platform.schema.js';
+import type { PlatformDb } from '../../src/db/types.js';
+import { pgArray } from '../../src/modules/billing/sql.js';
+import { RegistryModule } from '../../src/registry/registry.module.js';
+import { AccountingModule } from '../../src/accounting/accounting.module.js';
+import { devTenantDb } from '../helpers/tenant-ctx.js';
+import { DB_NAME, RUN, TEST_TENANT, keepActive, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
+
+const { up, end } = await openNotifDb();
+const { db, pool } = devTenantDb(DB_NAME);
+const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: process.env['PLATFORM_DB'] ?? 'ecms_platform', max: 1 });
+const tokens = new TokenService(new JwtService({ secret: process.env['JWT_SECRET'] }));
+const audience = `t:${TEST_TENANT.id}`;
+
+let app: NestExpressApplication | undefined;
+let base = '';
+const need = (t: TestContext) => { if (!app) t.skip(); };
+
+async function call(method: string, path: string, o: { token?: string; body?: unknown; key?: boolean } = {}): Promise<{ status: number; json: unknown; type: string }> {
+  const headers: Record<string, string> = {};
+  if (o.token) headers['authorization'] = `Bearer ${o.token}`;
+  if (o.body !== undefined) headers['content-type'] = 'application/json';
+  if (o.key) headers['idempotency-key'] = `acc-http-${RUN}-${Math.random().toString(36).slice(2)}`;
+  const res = await fetch(base + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  const type = res.headers.get('content-type') ?? '';
+  const text = type.includes('json') ? await res.text() : '';
+  return { status: res.status, json: type.includes('json') && text ? JSON.parse(text) : null, type };
+}
+
+const users: Record<string, TestUser> = {};
+const tok: Record<string, string> = {};
+const ROLES = ['owner', 'admin', 'accountant', 'secretary', 'teacher', 'assistant', 'kiosk', 'teacherAcc'] as const;
+type Who = (typeof ROLES)[number];
+let cat = 0;
+
+beforeAll(async () => {
+  if (!up) return;
+  const teacherId = await mkTeacher(db);
+  for (const [k, roles] of Object.entries({ owner: ['owner'], admin: ['admin'], accountant: ['accountant'], secretary: ['secretary'], assistant: ['assistant'], kiosk: ['kiosk'] })) {
+    users[k] = await mkUser(db, roles, { session: true });
+  }
+  users['teacher'] = await mkUser(db, ['teacher'], { session: true, teacherId });
+  users['teacherAcc'] = await mkUser(db, ['teacher', 'accountant'], { session: true, teacherId });
+  for (const [k, u] of Object.entries(users)) tok[k] = await tokens.signAccess(u.id, 0, audience);
+  cat = ((await db.execute(sql`select id from acc_accounts where system_key = 'exp_supplies'`)).rows[0] as { id: number }).id;
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [AuthModule, RegistryModule, AccountingModule],
+    providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
+  }).compile();
+  app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  app.use((req: { ecms?: ReqCtx; ip?: string }, _res: unknown, next: () => void) => {
+    const c: ReqCtx = {
+      kind: 'tenant', tenant: TEST_TENANT, db, lang: 'ar', host: 'test.ecms.localhost', ip: req.ip,
+      platformDb: drizzle({ client: platformPool, schema: platformSchema, casing: 'snake_case' }) as PlatformDb,
+    };
+    req.ecms = c;
+    runWithContext(c, next);
+  });
+  configureApp(app);
+  await app.listen(0, '127.0.0.1');
+  base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  if (up) await db.execute(sql`update users set active = false where id = any(${pgArray(Object.values(users).map((u) => u.id))}::int[])`);
+  await app?.close().catch(() => undefined);
+  await pool.end();
+  await platformPool.end();
+  await end();
+});
+
+/** Each role's status for one call. */
+async function matrix(method: string, path: string, o: { body?: unknown; key?: boolean } = {}): Promise<Record<Who, number>> {
+  const out = {} as Record<Who, number>;
+  for (const r of ROLES) out[r] = (await call(method, path, { ...o, token: tok[r] })).status;
+  return out;
+}
+
+const only = (ok: readonly Who[], yes: number, no = 403): Record<Who, number> =>
+  Object.fromEntries(ROLES.map((r) => [r, ok.includes(r) ? yes : no])) as Record<Who, number>;
+
+describe('«الحسابات» over HTTP: who may do what', () => {
+  keepActive(db, () => Object.values(users));
+
+  it('reports, the journal, the chart, the dashboard: acc:read (owner, admin, accountant) — never a teacher, even with the accountant role', async (t) => {
+    need(t);
+    const readers = ['owner', 'admin', 'accountant'] as const;
+    expect(await matrix('GET', API.acc.report('trial-balance'))).toEqual(only(readers, 200));
+    expect(await matrix('GET', API.acc.dashboard)).toEqual(only(readers, 200));
+    expect(await matrix('GET', API.acc.accounts)).toEqual(only(readers, 200));
+    expect(await matrix('GET', API.acc.settings)).toEqual(only(readers, 200));
+    expect(await matrix('POST', '/api/m/acc-entry/search', { body: { limit: 1 } })).toEqual(only(readers, 200));
+    expect((await call('GET', API.acc.report('trial-balance'))).status).toBe(401);
+    const x = await call('GET', `${API.acc.report('income-statement')}?format=xlsx`, { token: tok['accountant'] });
+    expect(x.status).toBe(200);
+    expect(x.type).toContain('spreadsheetml');
+  });
+
+  it('the cash forms and the shift: the secretary too; assistants, teachers and the kiosk never', async (t) => {
+    need(t);
+    const desk = ['owner', 'admin', 'accountant', 'secretary'] as const;
+    expect(await matrix('GET', API.acc.options)).toEqual(only(desk, 200));
+    expect(await matrix('GET', API.acc.currentShift)).toEqual(only(desk, 200));
+    const created = await matrix('POST', API.acc.expenses, { body: { categoryId: cat, amount: 1 }, key: true });
+    expect(created).toEqual(only(desk, 201));
+    // an expense category is not an income one: 422 for those allowed past the permission check
+    expect(await matrix('POST', API.acc.income, { body: { categoryId: cat, amount: 1 }, key: true })).toEqual(only(desk, 422));
+  });
+
+  it('approving, manual journals, transfers: the accountant and the admin, never the secretary', async (t) => {
+    need(t);
+    const big = (await call('POST', API.acc.expenses, { token: tok['secretary'], body: { categoryId: cat, amount: 100_000 }, key: true })).json as CashDocResponse;
+    expect(big.state).toBe('pending');
+    expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['secretary'] })).status).toBe(403);
+    expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['teacherAcc'] })).status).toBe(403);
+    expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['accountant'] })).status).toBe(200);
+    const cash = ((await db.execute(sql`select id from acc_accounts where system_key = 'cash_main'`)).rows[0] as { id: number }).id;
+    const owner = ((await db.execute(sql`select id from acc_accounts where system_key = 'owner_current'`)).rows[0] as { id: number }).id;
+    const journal = { date: new Date().toISOString().slice(0, 10), memo: 'قيد تجربة الصلاحيات', lines: [{ accountId: owner, debit: 1 }, { accountId: cash, credit: 1 }] };
+    expect(await matrix('POST', API.acc.journals, { body: journal, key: true })).toEqual(only(['owner', 'admin', 'accountant'], 201));
+    const bank = ((await db.execute(sql`select id from acc_accounts where system_key = 'bank_main'`)).rows[0] as { id: number }).id;
+    expect(await matrix('POST', API.acc.transfers, { body: { kind: 'transfer', amount: 1, fromId: cash, toId: bank }, key: true }))
+      .toEqual(only(['owner', 'admin', 'accountant'], 201));
+  });
+
+  it('the secretary lists only the documents she recorded; a teacher-limited user gets 403 on every accounting model', async (t) => {
+    need(t);
+    const mine = (await call('POST', API.acc.expenses, { token: tok['secretary'], body: { categoryId: cat, amount: 2, note: 'سكرتارية' }, key: true })).json as CashDocResponse;
+    const theirs = (await call('POST', API.acc.expenses, { token: tok['accountant'], body: { categoryId: cat, amount: 3 }, key: true })).json as CashDocResponse;
+    const list = (await call('POST', '/api/m/expense/search', { token: tok['secretary'], body: { limit: 10_000 } })).json as { records: RecordData[] };
+    const ids = list.records.map((r) => r.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain(theirs.id);
+    for (const m of ['expense', 'income', 'cash-transfer', 'cash-session', 'acc-entry', 'acc-line', 'acc-account']) {
+      expect((await call('POST', `/api/m/${m}/search`, { token: tok['teacherAcc'], body: { limit: 1 } })).status, m).toBe(403);
+    }
+    // the voucher: the secretary her own only
+    expect((await call('GET', API.acc.voucher('expense', mine.id), { token: tok['secretary'] })).status).toBe(200);
+    expect((await call('GET', API.acc.voucher('expense', theirs.id), { token: tok['secretary'] })).status).toBe(403);
+  });
+});

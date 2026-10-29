@@ -88,10 +88,12 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
 /** The drawers (with who holds each), for the open dialog. */
 async function drawers(conn: TenantConn, lang: Lang): Promise<CurrentShift['drawers']> {
   const r = await rows<AccOption & { busyBy: string | null; balance: number; nameAr: string; nameEn: string | null }>(conn, sql`
-    select a.id, a.code, a.name_ar as "nameAr", a.name_en as "nameEn", a.treasury_kind as "treasuryKind",
-      (select u.name from cash_sessions s left join users u on u.id = s.user_id where s.drawer_id = a.id and s.state = 'open') as "busyBy",
-      coalesce((select sum(l.debit - l.credit) from acc_lines l where l.account_id = a.id), 0)::float8 as balance
-    from acc_accounts a where a.treasury_kind = 'drawer' and a.active order by ("busyBy" is not null), a.code`);
+    select * from (
+      select a.id, a.code, a.name_ar as "nameAr", a.name_en as "nameEn", a.treasury_kind as "treasuryKind",
+        (select coalesce(u.name, '—') from cash_sessions s left join users u on u.id = s.user_id where s.drawer_id = a.id and s.state = 'open') as "busyBy",
+        coalesce((select sum(l.debit - l.credit) from acc_lines l where l.account_id = a.id), 0)::float8 as balance
+      from acc_accounts a where a.treasury_kind = 'drawer' and a.active
+    ) d order by (d."busyBy" is not null), d.code`);
   return r.map((d) => ({ id: d.id, code: d.code, name: { ar: d.nameAr, en: d.nameEn ?? d.nameAr }, treasuryKind: 'drawer', busyBy: d.busyBy, balance: round2(d.balance) }));
 }
 
