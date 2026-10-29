@@ -72,6 +72,8 @@ export const DEVICE_HEADER = 'X-ECMS-Device';
 /** CORS (A1, core/http/cors.ts): the request headers the app may send. */
 export const MOBILE_CORS_ALLOW_HEADERS = [
   'Authorization', 'Content-Type', 'Accept-Language', MOBILE_CLIENT_HEADER, DEVICE_HEADER, 'Idempotency-Key', 'If-Match', 'Last-Event-ID',
+  // «الحسابات» (accounting.ts ACC_STATION_HEADER): the reception screen's requests; the app (paused) has no reception yet
+  'x-ecms-station',
 ] as const;
 export const MOBILE_CORS_EXPOSE_HEADERS = ['ETag', 'Retry-After', 'Content-Disposition', 'X-Request-Id'] as const;
 export const MOBILE_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;

@@ -64,17 +64,36 @@ export async function entryDto(conn: TenantConn, id: number, lang: Lang): Promis
   };
 }
 
-/** POST API.acc.journals (acc:journal). */
 /**
  * Accounts no manual journal may touch: the control accounts whose balance is their subledger's (students, their credit,
  * the stock, goods received, vendors, teachers) and a drawer an open shift is counting.
  */
 const CONTROL_KEYS = ['students_ar', 'student_credit', 'inventory', 'grni', 'ap_vendors', 'ap_teachers'];
 
+/** What a manual journal request says (its Idempotency-Key replays only the same body). */
+function fingerprint(req: ManualJournalRequest): Record<string, unknown> {
+  return {
+    date: req.date, memo: req.memo.trim(),
+    lines: req.lines.map((l) => [l.accountId, round2(l.debit ?? 0), round2(l.credit ?? 0), l.partyType ?? null, l.partyId ?? null, l.memo?.trim() || null]),
+  };
+}
+
+/**
+ * A manual journal. Its Idempotency-Key is locked first (an advisory lock held to the commit): a second request with the
+ * key waits for the first and answers its entry — with the same body; another body is 409 acc_idempotency_mismatch.
+ */
 export async function createJournal(tx: TenantConn, req: ManualJournalRequest, key: string | null, actor: AccActor, lang: Lang): Promise<AccEntryDto> {
+  const fp = fingerprint(req);
   if (key) {
-    const prev = await one<{ id: number }>(tx, sql`select entry_id as id from acc_journal_keys where key = ${key}`);
-    if (prev) return entryDto(tx, prev.id, lang);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('acc-doc-key'), hashtext(${`acc_journal_keys:${key}`}))`);
+    const prev = await one<{ id: number; fp: Record<string, unknown> | null }>(tx, sql`select entry_id as id, fingerprint as fp from acc_journal_keys where key = ${key}`);
+    if (prev) {
+      if (prev.fp && JSON.stringify(prev.fp) !== JSON.stringify(fp)) {
+        const no = await one<{ ref: string | null }>(tx, sql`select source_ref as ref from acc_entries where id = ${prev.id}`);
+        throw err('acc_idempotency_mismatch', { no: no?.ref ?? null });
+      }
+      return entryDto(tx, prev.id, lang);
+    }
   }
   const pc = await postingContext(tx);
   if (req.date > cairoToday()) throw err('acc_date_future');
@@ -109,30 +128,9 @@ export async function createJournal(tx: TenantConn, req: ManualJournalRequest, k
     createdBy: actor.userId, lines, dating: 'strict',
   });
   if (!id) throw err('acc_journal_lines');
-  if (key) {
-    // a concurrent request with the same key that committed first: this one is its replay (never a second journal)
-    try {
-      await tx.transaction(async (sp) => {
-        await sp.execute(sql`insert into acc_journal_keys (key, entry_id) values (${key}, ${id})`);
-      });
-    } catch (e) {
-      const prev = await one<{ id: number }>(tx, sql`select entry_id as id from acc_journal_keys where key = ${key}`);
-      if (prev) throw new JournalReplay(prev.id);
-      throw e;
-    }
-  }
+  if (key) await tx.execute(sql`insert into acc_journal_keys (key, entry_id, fingerprint) values (${key}, ${id}, ${JSON.stringify(fp)}::jsonb)`);
   await audit(tx, { userId: actor.userId, model: 'acc-journal', recordId: id, action: 'create', ip: actor.ip, changes: { no, date: req.date, lines: req.lines.length, key } });
   return entryDto(tx, id, lang);
-}
-
-/**
- * Thrown when a concurrent request with the same Idempotency-Key won: the caller rolls this transaction back (the journal
- * it wrote goes with it) and answers the winner's entry (accounting.controller.ts).
- */
-export class JournalReplay extends Error {
-  constructor(readonly entryId: number) {
-    super('manual journal: replay of a concurrent request');
-  }
 }
 
 /** POST API.acc.reverseJournal(id) (acc:journal): a manual journal's reversal, dated today. */

@@ -1,7 +1,8 @@
 -- «الحسابات» (docs/ACCOUNTING.md; contracts @ecms/shared accounting.ts): the center's double-entry accounting, ACC-1 —
 -- the chart of accounts, the journal (entries + lines), treasuries and cash shifts «وردية الصندوق», other income (OI-),
 -- expenses (EX-) and cash in / out / transfers (CT-), and the posting outbox. Tenant migration 0025 (0023 is the guided tours, 0024 SEO-B).
--- EXPAND-ONLY: thirteen new tables and four new nullable columns (payments / refunds / inv_cash_sales.session_id,
+-- EXPAND-ONLY: thirteen new tables and eight new nullable columns (payments / refunds / inv_cash_sales.session_id,
+--   payments / refunds.void_session_id + void_account_id: where a void's cash went, fixed at the void;
 --   inv_receipts.paid_account_id) — the previous release reads none of them. The new triggers only add rows to acc_queue
 --   (the previous release never writes the new tables, so its writes simply queue postings the next release drains), so a
 --   rollback is the symlink switch.
@@ -17,8 +18,12 @@
 --   existing centers get the default rights (admin every acc model action + the specials; the accountant everything but
 --   acc:close; the secretary her shift, expenses and other income). New centers get them from SEEDED_ROLES / SEED_SEQUENCES.
 -- The new foreign keys on payments / refunds / inv_cash_sales / inv_receipts are added NOT VALID and validated in a
---   separate statement (SHARE UPDATE EXCLUSIVE: writes go on). The journal refuses TRUNCATE as well (acc_*_no_truncate).
---   acc_journal_keys: a manual journal's Idempotency-Key. The cashier expense limit defaults to 1,000 (owner decision).
+--   separate statement of this same transaction. That saves no lock here: the prelude below already holds ACCESS
+--   EXCLUSIVE on those four tables until the commit, so writes to them wait for the whole migration. It stays short
+--   because each validation scans a column added a moment earlier (every value null). The journal refuses TRUNCATE as
+--   well (acc_*_no_truncate). acc_journal_keys: a manual journal's Idempotency-Key and the body it was sent with (a
+--   replay with another body is refused). acc_expenses.attachment_id: one expense per attachment, and the attachment
+--   cannot be deleted while an expense points at it. The cashier's daily expense limit defaults to 1,000 (owner decision).
 -- Safe to run again: IF NOT EXISTS everywhere, constraints checked first, CREATE OR REPLACE for the functions and
 --   triggers (the constraint trigger dropped and re-created), data appended only when missing.
 -- Locks: the new columns and foreign keys take ACCESS EXCLUSIVE on payments, refunds, inv_cash_sales and inv_receipts
@@ -135,6 +140,7 @@ CREATE TABLE IF NOT EXISTS "acc_entries" (
 CREATE TABLE IF NOT EXISTS "acc_journal_keys" (
 	"key" text PRIMARY KEY NOT NULL,
 	"entry_id" integer NOT NULL,
+	"fingerprint" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -268,7 +274,11 @@ CREATE TABLE IF NOT EXISTS "cash_sessions" (
 ALTER TABLE "inv_cash_sales" ADD COLUMN IF NOT EXISTS "session_id" integer;--> statement-breakpoint
 ALTER TABLE "inv_receipts" ADD COLUMN IF NOT EXISTS "paid_account_id" integer;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "session_id" integer;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "void_session_id" integer;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "void_account_id" integer;--> statement-breakpoint
 ALTER TABLE "refunds" ADD COLUMN IF NOT EXISTS "session_id" integer;--> statement-breakpoint
+ALTER TABLE "refunds" ADD COLUMN IF NOT EXISTS "void_session_id" integer;--> statement-breakpoint
+ALTER TABLE "refunds" ADD COLUMN IF NOT EXISTS "void_account_id" integer;--> statement-breakpoint
 DO $$
 BEGIN
 	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'acc_accounts_parent_id_acc_accounts_id_fk' AND conrelid = '"acc_accounts"'::regclass) THEN
@@ -309,6 +319,13 @@ DO $$
 BEGIN
 	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'acc_expenses_treasury_id_acc_accounts_id_fk' AND conrelid = '"acc_expenses"'::regclass) THEN
 		ALTER TABLE "acc_expenses" ADD CONSTRAINT "acc_expenses_treasury_id_acc_accounts_id_fk" FOREIGN KEY ("treasury_id") REFERENCES "public"."acc_accounts"("id") ON DELETE restrict ON UPDATE no action;
+	END IF;
+END $$;--> statement-breakpoint
+-- acc_expenses is new in this migration (empty): its attachment key is a plain foreign key, validated as it is added
+DO $$
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'acc_expenses_attachment_id_acc_attachments_id_fk' AND conrelid = '"acc_expenses"'::regclass) THEN
+		ALTER TABLE "acc_expenses" ADD CONSTRAINT "acc_expenses_attachment_id_acc_attachments_id_fk" FOREIGN KEY ("attachment_id") REFERENCES "public"."acc_attachments"("id") ON DELETE restrict ON UPDATE no action;
 	END IF;
 END $$;--> statement-breakpoint
 DO $$
@@ -368,6 +385,8 @@ CREATE INDEX IF NOT EXISTS "acc_entries_date_idx" ON "acc_entries" USING btree (
 CREATE UNIQUE INDEX IF NOT EXISTS "acc_entries_reversal_uq" ON "acc_entries" USING btree ("reversal_of") WHERE "acc_entries"."reversal_of" is not null;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "acc_expenses_date_idx" ON "acc_expenses" USING btree ("date");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "acc_expenses_pending_idx" ON "acc_expenses" USING btree ("state") WHERE "acc_expenses"."state" = 'pending';--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "acc_expenses_attachment_uq" ON "acc_expenses" USING btree ("attachment_id") WHERE "acc_expenses"."attachment_id" is not null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "acc_expenses_user_day_idx" ON "acc_expenses" USING btree ("created_by","created_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "acc_lines_entry_idx" ON "acc_lines" USING btree ("entry_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "acc_lines_account_date_idx" ON "acc_lines" USING btree ("account_id","entry_date");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "acc_lines_party_idx" ON "acc_lines" USING btree ("party_type","party_id") WHERE "acc_lines"."party_id" is not null;--> statement-breakpoint
@@ -414,11 +433,14 @@ CREATE INDEX IF NOT EXISTS "inv_cash_sales_session_idx" ON "inv_cash_sales" USIN
 CREATE INDEX IF NOT EXISTS "payments_session_idx" ON "payments" USING btree ("session_id") WHERE "payments"."session_id" is not null;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "refunds_session_idx" ON "refunds" USING btree ("session_id") WHERE "refunds"."session_id" is not null;--> statement-breakpoint
 -- the queue: what changed, in the business transaction itself (docs/ACCOUNTING.md §3); a second mark of the same key by
--- the same transaction writes nothing, a mark by another transaction takes the row over (its flush posts it)
+-- the same transaction writes nothing, a mark by another transaction takes the row over (its flush posts it). The mark
+-- also sets the transaction-local flag ecms.acc_dirty: the before-commit flush reads it (one round trip) and does
+-- nothing in a transaction that marked nothing.
 CREATE OR REPLACE FUNCTION ecms_acc_mark(k text, r bigint) RETURNS void LANGUAGE sql AS $$
 	INSERT INTO acc_queue (kind, ref_id) VALUES (k, r)
 	ON CONFLICT (kind, ref_id) DO UPDATE SET tx_id = txid_current(), queued_at = now()
 	WHERE acc_queue.tx_id <> txid_current();
+	SELECT set_config('ecms.acc_dirty', '1', true);
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION ecms_acc_q_installment() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

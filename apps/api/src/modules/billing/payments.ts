@@ -16,7 +16,7 @@ import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBa
 import { ensureMonthlyCharges } from './plans.js';
 import { newReceiptToken } from './receipt-link.js';
 import { isUniqueViolation, one, rows } from './sql.js';
-import { cashShiftFor } from '../../accounting/shifts.js';
+import { cashShiftFor, recordVoidTarget } from '../../accounting/shifts.js';
 
 const ERR = {
   studentNotFound: () => apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' }),
@@ -250,6 +250,8 @@ export async function voidPayment(tx: TenantConn, paymentId: number, reason: str
     update payments set state = 'void', void_reason = ${reason}, voided_by = ${actor.userId}, voided_at = now(),
       updated_at = now(), updated_by = ${actor.userId}
     where id = ${paymentId}`);
+  // «الحسابات»: where the void's cash goes (the shift then open), fixed now for the posting
+  await recordVoidTarget(tx, 'payment', paymentId, actor.userId);
   await audit(tx, {
     userId: actor.userId, model: 'payment', recordId: paymentId, action: 'void', ip: actor.ip,
     changes: { state: ['posted', 'void'], reason, released },

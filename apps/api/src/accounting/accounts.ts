@@ -13,6 +13,7 @@ import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
 import { isUniqueViolation, one, rows, toIso } from '../modules/billing/sql.js';
 import type { AccActor } from './shifts.js';
+import { spentToday } from './cash-docs.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
 
@@ -139,7 +140,11 @@ export async function deleteAccount(tx: TenantConn, id: number, actor: AccActor)
 }
 
 /** GET API.acc.options: what the cash forms offer (active accounts only). */
-export async function accOptions(conn: TenantConn, lang: Lang): Promise<AccOptions> {
+/**
+ * GET API.acc.options: the pickers, plus the asking user's day: `spentToday` toward «حد المصروفات اليومي لكل كاشير»
+ * (0 for an approver: no limit) and whether they approve (the reception's «جاري المالك» side).
+ */
+export async function accOptions(conn: TenantConn, lang: Lang, me: { userId: number; canApprove: boolean }): Promise<AccOptions> {
   void lang;
   const r = await rows<{ id: number; code: string; nameAr: string; nameEn: string | null; treasuryKind: AccOption['treasuryKind']; category: string | null; posVisible: boolean; systemKey: string | null }>(conn, sql`
     select id, code, name_ar as "nameAr", name_en as "nameEn", treasury_kind as "treasuryKind", category, pos_visible as "posVisible", system_key as "systemKey"
@@ -157,6 +162,8 @@ export async function accOptions(conn: TenantConn, lang: Lang): Promise<AccOptio
     expenseLimit: s?.limit ?? 0,
     requireShift: s?.requireShift ?? false,
     live: s?.live ?? false,
+    spentToday: me.canApprove ? 0 : await spentToday(conn, me.userId),
+    canApprove: me.canApprove,
   };
 }
 

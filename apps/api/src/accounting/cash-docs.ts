@@ -3,17 +3,21 @@
  * CT-…. Each is one transaction: the document, then its entry, dated the document's date (refused in a locked period).
  * Nothing before the go-live step (422 acc_not_live).
  *
- * The expense limit (owner decisions 2026-10-29): a user who may not approve records expenses up to the center's limit per
- * shift (the expenses auto-approved in that shift together); above it the expense is `pending` — its cash leaves the
- * drawer at once as the recorder's advance (Dr 1107 «عُهد وسلف», party = the recorder / Cr drawer); «اعتماد» (never by the
- * recorder) moves it to its category (Dr category / Cr 1107, dated the expense's date); rejected, it stays the recorder's
- * advance — unless the cash came back (`cashReturned`): then the advance entry is reversed into the drawer of the shift
- * that is open now (voidCashSide).
+ * «حد المصروفات اليومي لكل كاشير» (owner decisions 2026-10-29): a user who may not approve has a running total per
+ * Cairo day — every expense they recorded today whose cash is out (posted, pending, or rejected without the cash coming
+ * back). An expense that takes the day's total over the center's limit is `pending` — its cash leaves the drawer at once
+ * as the recorder's advance (Dr 1107 «عُهد وسلف», party = the recorder / Cr drawer); «اعتماد» (never by the recorder)
+ * moves it to its category (Dr category / Cr 1107, dated the expense's date); rejected, it stays the recorder's advance —
+ * unless the cash came back (`cashReturned`): then the advance entry is reversed into the shift open now (voidTargetNow).
+ * The total is read and the expense written under a per-user advisory lock: two expenses of one cashier at once are
+ * counted one after the other (a reopened shift, or a second screen, changes nothing).
  * Users with neither cash:transfer nor expense:approve record only on their own open shift's drawer, dated today; a
  * back-office document never touches a drawer with an open shift other than the user's own (409 acc_drawer_in_shift).
- * POS cash in / out go between the user's drawer and «الخزينة الرئيسية» / «جاري المالك» only.
- * The same Idempotency-Key replays the recorded document — also when two requests with it race (the insert runs in a
- * savepoint: the loser re-reads the winner's row); another body under it is 409 acc_idempotency_mismatch.
+ * POS cash in / out go between the user's drawer and «الخزينة الرئيسية»; «جاري المالك» only for the owner or an approver
+ * (403 acc_pos_owner_side).
+ * The same Idempotency-Key replays the recorded document: the key is locked first (an advisory lock on it), so of two
+ * requests with it the second waits and replays the first; only the one that writes the document takes its number (no
+ * gap). Another body under it is 409 acc_idempotency_mismatch.
  */
 import { sql } from 'drizzle-orm';
 import {
@@ -25,8 +29,8 @@ import { tableError } from '../core/http/errors.js';
 import { nextSequence } from '../db/sequences.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
-import { isUniqueViolation, loadCenter, one, toIso } from '../modules/billing/sql.js';
-import { acct, assertOpen, cr, dr, entryOf, postEntry, postingContext, reverseEntry, voidCashSide, type PostingContext } from './post.js';
+import { loadCenter, one, toIso } from '../modules/billing/sql.js';
+import { acct, assertOpen, cr, dr, entryOf, postEntry, postingContext, reverseEntry, voidCashSide, voidTargetNow, type PostingContext } from './post.js';
 import { assertLive, type AccActor } from './shifts.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
@@ -76,7 +80,7 @@ async function categoryAccount(conn: TenantConn, id: number, category: 'expense'
   return a;
 }
 
-/** The user's open shift: its id and drawer (FOR SHARE: a close waits for this document). */
+/** The user's open shift: its id and drawer (FOR SHARE: a close waits for this document), whatever the screen. */
 async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number; drawerId: number } | null> {
   return (await one<{ id: number; drawerId: number }>(tx, sql`
     select id, drawer_id as "drawerId" from cash_sessions where user_id = ${userId} and state = 'open' for share`)) ?? null;
@@ -86,10 +90,10 @@ async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number
  * Where a document's cash comes from / goes to:
  *   - a cashier (neither expense:approve nor cash:transfer): their own open shift's drawer only (409 acc_no_shift without
  *     one; 403 acc_own_drawer_only for another treasury);
- *   - at the reception: the user's open shift's drawer, else (no shift) the main treasury — or 409 acc_shift_required when
- *     the center requires one;
- *   - in the back office: the given treasury (never a drawer with another user's open shift: 409 acc_drawer_in_shift; the
- *     user's own open drawer counts in their shift), else the main treasury.
+ *   - the given treasury (never a drawer with another user's open shift: 409 acc_drawer_in_shift; the user's own open
+ *     drawer counts in their shift);
+ *   - none given: the user's open shift's drawer, whatever the screen; without one the main treasury — or, at the
+ *     reception, 409 acc_shift_required when the center requires a shift.
  */
 async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: number | null | undefined, actor: CashActor): Promise<{ treasuryId: number; sessionId: number | null }> {
   const own = await openShiftOf(tx, actor.userId);
@@ -108,8 +112,8 @@ async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: n
     }
     return { treasuryId, sessionId: null };
   }
+  if (own) return { treasuryId: own.drawerId, sessionId: own.id };
   if (actor.atPos) {
-    if (own) return { treasuryId: own.drawerId, sessionId: own.id };
     const s = await one<{ requireShift: boolean }>(tx, sql`select require_shift as "requireShift" from acc_settings where id = 1`);
     if (s?.requireShift) throw err('acc_shift_required');
   }
@@ -138,6 +142,14 @@ const DOC = {
   acc_cash_transfers: { no: 'transfer_no', kind: 'cash_transfer' },
 } as const;
 
+/**
+ * The key's lock (held to the commit): a second request with the same key waits here for the first, then replays it —
+ * so only the request that writes the document takes its number.
+ */
+async function lockKey(tx: TenantConn, table: DocTable, key: string | null): Promise<void> {
+  if (key) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('acc-doc-key'), hashtext(${`${table}:${key}`}))`);
+}
+
 /** A replay of the same key: the recorded document, or 409 when the request differs. */
 async function replay(tx: TenantConn, table: DocTable, key: string | null, fp: Record<string, unknown>): Promise<CashDocResponse | null> {
   if (!key) return null;
@@ -153,22 +165,24 @@ async function replay(tx: TenantConn, table: DocTable, key: string | null, fp: R
   return { id: prev.id, no: prev.no, state: prev.state, amount: prev.amount, entryId: await entryOf(tx, { type: kind, id: prev.id, purpose }) };
 }
 
+/** The key locked, then a replay when it was used already. */
+async function begin(tx: TenantConn, table: DocTable, key: string | null, fp: Record<string, unknown>): Promise<CashDocResponse | null> {
+  await lockKey(tx, table, key);
+  return replay(tx, table, key, fp);
+}
+
 /**
- * Insert a document row in a savepoint: a concurrent request with the same key that committed first makes this one a
- * replay of it (never a 409 for the same body).
+ * What a user who may not approve has spent today (Cairo): the expenses they recorded today whose cash is out — posted,
+ * pending, or rejected with the cash kept (its advance entry not reversed). The caller holds the user's cap lock.
  */
-async function insertDoc(
-  tx: TenantConn, table: DocTable, key: string | null, fp: Record<string, unknown>, insert: (sp: TenantConn) => Promise<number>,
-): Promise<{ id: number } | { replay: CashDocResponse }> {
-  try {
-    return { id: await tx.transaction(async (sp) => insert(sp as unknown as TenantConn)) };
-  } catch (e) {
-    if (key && isUniqueViolation(e)) {
-      const again = await replay(tx, table, key, fp);
-      if (again) return { replay: again };
-    }
-    throw e;
-  }
+export async function spentToday(conn: TenantConn, userId: number): Promise<number> {
+  const r = await one<{ v: number }>(conn, sql`
+    select coalesce(sum(e.amount), 0)::float8 as v from acc_expenses e
+    where e.created_by = ${userId} and e.created_at >= (${cairoToday()}::date::timestamp at time zone 'Africa/Cairo')
+      and (e.state <> 'void' or (
+        exists (select 1 from acc_entries x where x.source_type = 'expense' and x.source_id = e.id and x.purpose = 'pending' and x.kind <> 'sync')
+        and not exists (select 1 from acc_entries x where x.source_type = 'expense' and x.source_id = e.id and x.purpose = 'void:pending' and x.kind <> 'sync')))`);
+  return round2(r?.v ?? 0);
 }
 
 /* ------------------------------------------------------------------ «مصروف» */
@@ -178,32 +192,34 @@ export async function createExpense(tx: TenantConn, req: ExpenseRequest, key: st
   const pc = await postingContext(tx);
   const amount = positive(req.amount);
   const fp = { categoryId: req.categoryId, amount, date: req.date ?? null, treasuryId: req.treasuryId ?? null };
-  const again = await replay(tx, 'acc_expenses', key, fp);
+  const again = await begin(tx, 'acc_expenses', key, fp);
   if (again) return again;
   const date = docDate(req.date, pc, actor);
   await categoryAccount(tx, req.categoryId, 'expense');
   const { treasuryId, sessionId } = await resolveTreasury(tx, pc, req.treasuryId, actor);
-  // the limit counts per shift: what this cashier's shift already auto-approved, plus this one
-  const limit = (await one<{ limit: number }>(tx, sql`select expense_limit::float8 as limit from acc_settings where id = 1`))?.limit ?? 0;
-  const spent = actor.canApprove || !sessionId ? 0 : (await one<{ v: number }>(tx, sql`
-    select coalesce(sum(amount), 0)::float8 as v from acc_expenses where session_id = ${sessionId} and state = 'posted' and approved_by = created_by`))?.v ?? 0;
-  const state: CashDocState = !actor.canApprove && round2(spent + amount) > limit ? 'pending' : 'posted';
   if (req.attachmentId) {
+    // FOR KEY SHARE: the orphan cleanup cannot delete it under this expense (the foreign key holds it afterwards)
     const att = await one<{ by: number | null; used: boolean }>(tx, sql`
-      select created_by as by, exists (select 1 from acc_expenses e where e.attachment_id = ${req.attachmentId}) as used from acc_attachments where id = ${req.attachmentId}`);
+      select created_by as by, exists (select 1 from acc_expenses e where e.attachment_id = ${req.attachmentId}) as used
+      from acc_attachments where id = ${req.attachmentId} for key share`);
     if (!att) throw err('acc_doc_not_found', { attachmentId: req.attachmentId });
     if (att.by !== actor.userId || att.used) throw err('acc_attachment_not_yours');
   }
+  // «حد المصروفات اليومي لكل كاشير»: the day's running total, this expense included (the user's lock, held to the commit)
+  let state: CashDocState = 'posted';
+  if (!actor.canApprove) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('acc-expense-cap'), ${actor.userId}::int)`);
+    const limit = (await one<{ limit: number }>(tx, sql`select expense_limit::float8 as limit from acc_settings where id = 1`))?.limit ?? 0;
+    if (round2((await spentToday(tx, actor.userId)) + amount) > limit) state = 'pending';
+  }
   const [no] = await nextSequence(tx, 'acc_expense');
-  const ins = await insertDoc(tx, 'acc_expenses', key, fp, async (sp) => (await one<{ id: number }>(sp, sql`
+  const id = (await one<{ id: number }>(tx, sql`
     insert into acc_expenses (expense_no, category_id, treasury_id, payee, attachment_id, date, amount, state, note, session_id, idempotency_key,
       approved_by, approved_at, created_by, updated_by)
     values (${no!}, ${req.categoryId}, ${treasuryId}, ${req.payee?.trim() || null}, ${req.attachmentId ?? null}, ${date}, ${amount}, ${state},
       ${req.note?.trim() || null}, ${sessionId}, ${key}, ${state === 'posted' ? actor.userId : null}, ${state === 'posted' ? sql`now()` : null},
       ${actor.userId}, ${actor.userId})
-    returning id`))!.id);
-  if ('replay' in ins) return ins.replay;
-  const id = ins.id;
+    returning id`))!.id;
   const entryId = state === 'posted' ? await postExpense(tx, pc, id, actor.userId) : await postPendingCash(tx, pc, id, actor.userId);
   await audit(tx, { userId: actor.userId, model: 'expense', recordId: id, action: 'create', ip: actor.ip, changes: { no, amount, state, treasuryId, sessionId, request: fp } });
   return { id, no: no!, state, amount, entryId };
@@ -275,19 +291,17 @@ export async function createIncome(tx: TenantConn, req: IncomeRequest, key: stri
   const pc = await postingContext(tx);
   const amount = positive(req.amount);
   const fp = { categoryId: req.categoryId, amount, date: req.date ?? null, treasuryId: req.treasuryId ?? null };
-  const again = await replay(tx, 'acc_other_income', key, fp);
+  const again = await begin(tx, 'acc_other_income', key, fp);
   if (again) return again;
   const date = docDate(req.date, pc, actor);
   await categoryAccount(tx, req.categoryId, 'income');
   const { treasuryId, sessionId } = await resolveTreasury(tx, pc, req.treasuryId, actor);
   const [no] = await nextSequence(tx, 'acc_income');
-  const ins = await insertDoc(tx, 'acc_other_income', key, fp, async (sp) => (await one<{ id: number }>(sp, sql`
+  const id = (await one<{ id: number }>(tx, sql`
     insert into acc_other_income (income_no, category_id, treasury_id, payer, date, amount, note, session_id, idempotency_key, created_by, updated_by)
     values (${no!}, ${req.categoryId}, ${treasuryId}, ${req.payer?.trim() || null}, ${date}, ${amount}, ${req.note?.trim() || null}, ${sessionId}, ${key},
       ${actor.userId}, ${actor.userId})
-    returning id`))!.id);
-  if ('replay' in ins) return ins.replay;
-  const id = ins.id;
+    returning id`))!.id;
   const entryId = await postEntry(tx, pc, {
     date, kind: 'auto', source: { type: 'other_income', id, purpose: 'post', ref: no }, createdBy: actor.userId, dating: 'clamp',
     memo: `إيراد متنوع ${no}${req.payer?.trim() ? ` — ${req.payer.trim()}` : ''}`,
@@ -304,7 +318,7 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
   const pc = await postingContext(tx);
   const amount = positive(req.amount);
   const fp = { kind: req.kind, amount, fromId: req.fromId ?? null, toId: req.toId ?? null, date: req.date ?? null };
-  const again = await replay(tx, 'acc_cash_transfers', key, fp);
+  const again = await begin(tx, 'acc_cash_transfers', key, fp);
   if (again) return again;
   let fromId: number;
   let toId: number;
@@ -329,20 +343,20 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
     if (!own) throw err('acc_no_shift');
     date = docDate(req.date, pc, { ...actor, canApprove: false, canTransfer: false });
     sessionId = own.id;
-    // the other side: «الخزينة الرئيسية» (default) or «جاري المالك» only
+    // the other side: «الخزينة الرئيسية» (default) or «جاري المالك» only — the owner's side only for the owner or an
+    // approver (a cashier hands cash over to the main treasury, never «to the owner» on their own word)
     const other = (req.kind === 'in' ? req.fromId : req.toId) ?? acct(pc, 'cash_main');
     if (other !== acct(pc, 'cash_main') && other !== acct(pc, 'owner_current')) throw err('acc_pos_side', { accountId: other });
+    if (other === acct(pc, 'owner_current') && !actor.canApprove) throw err('acc_pos_owner_side');
     fromId = req.kind === 'in' ? other : own.drawerId;
     toId = req.kind === 'in' ? own.drawerId : other;
   }
   if (fromId === toId) throw err('acc_same_treasury');
   const [no] = await nextSequence(tx, 'acc_transfer');
-  const ins = await insertDoc(tx, 'acc_cash_transfers', key, fp, async (sp) => (await one<{ id: number }>(sp, sql`
+  const id = (await one<{ id: number }>(tx, sql`
     insert into acc_cash_transfers (transfer_no, kind, from_id, to_id, date, amount, note, session_id, idempotency_key, created_by, updated_by)
     values (${no!}, ${req.kind}, ${fromId}, ${toId}, ${date}, ${amount}, ${req.note?.trim() || null}, ${sessionId}, ${key}, ${actor.userId}, ${actor.userId})
-    returning id`))!.id);
-  if ('replay' in ins) return ins.replay;
-  const id = ins.id;
+    returning id`))!.id;
   const memo = req.kind === 'in' ? `إيداع نقدية ${no}` : req.kind === 'out' ? `سحب نقدية ${no}` : `تحويل بين الخزائن ${no}`;
   const entryId = await postEntry(tx, pc, {
     date, kind: 'auto', source: { type: 'cash_transfer', id, purpose: 'post', ref: no }, createdBy: actor.userId, dating: 'clamp',
@@ -363,18 +377,19 @@ const TABLE: Record<CashDocKind, { table: string; no: string; source: string }> 
 
 /**
  * Void a document. A posted one: its entries reversed on today's date, the cash side into the drawer of the same shift
- * when it is still open, else the voider's open shift at the reception, else the main treasury (voidCashSide). A pending
+ * when it is still open, else the voider's open shift (any screen), else the main treasury (voidTargetNow). A pending
  * expense: nothing more (it stays the recorder's advance) — or, when the cash came back, its advance entry reversed.
  */
 export async function voidCashDoc(tx: TenantConn, kind: CashDocKind, id: number, req: VoidDocRequest, actor: CashActor): Promise<CashDocResponse> {
   const t = TABLE[kind];
-  const d = await one<{ no: string; state: CashDocState; amount: number }>(tx, sql`
-    select ${sql.raw(t.no)} as no, state, amount::float8 as amount from ${sql.raw(t.table)} where id = ${id} for update`);
+  const d = await one<{ no: string; state: CashDocState; amount: number; sessionId: number | null }>(tx, sql`
+    select ${sql.raw(t.no)} as no, state, amount::float8 as amount, session_id as "sessionId" from ${sql.raw(t.table)} where id = ${id} for update`);
   if (!d) throw err('acc_doc_not_found');
   if (d.state === 'void') throw err('acc_doc_void');
   const reason = req.reason.trim();
   const pc = await postingContext(tx);
-  const remap = voidCashSide(tx, pc, { userId: actor.userId, atPos: !!actor.atPos }, acct(pc, 'cash_main'));
+  // the cash side: the document's shift while it is open, else the voider's open shift, else the main treasury
+  const remap = voidCashSide(pc, await voidTargetNow(tx, d.sessionId, actor.userId, () => acct(pc, 'cash_main')));
   let entryId: number | null = null;
   // the entries to reverse: a posted document's own; a formerly pending expense's advance too (its cash comes back);
   // a pending one's advance only when the cash came back

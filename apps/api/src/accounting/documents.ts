@@ -1,7 +1,8 @@
 /**
  * The document entries of the existing money operations (docs/ACCOUNTING.md §3.1, §11), posted from the queue (the
  * flusher, the sweep, the backfill): each is keyed by (source, id, purpose), so posting a document again writes nothing.
- *   receipt  RC-…  collect: Dr treasury (the shift's drawer, else the method's) / Cr 2103 student credit; void: the reversal
+ *   receipt  RC-…  collect: Dr treasury (the shift's drawer, else the method's) / Cr 2103 student credit; void: the reversal,
+ *                  its drawer cash where the voiding request put it (recordVoidTarget)
  *   refund   RF-…  refund:  Dr 2103 / Cr treasury; void: the reversal
  *   walk-in  WS-…  sale:    Dr treasury / Cr 4104 book sales (a return row: the opposite)
  *   goods receipt GR-… paid from a treasury: Dr 2105 / Cr treasury (its stock moves are syncItems')
@@ -10,12 +11,15 @@
 import { sql } from 'drizzle-orm';
 import { round2 } from '@ecms/shared';
 import type { TenantConn } from '../db/types.js';
-import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { one } from '../modules/billing/sql.js';
-import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, postOrFind, reverseEntry, voidCashSide, type PostingContext } from './post.js';
+import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, postOrFind, reverseEntry, voidCashSide, type Line, type PostingContext } from './post.js';
 
-/** Whether this posting runs inside a request from the reception screen (a void there goes back into the voider's shift). */
-const atPos = (): boolean => maybeCtx()?.station === 'pos';
+/**
+ * A void's cash side: where the voiding request put it (recordVoidTarget: the shift then open, or the method's treasury).
+ * A void recorded before the accounting existed has none: its reversal mirrors the original lines.
+ */
+const voidRemap = (pc: PostingContext, sessionId: number | null, accountId: number | null): ((l: Line) => Line) | undefined =>
+  accountId ? voidCashSide(pc, { sessionId, accountId }) : undefined;
 
 async function drawerOf(conn: TenantConn, sessionId: number | null): Promise<number | null> {
   if (!sessionId) return null;
@@ -25,9 +29,10 @@ async function drawerOf(conn: TenantConn, sessionId: number | null): Promise<num
 
 /** A receipt: its collect entry, and its void entry once it is void. */
 export async function postPayment(tx: TenantConn, pc: PostingContext, paymentId: number): Promise<void> {
-  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null }>(tx, sql`
+  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null; voidSessionId: number | null; voidAccountId: number | null }>(tx, sql`
     select id, receipt_no as no, student_id as "studentId", payment_date as date, amount::float8 as amount, method, state,
-      session_id as "sessionId", voided_at as "voidedAt", received_by as by, voided_by as "voidedBy"
+      session_id as "sessionId", voided_at as "voidedAt", received_by as by, voided_by as "voidedBy",
+      void_session_id as "voidSessionId", void_account_id as "voidAccountId"
     from payments where id = ${paymentId}`);
   if (!p) return;
   const source = { type: 'payment', id: p.id, ref: p.no };
@@ -43,16 +48,17 @@ export async function postPayment(tx: TenantConn, pc: PostingContext, paymentId:
   if (p.state === 'void' && collect) {
     await reverseEntry(tx, pc, collect, {
       date: p.voidedAt ? cairoDateOf(p.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء إيصال ${p.no}`, createdBy: p.voidedBy,
-      remap: voidCashSide(tx, pc, { userId: p.voidedBy, atPos: atPos() }, await methodTreasury(tx, pc, p.method)),
+      remap: voidRemap(pc, p.voidSessionId, p.voidAccountId),
     });
   }
 }
 
 /** A refund: its entry, and its void entry once it is void. */
 export async function postRefund(tx: TenantConn, pc: PostingContext, refundId: number): Promise<void> {
-  const r = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null }>(tx, sql`
+  const r = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null; voidSessionId: number | null; voidAccountId: number | null }>(tx, sql`
     select id, refund_no as no, student_id as "studentId", refund_date as date, amount::float8 as amount, method, state,
-      session_id as "sessionId", voided_at as "voidedAt", paid_by as by, voided_by as "voidedBy"
+      session_id as "sessionId", voided_at as "voidedAt", paid_by as by, voided_by as "voidedBy",
+      void_session_id as "voidSessionId", void_account_id as "voidAccountId"
     from refunds where id = ${refundId}`);
   if (!r) return;
   const source = { type: 'refund', id: r.id, ref: r.no };
@@ -68,7 +74,7 @@ export async function postRefund(tx: TenantConn, pc: PostingContext, refundId: n
   if (r.state === 'void' && main) {
     await reverseEntry(tx, pc, main, {
       date: r.voidedAt ? cairoDateOf(r.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء الاسترداد ${r.no}`, createdBy: r.voidedBy,
-      remap: voidCashSide(tx, pc, { userId: r.voidedBy, atPos: atPos() }, await methodTreasury(tx, pc, r.method)),
+      remap: voidRemap(pc, r.voidSessionId, r.voidAccountId),
     });
   }
 }

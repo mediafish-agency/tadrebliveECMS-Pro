@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  ADMIN_SETTABLE_SECRET_KEYS, API, APP_LINK_PATHS, APP_SPA_PATHS, APP_WEB_TID, AppReleaseSettingsSchema, AppsSettingsSchema, AppVersionQuerySchema,
+  ACC_STATION_HEADER, ADMIN_SETTABLE_SECRET_KEYS, API, APP_LINK_PATHS, APP_SPA_PATHS, APP_WEB_TID, AppReleaseSettingsSchema, AppsSettingsSchema, AppVersionQuerySchema,
   CENTER_NEVER_SITE_PATHS, CENTER_SPA_ROOT_PATHS, DEFAULT_PLATFORM_SETTINGS, DEFAULT_PORTAL_PUSH_PREFS, DEVICE_ID_RE, DEVICE_PATHS, DeviceInfoSchema,
-  KioskPairSchema, LEARN_SIGN_IN_PATHS, MOBILE_APP_ORIGINS, MOBILE_ERRORS, MOBILE_LIMITS, MOBILE_PATHS, MOBILE_TID, MobileLoginSchema,
+  KioskPairSchema, LEARN_SIGN_IN_PATHS, MOBILE_APP_ORIGINS, MOBILE_CORS_ALLOW_HEADERS, MOBILE_ERRORS, MOBILE_LIMITS, MOBILE_PATHS, MOBILE_TID, MobileLoginSchema,
   MobilePortalCodeSchema, MobilePortalLinkSchema, MobilePortalVerifySchema, MobileRefreshSchema, OTP_LIMITS, OTP_PURPOSES, PAIRING_CODE_ALPHABET,
   PAIRING_CODE_RE, PLATFORM_SECRET_KEYS, PLATFORM_SETTING_KEYS, PLATFORM_SITE_PATHS, PORTAL_APP_PATHS, PORTAL_PUSH_KINDS, PUSH_CHANNELS, PUSH_ROUTES,
   PortalPushPrefsSchema, PortalSelfEraseSchema, PushRegisterSchema, SITE_PATHS, STAFF_PUSH_KINDS, TID, appBootFlags, appVersionStatus,
@@ -273,5 +273,11 @@ describe('the portal kinds follow the center\'s sections (P8-Q)', () => {
     // «كتبي» (inventory.ts): book.ready follows the books section
     expect(portalPushKindsShown({ sections: { schedule: false, results: false, attendance: false }, showMoney: false })).toEqual(['book.ready']);
     expect(MOBILE_LIMITS.push.tokenMax).toBeLessThanOrEqual(2048);
+  });
+});
+
+describe('the app\'s CORS allow-list carries the reception header («الحسابات»)', () => {
+  it('x-ecms-station (ACC_STATION_HEADER) is allowed: a reception request from the app is never a failed preflight', () => {
+    expect(MOBILE_CORS_ALLOW_HEADERS).toContain(ACC_STATION_HEADER);
   });
 });

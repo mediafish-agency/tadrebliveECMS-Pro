@@ -6,9 +6,11 @@
  *
  *   node --env-file=.env dist/cli/acc-backfill.js --tenant <slug> | --all | --db <database>  [--dry-run (default) | --apply] [--chunk 100]
  *
- * --dry-run: one transaction, every chunk in a savepoint rolled back once counted (no row lock on the students or the
+ * --dry-run: every chunk in a short transaction of its own, rolled back once counted (no row lock on the students or the
  *   stock): prints the entries and lines it would write, any chunk that fails, and the subledger identities that do not
- *   hold (each would be a reconciliation mismatch). Exit 1 when a chunk fails or an identity is broken.
+ *   hold (each would be a reconciliation mismatch); a center backfilled already walks no chunk (the identities only).
+ *   Exit 1 when a chunk fails or an identity is broken.
+ * Any hour (the night job, jobs.ts AccountingBackfillJob, runs only between 22:00 and 08:00 Cairo).
  * --apply: resumable steps, each chunk one transaction with its cursor (acc_settings.backfill_cursor): a crash or a
  *   Ctrl-C resumes where it stopped; a second run posts nothing new. Prints the progress, the counts and the
  *   reconciliation per center; a mismatch is reported (per check: ledger, subledger, the students / items behind it),
@@ -59,7 +61,8 @@ async function oneCenter(label: string, dbName: string, apply: boolean, chunk: n
         last = line;
       },
     });
-    console.log(`${label}: ${apply ? 'posted' : 'would post'} ${r.entries} entries (${r.lines} lines); ${r.ok ? 'OK' : 'NOT OK'}`);
+    if (r.alreadyBackfilled) console.log(`${label}: backfilled already — no chunk walked, the subledger identities only; ${r.ok ? 'OK' : 'NOT OK'}`);
+    else console.log(`${label}: ${apply ? 'posted' : 'would post'} ${r.entries} entries (${r.lines} lines); ${r.ok ? 'OK' : 'NOT OK'}`);
     if (r.reconciliation) printReconciliation(r.reconciliation);
     for (const e of r.errors) console.log(`    chunk failed: ${e.step} after #${e.after}: ${e.error}`);
     for (const b of r.invariants) console.log(`    subledger identity broken: ${b.kind} ${b.no} (#${b.id}) amount ${b.amount} ≠ its parts ${b.parts}`);

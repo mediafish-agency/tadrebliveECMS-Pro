@@ -1,5 +1,5 @@
 {
-  "id": "20f3c73f-ac72-4a06-bfba-4638cb20ccd9",
+  "id": "067a405e-5c5b-48d8-b8b0-3fc926789422",
   "prevId": "747363f1-70b4-4535-8725-1e547e0c2c5f",
   "version": "7",
   "dialect": "postgresql",
@@ -946,6 +946,43 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "acc_expenses_attachment_uq": {
+          "name": "acc_expenses_attachment_uq",
+          "columns": [
+            {
+              "expression": "attachment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"acc_expenses\".\"attachment_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "acc_expenses_user_day_idx": {
+          "name": "acc_expenses_user_day_idx",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -968,6 +1005,19 @@
           "tableTo": "acc_accounts",
           "columnsFrom": [
             "treasury_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "acc_expenses_attachment_id_acc_attachments_id_fk": {
+          "name": "acc_expenses_attachment_id_acc_attachments_id_fk",
+          "tableFrom": "acc_expenses",
+          "tableTo": "acc_attachments",
+          "columnsFrom": [
+            "attachment_id"
           ],
           "columnsTo": [
             "id"
@@ -1034,6 +1084,12 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -12704,6 +12760,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "void_session_id": {
+          "name": "void_session_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_account_id": {
+          "name": "void_account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -14840,6 +14908,18 @@
         },
         "session_id": {
           "name": "session_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_session_id": {
+          "name": "void_session_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_account_id": {
+          "name": "void_account_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false

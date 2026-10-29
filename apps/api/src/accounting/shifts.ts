@@ -2,9 +2,9 @@
  * «وردية الصندوق» (docs/ACCOUNTING.md §5): one open shift per drawer and per user (cash_sessions' partial unique
  * indexes), opened with the counted float (a difference from the drawer's balance comes from / goes back to the main
  * treasury), closed with the counted cash (the variance to 5209 «فروق الصندوق», an optional handover to the main
- * treasury). While a shift is open, the cash documents its user records carry its id (cashShiftFor, called by the
- * receipts, refunds and walk-in sales before they insert: FOR SHARE on the shift row — the close takes FOR UPDATE, so a
- * receipt either commits before the close and is counted, or finds the shift closed).
+ * treasury). While a shift is open, the cash documents its user records carry its id, whatever the screen (cashShiftFor,
+ * called by the receipts, refunds and walk-in sales before they insert: FOR SHARE on the shift row — the close takes FOR
+ * UPDATE, so a receipt either commits before the close and is counted, or finds the shift closed).
  */
 import { sql } from 'drizzle-orm';
 import {
@@ -16,8 +16,8 @@ import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { nextSequence } from '../db/sequences.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
-import { isUniqueViolation, one, rows, toIso } from '../modules/billing/sql.js';
-import { acct, cr, dr, postEntry, postingContext } from './post.js';
+import { isUniqueViolation, one, pgArray, rows, toIso } from '../modules/billing/sql.js';
+import { acct, cr, dr, methodTreasury, postEntry, postingContext, voidTargetNow } from './post.js';
 import { flushOwn, processRows, type QueueRow } from './queue.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
@@ -28,13 +28,13 @@ export interface AccActor {
 }
 
 /**
- * The open shift a cash document of `userId` belongs to (FOR SHARE: a close waits for it), or null. Only at the reception
- * screen (the request's station `pos`; owner decision 2026-10-29: back-office cash goes to «الخزينة الرئيسية» without a
- * shift) and only once the center is live. A cash-like method there (`cash`, or one whose treasury is a cash box — `other`
- * by default) needs an open shift when the center requires one: 409 acc_shift_required.
+ * The open shift a cash document of `userId` belongs to (FOR SHARE: a close waits for it), or null. Once the center is
+ * live, a cash-like method (`cash`, or one whose treasury is a cash box — `other` by default) taken by a user with an
+ * open shift is that shift's cash, whatever the screen (the drawer is where the cash physically is). Only at the
+ * reception screen (the request's station `pos`; owner decision 2026-10-29) does a user without one get 409
+ * acc_shift_required when the center requires a shift; elsewhere the cash goes to the method's treasury.
  */
 export async function cashShiftFor(tx: TenantConn, userId: number | null, method: string): Promise<number | null> {
-  if (maybeCtx()?.station !== 'pos') return null;
   const settings = await one<{ requireShift: boolean; live: boolean; kind: string | null }>(tx, sql`
     select require_shift as "requireShift", live,
       (select a.treasury_kind from acc_accounts a where a.id = (method_accounts ->> ${method})::int and a.active) as kind
@@ -46,8 +46,21 @@ export async function cashShiftFor(tx: TenantConn, userId: number | null, method
     const s = await one<{ id: number }>(tx, sql`select id from cash_sessions where user_id = ${userId} and state = 'open' for share`);
     if (s) return s.id;
   }
-  if (settings.requireShift) throw err('acc_shift_required');
+  if (settings.requireShift && maybeCtx()?.station === 'pos') throw err('acc_shift_required');
   return null;
+}
+
+/**
+ * A receipt's or a refund's void, in the voiding request: where its cash goes is fixed now and kept on the document
+ * (void_session_id / void_account_id), so a posting that runs later (the sweep, after a failed flush) still puts it there
+ * — the shift then open, never the shifts as they are by the time it posts (voidTargetNow, post.ts).
+ */
+export async function recordVoidTarget(tx: TenantConn, doc: 'payment' | 'refund', id: number, voider: number | null): Promise<void> {
+  const table = sql.raw(doc === 'payment' ? 'payments' : 'refunds');
+  const d = await one<{ sessionId: number | null; method: string }>(tx, sql`select session_id as "sessionId", method from ${table} where id = ${id}`);
+  if (!d) return;
+  const t = await voidTargetNow(tx, d.sessionId, voider, async () => methodTreasury(tx, await postingContext(tx), d.method));
+  await tx.execute(sql`update ${table} set void_session_id = ${t.sessionId}, void_account_id = ${t.accountId} where id = ${id}`);
 }
 
 /** 422 acc_not_live until the go-live step (docs/ACCOUNTING.md §10): shifts and cash documents wait for it. */
@@ -79,7 +92,7 @@ export async function loadShift(conn: TenantConn, id: number, lang: Lang = 'ar')
 
 /** The cash of a shift now (documents of the shift + other movements of its drawer while it was open). */
 export async function shiftCash(conn: TenantConn, shiftId: number): Promise<ShiftCash> {
-  const r = await one<Omit<ShiftCash, 'expected'>>(conn, sql`
+  const r = await one<Omit<ShiftCash, 'expected' | 'pendingExpenses'> & { expenseCash: number }>(conn, sql`
     with s as (select * from cash_sessions where id = ${shiftId})
     select s.opening_float::float8 as "openingFloat",
       coalesce((select sum(p.amount) from payments p where p.session_id = s.id and p.state = 'posted'), 0)::float8 as receipts,
@@ -88,7 +101,11 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
       coalesce((select -sum(c.amount) from inv_cash_sales c where c.session_id = s.id and c.kind = 'return'), 0)::float8 as "walkInReturns",
       coalesce((select sum(i.amount) from acc_other_income i where i.session_id = s.id and i.state = 'posted'), 0)::float8 as "otherIncome",
       coalesce((select sum(e.amount) from acc_expenses e where e.session_id = s.id and e.state = 'posted'), 0)::float8 as expenses,
-      coalesce((select sum(e.amount) from acc_expenses e where e.session_id = s.id and e.state = 'pending'), 0)::float8 as "pendingExpenses",
+      -- the cash this shift's expenses took out of the drawer, from the drawer's own lines: a pending one's advance, and a
+      -- rejected one whose cash did not come back, are out of the drawer as much as a posted one
+      coalesce((select -sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
+        where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'expense'
+          and exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "expenseCash",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.to_id = s.drawer_id), 0)::float8 as "cashIn",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.from_id = s.drawer_id), 0)::float8 as "cashOut",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
@@ -106,10 +123,13 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
             else false end)), 0)::float8 as other
     from s`);
   if (!r) throw err('acc_shift_not_found');
-  // a pending expense's cash left the drawer when it was recorded (Dr 1107 / Cr drawer): it is out of the expected cash
-  const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - r.expenses - r.pendingExpenses
+  // a pending expense's cash left the drawer when it was recorded (Dr 1107 / Cr drawer), and stays out when it is rejected
+  // without the cash coming back (the recorder's advance): the expected cash counts what the ledger says left the drawer
+  const { expenseCash, ...cash } = r;
+  const pendingExpenses = round2(expenseCash - r.expenses);
+  const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - expenseCash
     + r.cashIn - r.cashOut + r.other);
-  return { ...r, expected };
+  return { ...cash, pendingExpenses, expected };
 }
 
 /** The drawers (with who holds each), for the open dialog. */
@@ -197,19 +217,19 @@ export async function closeShift(
   if (!s) throw err('acc_shift_not_found');
   if (s.state !== 'open') throw err('acc_shift_closed');
   if (s.userId !== actor.userId && !actor.canCloseOthers) throw err('acc_shift_not_yours');
-  // every queued posting of this shift's documents first (a failed flush of another transaction, and this one's own), so
-  // the drawer's movements are all in the ledger before it is counted
+  // every queued posting of this shift's documents first (a failed flush of another transaction, and this one's own) —
+  // and of the voids whose cash went into this shift — so the drawer's movements are all in the ledger before it is counted
   await flushOwn(tx);
   const waiting = await rows<QueueRow>(tx, sql`
     select q.kind, q.ref_id as "refId" from acc_queue q
-    where (q.kind = 'payment' and q.ref_id in (select id from payments where session_id = ${id}))
-       or (q.kind = 'refund' and q.ref_id in (select id from refunds where session_id = ${id}))
-       or (q.kind = 'cash_sale' and q.ref_id in (select id from inv_cash_sales where session_id = ${id}))
+    where (q.kind = 'payment' and exists (select 1 from payments d where d.id = q.ref_id and (d.session_id = ${id} or d.void_session_id = ${id})))
+       or (q.kind = 'refund' and exists (select 1 from refunds d where d.id = q.ref_id and (d.session_id = ${id} or d.void_session_id = ${id})))
+       or (q.kind = 'cash_sale' and exists (select 1 from inv_cash_sales d where d.id = q.ref_id and d.session_id = ${id}))
     for update skip locked`);
   if (waiting.length) {
     await processRows(tx, await postingContext(tx), waiting, { mode: 'live', skipLocked: true });
     await tx.execute(sql`
-      delete from acc_queue q using unnest(${sql.param(waiting.map((w) => w.kind))}::text[], ${sql.param(waiting.map((w) => w.refId))}::bigint[]) as d(kind, ref_id)
+      delete from acc_queue q using unnest(${pgArray(waiting.map((w) => w.kind))}::text[], ${pgArray(waiting.map((w) => w.refId))}::bigint[]) as d(kind, ref_id)
       where q.kind = d.kind and q.ref_id = d.ref_id`);
   }
   const cash = await shiftCash(tx, id);

@@ -4,14 +4,17 @@
  * paid goods receipts → stock → the queue (what was recorded meanwhile, as history). Each chunk is one transaction that
  * also saves its cursor (acc_settings.backfill_cursor) and the progress (acc_settings.backfill): a crash or a time budget
  * resumes where it stopped; a second run posts nothing new. The end marks the center `backfilled` (stage `opening`): it
- * goes live only with the go-live step (golive.ts). It runs by itself in the daily pass (a time budget per center) and
- * with the CLI (`acc-backfill --all --apply` right after the deploy).
- * `dryRun`: one transaction, every chunk in a savepoint rolled back once counted (no row lock on students or stock), plus
- * the subledger's own identities (a receipt's amount = Σ allocations + unallocated + refunded, a refund = Σ its sources):
- * what would be posted, and what would not reconcile.
+ * goes live only with the go-live step (golive.ts). It runs by itself at night (AccountingBackfillJob, jobs.ts: a time
+ * budget per center that covers the queue drain and the verification too) and with the CLI (`acc-backfill --all --apply`
+ * right after the deploy, any hour).
+ * `dryRun`: every chunk in a short transaction of its own, rolled back once counted (no row lock on students or stock;
+ * the count is what this chunk wrote, by id, never a count of the whole journal), plus the subledger's own identities (a
+ * receipt's amount = Σ allocations + unallocated + refunded, a refund = Σ its sources): what would be posted, and what
+ * would not reconcile. A center already backfilled walks no chunk (its operations post as they happen): only the
+ * identities.
  */
 import { sql } from 'drizzle-orm';
-import { cairoToday, type AccBackfillStatus, type AccReconciliation } from '@ecms/shared';
+import { ACC_LIMITS, cairoToday, type AccBackfillStatus, type AccReconciliation } from '@ecms/shared';
 import type { TenantConn } from '../db/types.js';
 import { one, rows } from '../modules/billing/sql.js';
 import { postCashSale, postPayment, postReceiptPaid, postRefund } from './documents.js';
@@ -68,7 +71,10 @@ export interface BackfillOptions {
   chunk?: number;
   /** the Cairo day (default today) */
   asOf?: string;
-  /** stop between chunks after this long (the daily pass); the next run resumes */
+  /**
+   * the time budget (the night job): no chunk, drain round or verification starts after it — the next run resumes. The
+   * verification itself is bounded by ACC_LIMITS.reconcileTimeoutMs.
+   */
   maxMs?: number;
   onProgress?: (s: AccBackfillStatus) => void;
 }
@@ -86,9 +92,14 @@ export interface BackfillResult {
   errors: { step: string; after: number; error: string }[];
   /** the verdict: finished, no failing chunk, every check but the queue ok (apply) / no identity broken (dry run) */
   ok: boolean;
+  /** dry run: the center is backfilled already — no chunk walked */
+  alreadyBackfilled?: boolean;
 }
 
-const counts = (conn: TenantConn) => one<{ e: number; l: number }>(conn, sql`select (select count(*) from acc_entries)::int as e, (select count(*) from acc_lines)::int as l`);
+/** The entries and lines written since `top` (an acc_entries id): by the primary key and the lines' entry index. */
+const since = (conn: TenantConn, top: number) => one<{ e: number; l: number }>(conn, sql`
+  select (select count(*) from acc_entries where id > ${top})::int as e, (select count(*) from acc_lines where entry_id > ${top})::int as l`);
+const topEntry = async (conn: TenantConn): Promise<number> => (await one<{ m: number }>(conn, sql`select coalesce(max(id), 0)::int as m from acc_entries`))!.m;
 
 async function saveStatus(tx: TenantConn, s: AccBackfillStatus, cursor: Record<string, number> | null): Promise<void> {
   await tx.execute(sql`
@@ -120,25 +131,25 @@ async function dryRun(db: TenantConn, opts: BackfillOptions): Promise<BackfillRe
   const errors: BackfillResult['errors'] = [];
   let entries = 0;
   let lines = 0;
-  // one READ COMMITTED transaction; each chunk in a savepoint that is rolled back once its writes are counted
-  const invariants = await db.transaction(async (t) => {
-    const tx = t as unknown as TenantConn;
+  const done = await one<{ yes: boolean }>(db, sql`select backfilled_at is not null or live as yes from acc_settings where id = 1`);
+  if (!done?.yes) {
     for (const step of BACKFILL_STEPS) {
       status.step = step;
       status.done = 0;
-      status.total = (await one<{ n: number }>(tx, STEP_SQL[step].count))?.n ?? 0;
+      status.total = (await one<{ n: number }>(db, STEP_SQL[step].count))?.n ?? 0;
       let after = 0;
       for (;;) {
-        const ids = (await rows<{ id: number }>(tx, STEP_SQL[step].list(after, chunk))).map((r) => r.id);
+        const ids = (await rows<{ id: number }>(db, STEP_SQL[step].list(after, chunk))).map((r) => r.id);
         if (!ids.length) break;
+        // a short transaction per chunk, rolled back once what it wrote is counted (by id: never the whole journal)
         try {
-          await tx.transaction(async (sp) => {
-            const s = sp as unknown as TenantConn;
-            const before = await counts(s);
-            await runChunk(s, step, ids, asOf, false);
-            const now = await counts(s);
-            entries += now!.e - before!.e;
-            lines += now!.l - before!.l;
+          await db.transaction(async (t) => {
+            const tx = t as unknown as TenantConn;
+            const top = await topEntry(tx);
+            await runChunk(tx, step, ids, asOf, false);
+            const c = await since(tx, top);
+            entries += c!.e;
+            lines += c!.l;
             throw new RollbackChunk();
           });
         } catch (e) {
@@ -150,11 +161,11 @@ async function dryRun(db: TenantConn, opts: BackfillOptions): Promise<BackfillRe
         if (ids.length < chunk) break;
       }
     }
-    return rows<InvariantBreak>(tx, INVARIANT_SQL);
-  });
+  }
+  const invariants = await rows<InvariantBreak>(db, INVARIANT_SQL);
   status.state = 'done';
   status.finishedAt = new Date().toISOString();
-  return { status, entries, lines, reconciliation: null, invariants, errors, ok: !errors.length && !invariants.length };
+  return { status, entries, lines, reconciliation: null, invariants, errors, ok: !errors.length && !invariants.length, alreadyBackfilled: !!done?.yes };
 }
 
 class RollbackChunk extends Error {}
@@ -163,14 +174,21 @@ async function apply(db: TenantConn, opts: BackfillOptions): Promise<BackfillRes
   const asOf = opts.asOf ?? cairoToday();
   const chunk = opts.chunk ?? 100;
   const started = Date.now();
-  const before = await counts(db);
+  const top = await topEntry(db);
   const settings = await one<{ cursor: Record<string, number> }>(db, sql`select backfill_cursor as cursor from acc_settings where id = 1`);
   const cursor: Record<string, number> = Object.assign({}, settings?.cursor);
   const status: AccBackfillStatus = { state: 'running', step: null, done: 0, total: 0, startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null };
   const inTx = <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => db.transaction(async (tx) => fn(tx as unknown as TenantConn));
   const written = async () => {
-    const now = await counts(db);
-    return { e: (now?.e ?? 0) - (before?.e ?? 0), l: (now?.l ?? 0) - (before?.l ?? 0) };
+    const n = await since(db, top);
+    return { e: n?.e ?? 0, l: n?.l ?? 0 };
+  };
+  const over = () => !!opts.maxMs && Date.now() - started > opts.maxMs;
+  // the time budget: stop between chunks (or before the drain / the verification), the next run resumes from the cursor
+  const stop = async (): Promise<BackfillResult> => {
+    await inTx((tx) => saveStatus(tx, status, cursor));
+    const w = await written();
+    return { status, entries: w.e, lines: w.l, reconciliation: null, invariants: [], errors: [], ok: false };
   };
   try {
     await inTx((tx) => saveStatus(tx, status, null));
@@ -179,12 +197,7 @@ async function apply(db: TenantConn, opts: BackfillOptions): Promise<BackfillRes
       status.done = 0;
       status.total = (await one<{ n: number }>(db, STEP_SQL[step].count))?.n ?? 0;
       for (;;) {
-        if (opts.maxMs && Date.now() - started > opts.maxMs) {
-          // the time budget: stop between chunks, the next run resumes from the cursor
-          await inTx((tx) => saveStatus(tx, status, cursor));
-          const w = await written();
-          return { status, entries: w.e, lines: w.l, reconciliation: null, invariants: [], errors: [], ok: false };
-        }
+        if (over()) return await stop();
         const n = await inTx(async (tx) => {
           const ids = (await rows<{ id: number }>(tx, STEP_SQL[step].list(cursor[step] ?? 0, chunk))).map((r) => r.id);
           if (!ids.length) return 0;
@@ -198,11 +211,17 @@ async function apply(db: TenantConn, opts: BackfillOptions): Promise<BackfillRes
         if (n < chunk) break;
       }
     }
-    // what was recorded meanwhile (queued: the center is not live), as history
+    // what was recorded meanwhile (queued: the center is not live), as history — within the budget
     status.step = 'queue';
-    await drainQueue(db, { force: true, mode: 'backfill', maxRounds: 1000, asOf });
+    if (over()) return await stop();
+    const drained = await drainQueue(db, { force: true, mode: 'backfill', maxRounds: 1000, asOf, deadline: opts.maxMs ? started + opts.maxMs : undefined });
+    if (drained.cut) return await stop();
     status.step = 'verify';
-    const reconciliation = await reconcile(db, asOf);
+    if (over()) return await stop();
+    const reconciliation = await inTx(async (tx) => {
+      await tx.execute(sql.raw(`set local statement_timeout = ${ACC_LIMITS.reconcileTimeoutMs}`));
+      return reconcile(tx, asOf);
+    });
     const invariants = await rows<InvariantBreak>(db, INVARIANT_SQL);
     status.state = 'done';
     status.finishedAt = new Date().toISOString();

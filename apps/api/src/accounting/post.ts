@@ -17,8 +17,10 @@ import { one, pgArray, rows } from '../modules/billing/sql.js';
 /** What a posting batch needs to know once: the system accounts, the lock date, the method map, `live`. */
 export interface PostingContext {
   keys: ReadonlyMap<AccKey, number>;
-  /** the active treasuries and their kinds */
+  /** the active treasuries and their kinds (where new money may go) */
   treasuries: ReadonlyMap<number, string>;
+  /** every treasury's kind, the archived ones too (what an old line was: a void of cash taken into a drawer since archived) */
+  kinds: ReadonlyMap<number, string>;
   lockDate: string | null;
   methodAccounts: Readonly<Record<string, number>>;
   live: boolean;
@@ -32,10 +34,10 @@ export async function postingContext(conn: TenantConn, today: string = cairoToda
     select lock_date as "lockDate", method_accounts as "methodAccounts", live from acc_settings where id = 1`);
   const keys = new Map(accounts.map((a) => [a.key, a.id]));
   for (const k of ACC_KEYS) if (!keys.has(k)) throw new Error(`accounting: system account '${k}' is missing (tenant migration 0025 seeds it)`);
-  const t = await rows<{ id: number; kind: string }>(conn, sql`select id, treasury_kind as kind from acc_accounts where treasury_kind is not null and active`);
+  const t = await rows<{ id: number; kind: string; active: boolean }>(conn, sql`select id, treasury_kind as kind, active from acc_accounts where treasury_kind is not null`);
   return {
-    keys, treasuries: new Map(t.map((x) => [x.id, x.kind])), lockDate: s?.lockDate ?? null, methodAccounts: s?.methodAccounts ?? {},
-    live: s?.live ?? true, today,
+    keys, treasuries: new Map(t.filter((x) => x.active).map((x) => [x.id, x.kind])), kinds: new Map(t.map((x) => [x.id, x.kind])),
+    lockDate: s?.lockDate ?? null, methodAccounts: s?.methodAccounts ?? {}, live: s?.live ?? true, today,
   };
 }
 
@@ -206,27 +208,40 @@ export async function reverseEntry(
   });
 }
 
+/** Where a void's cash goes: a shift (its drawer) or a treasury without one. */
+export interface VoidTarget {
+  sessionId: number | null;
+  accountId: number;
+}
+
 /**
- * The cash side of a void (docs/ACCOUNTING.md §5): a line on a drawer goes back into that drawer only while the shift it
- * belongs to is still open; otherwise into the voiding user's open shift at the reception (its drawer and id), else into
- * `fallback` (the method's treasury, the main one for cash) — never into a closed shift. Other lines are kept as they are.
+ * Where the cash of a void goes (docs/ACCOUNTING.md §5), decided in the voiding request itself: the drawer of the shift the
+ * document was taken in while that shift is still open; otherwise the voiding user's open shift (whatever the screen);
+ * otherwise `fallback` (the method's treasury, the main one for cash) — never a closed shift. The shift rows are read
+ * FOR SHARE: a close waits for the void, or the void sees the shift closed.
  */
-export function voidCashSide(
-  tx: TenantConn, pc: PostingContext, voider: { userId: number | null; atPos: boolean }, fallback: number,
-): (l: Line) => Promise<Line> {
-  let voiderShift: { id: number; drawerId: number } | null | undefined;
-  return async (l) => {
-    if (pc.treasuries.get(l.account) !== 'drawer') return l;
-    if (l.sessionId) {
-      const open = await one(tx, sql`select 1 from cash_sessions where id = ${l.sessionId} and state = 'open'`);
-      if (open) return l;
-    }
-    if (voiderShift === undefined) {
-      voiderShift = voider.atPos && voider.userId != null
-        ? (await one<{ id: number; drawerId: number }>(tx, sql`select id, drawer_id as "drawerId" from cash_sessions where user_id = ${voider.userId} and state = 'open' for share`)) ?? null
-        : null;
-    }
-    return voiderShift ? { ...l, account: voiderShift.drawerId, sessionId: voiderShift.id } : { ...l, account: fallback, sessionId: null };
+export async function voidTargetNow(tx: TenantConn, original: number | null, voider: number | null, fallback: () => Promise<number> | number): Promise<VoidTarget> {
+  if (original) {
+    const s = await one<{ drawerId: number }>(tx, sql`select drawer_id as "drawerId" from cash_sessions where id = ${original} and state = 'open' for share`);
+    if (s) return { sessionId: original, accountId: s.drawerId };
+  }
+  if (voider != null) {
+    const s = await one<{ id: number; drawerId: number }>(tx, sql`select id, drawer_id as "drawerId" from cash_sessions where user_id = ${voider} and state = 'open' for share`);
+    if (s) return { sessionId: s.id, accountId: s.drawerId };
+  }
+  return { sessionId: null, accountId: await fallback() };
+}
+
+/**
+ * The cash side of a void: a line on a drawer (any drawer, an archived one too) goes to `target`; other lines are kept
+ * as they are. `target` is what the voiding request decided (voidTargetNow) — a posting that runs later (the sweep)
+ * reads it from the document, never from the shifts as they are by then.
+ */
+export function voidCashSide(pc: PostingContext, target: VoidTarget): (l: Line) => Line {
+  return (l) => {
+    if (pc.kinds.get(l.account) !== 'drawer') return l;
+    if (l.account === target.accountId && l.sessionId === target.sessionId) return l;
+    return { ...l, account: target.accountId, sessionId: target.sessionId };
   };
 }
 

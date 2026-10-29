@@ -6,13 +6,18 @@
  *     1107), the close with a variance; then the NEXT shift opens on the same drawer and the pending expense is approved —
  *     the variance, 1101, 5209, 1107 and the drawer all right; a second pending expense rejected after the next shift opened
  *     stays the recorder's advance, and one whose cash came back is reversed into the shift open now;
+ *   - a pending expense rejected while its shift is open: its cash stays out of the drawer (the ledger's lines of the
+ *     shift's expenses), so the close at the physical count has no variance and the cashier owes it in 1107;
  *   - the opening float's gap is an over / short with its reason, never a main-treasury transfer;
- *   - a void after the shift closed goes into the voider's open shift (at the reception) or the method's treasury — never
- *     the old drawer and shift;
- *   - the cashier's rules: their own open drawer and today only, a per-shift cumulative cap, no self-approval, POS in / out
- *     to the main treasury or «جاري المالك» only, a back-office document never on another user's open drawer;
+ *   - a void after the shift closed goes into the voider's open shift or the method's treasury — never the old drawer
+ *     and shift; cash taken by a user with an open shift is that shift's on any screen;
+ *   - the cashier's rules: their own open drawer and today only, «حد المصروفات اليومي لكل كاشير» (a running total per
+ *     cashier per Cairo day, pending included, across a reopened shift, one at a time), no self-approval, POS in / out to
+ *     the main treasury («جاري المالك» for the owner or an approver only), a back-office document never on another
+ *     user's open drawer;
  *   - the races (two cashiers / one drawer; a close vs a receipt, both orders), a concurrent same-key replay;
- *   - manual journals (never a control account or an open drawer; concurrent same key → one journal).
+ *   - manual journals (never a control account or an open drawer; the same key at once → one journal, both answered it;
+ *     another body under the key → 409).
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { sql } from 'drizzle-orm';
@@ -22,9 +27,9 @@ import { installments } from '../../src/db/tenant.schema.js';
 import type { TenantConn } from '../../src/db/types.js';
 import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
 import { one } from '../../src/modules/billing/sql.js';
-import { createAccount } from '../../src/accounting/accounts.js';
+import { accOptions, createAccount } from '../../src/accounting/accounts.js';
 import { approveExpense, createExpense, createIncome, createTransfer, voidCashDoc, type CashActor } from '../../src/accounting/cash-docs.js';
-import { createJournal, JournalReplay, reverseJournal } from '../../src/accounting/journals.js';
+import { createJournal, reverseJournal } from '../../src/accounting/journals.js';
 import { closeShift, openShift, shiftCash } from '../../src/accounting/shifts.js';
 import {
   actor, balance, entriesOf, expectLedgerBalanced, expectStudentReconciled, keys, lines, makeGroup, makeStudent, makeUser, net, shared as w, tag, today,
@@ -78,6 +83,9 @@ const open = (u: number, drawer: number, float = 0, floatReason?: string) =>
   w.atPos((tx) => openShift(tx, { drawerId: drawer, openingFloat: float, floatReason }, { userId: u }, 'ar'));
 const close = (u: number, id: number, counted: number, o: { reason?: string; handover?: number } = {}) =>
   w.atPos((tx) => closeShift(tx, id, { counted, varianceReason: o.reason, handover: o.handover }, { userId: u, canCloseOthers: false }, 'ar'));
+const limitNow = async (): Promise<number> => (await w.inTenant(() => one<{ v: number }>(tdb(), sql`select expense_limit::float8 as v from acc_settings where id = 1`)))!.v;
+const sessionOf = async (paymentId: number): Promise<number | null> =>
+  (await w.inTenant(() => one<{ s: number | null }>(tdb(), sql`select session_id as s from payments where id = ${paymentId}`)))!.s;
 
 describe('a shift at the reception', () => {
   it('the fixture: expected = counted; the next shift opens; the pending expense approved / rejected / returned — every account right', async (t) => {
@@ -154,6 +162,37 @@ describe('a shift at the reception', () => {
     await expectLedgerBalanced(w);
   });
 
+  it('a pending expense rejected while its shift is open: its cash stays out — closed at the count, variance 0, the cashier owes it (1107)', async (t) => {
+    need(t);
+    const limit = await limitNow();
+    const drawer = await newDrawer();
+    const u = await makeUser(w, 'كاشير');
+    const me = cashier(u);
+    const sh = await open(u, drawer, 0);
+    const top = round2(limit * 3);
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: top }, key(), me));
+    const A = round2(limit + 5);
+    const ex = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: A, payee: 'سباك' }, key(), me));
+    expect(ex.state).toBe('pending');
+    // rejected in the same shift, the cash not back: it stays the cashier's advance and out of the drawer
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', ex.id, { reason: 'غير معتمد' }, boss));
+    // one approved in the same shift: an expense like any other
+    const B = 40;
+    const ex2 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: B }, key(), me));
+    if (ex2.state === 'pending') await w.inTx((tx) => approveExpense(tx, ex2.id, boss));
+    // a posted one voided in the same shift: its cash came back
+    const ex3 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: 7 }, key(), cashier(u, { canApprove: true })));
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', ex3.id, { reason: 'خطأ' }, boss));
+    const counted = round2(top - A - B); // what the drawer physically holds
+    expect(await w.inTenant(() => shiftCash(tdb() as TenantConn, sh.id))).toMatchObject({ expenses: B, pendingExpenses: A, expected: counted });
+    const rep = await close(u, sh.id, counted);
+    expect(rep.shift).toMatchObject({ expected: counted, variance: 0, pendingExpenses: A });
+    expect(await balance(w, 'advances', { user: u })).toBe(A);
+    expect(await balance(w, 'cash_over_short', { user: u })).toBe(0);
+    expect(net(await entriesOf(w, 'cash_session', sh.id))['cash_over_short']).toBeUndefined();
+    expect(await balance(w, drawer)).toBe(counted);
+  });
+
   it('the opening float: a gap is an over / short with its reason (5209), never a main-treasury transfer', async (t) => {
     need(t);
     const drawer = await newDrawer();
@@ -196,10 +235,41 @@ describe('a shift at the reception', () => {
     await close(u, sh2.id, 70);
     await expectStudentReconciled(w, s);
   });
+
+  it('cash taken by a user with an open shift is that shift\'s on any screen; without one, the method\'s treasury (no 409 off the reception)', async (t) => {
+    need(t);
+    const drawer = await newDrawer();
+    const u = await makeUser(w, 'سكرتيرة');
+    const s = await studentOwing(500);
+    // no shift, back office: the main treasury
+    const p0 = await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 20, method: 'cash' }, null, { userId: u, ip: null }));
+    expect(await sessionOf(p0.paymentId)).toBeNull();
+    const sh = await open(u, drawer, 0);
+    // the back office (no station header) while her shift is open: the cash is in her drawer
+    const p1 = await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 80, method: 'cash' }, null, { userId: u, ip: null }));
+    expect(await sessionOf(p1.paymentId)).toBe(sh.id);
+    expect(await balance(w, drawer, { session: sh.id })).toBe(80);
+    // an approver with an open shift: a back-office expense without a treasury comes from their drawer
+    const ap = await makeUser(w, 'محاسب');
+    const d2 = await newDrawer();
+    const sh2 = await open(ap, d2, 0);
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: 100 }, key(), cashier(ap)));
+    const e = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 30 }, key(), { userId: ap, ip: null, canApprove: true, canTransfer: true }));
+    const where = await w.inTenant(() => one<{ t: number; s: number | null }>(tdb(), sql`select treasury_id as t, session_id as s from acc_expenses where id = ${e.id}`));
+    expect(where).toEqual({ t: d2, s: sh2.id });
+    // her void in the back office of a receipt of her closed shift goes into her new shift
+    await close(u, sh.id, 80);
+    const sh3 = await open(u, drawer, 80);
+    await w.inTx((tx) => voidPayment(tx, p1.paymentId, 'خطأ', { userId: u, ip: null }));
+    expect(await balance(w, drawer, { session: sh3.id })).toBe(-80);
+    await close(u, sh3.id, 0);
+    await close(ap, sh2.id, 70);
+    await expectStudentReconciled(w, s);
+  });
 });
 
 describe('the cashier\'s rules', () => {
-  it('own open drawer and today only; a per-shift cap; POS in / out sides; back office never on another user\'s open drawer', async (t) => {
+  it('own open drawer and today only; the daily cap; POS in / out sides; back office never on another user\'s open drawer', async (t) => {
     need(t);
     const limit = (await w.inTenant(() => one<{ v: number }>(tdb(), sql`select expense_limit::float8 as v from acc_settings where id = 1`)))!.v;
     const u = await makeUser(w, 'سكرتيرة');
@@ -210,13 +280,15 @@ describe('the cashier\'s rules', () => {
     await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: 2000 }, key(), cashier(u)));
     expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, treasuryId: k.cash_main }, key(), me)))).toMatchObject({ code: 'acc_own_drawer_only' });
     expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, date: addDays(today, -1) }, key(), me)))).toMatchObject({ code: 'acc_today_only' });
-    // the cap per shift: 0.6 × limit twice → the second one waits
+    // the daily cap: 0.6 × limit twice → the second one waits
     const a = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.6) }, key(), me));
     const b = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.6) }, key(), me));
     expect([a.state, b.state]).toEqual(['posted', 'pending']);
-    // POS in / out: the main treasury or «جاري المالك» only
+    // POS in / out: the main treasury; «جاري المالك» only for the owner or an approver
     expect(await failure(w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.bank_main }, key(), cashier(u))))).toMatchObject({ code: 'acc_pos_side' });
-    await w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.owner_current }, key(), cashier(u)));
+    expect(await failure(w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.owner_current }, key(), cashier(u))))).toEqual({ status: 403, code: 'acc_pos_owner_side' });
+    await w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1 }, key(), cashier(u)));
+    await w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.owner_current }, key(), cashier(u, { canApprove: true })));
     // the back office never touches a drawer another user's shift is counting
     expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 5, treasuryId: drawer }, key(), boss)))).toMatchObject({ code: 'acc_drawer_in_shift' });
     expect(await failure(w.inTx((tx) => createTransfer(tx, { kind: 'transfer', amount: 5, fromId: drawer, toId: k.cash_main }, key(), boss)))).toMatchObject({ code: 'acc_drawer_in_shift' });
@@ -226,6 +298,51 @@ describe('the cashier\'s rules', () => {
     await w.inTx((tx) => voidCashDoc(tx, 'expense', b.id, { reason: 'إلغاء', cashReturned: true }, boss));
     const held = await balance(w, drawer);
     await close(u, sh.id, held);
+  });
+
+  it('«حد المصروفات اليومي لكل كاشير»: a running total per cashier per Cairo day — pending counted, across a reopened shift, one at a time', async (t) => {
+    need(t);
+    const limit = await limitNow();
+    const drawer = await newDrawer();
+    const u = await makeUser(w, 'كاشير');
+    const me = cashier(u);
+    const sh = await open(u, drawer, 0);
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: round2(limit * 5) }, key(), me));
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: u, canApprove: false }))).spentToday).toBe(0);
+    // two at once, each under the limit, together over it: exactly one posts (the user's lock: the second waits for the
+    // first to commit, then counts it — the first holds its transaction open a moment)
+    const sixty = { categoryId: k.exp_supplies, amount: round2(limit * 0.6) };
+    const first = w.atPos(async (tx) => {
+      const r = await createExpense(tx, sixty, key(), me);
+      await sleep(300);
+      return r;
+    });
+    await sleep(80);
+    const pair = await Promise.all([first, w.atPos((tx) => createExpense(tx, sixty, key(), me))]);
+    expect(pair.map((x) => x.state).sort()).toEqual(['pending', 'posted']);
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: u, canApprove: false }))).spentToday).toBe(round2(limit * 1.2));
+    // the pending one counts: even a small one now waits
+    expect((await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 1 }, key(), me))).state).toBe('pending');
+    // a reopened shift the same day changes nothing
+    const held = await balance(w, drawer);
+    await close(u, sh.id, held);
+    const sh2 = await open(u, drawer, held);
+    expect((await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 1 }, key(), me))).state).toBe('pending');
+    // the posted one voided (its cash back) and the pending ones rejected with the cash back: the day starts over
+    const posted = pair.find((x) => x.state === 'posted')!;
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', posted.id, { reason: 'خطأ' }, boss));
+    const pend = await w.inTenant(() => one<{ ids: number[] }>(tdb(), sql`select array_agg(id) as ids from acc_expenses where created_by = ${u} and state = 'pending'`));
+    for (const id of pend!.ids) await w.atPos((tx) => voidCashDoc(tx, 'expense', id, { reason: 'رجعت النقدية', cashReturned: true }, boss));
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: u, canApprove: false }))).spentToday).toBe(0);
+    expect((await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.9) }, key(), me))).state).toBe('posted');
+    // rejected with the cash kept: it still counts
+    const kept = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.2) }, key(), me));
+    expect(kept.state).toBe('pending');
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', kept.id, { reason: 'غير معتمد' }, boss));
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: u, canApprove: false }))).spentToday).toBe(round2(limit * 1.1));
+    // an approver has no limit
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: boss.userId, canApprove: true }))).spentToday).toBe(0);
+    await close(u, sh2.id, await balance(w, drawer));
   });
 
   it('the same key at once: one document, the other a replay; another body under it: 409', async (t) => {
@@ -310,13 +427,16 @@ describe('manual journals', () => {
     const rev = await w.inTx((tx) => reverseJournal(tx, j.id, 'قيد خاطئ', { userId: actor.userId }, 'ar'));
     expect(rev.reversalOf).toBe(j.id);
     expect(await failure(w.inTx((tx) => reverseJournal(tx, j.id, 'مرة أخرى', { userId: actor.userId }, 'ar')))).toMatchObject({ code: 'acc_entry_reversed' });
-    // the same key at once: one journal (the loser rolls back and answers the winner's entry)
+    // the same key at once: one journal, both requests answer it
     const k2 = key();
     const body = { date: today, memo: 'قيد مكرر', lines: [{ accountId: k.owner_current, debit: 3 }, { accountId: k.cash_main, credit: 3 }] };
-    const r = await Promise.allSettled([0, 1].map(() => w.inTx((tx) => createJournal(tx, body, k2, { userId: actor.userId }, 'ar'))));
-    const ids = r.map((x) => (x.status === 'fulfilled' ? x.value.id : (x.reason instanceof JournalReplay ? x.reason.entryId : -1)));
-    expect(ids[0]).toBe(ids[1]);
-    expect((await w.inTenant(() => one<{ n: number }>(tdb(), sql`select count(*)::int as n from acc_entries where kind = 'manual' and memo = 'قيد مكرر' and id = any(${`{${ids.join(',')}}`}::int[])`)))!.n).toBe(1);
+    const r = await Promise.all([0, 1].map(() => w.inTx((tx) => createJournal(tx, body, k2, { userId: actor.userId }, 'ar'))));
+    expect(r[0]!.id).toBe(r[1]!.id);
+    expect((await w.inTenant(() => one<{ n: number }>(tdb(), sql`select count(*)::int as n from acc_journal_keys where key = ${k2}`)))!.n).toBe(1);
+    // the key again with another body: 409, nothing posted
+    expect(await failure(w.inTx((tx) => createJournal(tx, { ...body, lines: [{ accountId: k.owner_current, debit: 4 }, { accountId: k.cash_main, credit: 4 }] }, k2, { userId: actor.userId }, 'ar'))))
+      .toEqual({ status: 409, code: 'acc_idempotency_mismatch' });
+    expect((await w.inTx((tx) => createJournal(tx, body, k2, { userId: actor.userId }, 'ar'))).id).toBe(r[0]!.id);
     await expectLedgerBalanced(w);
   });
 });

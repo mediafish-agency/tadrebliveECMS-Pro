@@ -75,5 +75,7 @@ export const ReportQuerySchema = z.object({
 
 export const GoLiveSchema = z.object({
   balances: z.array(z.object({ accountId: id, amount: z.number().min(-ACC_LIMITS.amountMax).max(ACC_LIMITS.amountMax) })).max(200),
+  cashStopped: z.boolean(),
+  acknowledgeMismatch: z.boolean().optional(),
   note: z.string().trim().max(ACC_LIMITS.noteMax).nullish(),
 });

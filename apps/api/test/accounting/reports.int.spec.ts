@@ -108,11 +108,11 @@ describe('the chart, the options, the settings', () => {
     expect(await failure(w.inTx((tx) => createAccount(tx, { code, nameAr: 'مكرر', parentId: k.expenses }, { userId: actor.userId })))).toBe('acc_code_taken');
     expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}9`.slice(0, 12), nameAr: 'تحت حساب فرعي', parentId: k.exp_rent }, { userId: actor.userId })))).toBe('acc_parent_invalid');
     expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}8`.slice(0, 12), nameAr: 'خزينة مصروفات', parentId: k.expenses, treasuryKind: 'cash' }, { userId: actor.userId })))).toBe('acc_parent_invalid');
-    const opts = await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar'));
+    const opts = await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: actor.userId, canApprove: true }));
     expect(opts.expenseCategories.find((o) => o.id === cat.id)?.pos).toBe(true);
     await w.inTx((tx) => updateAccount(tx, cat.id, { nameAr: 'بند معدل' }, { userId: actor.userId }));
     await w.inTx((tx) => archiveAccount(tx, cat.id, false, { userId: actor.userId }));
-    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar'))).expenseCategories.find((o) => o.id === cat.id)).toBeUndefined();
+    expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar', { userId: actor.userId, canApprove: true }))).expenseCategories.find((o) => o.id === cat.id)).toBeUndefined();
     await w.inTx((tx) => deleteAccount(tx, cat.id, { userId: actor.userId }));
     expect((await w.inTenant(() => listAccounts(tdb() as TenantConn, false))).find((a) => a.id === cat.id)).toBeUndefined();
     // the system accounts

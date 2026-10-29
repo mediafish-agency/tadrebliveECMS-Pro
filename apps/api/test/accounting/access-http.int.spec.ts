@@ -123,7 +123,7 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     expect(await matrix('GET', API.acc.accounts)).toEqual(only(readers, 200));
     expect(await matrix('GET', API.acc.settings)).toEqual(only(readers, 200));
     expect(await matrix('GET', API.acc.goLive)).toEqual(only(readers, 200));
-    expect(await matrix('POST', API.acc.goLive, { body: { balances: [] } })).toEqual({ ...only(readers, 409), }); // live already: acc_already_live
+    expect(await matrix('POST', API.acc.goLive, { body: { balances: [], cashStopped: true } })).toEqual({ ...only(readers, 409), }); // live already: acc_already_live
     // the reconciliation: GET reads the stored run; POST runs it (acc:journal)
     expect(await matrix('POST', API.acc.reconcile)).toEqual(only(readers, 200));
     const stored = await call('GET', API.acc.report('reconciliation'), { token: tok['accountant'] });
@@ -193,6 +193,17 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     form2.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])], { type: 'image/png' }), 'r.png');
     expect((await call('POST', API.acc.attachments, { token: tok['secretary'], form: form2 })).status).toBe(413);
     await db.execute(sql`delete from acc_attachments where id = ${filler}`);
+    // each user's share of it: the secretary's own attachments full, the accountant still uploads
+    const mineFull = ((await db.execute(sql`insert into acc_attachments (mime, size, data, created_by) values ('image/png', ${ACC_LIMITS.attachmentsPerUserMax}, '\\x00'::bytea, ${users['secretary']!.id}) returning id`)).rows[0] as { id: number }).id;
+    try {
+      const over = await call('POST', API.acc.attachments, { token: tok['secretary'], form: form2 });
+      expect([over.status, (over.json as { code?: string }).code]).toEqual([413, 'acc_attachment_user_quota']);
+      const theirs2 = await call('POST', API.acc.attachments, { token: tok['accountant'], form: form2 });
+      expect(theirs2.status).toBe(201);
+      await db.execute(sql`delete from acc_attachments where id = ${(theirs2.json as { id: number }).id}`);
+    } finally {
+      await db.execute(sql`delete from acc_attachments where id = ${mineFull}`);
+    }
     // the voucher: the secretary her own only
     expect((await call('GET', API.acc.voucher('expense', mine.id), { token: tok['secretary'] })).status).toBe(200);
     expect((await call('GET', API.acc.voucher('expense', theirs.id), { token: tok['secretary'] })).status).toBe(403);

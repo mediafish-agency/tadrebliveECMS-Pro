@@ -571,6 +571,9 @@ export const payments = pgTable('payments', {
   refundedAmount: money().notNull().default(0),
   /** «الحسابات»: the cash shift a cash receipt was taken in (docs/ACCOUNTING.md §5); null = none (or not cash) */
   sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
+  /** «الحسابات»: where a void's cash went, fixed at the void (the shift then open, its drawer; else the method's treasury) */
+  voidSessionId: integer(),
+  voidAccountId: integer(),
   ...std,
 }, (t) => [
   index('payments_student_idx').on(t.studentId),
@@ -623,6 +626,9 @@ export const refunds = pgTable('refunds', {
   idempotencyKey: text().unique(),
   /** «الحسابات»: the cash shift a cash refund was paid out of */
   sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
+  /** «الحسابات»: where a void's cash came back, fixed at the void */
+  voidSessionId: integer(),
+  voidAccountId: integer(),
   ...std,
 }, (t) => [
   index('refunds_student_idx').on(t.studentId),
@@ -2762,13 +2768,15 @@ export const accExpenses = pgTable('acc_expenses', {
   categoryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
   treasuryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
   payee: text(),
-  attachmentId: integer(),
+  attachmentId: integer().references((): AnyPgColumn => accAttachments.id, { onDelete: 'restrict' }),
   approvedBy: integer(),
   approvedAt: ts(),
   ...cashDoc(),
 }, (t) => [
   index('acc_expenses_date_idx').on(t.date),
   index('acc_expenses_pending_idx').on(t.state).where(sql`${t.state} = 'pending'`),
+  uniqueIndex('acc_expenses_attachment_uq').on(t.attachmentId).where(sql`${t.attachmentId} is not null`),
+  index('acc_expenses_user_day_idx').on(t.createdBy, t.createdAt),
   check('acc_expenses_amount_chk', sql`${t.amount} > 0`),
   check('acc_expenses_state_chk', sql`${t.state} in ('pending','posted','void')`),
 ]);
@@ -2807,6 +2815,8 @@ export const accCashTransfers = pgTable('acc_cash_transfers', {
 export const accJournalKeys = pgTable('acc_journal_keys', {
   key: text().primaryKey(),
   entryId: integer().notNull().references(() => accEntries.id, { onDelete: 'restrict' }),
+  /** the request's body (a replay with another body under the key is 409) */
+  fingerprint: jsonb().$type<Record<string, unknown>>(),
   createdAt: ts().notNull().defaultNow(),
 });
 

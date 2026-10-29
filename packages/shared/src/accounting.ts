@@ -164,8 +164,10 @@ export const ACC_LIMITS = {
   reasonMax: 300,
   nameMax: 120,
   codeMax: 12,
-  /** the default cashier expense limit (EGP; owner decision 2026-10-29) */
+  /** the default daily expense limit of each cashier (EGP; a running total per user per Cairo day; owner decision 2026-10-29) */
   defaultExpenseLimit: 1000,
+  /** one user's attachments together (bytes), under the center's total */
+  attachmentsPerUserMax: 50 * 1024 * 1024,
   /** one attachment (bytes) */
   attachmentMax: 3 * 1024 * 1024,
   /** every attachment of a center together (bytes) */
@@ -234,6 +236,12 @@ export const ACC_ERRORS = {
   acc_method_account: { status: 409, message: { ar: 'هذا الحساب مربوط بطريقة دفع في «إعدادات الحسابات». غيّر الربط أولًا.', en: 'A payment method uses this account in Accounting settings; change that first.' } },
   acc_attachment_not_yours: { status: 403, message: { ar: 'هذا المرفق ليس لك.', en: 'This attachment is not yours.' } },
   acc_attachment_quota: { status: 413, message: { ar: 'امتلأت مساحة مرفقات المصروفات في المركز.', en: "The center's expense attachments are full." } },
+  acc_attachment_user_quota: { status: 413, message: { ar: 'امتلأت مساحة مرفقاتك. اطلب من المحاسب مراجعة المرفقات القديمة.', en: 'Your attachments are full; ask the accountant to review the old ones.' } },
+  acc_pos_owner_side: { status: 403, message: { ar: 'السحب إلى «جاري المالك» لصاحب المركز أو لمن لديه «اعتماد المصروفات» فقط.', en: "Cash out to the owner's current account is for the owner or users who approve expenses only." } },
+  /** details {missing: account ids} */
+  acc_golive_incomplete: { status: 422, message: { ar: 'اكتب الرصيد الفعلي لكل خزينة نشطة.', en: 'Enter the real balance of every active treasury.' } },
+  acc_golive_cash_not_stopped: { status: 422, message: { ar: 'أكّد أن التحصيل النقدي متوقف أثناء العد.', en: 'Confirm that cash collection is stopped while you count.' } },
+  acc_golive_mismatch: { status: 409, message: { ar: 'آخر مطابقة للحسابات بها فروق. راجعها، ثم أكّد البدء رغم الفروق.', en: 'The last reconciliation shows differences; review them, then confirm starting anyway.' } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type AccErrorCode = keyof typeof ACC_ERRORS;
 
@@ -286,11 +294,19 @@ export interface AccSettingsUpdate {
 export interface AccGoLiveState {
   stage: AccStage;
   backfill: AccBackfillStatus | null;
+  /** the last stored reconciliation (the backfill's, the daily pass's or a run): a failed one needs `acknowledgeMismatch` */
+  lastReconcile: AccReconciliation | null;
+  reconcileAt: string | null;
   treasuries: { id: number; code: string; name: L; kind: TreasuryKind; ledger: number }[];
 }
 /** POST API.acc.goLive (acc:journal): the real balance of every treasury; each difference posts against 3102 «جاري المالك». */
 export interface AccGoLiveRequest {
+  /** every ACTIVE treasury, once (422 acc_golive_incomplete otherwise) */
   balances: { accountId: number; amount: number }[];
+  /** «أوقفت التحصيل النقدي أثناء العد»: the counts are as of now — required (422 acc_golive_cash_not_stopped) */
+  cashStopped: boolean;
+  /** the last reconciliation failed: start anyway (409 acc_golive_mismatch without it) */
+  acknowledgeMismatch?: boolean;
   note?: string | null;
 }
 
@@ -346,6 +362,10 @@ export interface AccOptions {
   ownerAccountId: number | null;
   mainTreasuryId: number | null;
   expenseLimit: number;
+  /** the signed-in user's expenses today (Cairo day, not void): the daily limit is a running total per cashier */
+  spentToday: number;
+  /** the user approves expenses (no daily limit, may send cash out to «جاري المالك») */
+  canApprove: boolean;
   requireShift: boolean;
   /** accounting has started (the go-live step is done): the cash panel and the shift work only then */
   live: boolean;
@@ -402,9 +422,12 @@ export interface ShiftCash {
   cashOut: number;
   /** other movements of the drawer while the shift was open (e.g. an earlier shift's receipt voided now) */
   other: number;
-  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending expenses + in − out + other */
+  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending / advanced expenses + in − out + other */
   expected: number;
-  /** pending expenses paid from the drawer: already out of the drawer (counted in `expected`), waiting for approval */
+  /**
+   * Expense cash out of the drawer not (or no longer) posted to a category: pending expenses, and rejected ones that stayed
+   * the recorder's advance — already counted in `expected` (derived from the drawer's lines of the shift's expenses)
+   */
   pendingExpenses: number;
 }
 

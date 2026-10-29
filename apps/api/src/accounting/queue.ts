@@ -1,8 +1,9 @@
 /**
  * The posting outbox acc_queue (docs/ACCOUNTING.md §3): rows written by the migration's triggers in the business
  * transaction itself — (student | payment | refund | cash_sale | receipt | item, id, tx_id).
- *   - the flusher (before the outermost commit of every runInTx): this transaction's rows, inside a savepoint — a
- *     failure is logged and rolled back to it (the rows stay), the business write commits;
+ *   - the flusher (before the outermost commit of every runInTx): one check of the transaction-local flag the triggers
+ *     set; when set, this transaction's rows, inside a savepoint — a failure is logged and rolled back to it (the rows
+ *     stay), the business write commits;
  *   - drainQueue (the sweep, the daily pass, the backfill's last step, the specs): the rows of other transactions,
  *     claimed FOR UPDATE SKIP LOCKED, oldest first, each kind in its own savepoint (a failing row is retried later with
  *     its error recorded, never blocking the others).
@@ -78,10 +79,6 @@ export async function flushOwn(tx: TenantConn, asOf?: string): Promise<number> {
   return done.length;
 }
 
-/** Center databases known to have the queue (tenant migration 0025): checked once per database and process. */
-const migrated = new Set<string>();
-
-
 /** The deferred balance check of the entries written so far, now (so a bad posting fails inside its savepoint). */
 export async function checkBalancedNow(tx: TenantConn): Promise<void> {
   await tx.execute(sql`set constraints acc_entries_balanced immediate`);
@@ -89,31 +86,35 @@ export async function checkBalancedNow(tx: TenantConn): Promise<void> {
 }
 
 /**
- * The before-commit flusher (core/tenancy/tenant-context.ts): always runs, always inside the core's savepoint — the probe
- * included — so whatever fails here (the probe, a posting, the balance check made immediate before the savepoint is
- * released) rolls back to it: the business write commits and its queue rows stay for the sweep.
+ * The before-commit flusher (core/tenancy/tenant-context.ts). Every tenant transaction pays one round trip: the
+ * transaction-local flag `ecms.acc_dirty` that the queue triggers set (ecms_acc_mark, tenant migration 0025) — a
+ * transaction that queued nothing (every read, most writes) stops there. One that did gets a savepoint of its own: its
+ * rows are posted inside it, and whatever fails (a posting, the balance check made immediate) rolls back to it — the
+ * business write commits and its queue rows stay for the sweep. It never throws (the core gives it no savepoint).
  */
 const flusher = {
   always: true,
-  hasDbWork: (c: ReqCtx): boolean => c.kind === 'tenant',
+  hasDbWork: (): boolean => false,
   async flush(tx: TenantConn, c: ReqCtx): Promise<void> {
     if (c.kind !== 'tenant') return;
-    accFlushTestHooks.probeFault?.();
-    const dbName = c.tenant?.dbName ?? '';
-    if (!migrated.has(dbName)) {
-      const t = await one<{ ok: boolean }>(tx, sql`select to_regclass('public.acc_queue') is not null and to_regclass('public.acc_settings') is not null as ok`);
-      if (!t?.ok) return;
-      migrated.add(dbName);
-    }
-    const has = await one<{ n: boolean }>(tx, sql`
-      select exists (select 1 from acc_queue where tx_id = txid_current_if_assigned()) and coalesce((select live from acc_settings where id = 1), false) as n`);
-    if (!has?.n) return;
+    let dirty: boolean;
     try {
-      await flushOwn(tx);
-      await checkBalancedNow(tx);
+      accFlushTestHooks.probeFault?.();
+      // a center not migrated yet has no trigger: the flag is never set there
+      dirty = (await one<{ d: boolean }>(tx, sql`select coalesce(current_setting('ecms.acc_dirty', true), '') = '1' as d`))?.d ?? false;
     } catch (e) {
       log.warn(`posting left to the sweep (the business write is kept): ${errText(e)}`);
-      throw e; // the core rolls back to its savepoint
+      return;
+    }
+    if (!dirty) return;
+    try {
+      await tx.transaction(async (sp) => {
+        const s = sp as unknown as TenantConn;
+        await flushOwn(s);
+        await checkBalancedNow(s);
+      });
+    } catch (e) {
+      log.warn(`posting left to the sweep (the business write is kept): ${errText(e)}`);
     }
   },
 };
@@ -123,6 +124,8 @@ export interface DrainResult {
   done: number;
   failed: number;
   left: number;
+  /** stopped by the deadline with rows still claimable */
+  cut?: boolean;
 }
 
 /**
@@ -131,11 +134,15 @@ export interface DrainResult {
  * left for the next sweep. Nothing while the center is not live (unless `force`: the backfill's own run).
  */
 export async function drainQueue(
-  db: TenantConn, opts: { batch?: number; maxRounds?: number; mode?: SyncMode; force?: boolean; asOf?: string } = {},
+  db: TenantConn, opts: { batch?: number; maxRounds?: number; mode?: SyncMode; force?: boolean; asOf?: string; deadline?: number } = {},
 ): Promise<DrainResult> {
   const batch = opts.batch ?? 200;
   const out: DrainResult = { done: 0, failed: 0, left: 0 };
   for (let round = 0; round < (opts.maxRounds ?? 50); round++) {
+    if (opts.deadline && Date.now() > opts.deadline) {
+      out.cut = true;
+      break;
+    }
     const r = await db.transaction(async (tx) => {
       const t = tx as unknown as TenantConn;
       const live = await one<{ live: boolean }>(t, sql`select live from acc_settings where id = 1`);

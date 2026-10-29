@@ -41,9 +41,9 @@ import {
 } from './accounting.schemas.js';
 import { accOptions, archiveAccount, createAccount, deleteAccount, listAccounts, loadSettings, saveSettings, updateAccount } from './accounts.js';
 import { approveExpense, cashVoucher, createExpense, createIncome, createTransfer, docOwner, voidCashDoc, type CashActor } from './cash-docs.js';
-import { goLive, goLiveState } from './golive.js';
+import { goLive, goLiveDrain, goLiveState } from './golive.js';
 import { runReconcile } from './jobs.js';
-import { createJournal, entryDto, JournalReplay, reverseJournal } from './journals.js';
+import { createJournal, entryDto, reverseJournal } from './journals.js';
 import { dashboard, reportWorkbook, runReport } from './reports.js';
 import { closeShift, currentShift, openShift, shiftReport } from './shifts.js';
 
@@ -114,7 +114,7 @@ export class AccountingController {
   options(): Promise<AccOptions> {
     const u = currentUser();
     need(canUseCashPanel(u) || canSeeAccounting(u), 'expense:create|income:create|cash:shift');
-    return accOptions(tdb(), ctx().lang);
+    return accOptions(tdb(), ctx().lang, { userId: currentUser().id, canApprove: canApproveExpense(currentUser()) });
   }
 
   @Get('accounts')
@@ -271,10 +271,12 @@ export class AccountingController {
     const mime = sniff(file.buffer);
     if (!mime) throw new BadRequestException({ code: 'acc_attachment_type', message: { ar: 'الملف يجب أن يكون صورة (PNG أو JPEG أو WebP) أو PDF.', en: 'The file must be a PNG, JPEG or WebP image or a PDF.' } });
     return runInTx(async (tx) => {
-      // the center's quota (serialized: the lock on the settings row)
-      await tx.execute(sql`select 1 from acc_settings where id = 1 for update`);
-      const used = await one<{ n: number }>(tx, sql`select coalesce(sum(size), 0)::bigint as n from acc_attachments`);
+      // the center's quota and the user's share of it (serialized: one advisory lock per center database)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('acc-attachments'))`);
+      const used = await one<{ n: number; mine: number }>(tx, sql`
+        select coalesce(sum(size), 0)::bigint as n, coalesce(sum(size) filter (where created_by = ${u.id}), 0)::bigint as mine from acc_attachments`);
       if (Number(used?.n ?? 0) + file.buffer.length > ACC_LIMITS.attachmentsTotalMax) throw tableError(ACC_ERRORS, 'acc_attachment_quota');
+      if (Number(used?.mine ?? 0) + file.buffer.length > ACC_LIMITS.attachmentsPerUserMax) throw tableError(ACC_ERRORS, 'acc_attachment_user_quota');
       return (await one<{ id: number }>(tx, sql`
         insert into acc_attachments (mime, size, data, created_by) values (${mime}, ${file.buffer.length}, ${file.buffer}, ${u.id}) returning id`))!;
     });
@@ -312,13 +314,7 @@ export class AccountingController {
     need(canPostJournal(currentUser()), 'acc:journal');
     const k = key(rawKey);
     const who = actor();
-    try {
-      return await runInTx((tx) => createJournal(tx, body, k, who, ctx().lang));
-    } catch (e) {
-      // a concurrent request with the same key won: its journal is the answer (this one's was rolled back)
-      if (e instanceof JournalReplay) return entryDto(tdb(), e.entryId, ctx().lang);
-      throw e;
-    }
+    return runInTx((tx) => createJournal(tx, body, k, who, ctx().lang));
   }
 
   @Post('journals/:id/reverse')
@@ -364,6 +360,8 @@ export class AccountingController {
   async goLive(@Body(new ZodPipe(GoLiveSchema)) body: z.infer<typeof GoLiveSchema>): Promise<AccSettings> {
     need(canPostJournal(currentUser()), 'acc:journal');
     const who = actor();
+    // the queue since the backfill first, in short transactions of its own (the go-live's own transaction stays short)
+    await goLiveDrain(tdb());
     await runInTx((tx) => goLive(tx, body, who));
     return loadSettings(tdb());
   }
