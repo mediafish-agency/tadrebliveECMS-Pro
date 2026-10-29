@@ -7,9 +7,11 @@
  *   2. the welcome tour at 390 wide opens the phone drawer for the menu steps and closes it for the top bar's;
  *   3. a secretary's welcome tour has no finance and no settings steps; their first visit to the reception screen
  *      runs its tour, and the card follows the page into full screen (document.fullscreenElement);
- *   4. «أرني كيف»: the group task walks the owner through «جديد» → the form → «إضافة موعد» → «حفظ» → «توليد الحصص» and
+ *   4. an account older than the tours gets the one-time invitation, the welcome tour on «بدء الجولة», then no tour by
+ *      itself;
+ *   5. «أرني كيف»: the group task walks the owner through «جديد» → the form → «إضافة موعد» → «حفظ» → «توليد الحصص» and
  *      the checklist's step is ticked (the next-step notice); the payment task at the reception screen likewise;
- *   5. no console errors anywhere.
+ *   6. no console errors anywhere.
  * Automatic tours are off in automated browsers (TourService): every context here opts in.
  *   TOUR_SHOTS=1 also writes the screenshots (AR / EN × light / dark × desk / phone of the welcome, list, student form
  *   and POS tours) to .tmp/tour-shots/.
@@ -171,6 +173,7 @@ test('owner at 1440: the welcome tour once, the home and student-list tours once
     await expect(page.getByTestId(TID.tour.auto)).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId(TID.tour.guide)).toHaveAttribute('href', /\/help\/admin\/lists-filters-export$/);
     await page.getByTestId(TID.tour.page).click();
+    await expect(page.getByTestId(TID.tour.menu)).toHaveCount(0); // the menu closed (its leave animation done)
     await expect(card(page)).toBeVisible();
     await expect(title(page)).toHaveText('الطلاب');
     await expect(page.getByTestId(TID.tour.readGuide)).toHaveAttribute('target', '_blank');
@@ -243,6 +246,40 @@ test('a secretary: no finance or settings steps; the reception screen\'s tour, a
   await page.getByTestId(TID.tour.posHelp).click();
   await expect(title(page)).toHaveText('امسح بطاقة الطالب');
   await page.keyboard.press('Escape');
+  expect(w.errors).toEqual([]);
+  await ctx.close();
+});
+
+test('an account older than the tours: the one-time invitation, then no tour by itself', async ({ browser }) => {
+  test.setTimeout(2 * 60_000);
+  const owner = await Api.login(centerA.url, centerA.ownerPhone, centerA.ownerPassword);
+  const roles = (await owner.search<{ key: string }>('role', { fields: ['key'], limit: 50 })).records;
+  const phone = uniqueMobile();
+  const password = 'Accountant#2026x';
+  await owner.post('/api/users', { name: 'كريم عادل', phone: phone.local, password, roleIds: [roles.find((r) => r.key === 'accountant')!.id] });
+  await owner.dispose();
+  // what tenant migration 0022 wrote for accounts older than 30 days
+  const self = await Api.login(centerA.url, phone.local, password);
+  await self.patch(API.settings.me, { tours: { auto: false, invite: 'pending' } });
+
+  const { page, ctx, w } = await open(browser);
+  await signIn(page, `${centerA.url}/admin`, phone.local, password);
+  const invite = page.getByTestId(TID.tour.invite);
+  await expect(invite).toBeVisible({ timeout: 20_000 });
+  await expect(invite).toContainText('جديد: الجولة الإرشادية');
+  await shot(page, 'invite-desk');
+  await page.getByTestId(TID.tour.finish).click(); // «بدء الجولة»: the welcome tour
+  await expect(title(page)).toContainText(centerA.nameAr, { timeout: 15_000 });
+  const titles = await walk(page);
+  expect(titles).toContain('الحسابات'); // an accountant: finance, never administration
+  expect(titles).not.toContain('الإدارة');
+  expect((await settings(self)).tours).toMatchObject({ auto: false, invite: 'done' });
+  await page.goto(`${centerA.url}/admin/m/payment`);
+  await expect(page.getByTestId(TID.cp.search)).toBeVisible();
+  await expectNoTour(page);
+  await page.reload();
+  await expectNoTour(page);
+  await self.dispose();
   expect(w.errors).toEqual([]);
   await ctx.close();
 });
@@ -339,6 +376,7 @@ test('screenshots (TOUR_SHOTS=1)', async ({ browser }) => {
           await page.waitForTimeout(800);
           await page.getByTestId(TID.tour.help).click();
           await page.getByTestId(name === 'welcome' ? TID.tour.welcome : TID.tour.page).click();
+          await expect(page.getByTestId(TID.tour.menu)).toHaveCount(0);
           await expect(card(page)).toBeVisible({ timeout: 15_000 });
           for (let i = 0; i < step; i++) await page.getByTestId(TID.tour.next).click();
           await shot(page, `${name}-${tag}`);
