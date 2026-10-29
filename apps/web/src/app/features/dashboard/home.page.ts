@@ -176,6 +176,14 @@ export class HomePage {
           hint: acc.pendingExpenses > 0 ? { key: 'pendingExpenses', params: { amount: this.money.transform(acc.pendingExpenses) } } : null,
         },
       );
+      // ACC-2: what the center owes its vendors (shown once there is any), the part due now as the hint
+      if (acc.payables) {
+        tiles.push({
+          key: 'payables', label: 'payables', value: this.money.transform(acc.payables), icon: 'truck', tone: (acc.payablesDue ?? 0) > 0 ? 'bad' : 'primary',
+          link: '/accounting/vendors',
+          hint: (acc.payablesDue ?? 0) > 0 ? { key: 'payablesDue', params: { amount: this.money.transform(acc.payablesDue!) } } : null,
+        });
+      }
     } else if (this.accNotLive()) {
       tiles.push({
         key: 'accNotLive', label: 'accNotLive', value: '', valueKey: 'accNotLiveValue', icon: 'hourglass', tone: 'primary',
