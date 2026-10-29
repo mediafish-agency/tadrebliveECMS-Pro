@@ -15,7 +15,9 @@ excerpt_en: Record expenses from any treasury with their categories and photos, 
 
 ### 1. حدد حد الاعتماد
 
-من إعدادات الحسابات اكتب «حد المصروفات بدون اعتماد» (500 جنيه في البداية). المصروف الذي يسجله موظف لا يملك صلاحية الاعتماد يُسجَّل فورًا إن كان على الحد أو أقل، ويُحفظ «في انتظار الاعتماد» إن زاد عليه.
+من إعدادات الحسابات اكتب «حد المصروف دون اعتماد» (1000 جنيه في البداية). الحد للوردية كلها: مصروفات الموظف الذي لا يملك صلاحية الاعتماد تُسجَّل فورًا ما دام مجموعها في ورديته على الحد أو أقل، والمصروف الذي يتجاوز به المجموع الحد يُحفظ «في انتظار الاعتماد».
+
+مصروف الانتظار تخرج نقديته من الصندوق عند تسجيله، وتُسجَّل في الدفاتر عهدةً «عُهد وسلف» باسم من سجّله، إلى أن يُعتمد أو يُرفض.
 
 ### 2. بنود المصروفات
 
@@ -23,21 +25,22 @@ excerpt_en: Record expenses from any treasury with their categories and photos, 
 
 ### 3. سجّل مصروفًا من «المصروفات»
 
-افتح «الحسابات» ← «المصروفات» ← «مصروف جديد». اختر البند، والمبلغ، والتاريخ (اليوم أو قبله)، والخزينة التي صُرف منها (الخزينة الرئيسية أو البنك أو المحفظة أو صندوق الاستقبال)، والمستفيد، وأرفق صورة الفاتورة أو ملف PDF حتى 3 ميجابايت، ثم احفظ.
+افتح «الحسابات» ← «المصروفات» ← «مصروف جديد». اختر البند، والمبلغ، والتاريخ (اليوم أو قبله)، والخزينة التي صُرف منها (الخزينة الرئيسية أو البنك أو المحفظة أو صندوق استقبال لا وردية عليه)، والمستفيد، وأرفق صورة الفاتورة أو ملف PDF حتى 3 ميجابايت، ثم احفظ.
+
+الموظف الذي لا يملك صلاحية «اعتماد المصروفات» ولا «التحويل بين الخزائن» يسجل المصروف على صندوق ورديته المفتوحة وبتاريخ اليوم فقط، فلا يرى اختيار الخزينة ولا التاريخ.
 
 - يُسجَّل في الدفاتر: مدين البند، دائن الخزينة.
-- إن اخترت صندوقًا عليه وردية مفتوحة يُحسب المصروف في تلك الوردية.
 - لا يُقبل تاريخ في فترة محاسبية مغلقة.
 
 ### 4. اعتمد المصروفات المنتظرة
 
-في «المصروفات» اختر التصفية «في انتظار الاعتماد»، وافتح المصروف وراجع صورته، ثم اضغط «اعتماد». يُسجَّل في الدفاتر بتاريخه هو، لا بتاريخ الاعتماد.
+في «المصروفات» اختر التصفية «في انتظار الاعتماد»، وافتح المصروف وراجع صورته، ثم اضغط «اعتماد». يُسجَّل على بنده بتاريخه هو، لا بتاريخ الاعتماد، وتُسوّى عهدة من سجّله. ولا يعتمد أحد مصروفًا سجّله بنفسه: يعتمده صاحب المركز أو محاسب آخر.
 
 ### 5. ألغِ مصروفًا
 
 افتح المصروف واضغط «إلغاء» واكتب السبب:
 - **مصروف مسجَّل:** يُسجَّل قيد عكسي بتاريخ اليوم، فيعود المبلغ إلى الخزينة في الدفاتر.
-- **مصروف في انتظار الاعتماد:** لم يُسجَّل في الدفاتر بعد. فإن كان المبلغ قد صُرف بالفعل من الخزينة، فاختر «صُرف المبلغ بالفعل»: يُسجَّل على حساب «عُهد وسلف» باسم الموظف الذي صرفه، حتى يرده.
+- **مصروف في انتظار الاعتماد (رفضه):** خرجت نقديته عند تسجيله، فيبقى المبلغ عهدة على حساب «عُهد وسلف» باسم من سجّله حتى يرده أو يسوّيه المالك. وإن عادت النقدية إلى الخزينة فاختر «عادت النقدية إلى الخزينة»: تُلغى العهدة ويعود المبلغ إلى الخزينة في الدفاتر.
 
 لا يُحذف أي مصروف: يبقى برقمه وسبب إلغائه في القائمة، وفي سجل التغييرات.
 
@@ -53,7 +56,9 @@ The center records its expenses at the reception screen or from “Finance” �
 
 ### 1. Set the approval limit
 
-In the accounting settings enter the “Expense limit without approval” (500 pounds at first). An expense recorded by a user who cannot approve is recorded at once when it is at or below the limit, and saved “Awaiting approval” when it is above it.
+In the accounting settings enter the “Expense limit without approval” (1,000 pounds at first). The limit is for the whole shift: the expenses of a user who cannot approve are recorded at once while their total in the shift is at or below it, and the expense that takes the total past it is saved “Awaiting approval”.
+
+The cash of a waiting expense leaves the drawer when it is recorded, and is recorded in the books as an advance (“Custody and advances”) on whoever recorded it, until it is approved or rejected.
 
 ### 2. Expense categories
 
@@ -61,21 +66,22 @@ The categories are the expense accounts of the “Chart of accounts”: “Teach
 
 ### 3. Record an expense from “Expenses”
 
-Open “Finance” → “Expenses” → “New expense”. Choose the category, the amount, the date (today or earlier), the treasury it was paid from (the main treasury, the bank, the e-wallet or a reception drawer) and the payee, attach a photo of the invoice or a PDF up to 3 MB, then save.
+Open “Finance” → “Expenses” → “New expense”. Choose the category, the amount, the date (today or earlier), the treasury it was paid from (the main treasury, the bank, the e-wallet or a reception drawer with no open shift) and the payee, attach a photo of the invoice or a PDF up to 3 MB, then save.
+
+A user with neither the “Approve expenses” nor the “Transfers between treasuries” permission records an expense on their open shift’s drawer, dated today, only: they see no treasury or date to choose.
 
 - In the books: the category is debited, the treasury credited.
-- If you choose a drawer with an open shift, the expense counts in that shift.
 - A date in a locked accounting period is refused.
 
 ### 4. Approve waiting expenses
 
-In “Expenses” pick the “Awaiting approval” filter, open the expense and check its photo, then press “Approve”. It is recorded in the books on its own date, not the approval’s.
+In “Expenses” pick the “Awaiting approval” filter, open the expense and check its photo, then press “Approve”. It is recorded on its category on its own date, not the approval’s, and the recorder’s advance is cleared. No one approves an expense they recorded: the owner or another accountant does.
 
 ### 5. Void an expense
 
 Open the expense, press “Void” and give the reason:
 - **A recorded expense:** a reversing entry is recorded today, so the amount goes back to the treasury in the books.
-- **An expense awaiting approval:** it is not in the books yet. If the money had already been paid out of the treasury, choose “The money was already paid”: it is charged to the “Custody and advances” account under the name of the user who paid it, until they return it.
+- **An expense awaiting approval (rejecting it):** its cash left when it was recorded, so the amount stays an advance in “Custody and advances” under the name of whoever recorded it, until they return it or the owner settles it. If the cash came back to the treasury, choose “The cash came back to the treasury”: the advance is cancelled and the amount goes back to the treasury in the books.
 
 No expense is ever deleted: it keeps its number and the reason it was voided in the list and in the change log.
 

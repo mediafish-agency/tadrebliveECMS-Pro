@@ -38,6 +38,8 @@ interface Kpi {
   link: string | null;
   /** the link's query parameters */
   query?: Record<string, string>;
+  /** a word in place of a figure: its key under dashboard.kpi (translated by the template) */
+  valueKey?: string;
 }
 
 /** Home dashboard: greeting, KPI cards, today's sessions, top overdue students, collections chart, quick actions. */
@@ -81,6 +83,8 @@ export class HomePage {
     stream: () => this.http.get<AccDashboard>(API.acc.dashboard),
   });
   private readonly accData = computed(() => (this.accounts.hasValue() && this.accounts.value().live ? this.accounts.value() : null));
+  /** accounting has not started (the go-live step): one tile «لم تبدأ بعد» in place of the figures */
+  private readonly accNotLive = computed(() => this.accounts.hasValue() && !this.accounts.value().live);
 
   /**
    * «ابدأ مركزك خطوة بخطوة» (onboarding.ts): the owner's checklist on a new center — where the signup handoff lands
@@ -172,6 +176,11 @@ export class HomePage {
           hint: acc.pendingExpenses > 0 ? { key: 'pendingExpenses', params: { amount: this.money.transform(acc.pendingExpenses) } } : null,
         },
       );
+    } else if (this.accNotLive()) {
+      tiles.push({
+        key: 'accNotLive', label: 'accNotLive', value: '', valueKey: 'accNotLiveValue', icon: 'hourglass', tone: 'primary',
+        link: '/accounting/settings', hint: { key: 'accNotLiveHint', params: {} },
+      });
     }
     return this.showMoney() ? tiles : tiles.filter((k) => !MONEY_TILES.has(k.key));
   });

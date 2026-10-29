@@ -3,13 +3,13 @@ import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { TID, round2, type CurrentShift, type ShiftDto } from '@ecms/shared';
+import { TID, type CurrentShift, type ShiftDto } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { CashApi } from './cash-api';
-import { amountOf } from './cash-math';
+import { amountOf, floatGap, openProblem } from './cash-math';
 
 export interface ShiftOpenData {
   current: CurrentShift;
@@ -17,8 +17,9 @@ export interface ShiftOpenData {
 
 /**
  * «فتح وردية الصندوق» (docs/ACCOUNTING.md §5): the drawer (one held by another cashier's open shift is shown, not
- * offered) and the cash in it now «رصيد البداية», prefilled with the drawer's balance in the books. A different float
- * is recorded as cash from (or back to) the main treasury. Resolves with the opened shift.
+ * offered) and the cash in it now «رصيد البداية», prefilled with what the drawer should hold (its last close's counted −
+ * handover, plus what was posted to it since). A different float is a «زيادة» / «عجز» with a required reason (posted as
+ * over / short); cash added from the main treasury is «إيداع نقدية» after opening. Resolves with the opened shift.
  */
 @Component({
   selector: 'ecms-pos-shift-open',
@@ -47,13 +48,23 @@ export interface ShiftOpenData {
             </button>
           }
         </fieldset>
+        <p class="note" [attr.data-testid]="TID.pos.shift.floatExpected">{{ t('floatExpected', { amount: (balance() | money) }) }}</p>
         <tui-textfield>
           <label tuiLabel>{{ t('float') }}</label>
           <input tuiInput dir="ltr" inputmode="decimal" autocomplete="off" [value]="floatText()" [attr.data-testid]="TID.pos.shift.float"
                  (input)="floatText.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); open()" />
         </tui-textfield>
-        @if (diff()) {
-          <p class="note">{{ t('floatDiff', { amount: (balance() | money) }) }}</p>
+        @if (gap(); as g) {
+          <p class="gap" [class.short]="g < 0" role="status" [attr.data-testid]="TID.pos.shift.floatGap">
+            {{ g > 0 ? t('over') : t('short') }}: <bdi dir="ltr" class="num">{{ (g > 0 ? g : -g) | money }}</bdi>
+          </p>
+          <tui-textfield>
+            <label tuiLabel>{{ t('floatReason') }}</label>
+            <input tuiInput dir="auto" autocomplete="off" maxlength="300" [value]="reason()" [attr.data-testid]="TID.pos.shift.floatReason"
+                   (input)="reason.set($any($event.target).value)" (keydown.enter)="$event.preventDefault()" />
+          </tui-textfield>
+          @if (problem() === 'reason') { <p class="warn" role="alert">{{ t('floatReasonRequired') }}</p> }
+          <p class="note">{{ t('floatGapHint') }}</p>
         }
       }
       <div class="dialog-actions">
@@ -66,6 +77,8 @@ export interface ShiftOpenData {
   styles: `
     .form { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
     .hint, .note { margin: 0; color: var(--ecms-text-2); }
+    .gap { margin: 0; font-weight: 700; color: var(--ecms-ok); }
+    .gap.short { color: var(--ecms-bad); }
     .warn { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--ecms-warn); }
     .drawers { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--ecms-space-2); }
     legend { font: var(--ecms-font-label); color: var(--ecms-text-2); margin-block-end: var(--ecms-space-2); }
@@ -90,15 +103,19 @@ export class ShiftOpenDialog {
   readonly floatText = signal(String(Math.max(0, this.ctx.data.current.drawers.find((d) => !d.busyBy)?.balance ?? 0)));
   readonly pending = signal(false);
   readonly float = computed(() => amountOf(this.floatText()));
-  readonly diff = computed(() => {
+  readonly reason = signal('');
+  /** the float against what the drawer should hold: 0 = none */
+  readonly gap = computed(() => {
     const f = this.float();
-    return f !== null && round2(f - this.balance()) !== 0;
+    return f === null ? 0 : floatGap(this.balance(), f);
   });
-  readonly canOpen = computed(() => this.drawerId() !== null && this.float() !== null && !this.pending());
+  readonly problem = computed(() => openProblem(this.balance(), this.floatText(), this.reason()));
+  readonly canOpen = computed(() => this.drawerId() !== null && !this.problem() && !this.pending());
 
   pick(id: number): void {
     this.drawerId.set(id);
     this.floatText.set(String(Math.max(0, this.drawers().find((d) => d.id === id)?.balance ?? 0)));
+    this.reason.set('');
   }
 
   async open(): Promise<void> {
@@ -108,7 +125,8 @@ export class ShiftOpenDialog {
     this.pending.set(true);
     this.ctx.busy(true);
     try {
-      const shift = await firstValueFrom(this.api.openShift({ drawerId, openingFloat }));
+      const floatReason = this.gap() !== 0 ? this.reason().trim() : null;
+      const shift = await firstValueFrom(this.api.openShift({ drawerId, openingFloat, floatReason }));
       this.toast.success(this.i18n.t('pos.shift.opened', { no: shift.shiftNo }));
       this.ctx.close(shift);
     } catch (e) {

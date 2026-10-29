@@ -113,7 +113,10 @@
       "inventory": "Book stock = stock value",
       "drawers": "Open shifts' drawers = expected cash",
       "queue": "Operations waiting to post"
-    }
+    },
+    "reconcileAt": "Last reconciled on {{date}}",
+    "reconcileNever": "The reconciliation hasn't run yet. It runs every day by itself.",
+    "reconcileRun": "Run the reconciliation now"
   },
   "chart": {
     "title": "Chart of accounts",
@@ -195,7 +198,6 @@
     "other": "Other drawer movements",
     "expected": "Expected cash",
     "pending": "Expenses awaiting approval",
-    "expectedAfterPending": "Expected after pending expenses",
     "counted": "Counted cash",
     "variance": "Over / short",
     "reason": "Reason of the difference",
@@ -276,7 +278,7 @@
     "attach": "Attach the receipt or invoice photo",
     "attachHint": "An image or a PDF up to 3 MB",
     "attachTooLarge": "The file is larger than 3 MB.",
-    "overLimit": "The amount is over the expense limit ({{limit}}): it will wait for the owner's or the accountant's approval.",
+    "overLimit": "The expense goes past the expense limit ({{limit}}): it will wait for the owner's or the accountant's approval.",
     "invalid": "Choose the category and enter an amount greater than zero",
     "save": {
       "expense": "Record the expense",
@@ -287,24 +289,28 @@
       "income": "Income recorded"
     },
     "pendingDone": "Expense recorded, awaiting approval",
-    "pendingHint": "It is posted to the accounts once approved.",
+    "pendingHint": "Its cash left the treasury; it stays an advance in your name until the owner or the accountant approves it.",
     "open": "Open the document",
     "print": "Print the voucher",
     "again": "Record another",
-    "pendingPanel": "This expense awaits approval: it is not posted to the accounts yet.",
+    "pendingPanel": "This expense is awaiting approval: its cash left the treasury and stays an advance on whoever recorded it until it is approved or rejected.",
     "approve": "Approve",
     "approved": "Expense approved",
     "void": "Void",
     "voided": "Document voided",
     "voidTitle": "Void the document",
     "voidBody": "A reversal is posted with today's date; the document stays listed as “Void”.",
-    "voidPendingBody": "The expense is not posted yet: nothing posts unless its money was already paid out.",
-    "cashOut": "The money was already paid out of the treasury",
-    "cashOutHint": "It is charged to “Custody and advances” under the person who paid it.",
+    "voidPendingBody": "This expense is not approved yet; its cash left the treasury when it was recorded, as an advance on whoever recorded it.",
     "entries": "Entries",
     "attachment": "Receipt photo",
     "openAttachment": "Open the attachment",
-    "noAttachment": "No attachment"
+    "noAttachment": "No attachment",
+    "cashReturned": "The cash came back to the treasury",
+    "cashReturnedHint": "The advance entry is reversed and the cash goes back to the treasury.",
+    "advanceHint": "The cash left when the expense was recorded: the amount stays an advance on whoever recorded it until they return it or the owner settles it.",
+    "ownShift": "Recorded on your shift {{no}}'s drawer ({{drawer}}), dated today.",
+    "noShift": "You have no open shift: open a cash shift on the reception screen first to record expenses and income from its drawer.",
+    "selfApproval": "No one approves an expense they recorded: the owner or another accountant does."
   },
   "voucher": {
     "title": {
@@ -343,25 +349,49 @@
     "methods": "A treasury for each payment method",
     "methodsHint": "Where the money taken by each method is recorded. Cash taken during a shift always goes to its drawer.",
     "shifts": "Cash shifts",
-    "requireShift": "Require an open shift to take cash",
-    "requireShiftHint": "When on, taking or paying out cash at the reception is refused before a shift is opened.",
+    "requireShift": "A shift must be open to take cash at the reception screen",
+    "requireShiftHint": "When on, the reception screen refuses to take or pay out cash before a cash shift is open. Cash taken from the other screens goes to the main treasury without a shift.",
     "expenses": "Expenses",
     "expenseLimit": "Expense limit without approval",
-    "expenseLimitHint": "A cashier's expense above this limit waits for the owner's or the accountant's approval.",
+    "expenseLimitHint": "An expense that takes a cashier's shift past this limit (the total of their automatically approved expenses) waits for the owner's or the accountant's approval. The default is 1,000 EGP.",
     "categoriesHint": "Expense and other-income categories are accounts marked as such in the",
     "invalidLimit": "Enter a valid limit (zero or more)",
     "lockDate": "The period is locked up to {{date}}.",
     "saved": "Settings saved",
-    "notLive": "This center's history is not posted yet; the balances are complete once it is.",
     "backfill": {
       "pending": "Waiting",
       "running": "Posting",
       "done": "Done",
       "failed": "Failed"
-    }
+    },
+    "backfillTitle": "Posting the past data"
   },
   "receive": {
     "paidFrom": "Paid from",
     "onAccount": "On account (goods received not billed)"
+  },
+  "notLive": {
+    "title": "Accounting hasn't started yet",
+    "history": "This center's past data is being posted to the accounts now. When it is done, the owner or the accountant enters the treasuries' real balances to start accounting.",
+    "opening": "The past data is posted. Accounting starts once the owner or the accountant enters each treasury's real balance in Accounting settings. Until then, the balances shown are the books' balances.",
+    "live": "Accounting has started.",
+    "unknown": "Accounting starts once the owner or the accountant enters each treasury's real balance in Accounting settings. Until then, expenses, other income and transfers can't be recorded.",
+    "start": "Start accounting"
+  },
+  "goLive": {
+    "title": "Start accounting",
+    "intro": "Enter each treasury's real balance today: count the cash in the main treasury and the reception drawers, and take the bank and e-wallet balances from their statements. The difference between the real balance and the books posts to the owner's current account, then accounting starts.",
+    "treasury": "Treasury",
+    "ledger": "Balance in the books",
+    "real": "Real balance",
+    "diff": "Difference",
+    "totalDiff": "Total difference (posted to the owner's current account)",
+    "diffHint": "A positive difference is cash beyond the books; a negative one is cash the owner took or that was spent without a record. After the start, every change is recorded with its document.",
+    "note": "Note (optional)",
+    "invalid": "Enter a valid balance for every treasury.",
+    "submit": "Start accounting",
+    "confirmTitle": "Start accounting with these balances?",
+    "confirmBody": "A total difference of {{amount}} posts to the owner's current account and accounting starts: the shift and “Other income and expenses” work from now on, and this step is not repeated.",
+    "done": "Accounting has started in the center"
   }
 }

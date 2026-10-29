@@ -13,14 +13,15 @@ export interface VoidDocData {
   kind: CashDocKind;
   id: number;
   no: string;
-  /** a pending expense: nothing was posted; «صُرف المبلغ بالفعل» charges it to «عُهد وسلف» */
+  /** a pending expense: its cash left when it was recorded (the recorder's advance «عُهد وسلف»); «عادت النقدية» reverses that */
   pending: boolean;
 }
 
 /**
  * «إلغاء المستند» of an expense, other income or a transfer: a reason (3–300 characters). A posted document's reversal is
- * posted on today's date; a pending expense posts nothing — unless its money had already left the treasury
- * («صُرف المبلغ بالفعل»): the user who paid it then owes it («عُهد وسلف»). Closes with true once voided.
+ * posted on today's date. A pending expense (rejected): its cash left the drawer when it was recorded, so it stays an advance
+ * on the recorder («عُهد وسلف») — unless «عادت النقدية إلى الخزينة» (`cashReturned`): then that entry is reversed. Closes with
+ * true once voided.
  */
 @Component({
   selector: 'ecms-acc-void-doc-dialog',
@@ -44,10 +45,10 @@ export interface VoidDocData {
         <tui-error [error]="tried() && reason.trim().length < reasonMin ? t('accounting.common.reasonHint') : null" />
         @if (data.pending && data.kind === 'expense') {
           <label class="check">
-            <input tuiCheckbox type="checkbox" name="cashOut" [(ngModel)]="cashOut" [attr.data-testid]="TID.acc.docVoidCashOut" />
-            {{ t('accounting.doc.cashOut') }}
+            <input tuiCheckbox type="checkbox" name="cashReturned" [(ngModel)]="cashReturned" [attr.data-testid]="TID.acc.docVoidCashReturned" />
+            {{ t('accounting.doc.cashReturned') }}
           </label>
-          <p class="hint">{{ t('accounting.doc.cashOutHint') }}</p>
+          <p class="hint">{{ cashReturned ? t('accounting.doc.cashReturnedHint') : t('accounting.doc.advanceHint') }}</p>
         }
         <div class="actions">
           <button tuiButton type="button" appearance="secondary" size="m" (click)="close()" [disabled]="busy()">{{ t('accounting.common.back') }}</button>
@@ -78,7 +79,7 @@ export class VoidDocDialog {
   protected readonly reasonMax = ACC_LIMITS.reasonMax;
   protected readonly reasonMin = ACC_LIMITS.reasonMin;
   protected reason = '';
-  protected cashOut = false;
+  protected cashReturned = false;
   readonly busy = signal(false);
   readonly tried = signal(false);
 
@@ -88,7 +89,7 @@ export class VoidDocDialog {
     if (this.busy() || reason.length < ACC_LIMITS.reasonMin) return;
     this.busy.set(true);
     this.ctx.busy(true);
-    this.api.voidDoc(this.data.kind, this.data.id, { reason, ...(this.data.pending && this.cashOut ? { cashOut: true } : {}) }).subscribe({
+    this.api.voidDoc(this.data.kind, this.data.id, { reason, ...(this.data.pending && this.cashReturned ? { cashReturned: true } : {}) }).subscribe({
       next: () => {
         this.busy.set(false);
         this.ctx.busy(false);

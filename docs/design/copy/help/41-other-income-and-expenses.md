@@ -15,7 +15,9 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 
 ### 1. افتح اللوحة
 
-اضغط «إيرادات ومصروفات أخرى» أعلى شاشة الاستقبال. إن كانت لك وردية مفتوحة فكل عملية تُحسب على صندوقها (راجع [وردية الصندوق في شاشة الاستقبال](/help/accounting/cash-shifts))، وإلا تُحسب على «الخزينة الرئيسية». وإن كان المركز يشترط وردية مفتوحة فافتحها أولًا.
+اضغط «إيرادات ومصروفات أخرى» أعلى شاشة الاستقبال. كل عملية تُحسب على صندوق ورديتك المفتوحة وبتاريخ اليوم (راجع [وردية الصندوق في شاشة الاستقبال](/help/accounting/cash-shifts))، لذلك افتح ورديتك أولًا. ومن لديه صلاحية «اعتماد المصروفات» أو «التحويل بين الخزائن» تُحسب عملياته على «الخزينة الرئيسية» إن لم تكن له وردية، ما لم يشترط المركز وردية مفتوحة.
+
+لا تظهر اللوحة قبل بدء الحسابات في المركز: تظهر بدلها رسالة «لم تبدأ الحسابات بعد». راجع [الخزائن والتحويلات وطرق الدفع](/help/accounting/treasuries-and-transfers).
 
 ### 2. «إيراد متنوع»
 
@@ -25,16 +27,16 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 
 اختر بند المصروف (الإيجار، كهرباء ومياه وإنترنت، صيانة، أدوات ومستلزمات…)، واكتب المبلغ والمستفيد وملاحظة، والتقط صورة الفاتورة أو أرفقها (صورة أو PDF حتى 3 ميجابايت)، ثم احفظ. يُطبع «إذن صرف» برقم يبدأ بـ EX.
 
-- المصروف حتى «حد المصروفات بدون اعتماد» (500 جنيه في البداية، ويغيره المركز) يُسجَّل فورًا.
-- المصروف الأكبر من الحد يُحفظ «في انتظار الاعتماد» حتى يعتمده صاحب المركز أو المحاسب، ويظهر في تقرير الوردية في سطر مستقل. التفاصيل في [المصروفات واعتمادها](/help/accounting/expenses-and-approval).
+- «حد المصروف دون اعتماد» (1000 جنيه في البداية، ويغيره المركز) حد للوردية كلها: تُسجَّل مصروفاتك فورًا ما دام مجموعها في الوردية لا يتجاوزه.
+- المصروف الذي يتجاوز به مجموعك الحد يُحفظ «في انتظار الاعتماد» حتى يعتمده صاحب المركز أو المحاسب. تخرج نقديته من الصندوق فورًا، وتبقى عهدة باسمك حتى يُعتمد، ويظهر في تقرير الوردية في سطر مستقل. التفاصيل في [المصروفات وحد الاعتماد](/help/accounting/expenses-and-approval).
 - من لديه صلاحية «اعتماد المصروفات» يُسجَّل مصروفه فورًا أيًّا كان مبلغه.
 
 ### 4. «إيداع نقدية» و«سحب نقدية»
 
 - **«إيداع نقدية»:** نقدية تُضاف إلى صندوقك، من «الخزينة الرئيسية» عادةً (لفكّة مثلًا)، أو من «جاري المالك» إن أضافها صاحب المركز من ماله.
-- **«سحب نقدية»:** نقدية تخرج من صندوقك إلى «الخزينة الرئيسية» أو البنك، أو إلى «جاري المالك» إن أخذها صاحب المركز.
+- **«سحب نقدية»:** نقدية تخرج من صندوقك إلى «الخزينة الرئيسية»، أو إلى «جاري المالك» إن أخذها صاحب المركز.
 
-يحتاج الإيداع والسحب وردية مفتوحة، ويُطبع لكل منهما «إذن تحويل» برقم يبدأ بـ CT.
+يحتاج الإيداع والسحب وردية مفتوحة، ويكونان من «الخزينة الرئيسية» أو «جاري المالك» وإليهما فقط، ويُطبع لكل منهما «إذن تحويل» برقم يبدأ بـ CT. وإذا أضفت فكّة من الخزينة الرئيسية عند بدء ورديتك، فافتح الوردية برصيدها المقترح ثم سجّل «إيداع نقدية».
 
 ### 5. الأذونات المطبوعة
 
@@ -52,7 +54,9 @@ The “Other income and expenses” panel of the reception screen is for cash th
 
 ### 1. Open the panel
 
-Press “Other income and expenses” at the top of the reception screen. If you have an open shift, each amount counts on its drawer (see [Cash shifts at the reception screen](/help/accounting/cash-shifts)); otherwise it counts on the “Main treasury”. If the center requires an open shift, open one first.
+Press “Other income and expenses” at the top of the reception screen. Each amount counts on your open shift’s drawer, dated today (see [Cash shifts at the reception screen](/help/accounting/cash-shifts)), so open your shift first. A user with the “Approve expenses” or “Transfers between treasuries” permission and no shift records on the “Main treasury”, unless the center requires an open shift.
+
+The panel does not show before accounting starts in the center: the message “Accounting hasn’t started yet” shows instead. See [Treasuries, transfers and payment methods](/help/accounting/treasuries-and-transfers).
 
 ### 2. “Other income”
 
@@ -62,16 +66,16 @@ Choose the category (such as “Miscellaneous income”, or one the center added
 
 Choose the expense category (rent, electricity, water and internet, maintenance, supplies…), enter the amount, the payee and a note, take a photo of the invoice or attach it (an image or a PDF up to 3 MB), then save. A “payment voucher” numbered from EX prints.
 
-- An expense up to the “expense limit without approval” (500 pounds at first; the center can change it) is recorded at once.
-- An expense above the limit is saved “Awaiting approval” until the center’s owner or the accountant approves it, and shows on a line of its own in the shift report. Details are in [Expenses and their approval](/help/accounting/expenses-and-approval).
+- The “Expense limit without approval” (1,000 pounds at first; the center can change it) is for the whole shift: your expenses are recorded at once while their total in the shift stays within it.
+- An expense that takes your total past the limit is saved “Awaiting approval” until the center’s owner or the accountant approves it. Its cash leaves the drawer at once and stays an advance in your name until it is approved, and it shows on a line of its own in the shift report. Details are in [Expenses and the approval limit](/help/accounting/expenses-and-approval).
 - A user with the “Approve expenses” permission records any amount at once.
 
 ### 4. “Cash in” and “Cash out”
 
 - **“Cash in”:** cash added to your drawer, usually from the “Main treasury” (change, say), or from the “Owner’s current account” when the owner adds their own money.
-- **“Cash out”:** cash leaving your drawer for the “Main treasury” or the bank, or for the “Owner’s current account” when the owner takes it.
+- **“Cash out”:** cash leaving your drawer for the “Main treasury”, or for the “Owner’s current account” when the owner takes it.
 
-Cash in and out need an open shift, and each prints a “transfer voucher” numbered from CT.
+Cash in and out need an open shift, are only from or to the “Main treasury” or the “Owner’s current account”, and each prints a “transfer voucher” numbered from CT. If you add change from the main treasury when you start your shift, open the shift with its suggested float, then record a “Cash in”.
 
 ### 5. Printed vouchers
 

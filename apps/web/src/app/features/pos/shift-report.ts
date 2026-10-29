@@ -168,7 +168,6 @@ export class ShiftReportView {
       <section class="total">
         <dl class="rows">
           <div class="strong"><dt>{{ t('expected') }}</dt><dd>{{ r.cash.expected | money }}</dd></div>
-          @if (r.cash.pendingExpenses) { <div><dt>{{ t('pending') }}</dt><dd>{{ -r.cash.pendingExpenses | money }}</dd></div> }
           @if (r.shift.state === 'closed') {
             <div class="strong"><dt>{{ t('counted') }}</dt><dd>{{ r.shift.counted | money }}</dd></div>
             <div class="net"><dt>{{ t('variance') }}</dt><dd>{{ r.shift.variance | money }}</dd></div>

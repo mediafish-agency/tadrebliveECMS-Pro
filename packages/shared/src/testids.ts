@@ -315,6 +315,10 @@ export const TID = {
       pending: 'pos-shift-pending', target: 'pos-shift-target', counted: 'pos-shift-counted', variance: 'pos-shift-variance',
       reason: 'pos-shift-reason', handover: 'pos-shift-handover', closeConfirm: 'pos-shift-close-confirm',
       report: 'pos-shift-report', reportLine: (kind: string, id: number) => `pos-shift-line-${kind}-${id}`, reportPrint: 'pos-shift-report-print',
+      /** accounting has not started (the go-live step): no chip, no panel, this notice */
+      notLive: 'pos-acc-not-live',
+      /** «فتح وردية»: the expected float, the gap (زيادة / عجز) and its reason */
+      floatExpected: 'pos-shift-float-expected', floatGap: 'pos-shift-float-gap', floatReason: 'pos-shift-float-reason',
     },
     /**
      * «إيرادات ومصروفات أخرى»: the header button, the dialog, an action tab ('income' | 'expense' | 'in' | 'out'), the
@@ -781,12 +785,22 @@ export const TID = {
     docTreasury: 'acc-doc-treasury', docParty: 'acc-doc-party', docNote: 'acc-doc-note', docAttach: 'acc-doc-attach', docSave: 'acc-doc-save',
     docDone: 'acc-doc-done', docPending: 'acc-doc-pending',
     docPanel: 'acc-doc-panel', docState: 'acc-doc-state', docApprove: 'acc-doc-approve', docVoid: 'acc-doc-void', docVoidReason: 'acc-doc-void-reason',
-    docVoidCashOut: 'acc-doc-void-cash-out', docVoidSave: 'acc-doc-void-save', docPrint: 'acc-doc-print', docAttachment: 'acc-doc-attachment',
+    docVoidCashReturned: 'acc-doc-void-cash-returned', docVoidSave: 'acc-doc-void-save', docPrint: 'acc-doc-print', docAttachment: 'acc-doc-attachment',
     docEntry: 'acc-doc-entry', shiftPanel: 'acc-shift-panel',
     voucher: 'acc-voucher', voucherTitle: 'acc-voucher-title', voucherNo: 'acc-voucher-no', voucherPrint: 'acc-voucher-print',
     settings: 'acc-settings', settingsMethod: (method: string) => `acc-settings-method-${method}`, settingsRequireShift: 'acc-settings-require-shift',
     settingsLimit: 'acc-settings-limit', settingsSave: 'acc-settings-save', settingsBackfill: 'acc-settings-backfill',
     receivePaidFrom: 'acc-receive-paid-from',
+    /** the go-live step «بدء الحسابات» (/accounting/settings): a treasury's real balance, its difference, the total, the note, confirm */
+    goLive: 'acc-go-live', goLiveStage: 'acc-go-live-stage', goLiveBalance: (accountId: number) => `acc-go-live-balance-${accountId}`,
+    goLiveDiff: (accountId: number) => `acc-go-live-diff-${accountId}`, goLiveTotal: 'acc-go-live-total', goLiveNote: 'acc-go-live-note',
+    goLiveSubmit: 'acc-go-live-submit', goLiveConfirm: 'acc-go-live-confirm',
+    /** a cashier's form: the drawer of their open shift, today (no pickers), or the hint without a shift */
+    docOwnShift: 'acc-doc-own-shift', docNoShift: 'acc-doc-no-shift',
+    /** the reconciliation tab: when it last ran, «تشغيل المطابقة الآن» */
+    reconcileAt: 'acc-reconcile-at', reconcileRun: 'acc-reconcile-run',
+    /** an approver's own pending expense: no «اعتماد» (no self-approval) */
+    docSelfApproval: 'acc-doc-self-approval',
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's

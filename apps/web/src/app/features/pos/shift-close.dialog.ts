@@ -18,7 +18,7 @@ export interface ShiftCloseData {
 
 /**
  * «إغلاق وردية الصندوق» (docs/ACCOUNTING.md §5): the shift's cash now (fetched when the dialog opens), the counted cash,
- * the live difference «زيادة» / «عجز» against the expected cash less the pending expenses (a reason is required when it is
+ * the live difference «زيادة» / «عجز» against the expected cash — pending expenses already out of it (a reason is required when it is
  * not zero), and an optional «تسليم للخزينة الرئيسية» (at most what was counted; the rest is the next float). Resolves
  * with the shift report (the page prints it).
  */

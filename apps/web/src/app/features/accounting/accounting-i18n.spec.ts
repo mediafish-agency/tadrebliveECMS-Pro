@@ -39,6 +39,7 @@ const BUILT: Record<string, readonly string[]> = {
   'reports.checks.': ['balanced', 'students_ar', 'student_credit', 'inventory', 'drawers', 'queue'],
   'reports.kind.': ACC_REPORTS,
   'settings.backfill.': ['pending', 'running', 'done', 'failed'],
+  'notLive.': ['history', 'opening', 'live', 'unknown'],
   'shift.': ['open', 'closed'],
   'shift.lineKind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out'],
   'treasuryKind.': TREASURY_KINDS,

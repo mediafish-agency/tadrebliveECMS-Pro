@@ -8,7 +8,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiChip, TuiInputDate, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import {
-  ACC_REPORTS, TID, cairoToday, canReadAccounts,
+  ACC_REPORTS, TID, cairoToday, canPostJournal, canReadAccounts,
   type AccAccountDto, type AccReconciliation, type AccReportKind, type AccReportQuery, type AccountLedger, type DailyCash, type ExpensesByCategory,
   type IncomeStatement, type RevenueBySource, type TrialBalance, type AccEntryDto,
 } from '@ecms/shared';
@@ -20,6 +20,7 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { ACC_STYLES, accName, treeOrder } from '../acc-ui';
 import { AccountingApi, saveBlob } from '../accounting-api';
+import { AccNotLive } from '../acc-not-live';
 
 const isKind = (v: unknown): v is AccReportKind => (ACC_REPORTS as readonly unknown[]).includes(v);
 /** the reports read for a period (the others: a day, or now) */
@@ -38,7 +39,7 @@ type By = (typeof BY)[number];
   selector: 'ecms-acc-reports-page',
   imports: [
     FormsModule, NgTemplateOutlet, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiInputDate, TuiLabel,
-    TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, ...I18N_PIPES,
+    TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, AccNotLive, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('accounting')],
   host: { class: 'ecms-canvas' },
@@ -56,6 +57,7 @@ type By = (typeof BY)[number];
       @if (!canRead()) {
         <div class="card" [attr.data-testid]="TID.acc.notAllowed"><ecms-empty-state icon="ban" [title]="t('accounting.common.notAllowed')" [message]="t('accounting.common.notAllowedHint')" /></div>
       } @else {
+        @if (stage(); as st) { @if (st !== 'live') { <ecms-acc-not-live class="no-print" [stage]="st" /> } }
         <div class="tabs no-print" role="tablist" [attr.aria-label]="t('accounting.reports.title')">
           @for (k of kinds; track k) {
             <button tuiChip type="button" size="s" role="tab" class="tab" [attr.aria-selected]="k === kind()" [appearance]="k === kind() ? 'primary' : 'neutral'"
@@ -118,7 +120,7 @@ type By = (typeof BY)[number];
             <span class="sk" [tuiSkeleton]="true">—</span>
           } @else if (res.error() && !report()) {
             <div tuiNotification appearance="negative" size="s" icon="@tui.cloud-off">{{ t('accounting.common.loadFailed') }}</div>
-          } @else if (report()) {
+          } @else if (report() || kind() === 'reconciliation') {
             <div class="table-wrap">
               @switch (kind()) {
                 @case ('trial-balance') {
@@ -291,6 +293,14 @@ type By = (typeof BY)[number];
                   }
                 }
                 @case ('reconciliation') {
+                  <div class="recon-head no-print">
+                    <p class="muted" [attr.data-testid]="TID.acc.reconcileAt">
+                      {{ recon() ? t('accounting.reports.reconcileAt', { date: (recon()!.asOf | appDate) }) : t('accounting.reports.reconcileNever') }}</p>
+                    @if (canRun()) {
+                      <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.refresh-cw" [loading]="running()"
+                              (click)="runReconcile()" [attr.data-testid]="TID.acc.reconcileRun">{{ t('accounting.reports.reconcileRun') }}</button>
+                    }
+                  </div>
                   @if (recon(); as r) {
                     <p class="state" [class.ok]="r.ok" [class.bad]="!r.ok">{{ r.ok ? t('accounting.reports.reconciled') : t('accounting.reports.notReconciled') }}</p>
                     <table class="rep">
@@ -350,6 +360,7 @@ type By = (typeof BY)[number];
     </section>
   `,
   styles: [ACC_STYLES, `
+    .recon-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); }
     .tabs { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     .tab { cursor: pointer; }
     .filters { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: var(--ecms-space-3); }
@@ -458,6 +469,25 @@ export class AccReportsPage {
   readonly expenses = computed(() => (this.kind() === 'expenses-by-category' ? (this.report() as ExpensesByCategory | null) : null));
   readonly revenue = computed(() => (this.kind() === 'revenue-by-source' ? (this.report() as RevenueBySource | null) : null));
   readonly recon = computed(() => (this.kind() === 'reconciliation' ? (this.report() as AccReconciliation | null) : null));
+
+  /** where the center stands (the not-live notice) */
+  protected readonly settingsRes = rxResource({ params: () => (this.canRead() ? true : undefined), stream: () => this.api.settings() });
+  readonly stage = computed(() => (this.settingsRes.hasValue() ? this.settingsRes.value().stage : null));
+  /** «تشغيل المطابقة الآن» (acc:journal): POST API.acc.reconcile, then the stored result again */
+  readonly canRun = computed(() => canPostJournal(this.auth.user()));
+  readonly running = signal(false);
+  async runReconcile() {
+    if (this.running()) return;
+    this.running.set(true);
+    try {
+      await firstValueFrom(this.api.reconcile());
+      this.res.reload();
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.running.set(false);
+    }
+  }
 
   readonly exporting = signal(false);
   readonly periodText = computed(() => {

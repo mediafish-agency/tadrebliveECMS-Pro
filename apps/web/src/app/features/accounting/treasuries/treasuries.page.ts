@@ -12,6 +12,7 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { ACC_STYLES } from '../acc-ui';
 import { AccountingApi } from '../accounting-api';
+import { AccNotLive } from '../acc-not-live';
 
 /**
  * /accounting/treasuries «الخزائن والورديات» (acc:read; «تحويل بين الخزائن» with cash:transfer): each treasury's balance now
@@ -20,7 +21,7 @@ import { AccountingApi } from '../accounting-api';
  */
 @Component({
   selector: 'ecms-acc-treasuries-page',
-  imports: [RouterLink, TranslocoDirective, TuiButton, TuiNotification, TuiSkeleton, PageHeader, EmptyState, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoDirective, TuiButton, TuiNotification, TuiSkeleton, PageHeader, EmptyState, AccNotLive, ...I18N_PIPES],
   providers: [provideTranslocoScope('accounting')],
   host: { class: 'ecms-canvas' },
   template: `
@@ -40,6 +41,7 @@ import { AccountingApi } from '../accounting-api';
       } @else if (res.error() && !data()) {
         <div class="card"><div tuiNotification appearance="negative" size="s" icon="@tui.cloud-off">{{ t('accounting.common.loadFailed') }}</div></div>
       } @else if (data(); as d) {
+        @if (stage(); as st) { @if (st !== 'live') { <ecms-acc-not-live [stage]="st" /> } }
         <div class="tiles">
           @for (tr of d.treasuries; track tr.id) {
             <a class="tile" [routerLink]="['/accounting/reports']" [queryParams]="{ kind: 'cash-book', accountId: tr.id }" [attr.data-testid]="TID.acc.treasury(tr.id)">
@@ -115,4 +117,7 @@ export class TreasuriesPage {
   });
   readonly data = computed(() => (this.res.hasValue() ? this.res.value() : null));
   readonly total = computed(() => round2((this.data()?.treasuries ?? []).reduce((s, t) => s + t.balance, 0)));
+  /** «لم تبدأ الحسابات بعد»: the balances are the books' only until the go-live step */
+  protected readonly settingsRes = rxResource({ params: () => (this.canRead() ? true : undefined), stream: () => this.api.settings() });
+  readonly stage = computed(() => (this.settingsRes.hasValue() ? this.settingsRes.value().stage : null));
 }

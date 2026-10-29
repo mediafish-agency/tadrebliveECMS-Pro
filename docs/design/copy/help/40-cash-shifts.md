@@ -18,32 +18,35 @@ excerpt_en: Open a cash shift with the starting cash, collect through the day, t
 في أعلى شاشة الاستقبال اضغط زر الوردية، واختر الصندوق (يقترح النظام صندوقًا لا وردية عليه)، واكتب «رصيد البداية»: النقدية الموجودة فعلًا في الصندوق، ثم افتح الوردية.
 
 - للصندوق وردية مفتوحة واحدة فقط، ولكل موظف وردية مفتوحة واحدة. إن كان الصندوق عليه وردية لموظف آخر تظهر رسالة بذلك: اختر صندوقًا آخر.
-- إن اختلف رصيد البداية عن رصيد الصندوق في الدفاتر، يُسجَّل الفرق تحويلًا من «الخزينة الرئيسية» إلى الصندوق، أو إليها إن كان أقل.
+- يقترح النظام رصيد البداية: المعدود عند إغلاق آخر وردية على الصندوق مطروحًا منه المسلَّم للخزينة الرئيسية، وما سُجِّل على الصندوق بعدها.
+- إن اختلف ما عددته عن ذلك فاكتب سبب الفرق: يُسجَّل زيادة أو عجزًا في «فروق الصندوق» باسمك. وإن أضفت نقدية من «الخزينة الرئيسية»، فافتح الوردية بالرصيد المقترح، ثم سجّلها «إيداع نقدية».
 
 ### 2. ما يدخل في الوردية
 
-ما دامت ورديتك مفتوحة، تُحسب على صندوقها كل نقدية تسجلها: الإيصالات بطريقة «نقدًا»، و«استرداد» يُدفع نقدًا، و«بيع سريع» ومرتجعه، و«إيراد متنوع» و«مصروف» و«إيداع نقدية» و«سحب نقدية» من لوحة «إيرادات ومصروفات أخرى» (راجع [إيرادات ومصروفات أخرى في شاشة الاستقبال](/help/accounting/other-income-and-expenses)).
+ما دامت ورديتك مفتوحة، تُحسب على صندوقها كل نقدية تسجلها في شاشة الاستقبال: الإيصالات بطريقة «نقدًا»، و«استرداد» يُدفع نقدًا، و«بيع سريع» ومرتجعه، و«إيراد متنوع» و«مصروف» و«إيداع نقدية» و«سحب نقدية» من لوحة «إيرادات ومصروفات أخرى» (راجع [إيرادات ومصروفات أخرى في شاشة الاستقبال](/help/accounting/other-income-and-expenses)).
 
 أما التحصيل بطرق الدفع الأخرى، مثل فودافون كاش وإنستاباي، فيذهب إلى خزينته (المحفظة أو البنك)، ويظهر في تقرير الوردية لكل طريقة دفع.
 
 ### 3. تقرير الوردية بدل «ملخص اليوم»
 
-ما دامت لديك وردية اليوم، يعرض زر «ملخص اليوم» تقرير الوردية: رصيد البداية، والتحصيل، والاسترداد، والبيع السريع، والإيرادات المتنوعة، والمصروفات، والإيداع والسحب، والنقدية المتوقعة، ثم المصروفات التي في انتظار الاعتماد وحدها. وإن لم تكن لك وردية يبقى «ملخص اليوم» كما هو.
+ما دامت لديك وردية اليوم، يعرض زر «ملخص اليوم» تقرير الوردية: رصيد البداية، والتحصيل، والاسترداد، والبيع السريع، والإيرادات المتنوعة، والمصروفات، والإيداع والسحب، والمصروفات التي في انتظار الاعتماد، والنقدية المتوقعة. وإن لم تكن لك وردية يبقى «ملخص اليوم» كما هو.
 
 ### 4. أغلق الوردية
 
 اضغط زر الوردية ثم أغلقها، واكتب النقدية التي عددتها في الصندوق.
 
-- **النقدية المتوقعة** = رصيد البداية + التحصيل النقدي − الاسترداد النقدي + البيع السريع − مرتجعه + الإيرادات المتنوعة − المصروفات + الإيداع − السحب.
-- المصروف الذي يتجاوز الحد ينتظر الاعتماد، لكن نقديته خرجت من الصندوق: لذلك يُخصم من المتوقع عند حساب الفرق، ويظهر في سطر مستقل.
-- **الفرق** = المعدود − (المتوقع − المصروفات المنتظرة). إن لم يكن صفرًا فاكتب سببه: يُسجَّل في حساب «فروق الصندوق» زيادة أو عجزًا، باسم الموظف.
+- **النقدية المتوقعة** = رصيد البداية + التحصيل النقدي − الاسترداد النقدي + البيع السريع − مرتجعه + الإيرادات المتنوعة − المصروفات (المعتمدة والتي في انتظار الاعتماد) + الإيداع − السحب.
+- المصروف الذي يتجاوز الحد ينتظر الاعتماد، لكن نقديته خرجت من الصندوق عند تسجيله عهدةً باسم من سجّله: لذلك يُخصم من المتوقع، ويظهر في سطر مستقل.
+- **الفرق** = المعدود − المتوقع. إن لم يكن صفرًا فاكتب سببه: يُسجَّل في حساب «فروق الصندوق» زيادة أو عجزًا، باسم الموظف.
 - يمكنك أن تكتب مبلغًا تسلّمه إلى «الخزينة الرئيسية» عند الإغلاق؛ والباقي يبقى رصيدًا للوردية التالية.
 
 يغلق الوردية صاحبها، أو من لديه صلاحية «القيود اليدوية وشجرة الحسابات» مثل «المحاسب».
 
 ### 5. هل الوردية إجبارية؟
 
-لا، إلا إذا فعّل المركز «تتطلب التحصيل النقدي وردية مفتوحة» في إعدادات الحسابات، وهي غير مفعّلة في البداية. عند تفعيلها يُرفض تحصيل النقدية بلا وردية مفتوحة برسالة «افتح وردية الصندوق أولًا: المركز يشترط وردية مفتوحة لتحصيل النقدية.»، ويُرفض كذلك «استرداد» و«بيع سريع» نقدًا.
+لا، إلا إذا فعّل المركز «يشترط فتح وردية لتحصيل النقدية في شاشة الاستقبال» في إعدادات الحسابات، وهو غير مفعّل في البداية. عند تفعيله ترفض شاشة الاستقبال تحصيل النقدية بلا وردية مفتوحة برسالة «افتح وردية الصندوق أولًا: المركز يشترط وردية مفتوحة لتحصيل النقدية.»، وكذلك «استرداد» و«بيع سريع» نقدًا. أما التحصيل من باقي الشاشات فيُسجَّل على «الخزينة الرئيسية» دون وردية.
+
+والوردية لا تعمل قبل بدء الحسابات في المركز: تظهر بدلها رسالة «لم تبدأ الحسابات بعد»، ويعمل التحصيل كالمعتاد. راجع [الخزائن والتحويلات وطرق الدفع](/help/accounting/treasuries-and-transfers).
 
 ### 6. متابعة الورديات
 
@@ -60,32 +63,35 @@ A “cash shift” ties the cash a front-desk user takes to one drawer for their
 At the top of the reception screen press the shift button, choose the drawer (the system suggests one with no open shift), enter the “Opening float”: the cash actually in the drawer, then open the shift.
 
 - A drawer has one open shift at a time, and each user one open shift. If another user has an open shift on the drawer, a message says so: choose another drawer.
-- If the opening float differs from the drawer’s balance in the books, the difference is recorded as a transfer from the “Main treasury” to the drawer, or back to it if it is less.
+- The system suggests the opening float: the cash counted at the drawer’s last close less what was handed to the main treasury, plus what was posted to the drawer since.
+- If what you count differs, give the reason for the difference: it is recorded as over or short in “Cash over / short” under your name. If you added cash from the “Main treasury”, open the shift with the suggested float, then record it as a “Cash in”.
 
 ### 2. What goes into the shift
 
-While your shift is open, every cash amount you record counts on its drawer: receipts paid “Cash”, a “Refund” paid in cash, a “Quick sale” and its return, and the “Other income”, “Expense”, “Cash in” and “Cash out” of the “Other income and expenses” panel (see [Other income and expenses at the reception](/help/accounting/other-income-and-expenses)).
+While your shift is open, every cash amount you record on the reception screen counts on its drawer: receipts paid “Cash”, a “Refund” paid in cash, a “Quick sale” and its return, and the “Other income”, “Expense”, “Cash in” and “Cash out” of the “Other income and expenses” panel (see [Other income and expenses at the reception](/help/accounting/other-income-and-expenses)).
 
 Payments by other methods, such as Vodafone Cash and InstaPay, go to their own treasury (the wallet or the bank) and show in the shift report per payment method.
 
 ### 3. The shift report instead of “Today’s summary”
 
-While you have a shift today, the “Today’s summary” button shows the shift report: the opening float, collections, refunds, quick sales, other income, expenses, cash in and out, and the expected cash, then the expenses awaiting approval on their own. Without a shift, “Today’s summary” stays as it is.
+While you have a shift today, the “Today’s summary” button shows the shift report: the opening float, collections, refunds, quick sales, other income, expenses, cash in and out, the expenses awaiting approval, and the expected cash. Without a shift, “Today’s summary” stays as it is.
 
 ### 4. Close the shift
 
 Press the shift button, close it, and enter the cash you counted in the drawer.
 
-- **Expected cash** = opening float + cash collected − cash refunded + quick sales − their returns + other income − expenses + cash in − cash out.
-- An expense over the limit waits for approval, but its cash has left the drawer: so it is taken off the expected cash when the difference is worked out, and shows on a line of its own.
-- **Difference** = counted − (expected − expenses awaiting approval). If it is not zero, give the reason: it is recorded in the “Cash over / short” account, as over or short, under the user’s name.
+- **Expected cash** = opening float + cash collected − cash refunded + quick sales − their returns + other income − expenses (approved and awaiting approval) + cash in − cash out.
+- An expense over the limit waits for approval, but its cash left the drawer when it was recorded, as an advance on whoever recorded it: so it is taken off the expected cash, on a line of its own.
+- **Difference** = counted − expected. If it is not zero, give the reason: it is recorded in the “Cash over / short” account, as over or short, under the user’s name.
 - You can enter an amount to hand to the “Main treasury” at the close; the rest stays as the next shift’s float.
 
 The shift is closed by its user, or by someone with the “Manual journals and the chart of accounts” permission, such as the Accountant.
 
 ### 5. Is a shift required?
 
-No, unless the center turns on “Cash collection needs an open shift” in the accounting settings; it is off at first. When it is on, taking cash without an open shift is refused with “Open a cash shift first: this center requires one to take cash.”, and so are a cash “Refund” and a cash “Quick sale”.
+No, unless the center turns on “A shift must be open to take cash at the reception screen” in the accounting settings; it is off at first. When it is on, the reception screen refuses to take cash without an open shift with “Open a cash shift first: this center requires one to take cash.”, and so are a cash “Refund” and a cash “Quick sale”. Cash taken from the other screens goes to the “Main treasury” without a shift.
+
+Shifts do not work before accounting starts in the center: the message “Accounting hasn’t started yet” shows instead, and collecting works as usual. See [Treasuries, transfers and payment methods](/help/accounting/treasuries-and-transfers).
 
 ### 6. Following the shifts
 

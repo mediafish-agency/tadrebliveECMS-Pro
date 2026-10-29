@@ -21,7 +21,7 @@ excerpt_en: Where every pound goes: the main treasury, the reception drawers, th
 
 من إعدادات الحسابات اختر لكل طريقة دفع خزينتها. في البداية: «نقدًا» إلى «الخزينة الرئيسية»، و«فودافون كاش» إلى «المحفظة الإلكترونية»، و«إنستاباي» و«تحويل بنكي» و«بطاقة بنكية» إلى «الحساب البنكي». فيُسجَّل كل إيصال واسترداد في خزينة طريقته.
 
-إلا النقدية التي يستلمها موظف له وردية مفتوحة: تذهب إلى صندوق ورديته، لا إلى «الخزينة الرئيسية». راجع [وردية الصندوق في شاشة الاستقبال](/help/accounting/cash-shifts).
+إلا النقدية التي يستلمها موظف في شاشة الاستقبال وله وردية مفتوحة: تذهب إلى صندوق ورديته. أما النقدية المحصَّلة من باقي الشاشات فتذهب إلى «الخزينة الرئيسية» دون وردية. راجع [وردية الصندوق في شاشة الاستقبال](/help/accounting/cash-shifts).
 
 ### 3. حوّل بين الخزائن
 
@@ -37,9 +37,15 @@ excerpt_en: Where every pound goes: the main treasury, the reception drawers, th
 
 اضغط خزينة لتفتح «دفتر النقدية»: رصيد أول المدة، ثم كل حركة بتاريخها ومستندها (إيصال، استرداد، مصروف، إيراد، تحويل…)، والرصيد بعد كل حركة، ورصيد آخر المدة. يمكن تصديره إلى إكسل وطباعته.
 
-### 6. بعد بدء الحسابات في مركز قائم
+### 6. بدء الحسابات في مركز قائم
 
-عند بدء الحسابات في مركز له بيانات سابقة، تُرحَّل المدفوعات القديمة كلها إلى الخزائن حسب طريقة دفعها. ولأن مسحوبات المالك القديمة لم تكن تُسجَّل، يظهر في «الخزينة الرئيسية» كل ما استُلم منذ البداية. سجّل الرصيد الفعلي بقيد يدوي على «جاري المالك»، كما في [شجرة الحسابات والقيود](/help/accounting/chart-of-accounts-and-journal).
+في مركز له بيانات سابقة لا تبدأ الحسابات وحدها، وتظهر في شاشاتها رسالة «لم تبدأ الحسابات بعد»:
+
+1. يُرحِّل النظام البيانات السابقة كلها إلى الدفاتر بتواريخها: المستحقات والمدفوعات والاسترداد والكتب والمخزون. تُرحَّل المدفوعات القديمة إلى الخزائن حسب طريقة دفعها.
+2. ولأن مسحوبات المالك القديمة لم تكن تُسجَّل، يختلف رصيد الخزائن في الدفاتر عن الواقع. لذلك يفتح المالك أو المحاسب «إعدادات الحسابات» ← «بدء الحسابات»، ويكتب الرصيد الفعلي لكل خزينة يوم البدء: النقدية المعدودة في الخزينة الرئيسية والصناديق، ورصيد البنك والمحفظة من كشف الحساب.
+3. يُرحَّل الفرق بين الرصيد الفعلي ورصيد الدفاتر لكل خزينة إلى «جاري المالك»، ثم تبدأ الحسابات: تعمل الوردية و«إيرادات ومصروفات أخرى» والمصروفات من الآن.
+
+حتى تبدأ الحسابات يعمل التحصيل والاسترداد كالمعتاد دون وردية، ولا تُسجَّل المصروفات والإيرادات المتنوعة والتحويلات.
 
 ## English
 
@@ -55,7 +61,7 @@ Every center starts with a main treasury, a reception drawer, a bank account and
 
 In the accounting settings choose each payment method’s treasury. At first: “Cash” to the “Main treasury”, “Vodafone Cash” to the “E-wallet”, and “InstaPay”, “Bank transfer” and “Card” to the “Bank account”. Each receipt and refund is then recorded in its method’s treasury.
 
-Except cash taken by a user with an open shift: it goes to their shift’s drawer, not the “Main treasury”. See [Cash shifts at the reception screen](/help/accounting/cash-shifts).
+Except cash taken on the reception screen by a user with an open shift: it goes to their shift’s drawer. Cash taken from the other screens goes to the “Main treasury” without a shift. See [Cash shifts at the reception screen](/help/accounting/cash-shifts).
 
 ### 3. Transfer between treasuries
 
@@ -73,4 +79,10 @@ Press a treasury to open its “Cash book”: the opening balance, then every am
 
 ### 6. Starting accounting in an existing center
 
-When accounting starts in a center that already has data, all past payments are posted to the treasuries by their payment method. Since the owner’s past withdrawals were never recorded, the “Main treasury” shows everything taken since the start. Record the real balance with a manual journal against the “Owner’s current account”, as in [The chart of accounts and journal entries](/help/accounting/chart-of-accounts-and-journal).
+In a center that already has data, accounting does not start by itself, and its screens say “Accounting hasn’t started yet”:
+
+1. The system posts all the past data to the books with their dates: charges, payments, refunds, books and stock. Past payments go to the treasuries by their payment method.
+2. Since the owner’s past withdrawals were never recorded, the treasuries’ balances in the books differ from reality. So the owner or the accountant opens “Accounting settings” → “Start accounting” and enters each treasury’s real balance on the start day: the cash counted in the main treasury and the drawers, and the bank and e-wallet balances from their statements.
+3. Each treasury’s difference between its real balance and the books posts to the “Owner’s current account”, then accounting starts: the shift, “Other income and expenses” and expenses work from then on.
+
+Until accounting starts, collecting and refunds work as usual without a shift; expenses, other income and transfers are not recorded.

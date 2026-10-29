@@ -26,8 +26,8 @@ const DOC_ROUTE: Partial<Record<ShiftLineKind, (id: number) => string>> = {
 /**
  * /accounting/shifts/:id — a shift's report «تقرير الوردية» (its cashier with cash:shift, or acc:read): the drawer, the
  * cashier, the float and every cash figure (receipts, refunds, walk-in sales, other income, expenses, cash in / out, other
- * movements), the expected cash, pending expenses (listed apart: their cash left the drawer, their posting waits for the
- * approval), the count and the difference with its reason, each method's totals and every line. An open shift is closed
+ * movements; pending expenses among them: their cash left the drawer when recorded, the recorder's advance until approved),
+ * the expected cash, the count and the difference with its reason, each method's totals and every line. An open shift is closed
  * here by its cashier or a user with acc:journal: counted cash, the reason of a difference, the cash handed to the main
  * treasury. Printable (A4 / A5: the page itself).
  */
@@ -78,14 +78,11 @@ const DOC_ROUTE: Partial<Record<ShiftLineKind, (id: number) => string>> = {
               @if (r.cash.walkInReturns) { <tr><td>{{ t('accounting.shift.walkInReturns') }}</td><td class="n neg">−{{ r.cash.walkInReturns | money }}</td></tr> }
               @if (r.cash.otherIncome) { <tr><td>{{ t('accounting.shift.otherIncome') }}</td><td class="n pos">+{{ r.cash.otherIncome | money }}</td></tr> }
               @if (r.cash.expenses) { <tr><td>{{ t('accounting.shift.expenses') }}</td><td class="n neg">−{{ r.cash.expenses | money }}</td></tr> }
+              @if (r.cash.pendingExpenses) { <tr class="pending"><td>{{ t('accounting.shift.pending') }}</td><td class="n neg">−{{ r.cash.pendingExpenses | money }}</td></tr> }
               @if (r.cash.cashIn) { <tr><td>{{ t('accounting.shift.cashIn') }}</td><td class="n pos">+{{ r.cash.cashIn | money }}</td></tr> }
               @if (r.cash.cashOut) { <tr><td>{{ t('accounting.shift.cashOut') }}</td><td class="n neg">−{{ r.cash.cashOut | money }}</td></tr> }
               @if (r.cash.other) { <tr><td>{{ t('accounting.shift.other') }}</td><td class="n">{{ r.cash.other | money }}</td></tr> }
               <tr class="total" [attr.data-testid]="TID.acc.shiftExpected"><th>{{ t('accounting.shift.expected') }}</th><td class="n">{{ r.cash.expected | money }}</td></tr>
-              @if (r.cash.pendingExpenses) {
-                <tr class="pending"><td>{{ t('accounting.shift.pending') }}</td><td class="n neg">−{{ r.cash.pendingExpenses | money }}</td></tr>
-                <tr><th>{{ t('accounting.shift.expectedAfterPending') }}</th><td class="n">{{ round(r.cash.expected - r.cash.pendingExpenses) | money }}</td></tr>
-              }
               @if (r.shift.state === 'closed') {
                 <tr><td>{{ t('accounting.shift.counted') }}</td><td class="n">{{ (r.shift.counted ?? 0) | money }}</td></tr>
                 <tr [attr.data-testid]="TID.acc.shiftVariance"><th>{{ t('accounting.shift.variance') }}</th>
@@ -221,7 +218,7 @@ export class ShiftReportPage {
   readonly variance = computed(() => {
     const r = this.current();
     const counted = parseMoney(this.countedText());
-    return r && counted !== null ? round2(counted - (r.cash.expected - r.cash.pendingExpenses)) : 0;
+    return r && counted !== null ? round2(counted - r.cash.expected) : 0;
   });
   protected closeValid(): boolean {
     const counted = parseMoney(this.countedText());

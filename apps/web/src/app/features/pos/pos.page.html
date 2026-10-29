@@ -22,11 +22,11 @@
     </div>
 
     <nav class="actions">
-      @if (canShift()) {
+      @if (showShift()) {
         <!-- «وردية الصندوق»: open one, or the open one (its number and the cash expected now) → «إغلاق الوردية» -->
         <ecms-pos-shift-chip [now]="shiftNow()" [open]="openShift()" (pressed)="shiftAction()" />
       }
-      @if (canCash()) {
+      @if (showCash()) {
         <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer -->
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [attr.data-testid]="TID.pos.cash.button"
                 (click)="openCash()">{{ t('header.cash') }}</button>
@@ -83,6 +83,13 @@
   </section>
 
   <div class="msg-row" aria-live="polite">
+    @if (accNotLive()) {
+      <!-- accounting has not started (the go-live step): no shift, no cash panel; receipts work without a shift -->
+      <p class="msg" data-kind="warn" role="status" [attr.data-testid]="TID.pos.shift.notLive">
+        <tui-icon icon="@tui.hourglass" />
+        <span>{{ t('shift.notLive') }}</span>
+      </p>
+    }
     @if (shiftRequired()) {
       <!-- the center requires an open shift to take cash (acc_settings.require_shift) -->
       <p class="msg" data-kind="warn" role="alert" [attr.data-testid]="TID.pos.shift.banner">

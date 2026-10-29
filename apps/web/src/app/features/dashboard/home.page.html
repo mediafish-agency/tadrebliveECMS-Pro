@@ -44,11 +44,11 @@
         @for (k of kpis(); track k.key) {
           @if (k.link) {
             <a class="kpi-link" [routerLink]="k.link" [queryParams]="k.query ?? null">
-              <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
+              <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.valueKey ? t('dashboard.kpi.' + k.valueKey) : k.value" [icon]="k.icon" [tone]="k.tone"
                 [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
             </a>
           } @else {
-            <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
+            <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.valueKey ? t('dashboard.kpi.' + k.valueKey) : k.value" [icon]="k.icon" [tone]="k.tone"
               [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
           }
         }

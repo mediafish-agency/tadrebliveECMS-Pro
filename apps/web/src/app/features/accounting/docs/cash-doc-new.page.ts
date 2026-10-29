@@ -7,7 +7,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import {
-  ACC_LIMITS, TID, cairoToday, canApproveExpense, canCreateExpense, canCreateIncome, parseMoney,
+  ACC_LIMITS, TID, cairoToday, canApproveExpense, canCreateExpense, canCreateIncome, canTransferCash, canUseShift, parseMoney,
   type AccOption, type CashDocResponse,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -19,6 +19,7 @@ import { isoToDay } from '../../../core/ui/taiga.providers';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { ACC_STYLES } from '../acc-ui';
 import { AccountingApi, newKey } from '../accounting-api';
+import { AccNotLive } from '../acc-not-live';
 
 type Kind = 'expense' | 'income';
 const ATTACH_TYPES = 'image/png,image/jpeg,image/webp,application/pdf';
@@ -28,14 +29,15 @@ const ATTACH_MAX = 3 * 1024 * 1024;
  * /accounting/expenses/new «مصروف جديد» (expense:create) and /accounting/income/new «إيراد متنوع جديد» (income:create): the
  * category (the accounts marked as categories), the amount, the date (today or earlier, in an open period), the treasury
  * (default: the user's open shift's drawer, else the main treasury), the payee / payer, a note and — an expense — its
- * photo or receipt. An expense over the center's limit recorded by a user who may not approve waits for «اعتماد» (said
+ * photo or receipt. A cashier (neither cash:transfer nor expense:approve) records on their own open shift's drawer, today:
+ * no date or treasury picker. Nothing while accounting has not started («لم تبدأ الحسابات بعد»). An expense over the center's limit recorded by a user who may not approve waits for «اعتماد» (said
  * before saving). One Idempotency-Key per document: a retry never records it twice.
  */
 @Component({
   selector: 'ecms-acc-cash-doc-new',
   imports: [
     FormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon,
-    TuiInput, TuiInputDate, TuiLabel, TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, ...I18N_PIPES,
+    TuiInput, TuiInputDate, TuiLabel, TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, AccNotLive, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('accounting')],
   host: { class: 'ecms-canvas' },
@@ -65,7 +67,17 @@ const ATTACH_MAX = 3 * 1024 * 1024;
       } @else if (optsRes.isLoading() && !opts()) {
         <div class="card"><span class="sk" [tuiSkeleton]="true">—</span></div>
       } @else if (opts(); as o) {
+        @if (!o.live) {
+          <ecms-acc-not-live />
+        } @else {
         <form class="card grid-form" (submit)="$event.preventDefault(); save()" novalidate>
+          @if (restricted()) {
+            @if (ownShift(); as sh) {
+              <p class="muted wide" [attr.data-testid]="TID.acc.docOwnShift">{{ t('accounting.doc.ownShift', { no: sh.shiftNo, drawer: sh.drawerName }) }}</p>
+            } @else if (shiftLoaded()) {
+              <div tuiNotification appearance="warning" size="s" icon="@tui.lock" class="wide" [attr.data-testid]="TID.acc.docNoShift">{{ t('accounting.doc.noShift') }}</div>
+            }
+          }
           <tui-textfield tuiChevron [stringify]="categoryLabel" class="wide">
             <label tuiLabel>{{ t('accounting.common.category') }}</label>
             <input tuiSelect name="category" [(ngModel)]="categoryId" [attr.data-testid]="TID.acc.docCategory" />
@@ -78,19 +90,21 @@ const ATTACH_MAX = 3 * 1024 * 1024;
             <input tuiInput name="amount" inputmode="decimal" dir="ltr" autocomplete="off" [ngModel]="amountText()" (ngModelChange)="amountText.set($event)"
                    [attr.data-testid]="TID.acc.docAmount" />
           </tui-textfield>
-          <tui-textfield>
-            <label tuiLabel>{{ t('accounting.common.date') }}</label>
-            <input tuiInputDate name="date" [(ngModel)]="date" [max]="maxDay" [attr.data-testid]="TID.acc.docDate" />
-            <tui-calendar *tuiDropdown />
-          </tui-textfield>
-          <tui-textfield tuiChevron [stringify]="treasuryLabel">
-            <label tuiLabel>{{ kind() === 'expense' ? t('accounting.doc.paidFrom') : t('accounting.doc.receivedInto') }}</label>
-            <input tuiSelect name="treasury" [(ngModel)]="treasuryId" [attr.data-testid]="TID.acc.docTreasury" />
-            <tui-data-list *tuiDropdown>
-              <button tuiOption type="button" [value]="0">{{ t('accounting.doc.defaultTreasury') }}</button>
-              @for (tr of o.treasuries; track tr.id) { <button tuiOption type="button" [value]="tr.id">{{ tr.name | l }}</button> }
-            </tui-data-list>
-          </tui-textfield>
+          @if (!restricted()) {
+            <tui-textfield>
+              <label tuiLabel>{{ t('accounting.common.date') }}</label>
+              <input tuiInputDate name="date" [(ngModel)]="date" [max]="maxDay" [attr.data-testid]="TID.acc.docDate" />
+              <tui-calendar *tuiDropdown />
+            </tui-textfield>
+            <tui-textfield tuiChevron [stringify]="treasuryLabel">
+              <label tuiLabel>{{ kind() === 'expense' ? t('accounting.doc.paidFrom') : t('accounting.doc.receivedInto') }}</label>
+              <input tuiSelect name="treasury" [(ngModel)]="treasuryId" [attr.data-testid]="TID.acc.docTreasury" />
+              <tui-data-list *tuiDropdown>
+                <button tuiOption type="button" [value]="0">{{ t('accounting.doc.defaultTreasury') }}</button>
+                @for (tr of o.treasuries; track tr.id) { <button tuiOption type="button" [value]="tr.id">{{ tr.name | l }}</button> }
+              </tui-data-list>
+            </tui-textfield>
+          }
           <tui-textfield>
             <label tuiLabel>{{ kind() === 'expense' ? t('accounting.doc.payee') : t('accounting.doc.payer') }}</label>
             <input tuiInput name="party" dir="auto" autocomplete="off" [maxlength]="partyMax" [(ngModel)]="party" [attr.data-testid]="TID.acc.docParty" />
@@ -117,9 +131,10 @@ const ATTACH_MAX = 3 * 1024 * 1024;
           <tui-error class="wide" [error]="tried() && !valid() ? t('accounting.doc.invalid') : null" />
           <div class="actions wide">
             <button tuiButton type="submit" appearance="accent" size="m" [iconStart]="kind() === 'expense' ? '@tui.receipt' : '@tui.hand-coins'" [loading]="saving()"
-                    [attr.data-testid]="TID.acc.docSave">{{ t('accounting.doc.save.' + kind()) }}</button>
+                    [disabled]="restricted() && !ownShift()" [attr.data-testid]="TID.acc.docSave">{{ t('accounting.doc.save.' + kind()) }}</button>
           </div>
         </form>
+        }
       } @else {
         <div class="card"><div tuiNotification appearance="negative" size="s" icon="@tui.cloud-off">{{ t('accounting.common.loadFailed') }}</div></div>
       }
@@ -174,6 +189,25 @@ export class CashDocNewPage {
   readonly done = signal<CashDocResponse | null>(null);
   private key = newKey();
 
+  /**
+   * A cashier (neither cash:transfer nor expense:approve): only their own open shift's drawer and today — the server refuses
+   * the rest (403 acc_own_drawer_only / 422 acc_today_only): no treasury or date picker, the shift said instead.
+   */
+  readonly restricted = computed(() => {
+    const u = this.auth.user();
+    return !canTransferCash(u) && !canApproveExpense(u);
+  });
+  protected readonly shiftRes = rxResource({
+    params: () => (this.allowed() && this.restricted() && canUseShift(this.auth.user()) ? { lang: this.i18n.lang() } : undefined),
+    stream: () => this.api.currentShift(),
+  });
+  readonly ownShift = computed(() => {
+    const s = this.shiftRes.hasValue() ? this.shiftRes.value().shift : null;
+    return s && s.state === 'open' ? s : null;
+  });
+  /** whether the shift is known (none without cash:shift) */
+  readonly shiftLoaded = computed(() => !canUseShift(this.auth.user()) || this.shiftRes.hasValue() || !!this.shiftRes.error());
+
   readonly amount = computed(() => parseMoney(this.amountText()) ?? 0);
   readonly willWait = computed(() => {
     const o = this.opts();
@@ -207,8 +241,10 @@ export class CashDocNewPage {
     if (!this.valid() || this.saving()) return;
     this.saving.set(true);
     try {
+      const free = !this.restricted();
       const base = {
-        categoryId: this.categoryId!, amount: this.amount(), date: this.date ?? null, treasuryId: this.treasuryId || null, note: this.note.trim() || null,
+        categoryId: this.categoryId!, amount: this.amount(), date: free ? (this.date ?? null) : null, treasuryId: free ? (this.treasuryId || null) : null,
+        note: this.note.trim() || null,
       };
       let r: CashDocResponse;
       if (this.kind() === 'expense') {

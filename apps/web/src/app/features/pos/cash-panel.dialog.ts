@@ -19,7 +19,12 @@ export interface CashPanelData {
   options: AccOptions;
   /** the user's open shift (cash in / out need it; the other documents go to its drawer when there is one) */
   shift: ShiftDto | null;
-  can: { income: boolean; expense: boolean; shift: boolean; approve: boolean };
+  can: { income: boolean; expense: boolean; shift: boolean; approve: boolean; transfer: boolean };
+  /**
+   * The shift's expenses posted so far: the limit is per shift (the total auto-approved; above it an expense waits for
+   * approval), so the notice counts them in.
+   */
+  spent: number;
   /** print a recorded document's voucher on the page's printer */
   print: (kind: CashDocKind, id: number) => void;
   autoPrint: boolean;
@@ -212,12 +217,16 @@ export class CashPanelDialog {
     const a = amountOf(this.amountText());
     return a !== null && a > 0 ? a : null;
   });
-  readonly approval = computed(() => this.action() === 'expense'
-    && needsApproval(this.amount(), this.ctx.data.options.expenseLimit, this.ctx.data.can.approve));
-  /** why this action cannot be sent at all (a cash in / out needs an open shift) */
+  readonly approval = computed(() => {
+    const a = this.amount();
+    return this.action() === 'expense' && needsApproval(a === null ? null : a + (this.ctx.data.spent ?? 0), this.ctx.data.options.expenseLimit, this.ctx.data.can.approve);
+  });
+  /** a cashier (neither expense:approve nor cash:transfer) records on their own open shift's drawer only */
+  private readonly restricted = computed(() => !this.ctx.data.can.approve && !this.ctx.data.can.transfer);
+  /** why this action cannot be sent at all (a cash in / out — and a cashier's document — needs an open shift) */
   readonly blocked = computed<string | null>(() => {
     if (!this.isDoc() && !this.ctx.data.shift) return 'needShift';
-    if (this.isDoc() && !this.ctx.data.shift && this.ctx.data.options.requireShift) return 'needShiftDoc';
+    if (this.isDoc() && !this.ctx.data.shift && (this.ctx.data.options.requireShift || this.restricted())) return 'needShiftDoc';
     return null;
   });
   readonly whereText = computed(() => {

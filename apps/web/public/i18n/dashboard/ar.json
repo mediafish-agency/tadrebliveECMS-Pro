@@ -29,7 +29,10 @@
     "netLossMonth": "صافي خسارة الشهر",
     "revenueExpenses": "الإيرادات {{revenue}} · المصروفات {{expenses}}",
     "cashPosition": "النقدية في الخزائن",
-    "pendingExpenses": "مصروفات في انتظار الاعتماد: {{amount}}"
+    "pendingExpenses": "مصروفات في انتظار الاعتماد: {{amount}}",
+    "accNotLive": "الحسابات",
+    "accNotLiveValue": "لم تبدأ بعد",
+    "accNotLiveHint": "تبدأ بعد إدخال أرصدة الخزائن الفعلية من «إعدادات الحسابات»"
   },
   "sessions": {
     "title": "حصص اليوم",

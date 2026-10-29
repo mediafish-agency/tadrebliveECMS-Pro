@@ -3,7 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import {
   API,
-  type AccAccountDto, type AccAccountInput, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccReportQuery, type AccSettings,
+  type AccAccountDto, type AccAccountInput, type AccDashboard, type AccEntryDto, type AccGoLiveRequest, type AccGoLiveState, type AccOptions,
+  type AccReconciliation, type AccReportKind, type AccReportQuery, type AccSettings,
   type AccSettingsUpdate, type CashDocKind, type CashDocResponse, type CashVoucherData, type CurrentShift, type ExpenseRequest, type IncomeRequest,
   type ManualJournalRequest, type ShiftCloseRequest, type ShiftReport, type TransferRequest, type VoidDocRequest,
 } from '@ecms/shared';
@@ -129,6 +130,21 @@ export class AccountingApi {
 
   dashboard(): Observable<AccDashboard> {
     return this.http.get<AccDashboard>(API.acc.dashboard);
+  }
+
+  /** the go-live step: the treasuries with what the books say */
+  goLiveState(): Observable<AccGoLiveState> {
+    return this.http.get<AccGoLiveState>(API.acc.goLive);
+  }
+
+  /** the go-live step: the real balances (each difference posts against «جاري المالك»), then the center is live */
+  goLive(body: AccGoLiveRequest): Observable<AccSettings> {
+    return this.http.post<AccSettings>(API.acc.goLive, body);
+  }
+
+  /** run the reconciliation now (stored; GET report('reconciliation') reads the stored one) */
+  reconcile(): Observable<AccReconciliation> {
+    return this.http.post<AccReconciliation>(API.acc.reconcile, null);
   }
 }
 

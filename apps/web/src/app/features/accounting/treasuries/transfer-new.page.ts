@@ -16,6 +16,7 @@ import { isoToDay } from '../../../core/ui/taiga.providers';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { ACC_STYLES } from '../acc-ui';
 import { AccountingApi, newKey } from '../accounting-api';
+import { AccNotLive } from '../acc-not-live';
 
 /**
  * /accounting/transfers/new «تحويل بين الخزائن» (cash:transfer): money from one treasury to another (the main treasury to the
@@ -26,7 +27,7 @@ import { AccountingApi, newKey } from '../accounting-api';
   selector: 'ecms-acc-transfer-new',
   imports: [
     FormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon,
-    TuiInput, TuiInputDate, TuiLabel, TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, ...I18N_PIPES,
+    TuiInput, TuiInputDate, TuiLabel, TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, PageHeader, EmptyState, AccNotLive, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('accounting')],
   host: { class: 'ecms-canvas' },
@@ -50,6 +51,9 @@ import { AccountingApi, newKey } from '../accounting-api';
       } @else if (optsRes.isLoading() && !opts()) {
         <div class="card"><span class="sk" [tuiSkeleton]="true">—</span></div>
       } @else if (opts(); as o) {
+        @if (!o.live) {
+          <ecms-acc-not-live />
+        } @else {
         <form class="card grid-form" (submit)="$event.preventDefault(); save()" novalidate>
           <tui-textfield tuiChevron [stringify]="label">
             <label tuiLabel>{{ t('accounting.transfer.from') }}</label>
@@ -81,6 +85,7 @@ import { AccountingApi, newKey } from '../accounting-api';
               {{ t('accounting.transfer.save') }}</button>
           </div>
         </form>
+        }
       } @else {
         <div class="card"><div tuiNotification appearance="negative" size="s" icon="@tui.cloud-off">{{ t('accounting.common.loadFailed') }}</div></div>
       }

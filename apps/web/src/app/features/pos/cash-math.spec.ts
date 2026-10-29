@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { ShiftCash } from '@ecms/shared';
-import { amountOf, cashRows, closeProblem, countTarget, needsApproval, shiftVariance, signedLine } from './cash-math';
+import { amountOf, cashRows, closeProblem, countTarget, floatGap, needsApproval, openProblem, shiftVariance, signedLine } from './cash-math';
 
-/** The fixture of docs/ACCOUNTING.md §11 example 10. */
+/** The fixture of docs/ACCOUNTING.md §11 example 10: the pending 800 left the drawer when it was recorded (already in `expected`). */
 const cash: ShiftCash = {
   openingFloat: 500, receipts: 1200, refunds: 0, walkIns: 0, walkInReturns: 0, otherIncome: 50, expenses: 150, cashIn: 0, cashOut: 400, other: 0,
-  expected: 1200, pendingExpenses: 800,
+  expected: 400, pendingExpenses: 800,
 };
 
 describe('the shift close', () => {
-  it('counts against the expected cash less the pending expenses', () => {
+  it('counts against the expected cash (the pending expenses already out of it)', () => {
     expect(countTarget(cash)).toBe(400);
     expect(shiftVariance(cash, 390)).toBe(-10);
     expect(shiftVariance(cash, 400)).toBe(0);
     expect(shiftVariance(cash, 400.5)).toBe(0.5);
-    expect(shiftVariance({ expected: 0.3, pendingExpenses: 0.1 }, 0.2)).toBe(0);
+    expect(shiftVariance({ expected: 0.2 }, 0.3)).toBe(0.1);
+  });
+
+  it('the rows add up to the expected cash', () => {
+    expect(cashRows(cash).reduce((s, r) => s + r.sign * r.amount, 0)).toBe(cash.expected);
   });
 
   it('needs a counted amount, a reason for a difference, and a handover no more than the counted cash', () => {
@@ -30,8 +34,24 @@ describe('the shift close', () => {
 
   it('lists the float and the figures that are not zero, with their sides', () => {
     expect(cashRows(cash).map((r) => [r.key, r.sign * r.amount])).toEqual([
-      ['openingFloat', 500], ['receipts', 1200], ['otherIncome', 50], ['expenses', -150], ['cashOut', -400],
+      ['openingFloat', 500], ['receipts', 1200], ['otherIncome', 50], ['expenses', -150], ['pendingExpenses', -800], ['cashOut', -400],
     ]);
+  });
+});
+
+describe('the shift open', () => {
+  it('a float different from what the drawer should hold is a gap that needs a reason', () => {
+    expect(floatGap(390, 390)).toBe(0);
+    expect(floatGap(390, 400)).toBe(10);
+    expect(floatGap(390, 380)).toBe(-10);
+    expect(floatGap(null, 0)).toBe(0);
+    expect(openProblem(390, '', '')).toBe('float');
+    expect(openProblem(390, '-1', '')).toBe('float');
+    expect(openProblem(390, '390', '')).toBeNull();
+    expect(openProblem(390, '٣٩٠', '')).toBeNull();
+    expect(openProblem(390, '400', '')).toBe('reason');
+    expect(openProblem(390, '400', '  ')).toBe('reason');
+    expect(openProblem(390, '400', 'فكة من المالك')).toBeNull();
   });
 });
 

@@ -2,12 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type ShiftCash } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { cashRows, countTarget } from './cash-math';
+import { cashRows } from './cash-math';
 
 /**
- * A shift's cash (docs/ACCOUNTING.md §5): the float, every movement that is not zero (in +, out −), the expected cash,
- * the pending expenses (their cash left the drawer; posted once approved) and what the drawer should hold now. Shown by
- * «إغلاق الوردية» and the shift report.
+ * A shift's cash (docs/ACCOUNTING.md §5): the float, every movement that is not zero (in +, out −) — the pending expenses
+ * among them (their cash left the drawer when recorded: the recorder's advance until approved) — and the expected cash, what
+ * the drawer should hold now. Shown by «إغلاق الوردية» and the shift report.
  */
 @Component({
   selector: 'ecms-pos-shift-cash',
@@ -22,8 +22,7 @@ import { cashRows, countTarget } from './cash-math';
       }
       <div class="total" [attr.data-testid]="TID.pos.shift.expected"><dt>{{ t('expected') }}</dt><dd>{{ cash().expected | money }}</dd></div>
       @if (cash().pendingExpenses) {
-        <div class="pending" [attr.data-testid]="TID.pos.shift.pending"><dt>{{ t('pending') }}</dt><dd class="out">{{ -cash().pendingExpenses | money }}</dd></div>
-        <div class="total" [attr.data-testid]="TID.pos.shift.target"><dt>{{ t('target') }}</dt><dd>{{ target() | money }}</dd></div>
+        <p class="pending" [attr.data-testid]="TID.pos.shift.pending">{{ t('pendingNote') }}</p>
       }
     </dl>
   `,
@@ -36,7 +35,7 @@ import { cashRows, countTarget } from './cash-math';
     dd.out { color: var(--ecms-bad); }
     .total { border-block-start: 1px solid var(--ecms-border-strong); padding-block-start: 6px !important; }
     .total dt, .total dd { color: var(--ecms-text); font-weight: 700; font-size: 1.05em; }
-    .pending dt { color: var(--ecms-warn); }
+    .pending { margin: 4px 0 0; font-size: 12.5px; color: var(--ecms-warn); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -44,5 +43,4 @@ export class ShiftCashView {
   readonly cash = input.required<ShiftCash>();
   protected readonly TID = TID;
   readonly rows = computed(() => cashRows(this.cash()));
-  readonly target = computed(() => countTarget(this.cash()));
 }

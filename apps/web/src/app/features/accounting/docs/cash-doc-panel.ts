@@ -39,6 +39,9 @@ const MODEL: Record<CashDocKind, string> = { expense: 'expense', income: 'income
           <div tuiNotification appearance="warning" size="s" icon="@tui.hourglass" [attr.data-testid]="TID.acc.docState">{{ t('accounting.doc.pendingPanel') }}</div>
         }
         <div class="actions">
+          @if (st === 'pending' && ownDoc() && canApproveExpense()) {
+            <p class="muted" [attr.data-testid]="TID.acc.docSelfApproval">{{ t('accounting.doc.selfApproval') }}</p>
+          }
           @if (st === 'pending' && canApprove()) {
             <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.check" [loading]="busy()" (click)="approve()"
                     [attr.data-testid]="TID.acc.docApprove">{{ t('accounting.doc.approve') }}</button>
@@ -97,7 +100,7 @@ export class CashDocActions {
 
   protected readonly res = rxResource({
     params: () => ({ model: MODEL[this.kind()], id: this.recordId(), v: this.version() }),
-    stream: ({ params }) => this.models.get<{ state: CashDocState; attachmentId?: number | null; expenseNo?: string; incomeNo?: string; transferNo?: string }>(params.model, params.id),
+    stream: ({ params }) => this.models.get<{ state: CashDocState; attachmentId?: number | null; expenseNo?: string; incomeNo?: string; transferNo?: string; createdBy?: { id: number } | null }>(params.model, params.id),
   });
   readonly state = computed(() => (this.res.hasValue() ? this.res.value().state : null));
   readonly no = computed(() => {
@@ -121,7 +124,13 @@ export class CashDocActions {
   });
   readonly attachmentType = computed(() => (this.attachment.hasValue() ? this.attachment.value().type : null));
 
-  readonly canApprove = computed(() => canApproveExpense(this.auth.user()));
+  /** no self-approval: the recorder of an expense never approves it (403 acc_self_approval) */
+  readonly ownDoc = computed(() => {
+    const by = this.res.hasValue() ? this.res.value().createdBy?.id : undefined;
+    return by !== undefined && by === this.auth.user()?.id;
+  });
+  readonly canApprove = computed(() => canApproveExpense(this.auth.user()) && !this.ownDoc());
+  protected readonly canApproveExpense = () => canApproveExpense(this.auth.user());
   readonly canVoid = computed(() => {
     const u = this.auth.user();
     return this.kind() === 'expense' ? canApproveExpense(u) : this.kind() === 'income' ? canPostJournal(u) || canApproveExpense(u) : canTransferCash(u);

@@ -6,14 +6,36 @@ import { parseNumberText } from '../../shared/forms/number-text';
  * The server computes the same figures; the screen shows them while the cashier types.
  */
 
-/** What the drawer should hold at the close: the expected cash less the pending expenses (their cash already left). */
-export function countTarget(cash: Pick<ShiftCash, 'expected' | 'pendingExpenses'>): number {
-  return round2(cash.expected - cash.pendingExpenses);
+/**
+ * What the drawer should hold at the close: the expected cash. Pending expenses are already out of it (their cash left the
+ * drawer when they were recorded: the recorder's advance «عُهد وسلف» until approved).
+ */
+export function countTarget(cash: Pick<ShiftCash, 'expected'>): number {
+  return round2(cash.expected);
 }
 
-/** counted − (expected − pending): > 0 «زيادة», < 0 «عجز». */
-export function shiftVariance(cash: Pick<ShiftCash, 'expected' | 'pendingExpenses'>, counted: number): number {
+/** counted − expected: > 0 «زيادة», < 0 «عجز». */
+export function shiftVariance(cash: Pick<ShiftCash, 'expected'>, counted: number): number {
   return round2(counted - countTarget(cash));
+}
+
+/**
+ * «فتح وردية»: the counted float against what the drawer should hold (its last close's counted − handover, plus what was
+ * posted to it since: CurrentShift.drawers[].balance). > 0 «زيادة», < 0 «عجز»; a gap needs a reason and posts as over /
+ * short — adding cash from the main treasury is «إيداع نقدية» after opening.
+ */
+export function floatGap(expected: number | null, float: number): number {
+  return round2(float - (expected ?? 0));
+}
+
+export type OpenProblem = 'float' | 'reason' | null;
+
+/** Why «فتح الوردية» cannot be sent yet, or null. */
+export function openProblem(expected: number | null, floatText: string, reason: string): OpenProblem {
+  const f = amountOf(floatText);
+  if (f === null) return 'float';
+  if (floatGap(expected, f) !== 0 && !reason.trim()) return 'reason';
+  return null;
 }
 
 /** A money box's text → its amount (Arabic digits accepted), null when empty or not a number ≥ 0. */
@@ -25,7 +47,7 @@ export function amountOf(text: string): number | null {
 export type CloseProblem = 'counted' | 'reason' | 'handover' | null;
 
 /** Why «إغلاق الوردية» cannot be sent yet (the first problem), or null. */
-export function closeProblem(cash: Pick<ShiftCash, 'expected' | 'pendingExpenses'>, countedText: string, reason: string, handoverText: string): CloseProblem {
+export function closeProblem(cash: Pick<ShiftCash, 'expected'>, countedText: string, reason: string, handoverText: string): CloseProblem {
   const counted = amountOf(countedText);
   if (counted === null) return 'counted';
   if (shiftVariance(cash, counted) !== 0 && !reason.trim()) return 'reason';
@@ -47,12 +69,12 @@ export function signedLine(l: Pick<ShiftLine, 'kind' | 'amount'>): number {
   return SHIFT_OUT_KINDS.has(l.kind) ? -l.amount : l.amount;
 }
 
-/** The rows of a shift's cash, in the order the close dialog, the report and the slip show them (sign: + in, − out). */
+/** The rows of a shift's cash, in the order the close dialog, the report and the slip show them (sign: + in, − out); they add up to `expected`. */
 export function cashRows(c: ShiftCash): { key: keyof ShiftCash; amount: number; sign: 1 | -1 }[] {
   const all: { key: keyof ShiftCash; sign: 1 | -1 }[] = [
     { key: 'openingFloat', sign: 1 }, { key: 'receipts', sign: 1 }, { key: 'refunds', sign: -1 }, { key: 'walkIns', sign: 1 },
-    { key: 'walkInReturns', sign: -1 }, { key: 'otherIncome', sign: 1 }, { key: 'expenses', sign: -1 }, { key: 'cashIn', sign: 1 },
-    { key: 'cashOut', sign: -1 }, { key: 'other', sign: 1 },
+    { key: 'walkInReturns', sign: -1 }, { key: 'otherIncome', sign: 1 }, { key: 'expenses', sign: -1 }, { key: 'pendingExpenses', sign: -1 },
+    { key: 'cashIn', sign: 1 }, { key: 'cashOut', sign: -1 }, { key: 'other', sign: 1 },
   ];
   // the float always shows; the rest only when not zero
   return all.filter((r) => r.key === 'openingFloat' || c[r.key] !== 0).map((r) => ({ ...r, amount: c[r.key] }));

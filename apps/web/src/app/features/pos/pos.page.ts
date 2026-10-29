@@ -10,7 +10,7 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, STAFF_PAYMENT_METHODS, TID, canApproveExpense, canCollectAtPos, canCreateExpense, canCreateIncome, canSellBooks,
-  canSellPaidBooks, canUseCashPanel, canUseShift, classifyScan, formatScore, isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
+  canSellPaidBooks, canTransferCash, canUseCashPanel, canUseShift, classifyScan, formatScore, isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
   type CashDocKind, type CheckoutResponse, type CurrentShift, type MarkField, type PosBookItem, type PosExam, type PosSession, type PosStudentCard,
   type SelectionOption, type SessionCard, type ShiftDto, type ShiftReport, type StudentSessionMarksRequest,
 } from '@ecms/shared';
@@ -177,8 +177,16 @@ export class PosPage {
     const s = this.shiftNow()?.shift;
     return s && s.state === 'open' ? s : null;
   });
+  /**
+   * Accounting has started in the center (the go-live step, docs/ACCOUNTING.md §10): null until known. Before, the shift and
+   * «إيرادات ومصروفات أخرى» are hidden behind a notice (the API answers 422 acc_not_live); receipts work without a shift.
+   */
+  readonly accLive = signal<boolean | null>(null);
+  readonly showShift = computed(() => this.canShift() && this.accLive() === true);
+  readonly showCash = computed(() => this.canCash() && this.accLive() === true);
+  readonly accNotLive = computed(() => (this.canShift() || this.canCash()) && this.accLive() === false);
   /** the center requires a shift for cash and the user has none open: the banner */
-  readonly shiftRequired = computed(() => !!this.shiftNow()?.requireShift && !this.openShift() && (this.canCollect() || this.canQuickSale()));
+  readonly shiftRequired = computed(() => this.accLive() === true && !!this.shiftNow()?.requireShift && !this.openShift() && (this.canCollect() || this.canQuickSale()));
   /** «ملخص اليوم» is the shift report while the user has a shift today */
   readonly shiftToday = computed(() => this.shiftNow()?.shift ?? null);
 
@@ -556,13 +564,23 @@ export class PosPage {
 
   /** The user's shift now (after every money operation); quiet when it fails (the header keeps the last state). */
   refreshShift(): void {
-    if (!this.canShift()) return;
-    this.cashApi.currentShift().subscribe({ next: (s) => this.shiftNow.set(s), error: () => undefined });
+    if (!this.canShift()) {
+      // the panel without a shift right: whether accounting has started, once
+      if (this.canCash() && this.accLive() === null) this.cashApi.options().subscribe({ next: (o) => this.accLive.set(o.live), error: () => undefined });
+      return;
+    }
+    this.cashApi.currentShift().subscribe({
+      next: (s) => {
+        this.shiftNow.set(s);
+        this.accLive.set(s.live);
+      },
+      error: () => undefined,
+    });
   }
 
   /** The header chip: «فتح وردية» without an open shift, else «إغلاق الوردية». */
   async shiftAction() {
-    if (!this.canShift()) return;
+    if (!this.showShift()) return;
     if (this.openShift()) await this.closeShift();
     else await this.startShift();
   }
@@ -603,7 +621,7 @@ export class PosPage {
 
   /** «إيرادات ومصروفات أخرى»: the panel (its categories and treasuries first). */
   async openCash() {
-    if (!this.canCash()) return;
+    if (!this.showCash()) return;
     let options;
     try {
       options = await firstValueFrom(this.cashApi.options());
@@ -614,7 +632,8 @@ export class PosPage {
     const u = this.user();
     const data: CashPanelData = {
       options, shift: this.openShift(),
-      can: { income: canCreateIncome(u), expense: canCreateExpense(u), shift: this.canShift(), approve: canApproveExpense(u) },
+      can: { income: canCreateIncome(u), expense: canCreateExpense(u), shift: this.canShift(), approve: canApproveExpense(u), transfer: canTransferCash(u) },
+      spent: this.shiftNow()?.cash?.expenses ?? 0,
       print: (kind: CashDocKind, id: number) => this.printer.voucher(kind, id),
       autoPrint: this.terminal().autoPrint,
       onRecorded: () => this.refreshShift(),
