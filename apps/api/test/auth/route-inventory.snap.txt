@@ -23,12 +23,12 @@ POST    /api/acc/opening  tenant  can=acc:journal  AccountingController.postOpen
 GET     /api/acc/options  tenant  AccountingController.options
 GET     /api/acc/period-lock  tenant  AccountingController.periodLock
 POST    /api/acc/period-lock  tenant  can=acc:close  AccountingController.setPeriodLock
-POST    /api/acc/reconcile  tenant  can=acc:journal  AccountingController.reconcileNow
+POST    /api/acc/reconcile  tenant  can=acc:journal  access="read_only"  AccountingController.reconcileNow
 GET     /api/acc/reports/:kind  tenant  AccountingController.reportOf
 GET     /api/acc/settings  tenant  AccountingController.settings
 PUT     /api/acc/settings  tenant  AccountingController.saveSettings
 POST    /api/acc/shifts  tenant  can=cash:shift  AccountingController.open
-POST    /api/acc/shifts/:id/close  tenant  AccountingController.close
+POST    /api/acc/shifts/:id/close  tenant  access="read_only"  AccountingController.close
 GET     /api/acc/shifts/:id/report  tenant  AccountingController.report
 GET     /api/acc/shifts/current  tenant  can=cash:shift  AccountingController.current
 POST    /api/acc/transfers  tenant  AccountingController.transfer

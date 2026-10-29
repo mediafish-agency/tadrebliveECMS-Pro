@@ -28,6 +28,23 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/import/:jobId/commit': 'imports records',
   'POST /api/import/:jobId/sheet': 'an import step (the upload is refused first)',
   'POST /api/import/:jobId/validate': 'an import step (the upload is refused first)',
+  // «الحسابات» ACC-1 (docs/ACCOUNTING.md): every document, the chart, the settings, the go-live and the journal change the
+  // books — refused in read_only (closing a shift and running the reconciliation are @AllowReadOnly: lead decision)
+  'POST /api/acc/:kind/:id/void': 'voids an expense / other income / transfer (posts its reversal)',
+  'POST /api/acc/accounts': 'adds an account to the chart',
+  'PATCH /api/acc/accounts/:id': 'edits an account of the chart',
+  'DELETE /api/acc/accounts/:id': 'deletes an account of the chart',
+  'POST /api/acc/accounts/:id/archive': 'archives / restores an account',
+  'POST /api/acc/attachments': 'stores an expense\'s or a bill\'s photo',
+  'POST /api/acc/expense/:id/approve': 'approves an expense (posts it)',
+  'POST /api/acc/expenses': 'records an expense (cash out)',
+  'POST /api/acc/go-live': 'the go-live step (posts the treasuries\' balances)',
+  'POST /api/acc/income': 'records other income',
+  'POST /api/acc/journals': 'posts a manual journal',
+  'POST /api/acc/journals/:id/reverse': 'reverses a manual journal',
+  'PUT /api/acc/settings': 'the accounting settings',
+  'POST /api/acc/shifts': 'opens a cash shift (takes new cash)',
+  'POST /api/acc/transfers': 'cash in / out / a transfer between treasuries',
   // «الحسابات» ACC-2 (docs/ACCOUNTING.md §16–§19): vendor documents, the period lock and the opening balances change the books
   'POST /api/acc/vendor-bills': 'records a vendor bill (posts to the ledger)',
   'POST /api/acc/vendor-bills/:id/void': 'voids a vendor bill (posts its reversal)',
@@ -36,6 +53,9 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/acc/vendors/:id/allocate': 'applies a vendor\'s advances to its bills',
   'POST /api/acc/period-lock': 'moves the accounting lock date',
   'POST /api/acc/opening': 'posts opening balances',
+  // the center's website: its logo icons and a media thumbnail are the site's content
+  'PUT /api/website/logo-icons': 'replaces the website\'s logo icons',
+  'POST /api/website/media/:id/thumb': 'sets a website media item\'s thumbnail',
   // «الكتب والمذكرات» (inventory.ts): every stock or money movement is the center's data
   'POST /api/inventory/checkout': 'a book sale / hand-over at the reception (takes money like a collection)',
   'POST /api/inventory/orders': 'a pre-order (reserves stock)',
@@ -144,6 +164,9 @@ const READ_ONLY_SAFE = [
  * keep reading in read_only, so the center keeps every way to stop them — PUT settings saves only a narrowing there).
  */
 const ALLOW_READ_ONLY = [
+  // «الحسابات» (lead decision): closing a counted drawer and running the reconciliation (a check) never wait for the subscription
+  'POST /api/acc/shifts/:id/close',
+  'POST /api/acc/reconcile',
   // Phase 5: the one-click send (the message goes out, like /log records it), the inbox's writes (a read_only center keeps
   // talking to its guardians), and the WhatsApp settings' narrowing (PUT saves only a narrowing in read_only: M1),
   // disconnecting, a new hook key, the templates' status mirror, deleting a conversation

@@ -38,7 +38,7 @@ import {
   type AccAccountDto, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccSettings, type CashDocKind, type CashDocResponse,
   type AccGoLiveState, type AccReconciliation, type CashVoucherData, type CurrentShift, type ShiftDto, type ShiftReport,
 } from '@ecms/shared';
-import { Can, CanAny } from '../auth/decorators.js';
+import { AllowReadOnly, Can, CanAny } from '../auth/decorators.js';
 import { tableError } from '../core/http/errors.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import { ctx, currentUser, runInTx, tdb } from '../core/tenancy/tenant-context.js';
@@ -195,8 +195,10 @@ export class AccountingController {
     return runInTx((tx) => openShift(tx, body, who, ctx().lang));
   }
 
+  /** open in read_only (lead decision): a counted drawer is closed whatever the subscription */
   @Post('shifts/:id/close')
   @HttpCode(200)
+  @AllowReadOnly()
   close(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(ShiftCloseSchema)) body: z.infer<typeof ShiftCloseSchema>): Promise<ShiftReport> {
     const u = currentUser();
     need(canUseShift(u) || canPostJournal(u), 'cash:shift');
@@ -487,6 +489,7 @@ export class AccountingController {
   @Post('reconcile')
   @HttpCode(200)
   @Can('acc:journal')
+  @AllowReadOnly() // a check, open in read_only (lead decision)
   reconcileNow(): Promise<AccReconciliation> {
     need(canPostJournal(currentUser()), 'acc:journal');
     return runReconcile(tdb(), cairoToday());

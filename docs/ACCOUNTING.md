@@ -554,6 +554,10 @@ default): a center whose owner took accounting away from a role keeps it away (r
 | `income:create` | admin, accountant, secretary |
 | models `acc-account`, `acc-entry`, `acc-line`, `expense`, `other-income`, `cash-transfer`, `cash-session` | admin all; accountant all; secretary reads its own cash documents |
 
+**A read-only center** («اشتراك المركز» `read_only`, fix round 9): every accounting write answers 402
+`subscription_read_only` except closing a shift (`POST shifts/:id/close`) and running the reconciliation (`POST
+reconcile`) — `@AllowReadOnly` (lead decision): a counted drawer is closed and a check runs whatever the subscription.
+
 Teacher, assistant and kiosk get none. A teacher-limited user never gets any of it whatever the roles say (`canAcc*`
 helpers; every model is `money: true`; the ledger's amounts are `finance: true`). Migration 0025 grants the defaults to
 existing centers' system roles; new centers get them from `SEEDED_ROLES`.
