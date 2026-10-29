@@ -24,15 +24,17 @@ import { platformFingerprints } from './center-platform-renders.js';
  * «اشتراك المركز» mock screen names the Basic plan («الباقة الأساسية» / "Basic plan", site-kit/mocks/screens-p6.ts) —
  * page 2 and its preview only (with the mock's old name these renders give the previous hashes); then the owner's consent
  * decision of 2026-10-25: «قبول الكل» the primary button, the banner's hidden asking line and its tabindex — every live
- * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash). Re-record with
+ * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash); then the
+ * owner's report of 2026-10-29: each plan feature shows its own icon from /admin/plans (`<li class="has-icon">`) — page 0
+ * (the plan cards) and its preview only, AR and EN (with the icon branch off these renders give the previous hashes). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': 'bed33c3646d72a27',
-  'preview-0-ar': 'c5adf2604de8554b',
-  'page-0-en': 'ffc7f8e6536fcfce',
-  'preview-0-en': '7913cd5b6c143ca8',
+  'page-0-ar': 'f05687df735e3cf4',
+  'preview-0-ar': 'e31efbf4af07b9da',
+  'page-0-en': '77830b3889e85375',
+  'preview-0-en': '879071b6c6fcf4db',
   'page-1-ar': '0429d4cb058733ea',
   'preview-1-ar': '5da988ae0742aa31',
   'page-1-en': 'aae9f94ebce31a85',
