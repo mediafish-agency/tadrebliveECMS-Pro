@@ -469,7 +469,7 @@ cheating signals, the PIN, the public `/learn` catalog and free previews, «جو
 
 ## 16. Dashboard (`/features/dashboard`) (Phase 11)
 
-The staff app's home page («الرئيسية»): its figures, today's sessions, the students most behind on fees, the shortcuts, «ابدأ مركزك خطوة بخطوة» (the owner of a new center: seven steps and «أرني كيف», since the guided tours), «الجولة الإرشادية» on every screen, and the notifications and announcements. Checked against `features/dashboard`, `modules/dashboard`, `modules/onboarding`, `core/tour`, `modules/notifications` and help 19, 01, 36, 18 (the tour is help 19's). Editor order 16.
+The staff app's home page («الرئيسية»): its figures, today's sessions, the students most behind on fees, the shortcuts, «ابدأ مركزك خطوة بخطوة» (the owner of a new center: seven steps and «أرني كيف», since the guided tours), «الجولة الإرشادية» on every screen, and the notifications and announcements. Checked against `features/dashboard`, `modules/dashboard`, `modules/onboarding`, `core/tour`, `modules/notifications` and help 19, 01, 39, 18 (the tour is help 19's). Editor order 16.
 
 **AR**
 

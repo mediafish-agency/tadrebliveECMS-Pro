@@ -54,7 +54,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 32 | `32-my-settings-and-devices.md` | admin | إعداداتي وأجهزتي وكلمة المرور | My settings, my devices and passwords |
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
 | 34 | `34-center-reset.md` | admin | إعادة تهيئة بيانات المركز | Reset your center’s data |
-| 36 | `36-guided-tours.md` | getting-started | الجولة الإرشادية وقائمة البدء | Guided tours and the start checklist |
+| 39 | `39-guided-tours.md` | getting-started | الجولة الإرشادية وقائمة البدء | Guided tours and the start checklist |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -106,11 +106,12 @@ have new pictures with the new ring numbers (`help.my-settings-and-devices.step9
 the manifest, unused). 10, 14 and 33 say where a teacher's photo shows (the portal only with the teacher's consent, never on
 the results link; `help.portal.step10`, `e2e/showcase/shots/help-d.ts`).
 
-**The guided tours (tour-int, 2026-10-29): article 36** «الجولة الإرشادية وقائمة البدء» (`getting-started`,
+**The guided tours (tour-int, 2026-10-29): article 39** «الجولة الإرشادية وقائمة البدء» (`getting-started`,
 `help.guided-tours.step1`–`step6`; `e2e/showcase/shots/help-e.ts`): the welcome tour, each screen's tour the first time,
 the card's buttons, «؟» and its menu, the one-time invitation of the accounts older than the tours, «ابدأ مركزك خطوة
 بخطوة» with its seven steps and «أرني كيف», and the portal's «؟» — the facts of `docs/TOURS.md` and the app's labels
-(`public/i18n/tour`, `portal-tour`, the shell's `shell.tour.*`). Number 35 is «الكتب والمذكرات» of the books release
-(`inventory-p1`), so the file is 36 here and the counts on this branch are 35 articles (36 once books lands). 01 step 4
+(`public/i18n/tour`, `portal-tour`, the shell's `shell.tour.*`). Numbers 35–38 are the books articles of the books release
+(`books-content`, with its own `books` category), so the file is 39 here and the counts on this branch are 35 articles
+(39 once books lands). 01 step 4
 is the new checklist (its picture re-shot), and 19, 14 and 33 say a line each on the start list, the page's tour and the
-portal's «؟». The welcome tour's «اقرأ الدليل الكامل» opens 36.
+portal's «؟». The welcome tour's «اقرأ الدليل الكامل» opens 39.

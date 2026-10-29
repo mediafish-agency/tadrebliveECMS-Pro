@@ -1,8 +1,8 @@
 /**
- * «الجولة الإرشادية» (tour-int, 2026-10-29; docs/TOURS.md): the pictures of help 36 `guided-tours`. The start checklist's
+ * «الجولة الإرشادية» (tour-int, 2026-10-29; docs/TOURS.md): the pictures of help 39 `guided-tours`. The start checklist's
  * own pictures are re-shot under their keys (seven steps and «أرني كيف» now): help 01's `help.create-your-center.step4`
  * (shots/help-a.ts) and the category's `og.help.getting-started` (shots/og.ts).
- *   36 guided-tours  step1  the welcome tour (desk: its first card; phone: the side menu open on its second step)
+ *   39 guided-tours  step1  the welcome tour (desk: its first card; phone: the side menu open on its second step)
  *                    step2  a screen's own tour (the students list, its search step) and the card's buttons
  *                    step3  the top bar's «؟» menu (the trial twin's owner: «ابدأ مركزك» shows while the list does)
  *                    step4  «ابدأ مركزك خطوة بخطوة» with «أرني كيف» (the trial twin: only the logo done)
@@ -69,7 +69,7 @@ async function guardianHome(k: ShotKit): Promise<void> {
 }
 
 export const HELP_SHOTS_E: Shot[] = [
-  /* ================= 36 guided-tours «الجولة الإرشادية وقائمة البدء» */
+  /* ================= 39 guided-tours «الجولة الإرشادية وقائمة البدء» */
   {
     key: 'help.guided-tours.step1', role: 'owner', path: A('/'), views: ALL, wait: tid(TID.tour.help),
     // the desk: the welcome tour's greeting; a phone: its next step, the side menu opened by the tour

@@ -370,7 +370,7 @@ describe('CMS seed: posts, categories, plan', () => {
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
     // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide); R6: the
     // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the guided tours (tour-int): «الجولة الإرشادية وقائمة البدء»,
-    // file 36 — number 35 is «الكتب والمذكرات» on inventory-p1: once both are merged there are 36 articles and 48 posts
+    // file 39 — 35 to 38 are the books articles of `books-content`: once both are merged there are 39 articles and 51 posts
     expect(HELP_ARTICLES).toHaveLength(35);
     expect(SEED_POSTS).toHaveLength(47);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));

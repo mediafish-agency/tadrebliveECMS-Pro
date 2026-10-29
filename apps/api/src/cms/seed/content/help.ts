@@ -4935,7 +4935,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
     },
   },
   {
-    file: '36-guided-tours.md',
+    file: '39-guided-tours.md',
     slug: 'guided-tours',
     category: 'getting-started',
     title: l('الجولة الإرشادية وقائمة البدء', 'Guided tours and the start checklist'),

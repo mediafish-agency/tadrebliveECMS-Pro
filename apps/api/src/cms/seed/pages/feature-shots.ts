@@ -827,7 +827,7 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         text: ['على الصفحة الرئيسية لمركز جديد سبع خطوات: الشعار، وأول مدرس، والمجموعة وحصصها، والطلاب، والبطاقات، وأول حضور، وأول تحصيل. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها، وبجوار كل خطوة «أرني كيف».',
           'Seven steps on a new center’s home page: the logo, the first teacher, a group and its sessions, the students, the cards, the first attendance and the first payment. Each step ticks itself once the system finds its data, with “Show me how” beside it.'],
       },
-      // «الجولة الإرشادية» (tour-int): a screen's own tour, the first time it is opened (help 36's picture)
+      // «الجولة الإرشادية» (tour-int): a screen's own tour, the first time it is opened (help 39's picture)
       {
         shot: 'help.guided-tours.step2', device: 'desk', path: A('/m/student'),
         title: ['جولة في كل شاشة', 'A tour of every screen'],
