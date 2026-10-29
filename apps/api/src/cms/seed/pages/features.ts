@@ -89,6 +89,9 @@ const FEATURES: FeatureCopy[] = [
       ['تبويب لكل عمل', 'بعد مسح البطاقة: «تحصيل»، و«الحضور» لتسجيل حضور الطالب في حصة اليوم أو تغييره إلى متأخر أو إضافته إلى حصة مجموعة أخرى، و«التسميع والواجب» بعد تسجيل حضوره، و«الاختبارات» لدرجته في اختبارات مجموعاته خلال آخر 21 يومًا، مع «غائب» وملاحظة. ويرى كل موظف التبويبات التي تسمح بها صلاحياته.',
         'A tab for every task', 'After the scan: “Collect”, “Attendance” to check the student in to today’s session, change them to late or add them to another group’s session, “Recitation & homework” once they are checked in, and “Exams” for their score in their groups’ exams of the last 21 days, with “Absent” and a note. Each staff member sees the tabs their permissions allow.',
         link('دليل تبويبات شاشة الاستقبال', 'The reception screen’s tabs', '/help/reception/reception-tabs')],
+      // 2026-10-29: «مسح بالكاميرا» (shared/camera-scan: QR / Code 128 cards, EAN / UPC / Code 128 books; https; the scan bar and «الكتب»)
+      ['مسح بالكاميرا دون قارئ', 'لا يوجد قارئ رموز؟ اضغط «مسح بالكاميرا» بجوار خانة البحث ووجّه كاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول إلى بطاقة الطالب، فيقرأ رمز QR أو الرمز الشريطي ويفتح بطاقته. ويقرأ في تبويب «الكتب» الرموز الشريطية للكتب. وتبدّل بين الكاميرات، وتشغّل الكشاف إن كان في الجهاز، على رابط المركز الآمن في أحدث إصدار من Chrome أو Safari.',
+        'Scan with the camera, no scanner', 'No scanner? Press “Scan with camera” beside the search box and point the camera of a phone, a tablet or a laptop at the student’s card: it reads the QR code or the barcode and opens their card. In the “Books” tab it reads the books’ barcodes too. You switch between cameras and turn the torch on where the device has one, on the center’s secure link in a current Chrome or Safari.'],
     ],
     faq: [
       ['ماذا لو انقطع الاتصال أثناء التحصيل؟', 'تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين.',
@@ -96,6 +99,8 @@ const FEATURES: FeatureCopy[] = [
       ['هل يمكن إعادة طباعة إيصال؟', 'نعم، من الشاشة نفسها أو من صفحة الطالب.', 'Can I reprint a receipt?', 'Yes, from the reception screen or the student’s page.'],
       ['هل أحتاج إلى طابعة حرارية؟', 'لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.',
         'Do I need a thermal printer?', 'No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.'],
+      ['هل أحتاج إلى قارئ رموز؟', 'لا. اضغط «مسح بالكاميرا» لتقرأ البطاقة بكاميرا الجهاز، أو اكتب الكود أو الاسم أو رقم المحمول، والقارئ يجعل المسح أسرع في وقت الزحام.',
+        'Do I need a scanner?', 'No. Press “Scan with camera” to read the card with the device’s camera, or type the code, name or mobile number; a scanner just makes it faster at busy times.'],
     ],
     tryName: ['شاشة الاستقبال', 'the reception screen'],
     seo: ['شاشة الاستقبال والإيصال الحراري', 'امسح بطاقة الطالب، وحصّل بلوحة الأرقام، واطبع إيصالًا حراريًا مرقّمًا برمز QR، وراجع ملخص اليوم عند الإغلاق.',
@@ -615,6 +620,48 @@ const FEATURES: FeatureCopy[] = [
     seo: ['الكتب والمذكرات: المخزون والبيع في مركزك', 'أصناف برموزها الشريطية وملصقاتها، واستلام البضاعة والجرد، والبيع وتسليم النسخ المجانية من شاشة الاستقبال، والبيع السريع، والمرتجعات والتقارير.',
       'Books and handouts: stock and sales', 'Items with barcodes and labels, receiving goods and stock counts, sales and free copies at the reception, quick sales, returns and reports.'],
   },
+  // 2026-10-29: «الحسابات» (ACC-1, docs/ACCOUNTING.md; help 40–45): every claim checked against apps/api/src/accounting and
+  // the app's labels (i18n accounting / pos). Not claimed: supplier bills, aging, the balance sheet, the period-lock screen,
+  // teacher settlements. The hero is the INTERACTIVE mock screen `accounting` (four screens behind tabs).
+  {
+    slug: 'accounting', key: 'accounting', order: 20, mock: 'accounting', isNew: true,
+    title: ['الحسابات', 'Accounting'],
+    lead: ['حسابات مركزك تُسجَّل وحدها: كل تحصيل واسترداد وبيع ومصروف قيدٌ مزدوج في الدفاتر، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، والتقارير المالية جاهزة متى أردتها.',
+      'Your center’s books keep themselves: every payment, refund, sale and expense is posted as a double entry, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, and the financial reports are ready whenever you want them.'],
+    rows: [
+      ['قيد مزدوج من كل عملية', 'كل إيصال واسترداد ومستحق وبيع كتاب واستلام بضاعة ومصروف وإيراد يُسجَّل قيدًا مزدوجًا تلقائيًا، مدينه يساوي دائنه، على شجرة حسابات جاهزة على النمط المصري تضيف إليها حساباتك الفرعية. ولا تُعدَّل القيود ولا تُحذف: يُصحَّح الخطأ بإلغاء المستند نفسه أو بقيد عكسي، وللمحاسب القيود اليدوية.',
+        'A double entry from every operation', 'Every receipt, refund, charge, book sale, goods receipt, expense and income is posted automatically as a double entry, its debit equal to its credit, on a ready Egyptian-style chart of accounts you add your own sub-accounts to. Entries are never edited or deleted: a mistake is corrected by voiding the document itself or with a reversal, and the accountant posts manual journals.',
+        link('دليل شجرة الحسابات والقيود', 'The chart of accounts and journal entries', '/help/accounting/chart-of-accounts-and-journal')],
+      ['وردية الصندوق في شاشة الاستقبال', 'يفتح موظف الاستقبال ورديته برصيد البداية، فتُحسب على صندوقها كل نقدية يسجلها. وعند الإغلاق يكتب ما عدّه، فيعرض النظام النقدية المتوقعة والفرق زيادةً أو عجزًا بسببه، ويطبع تقرير الوردية بدل «ملخص اليوم». ويستطيع المركز أن يشترط فتح وردية قبل تحصيل النقدية.',
+        'Cash shifts at the reception screen', 'The front desk opens its shift with the opening float, and every cash amount it records counts on that drawer. At the close it enters what it counted: the system shows the expected cash and the difference, over or short, with its reason, and prints the shift report instead of “Today’s summary”. The center can require an open shift before cash is taken.',
+        link('دليل وردية الصندوق', 'Cash shifts at the reception screen', '/help/accounting/cash-shifts')],
+      ['إيرادات ومصروفات أخرى من الاستقبال', 'لوحة في شاشة الاستقبال لـ«إيراد متنوع» مثل تصوير المستندات، و«مصروف» مع صورة فاتورته، و«إيداع نقدية» و«سحب نقدية»، ولكل عملية إذن مطبوع برقمه على طابعة الإيصالات.',
+        'Other income and expenses at the front desk', 'A reception-screen panel for “Other income” such as photocopying, an “Expense” with a photo of its invoice, “Cash in” and “Cash out”, each with a numbered voucher printed on the receipt printer.',
+        link('دليل إيرادات ومصروفات أخرى', 'Other income and expenses at the reception', '/help/accounting/other-income-and-expenses')],
+      ['حد يومي للمصروفات واعتماد', 'لكل كاشير حد يومي للمصروفات (1000 جنيه في البداية، ويغيره المركز): ما يتجاوزه ينتظر اعتماد صاحب المركز أو المحاسب، وتخرج نقديته من الصندوق عهدةً باسم من سجّله حتى يُعتمد أو يُرفض. ولا يعتمد أحد مصروفًا سجّله بنفسه.',
+        'A daily expense limit, and approval', 'Each cashier has a daily expense limit (1,000 pounds at first; the center changes it): anything over it waits for the owner’s or the accountant’s approval, and its cash leaves the drawer as an advance in the name of whoever recorded it until it is approved or rejected. Nobody approves an expense they recorded.',
+        link('دليل المصروفات وحد الاعتماد', 'Expenses and the approval limit', '/help/accounting/expenses-and-approval')],
+      ['الخزائن والتحويلات', 'الخزينة الرئيسية وصناديق الاستقبال والحساب البنكي والمحفظة الإلكترونية، ولكل طريقة دفع خزينتها: فودافون كاش إلى المحفظة وإنستاباي إلى البنك. والتحويل بين الخزائن بإذن مطبوع، ولكل خزينة «دفتر النقدية» برصيدها بعد كل حركة.',
+        'Treasuries and transfers', 'The main treasury, the reception drawers, the bank account and the e-wallet, and a treasury for each payment method: Vodafone Cash to the wallet, InstaPay to the bank. Transfers between treasuries come with a printed voucher, and every treasury has its cash book with the balance after each movement.',
+        link('دليل الخزائن والتحويلات', 'Treasuries, transfers and payment methods', '/help/accounting/treasuries-and-transfers')],
+      ['تقارير مالية جاهزة', '«ميزان المراجعة»، و«دفتر الأستاذ»، و«دفتر النقدية»، و«تقرير النقدية اليومي»، و«قائمة الدخل» بجوار الفترة السابقة، و«المصروفات حسب البند»، و«الإيرادات حسب المصدر» لكل مجموعة أو مدرس أو مادة، مع التصدير إلى إكسل والطباعة. ويرى صاحب المركز على الصفحة الرئيسية صافي ربح الشهر والنقدية في الخزائن.',
+        'Financial reports, ready', 'The trial balance, the account ledger, the cash book, the daily cash report, the income statement beside the previous period, expenses by category and revenue by source for each group, teacher or subject, with Excel export and printing. The owner sees this month’s net profit and the cash in the treasuries on the home page.',
+        link('دليل التقارير المالية', 'Financial reports', '/help/accounting/financial-reports')],
+    ],
+    faq: [
+      ['هل الحسابات في الباقتين؟', 'نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.',
+        'Is accounting in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
+      ['هل تغني «الحسابات» عن المحاسب؟', 'لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية.',
+        'Does accounting replace my accountant?', 'No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it.'],
+      ['مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟', 'نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك».',
+        'My center has been running for a while: does its history come in?', 'Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account.'],
+      ['هل يرى المدرس الحسابات؟', 'لا. لا يرى المدرس شيئًا من الحسابات، ويسجّل موظف الاستقبال المصروفات والإيرادات على صندوق ورديته فقط، والتقارير لمن تسمح له صلاحياته.',
+        'Can teachers see the accounts?', 'No. Teachers see nothing of the accounts, the front desk records expenses and income on its own shift’s drawer only, and the reports are for those whose permissions allow them.'],
+    ],
+    tryName: ['الحسابات', 'accounting'],
+    seo: ['برنامج حسابات المراكز التعليمية', 'قيود مزدوجة تلقائية من كل عملية، ووردية الصندوق في شاشة الاستقبال، والمصروفات بحد يومي واعتماد، والخزائن، وقائمة الدخل وميزان المراجعة، في الباقتين.',
+      'Accounting for education centers', 'Automatic double entries from every operation, cash shifts at the front desk, expenses with a daily limit and approval, the income statement and trial balance.'],
+  },
 ];
 
 const FEATURE_CTA_LEAD = (): L => l('تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.', 'A 14-day free trial with every feature, no payment details.');
@@ -790,8 +837,10 @@ const overview: SeedPage = {
           'Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
-      // 2026-10-29: «الكتب والمذكرات», the newest, first (five cards: three columns)
+      // 2026-10-29: «الحسابات», the newest, first, then «الكتب والمذكرات» (six cards: three columns, two rows)
       group('featuresnew', l('الجديد', 'New'), [
+        card('calculator', 'accounting', ['الحسابات', 'Accounting'],
+          ['قيود تلقائية من كل عملية، ووردية الصندوق في الاستقبال، وقائمة الدخل.', 'Automatic entries from every operation, cash shifts at the front desk and the income statement.'], true),
         card('book', 'books', ['الكتب والمذكرات', 'Books and handouts'],
           ['أصناف برموزها الشريطية، وبيع ونسخ مجانية من شاشة الاستقبال.', 'Items with barcodes, and sales and free copies at the reception.'], true),
         card('message-circle', 'whatsapp-business', ['واتساب للأعمال', 'WhatsApp Business'],

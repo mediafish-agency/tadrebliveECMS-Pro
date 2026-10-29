@@ -116,7 +116,7 @@ const tile = (t: Tile) => ({
  * connection stay on /features. Phase 11: the last row is the dashboard (its «kpis» mock screen) and the groups with
  * their schedules; the roles and the import tiles gave them their places (both stay on /features, the roles tile's text
  * on its overview card, the import tile's on the import card). 2026-10-29: «الكتب والمذكرات» («جديد») took the reminders
- * tile's place (its text moved to the reminders card on /features).
+ * tile's place (its text moved to the reminders card on /features); then «الحسابات» («جديد») the WhatsApp chats tile's.
  */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
@@ -155,10 +155,13 @@ const bento = section('homebento', 'feature-bento', 'default', {
       text: ['رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف.',
         'The center’s messages from its own number, with delivered and read ticks, or automatically once the register is saved.'],
     }),
+    // 2026-10-29: «الحسابات» takes the WhatsApp chats tile (twelve is the limit; the chats are on this page three more times —
+    // the pairs' «المحادثات في صندوق واحد», the «الجديد» showcase's chat screen and the product tour's second tab); its
+    // interactive screen is in the «الجديد» showcase below; /features/whatsapp-chat stays on /features and in the footer
     tile({
-      icon: 'messages-square', size: 's', visual: null, isNew: true, href: '/features/whatsapp-chat',
-      title: ['محادثات واتساب', 'WhatsApp chats'],
-      text: ['ردود أولياء الأمور في صندوق واحد، يرد منه فريقك برقم المركز.', 'Parents’ replies in one inbox, answered by your team with the center’s number.'],
+      icon: 'calculator', size: 's', visual: null, isNew: true, href: '/features/accounting',
+      title: ['الحسابات', 'Accounting'],
+      text: ['قيود تلقائية من كل عملية، ووردية الصندوق في الاستقبال، وقائمة الدخل كل شهر.', 'Automatic entries from every operation, cash shifts at the front desk and the income statement every month.'],
     }),
     tile({
       icon: 'globe', size: 's', visual: null, isNew: true, href: '/features/center-website',
@@ -220,14 +223,30 @@ const row = (r: Row) => ({
   before: noText(), badge: NEW_BADGE(), ...NO_SHOT(),
 });
 
-/** «الجديد في ECMS Pro»: the four features of Phases 3–5, each with its mock screen (the tour does not repeat them but chat). */
+/**
+ * «الجديد في ECMS Pro»: the four features of Phases 3–5, each with its mock screen (the tour does not repeat them but chat);
+ * 2026-10-29: «الحسابات» first, with the INTERACTIVE mock screen `accounting` (four screens behind tabs the visitor picks).
+ */
 const showcase = section('homenew', 'feature-rows', 'alternate', {
   title: l('الجديد في ECMS Pro', 'New in ECMS Pro'),
   subtitle: l(
-    'واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية.',
-    'WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee.',
+    'الحسابات ووردية الصندوق، وواتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية.',
+    'Accounting and cash shifts, WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee.',
   ),
   items: [
+    row({
+      mock: 'accounting',
+      title: ['الحسابات: كل جنيه في مكانه', 'Accounting: every pound in its place'],
+      text: ['كل تحصيل ومصروف قيدٌ مزدوج يُسجَّل وحده، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والتقارير المالية جاهزة. اضغط التبويبات لترى الشاشات.',
+        'Every payment and expense is posted as a double entry by itself, the front desk’s cash runs in shifts closed with a count, and the financial reports are ready. Press the tabs to see the screens.'],
+      bullets: [
+        ['وردية الصندوق: النقدية المتوقعة والمعدودة والفرق وسببه.', 'Cash shifts: the expected and counted cash, and the difference with its reason.'],
+        ['«إيرادات ومصروفات أخرى» من الاستقبال، بإذن مطبوع لكل عملية.', '“Other income and expenses” at the front desk, with a printed voucher for each.'],
+        ['حد يومي لمصروفات كل كاشير، وما يتجاوزه ينتظر الاعتماد.', 'A daily expense limit per cashier; anything over it waits for approval.'],
+        ['قائمة الدخل وميزان المراجعة ودفتر النقدية متى أردت.', 'The income statement, the trial balance and the cash book whenever you want.'],
+      ],
+      more: ['تفاصيل الحسابات', 'More about accounting', '/features/accounting'],
+    }),
     row({
       mock: 'wa-status',
       title: ['رسائل المركز من رقمه على واتساب للأعمال', 'The center’s messages from its own WhatsApp Business number'],
@@ -532,7 +551,8 @@ const teaser = section('homepricing', 'pricing', 'teaser', {
   bullets: [
     l('الحضور والحضور الذاتي', 'Attendance and self check-in'),
     l('شاشة الاستقبال والإيصالات', 'Reception screen and receipts'),
-    l('المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'),
+    // 2026-10-29: «الحسابات» (the list holds eight lines: payments and accounting share one)
+    l('المدفوعات والاسترداد والحسابات', 'Payments, refunds and accounting'),
     l('الدرجات والاختبارات والنتائج', 'Marks, exams and results'),
     l('واتساب للأعمال ومحادثات واتساب', 'WhatsApp Business and WhatsApp chats'),
     l('موقع المركز وبوابة أولياء الأمور', 'The center website and the parent portal'),
