@@ -473,5 +473,13 @@
       "noQuizzes": "No online quiz results yet",
       "submitted": "Submitted"
     }
+  },
+  "tour": {
+    "help": "Help and tours",
+    "helpShort": "Help",
+    "page": "Tour of this page",
+    "welcome": "Welcome tour",
+    "guide": "This page’s guide",
+    "auto": "Run tours automatically"
   }
 }
