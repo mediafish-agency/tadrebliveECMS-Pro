@@ -50,7 +50,7 @@ export const OG_SHOTS: Shot[] = [
 
   /* ---------------- the help categories */
   og('og.help.getting-started', { role: 'trial-owner', path: '/', wait: tid('onboarding-card'),
-    alt: { ar: 'البدء: ابدأ مركزك في خمس خطوات', en: 'Getting started: start your center in five steps' } }),
+    alt: { ar: 'البدء: ابدأ مركزك خطوة بخطوة', en: 'Getting started: set up your center step by step' } }),
   og('og.help.attendance', { role: 'owner', path: (k) => A(`/attendance/${k.facts.sessions['covered']}`), wait: tid('att-scan'),
     alt: { ar: 'الحضور: الكشف ورقم الحصة', en: 'Attendance: the register and the lesson number' } }),
   og('og.help.reception', { role: 'reception', path: '/pos', wait: tid('pos-page'),
