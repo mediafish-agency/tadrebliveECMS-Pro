@@ -85,9 +85,16 @@ describe('what is noindex stays out of the sitemap', () => {
     expect(readHead((await w.get('/help?q=abc')).body).robots).toBe('noindex');
   });
 
-  it('every noindex page of the seed (the landings, the legal drafts, the system pages) is out', async () => {
+  it('every noindex page of the seed (the landings, the legal drafts, the system pages, a «قريبًا» page) is out', async () => {
     const paths = new Set(locs.map(pathOf));
     for (const p of ['/p/whatsapp-messages', '/en/p/whatsapp-messages']) expect(paths.has(p), p).toBe(false);
+    // SEO-D (owner decision O2): the desktop app's «قريبًا» page is noindex until the app ships
+    for (const p of ['/features/desktop', '/en/features/desktop']) {
+      expect(paths.has(p), p).toBe(false);
+      const r = await w.get(p);
+      expect(r.status, p).toBe(200);
+      expect(r.headers['x-robots-tag'], p).toBe('noindex');
+    }
     const landing = await w.get('/p/whatsapp-messages');
     if (landing.status === 200) expect(landing.headers['x-robots-tag']).toBe('noindex');
   });

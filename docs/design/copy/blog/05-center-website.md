@@ -5,7 +5,8 @@ author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: موقع إلكتروني لمركزك التعليمي دون مبرمج
 title_en: A website for your education center, without a developer
-seo_title_en: A website for your center, no developer needed
+seo_title_ar: إنشاء موقع لمركز تعليمي دون مبرمج
+seo_title_en: Build a center website without a developer
 excerpt_ar: موقع لمركزك تنشئه من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج يصل إليك طلبَ التحاق، بأربعة تصاميم وبالعربية والإنجليزية.
 excerpt_en: A site built from your system’s data: courses and schedules, teachers and a form that reaches you as an inquiry, in four designs, in Arabic and English.
 ---

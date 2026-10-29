@@ -5,7 +5,8 @@ author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: بوابة أولياء الأمور: متابعة كل طالب من الهاتف
 title_en: The guardian portal: following each student from a phone
-seo_title_en: The guardian portal: follow students by phone
+seo_title_ar: متابعة الطالب من هاتف ولي الأمر
+seo_title_en: Following a student from a parent’s phone
 excerpt_ar: يدخل ولي الأمر برقم محموله ورمز يصله عبر واتساب، فيرى حضور أبنائه ودرجاتهم ونتائجهم المنشورة ومواعيدهم في المركز، دون أن يرى بيانات غيرهم.
 excerpt_en: Parents sign in with their mobile number and a WhatsApp code to see their children’s attendance, marks, results and schedule, and nobody else’s.
 ---

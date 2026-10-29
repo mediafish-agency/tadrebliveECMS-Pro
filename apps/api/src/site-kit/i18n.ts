@@ -220,10 +220,12 @@ export const CHROME = {
   retry: l('إعادة المحاولة', 'Try again'),
 
   /* blog and help (docs/design/copy/blog-help-chrome.md) */
-  blogH1: l('المدونة', 'Blog'),
+  /** SEO-D (seo-keywords.md §6, K22): /blog's h1 names its search term; the trail and a post's breadcrumb say «المدونة» */
+  blogH1: l('أدلة إدارة المراكز التعليمية', 'Guides to running an education center'),
+  blogCrumb: l('المدونة', 'Blog'),
   /** SEO-A: /blog's own <title> part and description (docs/design/copy/seo.md row /blog) */
-  blogSeoTitle: l('مدونة إدارة المراكز التعليمية', 'Education center management blog'),
-  blogSeoDescription: l('أخبار ECMS Pro وأدلة عملية لإدارة المراكز التعليمية: الاستقبال والحضور والتحصيل والتواصل مع أولياء الأمور.', 'ECMS Pro news and practical guides to running an education center: front desk, attendance, payments and parents.'),
+  blogSeoTitle: l('أدلة عملية لإدارة المراكز التعليمية', 'Guides to running an education center'),
+  blogSeoDescription: l('مقالات عملية لأصحاب المراكز التعليمية والمدرسين: الحضور والغياب، والتحصيل والمتأخرات، والتواصل مع أولياء الأمور، والمجموعات، وموقع المركز، والتعلّم الإلكتروني.', 'Practical guides for center owners and teachers: attendance and absences, fees and arrears, parents, groups and schedules, your website and online learning.'),
   /** SEO-A: a later page of a listing keeps its own canonical and gets a numbered title */
   pageTitleN: l('{{title}} (الصفحة {{n}})', '{{title}} (page {{n}})'),
   blogLead: l('أخبار ECMS Pro وأدلة عملية لإدارة المركز التعليمي: الاستقبال والحضور والتحصيل والتواصل مع أولياء الأمور.', 'ECMS Pro news and practical guides to running an education center: the front desk, attendance, payments and parents.'),
@@ -250,10 +252,11 @@ export const CHROME = {
   postCtaTitle: l('جرّب ECMS Pro في مركزك', 'Try ECMS Pro at your center'),
   postCtaText: l('كل المزايا لمدة 14 يومًا، دون بيانات دفع.', 'Every feature for 14 days, no payment details.'),
   backToBlog: l('العودة إلى المدونة', 'Back to the blog'),
-  helpH1: l('كيف يمكننا مساعدتك؟', 'How can we help?'),
+  /** SEO-D (seo-keywords.md §6, K21): the help hub's h1 names it */
+  helpH1: l('مركز المساعدة: كيف يمكننا مساعدتك؟', 'Help center: how can we help?'),
   /** SEO-A: /help's own <title> part and description (docs/design/copy/seo.md row /help) */
-  helpSeoTitle: l('مركز المساعدة: أدلة الاستخدام خطوة بخطوة', 'Help center: step-by-step guides'),
-  helpSeoDescription: l('أدلة خطوة بخطوة لاستخدام ECMS Pro: إنشاء مركزك، واستيراد الطلاب، والحضور، وشاشة الاستقبال، والدرجات، والرسائل.', 'Step-by-step guides to ECMS Pro: creating your center, importing students, attendance, the reception screen, marks and messages.'),
+  helpSeoTitle: l('مركز المساعدة: شرح النظام خطوة بخطوة', 'Help center: step-by-step guides'),
+  helpSeoDescription: l('أدلة خطوة بخطوة بالصور: إنشاء مركزك، واستيراد الطلاب من إكسل، والحضور، وشاشة الاستقبال، والمدفوعات، والدرجات، ورسائل واتساب، والموقع والبوابة والتعلّم.', 'Step-by-step guides with pictures: creating your center, importing students from Excel, attendance, the front desk, payments, marks, WhatsApp, website, portal.'),
   helpLead: l('أدلة خطوة بخطوة لكل ما يعمل عليه فريق مركزك، بأسماء الأزرار كما تظهر في النظام.', 'Step-by-step guides to everything your center’s team works with, using the button names you see in the system.'),
   helpSearchLabel: l('البحث في مركز المساعدة', 'Search the help center'),
   helpSearchHint: l('اكتب سؤالك، مثل: طباعة الإيصال', 'Type your question, e.g. printing a receipt'),

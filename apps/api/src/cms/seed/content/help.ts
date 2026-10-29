@@ -147,6 +147,8 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
     slug: 'import-students',
     category: 'getting-started',
     title: l('استيراد الطلاب من ملف إكسل', 'Import students from Excel'),
+    // SEO-D (owner decision O4, seo-keywords.md §5 C4): the <title> leaves «استيراد الطلاب من إكسل» to /features/import-export; the visible title and the slug stay
+    seoTitle: l('خطوات استيراد الطلاب من ملف إكسل', 'Steps to import students from Excel'),
     excerpt: l('انقل طلابك من ملف إكسل أو CSV في أربع خطوات، وراجع كل صف قبل الحفظ.', 'Move your students over from an Excel or CSV file in four steps, reviewing every row before it is saved.'),
     body: {
       ar: md(
@@ -1011,6 +1013,8 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
     slug: 'whatsapp-messages',
     category: 'messages',
     title: l('رسائل واتساب لأولياء الأمور', 'WhatsApp messages to parents'),
+    // SEO-D (owner decision O4, seo-keywords.md §5 C1): the <title> leaves «رسائل واتساب لأولياء الأمور» to /features/whatsapp-business; the visible title and the slug stay
+    seoTitle: l('إرسال رسائل الغياب والمستحقات: الخطوات', 'Sending absence and fee messages: the steps'),
     excerpt: l('رسائل الغياب والمستحقات والدرجات: من أين تُرسل، ومن يرسلها، وكيف تعدّل نصوصها، وكيف تُرسل مباشرة من رقم المركز.', 'Absence, fees and marks messages: where they are sent from, who can send them, how to edit their text and how to send them from the center’s number.'),
     body: {
       ar: md(

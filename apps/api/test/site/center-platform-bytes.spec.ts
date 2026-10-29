@@ -34,7 +34,11 @@ import { platformFingerprints } from './center-platform-renders.js';
  * preview from SEO-A's own recording (with the icon branch off, the merged renders give SEO-A's 34 hashes); then acc-content
  * (2026-10-29): the INTERACTIVE mock screen `accounting` (MOCK_SCREENS' 14th) — the showcase's mock-screen blocks gain its
  * two (with and without a device), on page 2: page 2 and its preview only, AR and EN (with `accounting` left out of the
- * showcase, these renders give every previous hash, all 34). Re-record with
+ * showcase, these renders give every previous hash, all 34); then SEO-D phase 2 (2026-10-29, docs/design/copy/seo-keywords.md
+ * §6), on purpose: the blog index's and the help hub's h1, <title> and description (site-kit/i18n.ts blogH1 / blogSeo* /
+ * helpH1 / helpSeo*; the help search view shows the hub's h1) — six fingerprints, the blog index and the help hub and search,
+ * AR and EN (with those texts as they were, these renders give every previous hash, all 34: the post's FAQPage and the
+ * breadcrumb's own key «blogCrumb» move none). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
@@ -51,20 +55,20 @@ const BASE: Readonly<Record<string, string>> = {
   'preview-2-ar': '140f7cc628a874cc',
   'page-2-en': '08400fa310cfd684',
   'preview-2-en': 'c766b19937518bf3',
-  'view-blog-index-ar': 'c805171ea5075025',
-  'view-blog-index-en': '0f11b66193856597',
+  'view-blog-index-ar': 'ee9031e5229f0bbf',
+  'view-blog-index-en': '52c8cddf8d85bc68',
   'view-blog-tag-ar': '33462e25c4c8b53a',
   'view-blog-tag-en': 'd9cae6c0e14ac37b',
   'view-blog-post-ar': '0325534e881590d4',
   'view-blog-post-en': '89d235d7b3962120',
-  'view-help-hub-ar': '4db04e489b50e6a1',
-  'view-help-hub-en': '44a12879bbc2a654',
+  'view-help-hub-ar': '1f1bf25cea2e3dfb',
+  'view-help-hub-en': 'b299e46e286c09d8',
   'view-help-category-ar': '1101c7b6995f379b',
   'view-help-category-en': 'b747885299727aa9',
   'view-help-article-ar': '6f6444e68fc232d8',
   'view-help-article-en': '6deb368418cbff5a',
-  'view-help-search-ar': '73c71c814fd0662f',
-  'view-help-search-en': '2739ff385c728b4d',
+  'view-help-search-ar': '87a561a50c45d476',
+  'view-help-search-en': '7693ddf8f1f9aaad',
   // Phase 7 (P7-A): /signin no longer links the platform team's sign-in (the console moved to its own host)
   'view-signin-ar': 'f17ddfa072b747f8',
   'view-signin-en': '6c28ed15829615dd',

@@ -425,7 +425,8 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
     tags: ['موقع المركز', 'website', 'التسجيل', 'enrollment'],
     author: l('فريق ECMS Pro', 'The ECMS Pro team'),
     title: l('موقع إلكتروني لمركزك التعليمي دون مبرمج', 'A website for your education center, without a developer'),
-    seoTitle: l('موقع إلكتروني لمركزك التعليمي دون مبرمج', 'A website for your center, no developer needed'),
+    // SEO-D (owner decision O4, seo-keywords.md §5 C2): the <title> leaves «موقع إلكتروني لمركز تعليمي» to /features/center-website; the visible title and the slug stay
+    seoTitle: l('إنشاء موقع لمركز تعليمي دون مبرمج', 'Build a center website without a developer'),
     excerpt: l('موقع لمركزك تنشئه من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج يصل إليك طلبَ التحاق، بأربعة تصاميم وبالعربية والإنجليزية.', 'A site built from your system’s data: courses and schedules, teachers and a form that reaches you as an inquiry, in four designs, in Arabic and English.'),
     body: {
       ar: md(
@@ -507,7 +508,8 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
     tags: ['بوابة أولياء الأمور', 'portal', 'أولياء الأمور', 'parents'],
     author: l('فريق ECMS Pro', 'The ECMS Pro team'),
     title: l('بوابة أولياء الأمور: متابعة كل طالب من الهاتف', 'The guardian portal: following each student from a phone'),
-    seoTitle: l('بوابة أولياء الأمور: متابعة كل طالب من الهاتف', 'The guardian portal: follow students by phone'),
+    // SEO-D (owner decision O4, seo-keywords.md §5 C3): the <title> leaves «بوابة أولياء الأمور» to /features/portal; the visible title and the slug stay
+    seoTitle: l('متابعة الطالب من هاتف ولي الأمر', 'Following a student from a parent’s phone'),
     excerpt: l('يدخل ولي الأمر برقم محموله ورمز يصله عبر واتساب، فيرى حضور أبنائه ودرجاتهم ونتائجهم المنشورة ومواعيدهم في المركز، دون أن يرى بيانات غيرهم.', 'Parents sign in with their mobile number and a WhatsApp code to see their children’s attendance, marks, results and schedule, and nobody else’s.'),
     body: {
       ar: md(

@@ -48,7 +48,7 @@ before it announced WhatsApp Business and the WhatsApp chats («واتساب ل�
 | Key | AR | EN |
 |---|---|---|
 | eyebrow | نظام إدارة المراكز التعليمية في مصر | Education center management for Egypt |
-| h1 | مركزك التعليمي في نظام واحد | Your center, in one system |
+| h1 (SEO-D, O3: the M1.1 mock's «مركزك التعليمي في نظام واحد», recorded in mock-fidelity.spec.ts) | إدارة مركزك التعليمي في نظام واحد | Run your education center in one system |
 | lead | سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الغياب والدرجات إلى أولياء الأمور من رقم مركزك على واتساب. ومعه موقع لمركزك وبوابة لأولياء الأمور. | Take attendance with a card scan, collect fees and print the receipt in seconds, and send absences and marks to parents from your center’s own WhatsApp number. With a website for your center and a portal for parents. |
 | cta.primary | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |

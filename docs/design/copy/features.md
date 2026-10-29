@@ -8,7 +8,9 @@ Each feature page uses the blocks `hero` (`mockup` with the feature's mock scree
 `feature-rows` (`stacked`: the blocks below, four to six), `faq`, `cta-band`. The CTA band is the same on every page
 (see the end of this file). The overview is one `feature-grid` per group; a card's link is its title.
 **The seed is the source of truth** (`apps/api/src/cms/seed/pages/features.ts`); this file mirrors it (the sections
-below are printed from the seed, so they stay in step).
+below are printed from the seed, so they stay in step). SEO-D (2026-10-29, `seo-keywords.md` §6): a page's **h1** names its
+search term when it says more than the page's **title**, which stays its short name (the breadcrumb, the overview card);
+the titles and descriptions are in `seo.md`. `/features/desktop` is `noindex` until the app ships (owner decision O2).
 
 ---
 
@@ -16,7 +18,7 @@ below are printed from the seed, so they stay in step).
 
 | Key | AR | EN |
 |---|---|---|
-| h1 | كل مزايا ECMS Pro | Every ECMS Pro feature |
+| h1 (SEO-D, K02) | كل مزايا إدارة الدروس الخصوصية في نظام واحد | Every feature for running a tuition center |
 | lead | كل ما يحتاجه المركز التعليمي، من لوحة المتابعة والمجموعات والحضور حتى رسالة ولي الأمر وموقع المركز، دون رسوم على عدد الطلاب. و«التعلّم» في «باقة التعلّم». | Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan. |
 | group.new | الجديد | New |
 | group.daily | العمل اليومي | Day to day |
@@ -66,7 +68,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** الحضور والحضور الذاتي
+- **h1:** برنامج حضور وغياب الطلاب والحضور الذاتي
+- **title** (breadcrumb, card): الحضور والحضور الذاتي
 - **lead:** سجّل حضور المجموعة كلها في أقل من دقيقة من كشف الحصة، أو دع الطلاب يسجّلون حضورهم بأنفسهم بمسح بطاقاتهم عند الباب.
 - **mock:** `attendance`
 - **كشف لكل حصة** — أربع حالات: حاضر، متأخر، بعذر، غائب. اختر الطالب واضغط 1 أو 2 أو 3 أو 4، وتنقّل بالأسهم، أو امسح بطاقته فيُسجَّل حاضرًا. «الكل حاضر» و«الباقون غائبون» تُنهيان الكشف بضغطة، والتعديلات تُحفظ تلقائيًا.
@@ -78,7 +81,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Attendance and self check-in
+- **h1:** Student attendance and self check-in
+- **title** (breadcrumb, card): Attendance and self check-in
 - **lead:** Take the whole group’s attendance from the session register in under a minute, or let students check themselves in by scanning their cards at the door.
 - **mock:** `attendance`
 - **A register for every session** — Four statuses: present, late, excused, absent. Pick a student and press 1, 2, 3 or 4, move with the arrow keys, or scan their card to mark them present. “All present” and “Rest absent” finish the register in one tap, and changes save automatically.
@@ -92,7 +96,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** شاشة الاستقبال والإيصالات
+- **h1:** شاشة الاستقبال وطباعة إيصالات الطلاب
+- **title** (breadcrumb, card): شاشة الاستقبال والإيصالات
 - **lead:** شاشة واحدة لموظف الاستقبال: يمسح بطاقة الطالب، فيرى حصصه ومستحقاته، ويحصّل ويطبع الإيصال ويسجّل الحضور والدرجات دون أن يغادرها.
 - **mock:** `pos`
 - **ابحث بأي طريقة** — امسح البطاقة، أو اكتب الكود أو الاسم أو رقم المحمول أو الرقم القومي. تعمل الشاشة حتى لو كانت لغة لوحة المفاتيح عربية.
@@ -105,7 +110,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Reception screen and receipts
+- **h1:** The front desk screen and student receipts
+- **title** (breadcrumb, card): Reception screen and receipts
 - **lead:** One screen for the front desk: scan a student’s card to see their sessions and dues, then collect, print the receipt and record attendance and marks without leaving it.
 - **mock:** `pos`
 - **Find a student any way** — Scan the card, or type the code, name, mobile number or national ID. It works even when the keyboard is set to Arabic.
@@ -120,7 +126,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** المدفوعات والأقساط والاسترداد
+- **h1:** تحصيل رسوم الطلاب: المدفوعات والأقساط والاسترداد
+- **title** (breadcrumb, card): المدفوعات والأقساط والاسترداد
 - **lead:** خطة دفع لكل اشتراك، وشهور تُضاف وحدها، ورصيد ومتأخرات محسوبة لكل طالب في كل لحظة.
 - **mock:** `student-account`
 - **خطط تناسب مركزك** — اشتراك شهري، أو بالحصة، أو الدورة كاملة، أو تقسيط على دفعات، مع رسوم التسجيل والخصم ويوم الاستحقاق.
@@ -131,7 +138,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Payments, installments and refunds
+- **h1:** Student fees: payments, installments and refunds
+- **title** (breadcrumb, card): Payments, installments and refunds
 - **lead:** A payment plan per enrollment, months added on their own, and every student’s credit and overdue amounts always up to date.
 - **mock:** `student-account`
 - **Plans that fit your center** — Monthly, per session, full course or installments, with a registration fee, discounts and a due day.
@@ -144,7 +152,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** الدرجات ونتائج واتساب
+- **h1:** رصد درجات الطلاب ونتائجهم عبر واتساب
+- **title** (breadcrumb, card): الدرجات ونتائج واتساب
 - **lead:** التسميع والواجب في كشف الحضور، والاختبارات بنتائج تنشرها متى أردت، ورابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب.
 - **mock:** `results`
 - **التسميع والواجب في الكشف** — خانتان لكل طالب في كشف الحصة، بدرجة عظمى تحددها (10 افتراضيًا)، وتقدير تلقائي: ممتاز، جيد جدًا، جيد، مقبول، ضعيف.
@@ -155,7 +164,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Marks and WhatsApp results
+- **h1:** Student marks and results on WhatsApp
+- **title** (breadcrumb, card): Marks and WhatsApp results
 - **lead:** Recitation and homework on the attendance register, exams with results you publish when you choose, and a private results link for every student that reaches the parent on WhatsApp.
 - **mock:** `results`
 - **Recitation and homework on the register** — Two boxes per student on the session register, with a maximum you set (10 by default) and an automatic rating: excellent, very good, good, pass, weak.
@@ -168,7 +178,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** رسائل التذكير والإشعارات
+- **h1:** رسائل الغياب والمستحقات والإشعارات
+- **title** (breadcrumb, card): رسائل التذكير والإشعارات
 - **lead:** رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، تُرسل بضغطة من رقم مركزك إن ربطته على واتساب للأعمال، وإشعارات لفريقك بما يحدث في المركز.
 - **mock:** `whatsapp`
 - **رسائل الغياب والمستحقات** — صفحة «رسائل واتساب» تعرض الغائبين في كل يوم والطلاب المستحق عليهم، ومع كل صف رسالة رسمية جاهزة. و«إرسال إلى التالي» يمرّ على الجميع: بضغطة من رقم المركز إن ربطته، وإلا تفتح كل ضغطة محادثة ولي أمر واحد في واتساب.
@@ -180,7 +191,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Reminders and notifications
+- **h1:** Absence and fee reminders, and team alerts
+- **title** (breadcrumb, card): Reminders and notifications
 - **lead:** Ready WhatsApp messages to parents about absences and dues, sent in one tap from your center’s number once you connect WhatsApp Business, and notifications for your team about what happens at the center.
 - **mock:** `whatsapp`
 - **Absence and dues messages** — The “WhatsApp reminders” page lists each day’s absences and the students who owe money, each with a formal message ready. “Send the next one” walks through everyone: one tap from the center’s number once it is connected, or one parent’s chat opened in WhatsApp per tap.
@@ -194,7 +206,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** واتساب للأعمال من رقم مركزك
+- **h1:** رسائل واتساب لأولياء الأمور من رقم مركزك
+- **title** (breadcrumb, card): واتساب للأعمال من رقم مركزك
 - **tag:** جديد
 - **lead:** اربط رقم مركزك على واتساب للأعمال، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، بحالة التسليم والقراءة، وتصل ردود أولياء الأمور إلى «محادثات واتساب».
 - **mock:** `wa-status`
@@ -208,7 +221,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** WhatsApp Business from your center’s number
+- **h1:** WhatsApp messages to parents from your number
+- **title** (breadcrumb, card): WhatsApp Business from your center’s number
 - **tag:** New
 - **lead:** Connect your center’s WhatsApp Business number: absence, dues, marks and exam-result messages go out in one tap from the center’s number, with delivered and read ticks, and parents’ replies reach “WhatsApp chats”.
 - **mock:** `wa-status`
@@ -224,7 +238,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** محادثات واتساب
+- **h1:** محادثات واتساب لفريق المركز في صندوق واحد
+- **title** (breadcrumb, card): محادثات واتساب
 - **tag:** جديد
 - **lead:** ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام، فيرد فريقك برقم المركز، دون هواتف شخصية.
 - **mock:** `chat`
@@ -238,7 +253,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** WhatsApp chats
+- **h1:** WhatsApp chats for your whole front office
+- **title** (breadcrumb, card): WhatsApp chats
 - **tag:** New
 - **lead:** Replies from parents and students to your center’s number reach one inbox inside the system, and your team answers with the center’s number, with no personal phones.
 - **mock:** `chat`
@@ -254,7 +270,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** موقع المركز
+- **h1:** موقع إلكتروني لمركزك التعليمي
+- **title** (breadcrumb, card): موقع المركز
 - **tag:** جديد
 - **lead:** موقع عام لمركزك تنشئه من بيانات النظام وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. بأربعة تصاميم جاهزة، على رابط مركزك أو نطاقك الخاص.
 - **mock:** `center-site`
@@ -268,7 +285,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Center website
+- **h1:** A website for your education center
+- **title** (breadcrumb, card): Center website
 - **tag:** New
 - **lead:** A public site for your center that you build from the system’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, on your center’s address or your own domain.
 - **mock:** `center-site`
@@ -284,7 +302,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** بوابة الطلاب وأولياء الأمور
+- **h1:** بوابة أولياء الأمور لمتابعة الحضور والدرجات
+- **title** (breadcrumb, card): بوابة الطلاب وأولياء الأمور
 - **tag:** جديد
 - **lead:** يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم في مكان واحد. يفعّلها المركز ويختار ما يظهر فيها.
 - **mock:** `portal`
@@ -298,7 +317,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Student and guardian portal
+- **h1:** A parent portal for attendance and marks
+- **title** (breadcrumb, card): Student and guardian portal
 - **tag:** New
 - **lead:** Parents sign in with their mobile number and a verification code sent on WhatsApp to follow their children’s attendance, marks, results and schedule in one place. The center turns it on and chooses what it shows.
 - **mock:** `portal`
@@ -314,7 +334,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** المنصة التعليمية
+- **h1:** ربط المركز بموقعه التعليمي على tadreb.live
+- **title** (breadcrumb, card): المنصة التعليمية
 - **lead:** إذا كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا بمجرد سداد ذلك الشهر، ويُلغى اشتراكه أو يُوقف إذا لم يعد الشهر مسددًا.
 - **mock:** — (a `centered` hero)
 - **ربط الدورات بالصفوف** — لكل صف دراسي دورة لكل شهر، ويمكنك تخصيص دورة لمادة بعينها.
@@ -326,7 +347,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Learning platform
+- **h1:** Your center, connected to tadreb.live
+- **title** (breadcrumb, card): Learning platform
 - **lead:** If your center has a learning site on tadreb.live, a student is enrolled in the month’s course as soon as that month is paid, and removed or suspended if it stops being paid.
 - **mock:** — (a `centered` hero)
 - **Courses mapped to grades** — Every grade has a course for each month, and you can set a course for a single subject.
@@ -340,7 +362,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** الأدوار والصلاحيات
+- **h1:** الأدوار وصلاحيات المستخدمين
+- **title** (breadcrumb, card): الأدوار والصلاحيات
 - **lead:** لكل مستخدم في مركزك دوره، ولكل دور ما يحتاجه فقط، من المالك حتى جهاز الحضور الذاتي.
 - **mock:** — (a `centered` hero)
 - **أدوار جاهزة** — المالك، ومدير المركز، والسكرتير، والمحاسب، والمدرس، والمساعد، وجهاز الحضور الذاتي. ويجمع المستخدم أكثر من دور، فتجتمع صلاحياتها.
@@ -352,7 +375,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** Roles and permissions
+- **h1:** Roles and user permissions
+- **title** (breadcrumb, card): Roles and permissions
 - **lead:** Every user at your center gets a role, and every role gets only what it needs, from the owner to the self check-in device.
 - **mock:** — (a `centered` hero)
 - **Ready-made roles** — Owner, administrator, secretary, accountant, teacher, assistant and self check-in device. A user can hold several roles, and gets the permissions of all of them.
@@ -366,25 +390,27 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** الاستيراد والتصدير
+- **h1:** استيراد بيانات مركزك من إكسل وتصدير أي قائمة
+- **title** (breadcrumb, card): الاستيراد والتصدير
 - **lead:** انقل بيانات مركزك من ملفات إكسل في دقائق، وصدّر أي قائمة بالتصفية التي تختارها.
 - **mock:** — (a `centered` hero)
 - **أربع خطوات واضحة** — رفع الملف، وربط الأعمدة، والمراجعة، والانتهاء. ملف إكسل (.xlsx) أو CSV حتى 5 ميجابايت و10,000 صف.
 - **نموذج جاهز بالعربية** — يتضمن الأعمدة بالعربية ومثالًا وقوائم اختيار جاهزة، ويربط النظام الأعمدة المعروفة تلقائيًا، ويمكنك حفظ الربط قالبًا لاستخدامه مرة أخرى.
 - **لا شيء يُحفظ قبل المراجعة** — ترى الصفوف السليمة والصفوف التي بها أخطاء قبل الاستيراد، وتختار تحديث السجلات الموجودة أو تركها، وتنزّل الأخطاء في ملف إكسل لتصحيحها.
-- **ليس الطلاب فقط** — تستورد بالخطوات نفسها المجموعات (وتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل. [دليل استيراد البيانات الأخرى](/help/getting-started/import-other-data)
+- **ليس الطلاب فقط** — تستورد بالخطوات نفسها المجموعات (ثم تضيف مواعيد كل مجموعة فتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل. [دليل استيراد البيانات الأخرى](/help/getting-started/import-other-data)
 - **بحث وتصفية وتصدير في كل قائمة** — تصفية جاهزة أو مخصصة، وتجميع حتى مستويين بمجاميعه، ومفضلة تحفظ البحث والأعمدة وتشاركها مع المركز إن أردت، و«تثبيت في القائمة» يضع القائمة بتصفيتها في «المفضلة» بالقائمة الجانبية. ثم صدّر السجلات المختارة أو كل النتائج إلى إكسل أو CSV، للقراءة أو بصيغة تقبلها شاشة الاستيراد. [دليل القوائم والتصفية والتصدير](/help/admin/lists-filters-export)
 - **FAQ:** «ما صيغة التاريخ المقبولة؟» — يوم/شهر/سنة أو سنة-شهر-يوم أو شهر/يوم/سنة؛ تختارها قبل المراجعة. / «هل يمكن استيراد الصفوف السليمة فقط؟» — نعم، أو إلغاء الاستيراد كله إن وُجد خطأ، حسب اختيارك. / «أدخلت بيانات تجريبية؛ هل أستطيع البدء من جديد؟» — نعم. يحذف مالك المركز بيانات المركز كلها من «إعدادات المركز» ← «إعادة تهيئة البيانات»، بعد رمز تحقق يصل إلى رقم محموله، ويبدأ من جديد برابط مركزه واشتراكه وكلمة مروره نفسها. صدّر ما تحتاجه قبلها. [دليل إعادة تهيئة بيانات المركز](/help/admin/center-reset)
 
 **EN**
 
-- **h1:** Import and export
+- **h1:** Bring your data from Excel, export any list
+- **title** (breadcrumb, card): Import and export
 - **lead:** Move your center’s data over from Excel files in minutes, and export any list with the filters you choose.
 - **mock:** — (a `centered` hero)
 - **Four clear steps** — Upload, match columns, review, done. An Excel (.xlsx) or CSV file of up to 5 MB and 10,000 rows.
 - **A ready-made Arabic template** — With Arabic column names, an example row and ready drop-down lists. Known columns are matched automatically, and you can save your matching as a template to reuse.
 - **Nothing is saved before you review it** — You see the valid rows and the rows with errors before importing, choose whether existing records are updated or left alone, and download the errors as an Excel file to fix them.
-- **Not only students** — The same steps import groups (with their sessions), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before. [Importing other data](/help/getting-started/import-other-data)
+- **Not only students** — The same steps import groups (add each group’s schedule afterwards and its sessions are created), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before. [Importing other data](/help/getting-started/import-other-data)
 - **Search, filter and export every list** — Ready-made or custom filters, grouping up to two levels with totals, favorites that save the search and the columns and can be shared with the center, and “Pin to the menu”, which puts the list with its filters under “Favorites” in the side menu. Then export the selected records or all the results to Excel or CSV, readable or in the form the import accepts. [The lists, filters and export guide](/help/admin/lists-filters-export)
 - **FAQ:** “Which date formats work?” — Day/month/year, year-month-day or month/day/year; you pick it before the review. / “Can I import only the valid rows?” — Yes, or cancel the whole import when any row has an error, as you prefer. / “I entered test data; can I start afresh?” — Yes. The center’s owner deletes all the center’s data under “Center settings” → “Reset data”, after a verification code sent to their mobile, and starts afresh with the same center link, subscription and password. Export what you need first. [Resetting your center’s data](/help/admin/center-reset)
 
@@ -392,7 +418,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **AR**
 
-- **h1:** رابط خاص لكل مركز
+- **h1:** رابط خاص وقاعدة بيانات مستقلة لكل مركز
+- **title** (breadcrumb, card): رابط خاص لكل مركز
 - **lead:** يعمل مركزك على رابطه الخاص، مثل alnour.ecms.tadreb.live، وبقاعدة بيانات مستقلة لا يصل إليها أي مركز آخر.
 - **mock:** — (a `centered` hero)
 - **رابط تختاره عند التسجيل** — بالأحرف الإنجليزية، ويعمل فورًا بشهادة أمان (https).
@@ -403,7 +430,8 @@ the home bento's former reminders tile text (the tile gave its place to the book
 
 **EN**
 
-- **h1:** An address for every center
+- **h1:** An address and a database of its own
+- **title** (breadcrumb, card): An address for every center
 - **lead:** Your center runs on its own address, such as alnour.ecms.tadreb.live, with its own database that no other center can reach.
 - **mock:** — (a `centered` hero)
 - **An address you choose at sign-up** — In English letters, working at once with a security certificate (https).
@@ -448,7 +476,8 @@ cheating signals, the PIN, the public `/learn` catalog and free previews, «جو
 
 **AR**
 
-- **h1:** التعلّم الإلكتروني لطلاب مركزك
+- **h1:** منصة التعلّم الإلكتروني لطلاب مركزك
+- **title** (breadcrumb, card): التعلّم الإلكتروني لطلاب مركزك
 - **tag:** جديد
 - **lead:** مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.
 - **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
@@ -462,7 +491,8 @@ cheating signals, the PIN, the public `/learn` catalog and free previews, «جو
 
 **EN**
 
-- **h1:** Online learning for your students
+- **h1:** An online learning platform for your students
+- **title** (breadcrumb, card): Online learning for your students
 - **tag:** New
 - **lead:** Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.
 - **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
@@ -480,7 +510,8 @@ The staff app's home page («الرئيسية»): its figures, today's sessions,
 
 **AR**
 
-- **h1:** لوحة المتابعة
+- **h1:** لوحة متابعة المركز التعليمي
+- **title** (breadcrumb, card): لوحة المتابعة
 - **lead:** أول ما يراه فريقك بعد الدخول: مؤشرات المركز اليوم، وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد، واختصارات أكثر الأعمال تكرارًا، مع إشعارات فورية بما يحدث في المركز.
 - **mock:** `kpis`
 - **مؤشرات اليوم** — الطلاب المستمرون، وحصص اليوم ومنها الجارية الآن، ونسبة الحضور في آخر 7 أيام، والمحصَّل هذا الشهر (وصافيه بعد الاسترداد إن وُجد)، والمتأخرات وعدد الطلاب المتأخرين في السداد.
@@ -494,7 +525,8 @@ The staff app's home page («الرئيسية»): its figures, today's sessions,
 
 **EN**
 
-- **h1:** Dashboard
+- **h1:** Your education center at a glance
+- **title** (breadcrumb, card): Dashboard
 - **lead:** The first thing your team sees after signing in: today’s figures, the day’s sessions and their status, the students most behind on fees and shortcuts to the most frequent tasks, with live notifications of what happens at the center.
 - **mock:** `kpis`
 - **Today’s figures** — Active students, today’s sessions and how many are live now, the attendance rate over the last 7 days, what was collected this month (net of refunds when there are any), and the overdue amount with how many students are behind on fees.
@@ -512,7 +544,8 @@ The groups, their weekly schedules and generated sessions, a single session's ch
 
 **AR**
 
-- **h1:** المجموعات والمواعيد
+- **h1:** إدارة المجموعات ومواعيد الحصص
+- **title** (breadcrumb, card): المجموعات والمواعيد
 - **lead:** أنشئ المجموعة بمادتها ومدرسها وصفها ومواعيدها الأسبوعية وخطة دفعها، فتُنشأ حصصها تلقائيًا وتظهر في «تسجيل الحضور» يوم موعدها. وتبقى المواد والصفوف والمدرسون والقاعات في «البيانات الأساسية» تختار منها.
 - **mock:** — (a `centered` hero)
 - **المجموعة في نموذج واحد** — اسم المجموعة ومادتها ومدرسها وصفها الدراسي وسعتها، والقاعة والفئة (مختلط أو بنين أو بنات) واللون إن أردت، وحالتها: قيد الإعداد أو نشطة أو منتهية، وخطة الدفع التي تُحسب منها مستحقات طلابها. ولكل مجموعة كود يضعه النظام تلقائيًا.
@@ -521,11 +554,12 @@ The groups, their weekly schedules and generated sessions, a single session's ch
 - **حصة واحدة تتغير** — انقل حصة إلى يوم أو وقت آخر، أو ألغها، أو أضف حصة تعويضية أو مراجعة أو اختبار من «الحصص». وعند إلغاء حصة تُلغى رسومها إن كانت الخطة بالحصة، ويعود ما دُفع منها رصيدًا للطالب. ويمكن للإدارة تكليف مدرس بديل لحصة، ولكل حصة رقمها وعنوان درسها وعدد حاضريها وغائبيها.
 - **تسجيل الطلاب والسعة** — من صفحة المجموعة «تسجيل طلاب»: ابحث بالاسم أو الكود أو رقم المحمول وأضف أكثر من طالب، بتاريخ بداية الاشتراك، وخطة دفع مختلفة أو خصم لمن تريد. وبجوار الزر عدد الأماكن المشغولة من السعة، وإذا اكتملت المجموعة يُرفض الزائدون أو يُضافون إلى قائمة الانتظار حسب اختيارك. ومن الصفحة نفسها تطبع بطاقات طلاب المجموعة.
 - **البيانات الأساسية** — المدرسون بلقبهم ورقم محمولهم وواتساب، والمواد بلونها، والصفوف الدراسية بمراحلها من رياض الأطفال إلى الثانوية (يبدأ كل مركز جديد ومعه 14 صفًا جاهزًا)، والقاعات بسعتها. تستوردها من ملف إكسل، وتؤرشف ما لم تعد تستخدمه بدل حذفه، ويظهر المدرس في موقع المركز بملفه التعريفي إن أردت. [دليل البيانات الأساسية](/help/getting-started/master-data)
-- **FAQ:** «هل ينبّهني النظام إذا تعارض موعدان؟» — يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها. / «هل أستطيع استيراد المجموعات؟» — نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع. / «ماذا يحدث عند إنهاء مجموعة؟» — عند تغيير حالتها إلى «منتهية» تُحذف حصصها القادمة، وتتوقف مستحقاتها بعد آخر يوم لها، ويبقى حضور حصصها السابقة ودرجاتها كما هي.
+- **FAQ:** «هل ينبّهني النظام إذا تعارض موعدان؟» — يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها. / «هل أستطيع استيراد المجموعات؟» — نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، ثم تضيف مواعيد كل مجموعة وتحفظها فتُنشأ حصصها. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع. / «ماذا يحدث عند إنهاء مجموعة؟» — عند تغيير حالتها إلى «منتهية» تُحذف حصصها القادمة، وتتوقف مستحقاتها بعد آخر يوم لها، ويبقى حضور حصصها السابقة ودرجاتها كما هي.
 
 **EN**
 
-- **h1:** Groups and schedules
+- **h1:** Groups, schedules and sessions
+- **title** (breadcrumb, card): Groups and schedules
 - **lead:** Create a group with its subject, teacher, grade, weekly schedule and payment plan, and its sessions are created automatically and show under “Take attendance” on their day. Subjects, grades, teachers and rooms stay in “Master data”, ready to pick from.
 - **mock:** — (a `centered` hero)
 - **A group in one form** — The group’s name, subject, teacher, grade and capacity, the room, the category (mixed, boys or girls) and a color if you like, its status — draft, running or closed — and the payment plan its students’ dues follow. Every group gets a code automatically.
@@ -534,7 +568,7 @@ The groups, their weekly schedules and generated sessions, a single session's ch
 - **One session changes** — Move a session to another day or time, cancel it, or add a make-up, review or exam session under “Sessions”. When a session is cancelled, its fees are cancelled if the plan is per session, and anything paid for it returns to the student’s credit. The administration can give a session a substitute teacher, and every session keeps its lesson number, its title and its present and absent counts.
 - **Enrolling students, and the capacity** — On the group page, “Enroll students”: search by name, code or mobile and add several students at once, with the enrollment start date and, for whoever needs it, a different payment plan or a discount. The seats taken out of the capacity show beside the button, and once the group is full the extra students are refused or put on the waitlist, as you choose. The same page prints the group’s student cards.
 - **Master data** — Teachers with their title, mobile and WhatsApp numbers, subjects with their color, grades in their stages from kindergarten to secondary (every new center starts with 14 grades ready), and rooms with their capacity. You can import them from Excel, archive what you no longer use instead of deleting it, and show a teacher on the center’s website with their profile if you want. [The master data guide](/help/getting-started/master-data)
-- **FAQ:** “Does the system warn me about clashing times?” — The system refuses two overlapping slots in the same group, and the session register lists the sessions held at the same time with the same teacher or in the same room. / “Can I import groups?” — Yes, from an Excel file with the same steps as the student import, and the imported groups get their sessions. Teachers, subjects, grades, rooms and payment plans import too. / “What happens when a group ends?” — When its status changes to “Closed”, its coming sessions are removed and its dues stop after its last day; the attendance and marks of its past sessions stay as they are.
+- **FAQ:** “Does the system warn me about clashing times?” — The system refuses two overlapping slots in the same group, and the session register lists the sessions held at the same time with the same teacher or in the same room. / “Can I import groups?” — Yes, from an Excel file with the same steps as the student import; then add each group’s schedule and save it, and its sessions are created. Teachers, subjects, grades, rooms and payment plans import too. / “What happens when a group ends?” — When its status changes to “Closed”, its coming sessions are removed and its dues stop after its last day; the attendance and marks of its past sessions stay as they are.
 
 ## 18. Students (`/features/students`) (Phase 11)
 
@@ -542,7 +576,8 @@ The student record and its tabs, the guardian, enrollments, the list and the imp
 
 **AR**
 
-- **h1:** الطلاب
+- **h1:** ملف لكل طالب وولي أمره
+- **title** (breadcrumb, card): الطلاب
 - **lead:** صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تنقل به كل طلابك في دقائق.
 - **mock:** — (a `centered` hero)
 - **كل شيء عن الطالب في صفحة واحدة** — في رأس الصفحة كود الطالب وحالته (مستمر، أو موقوف، أو متخرج، أو منسحب)، وعدد مجموعاته ونسبة حضوره والمستحق عليه، و«طباعة بطاقة الطالب»، و«محادثة واتساب» إن فعّلت محادثات واتساب. ثم التبويبات: البيانات الأساسية، وولي الأمر، والمجموعات، والحضور، والدرجات، وخطة الدفع والمدفوعات، والبوابة والتعلّم والمنصة التعليمية حين تكون مفعّلة. [دليل صفحة الطالب](/help/getting-started/student-page)
@@ -555,7 +590,8 @@ The student record and its tabs, the guardian, enrollments, the list and the imp
 
 **EN**
 
-- **h1:** Students
+- **h1:** A record for every student and guardian
+- **title** (breadcrumb, card): Students
 - **lead:** A page for every student with their details, guardian, groups, attendance, marks and payments; a students list you search, filter and export; and an Excel import to bring all your students in within minutes.
 - **mock:** — (a `centered` hero)
 - **Everything about a student on one page** — At the top: the student’s code and status (active, suspended, graduated or withdrawn), their number of groups, attendance rate and amount due, “Print student card”, and “WhatsApp chat” when WhatsApp chats are on. Then the tabs: Basic info, Guardian, Groups, Attendance, Marks, Plan & payments, and the Portal, Learning and learning-platform tabs when they are turned on. [The student page guide](/help/getting-started/student-page)

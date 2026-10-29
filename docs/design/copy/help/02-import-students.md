@@ -3,6 +3,8 @@ slug: import-students
 category: getting-started
 title_ar: استيراد الطلاب من ملف إكسل
 title_en: Import students from Excel
+seo_title_ar: خطوات استيراد الطلاب من ملف إكسل
+seo_title_en: Steps to import students from Excel
 excerpt_ar: انقل طلابك من ملف إكسل أو CSV في أربع خطوات، وراجع كل صف قبل الحفظ.
 excerpt_en: Move your students over from an Excel or CSV file in four steps, reviewing every row before it is saved.
 ---

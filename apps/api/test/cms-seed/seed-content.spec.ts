@@ -117,8 +117,9 @@ describe('CMS seed: pages', () => {
         expect(description[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
         expect(description[lang].length, `${p.slug} ${lang} description`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
       }
-      // Phase 7: an ad landing page is noindex too (newPageDoc('landing')): an ad's destination, never a search result
-      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal' || p.kind === 'landing');
+      // Phase 7: an ad landing page is noindex too (newPageDoc('landing')): an ad's destination, never a search result;
+      // SEO-D (owner decision O2): the desktop app's «قريبًا» page until the app ships
+      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal' || p.kind === 'landing' || p.slug === 'features/desktop');
     }
   });
 

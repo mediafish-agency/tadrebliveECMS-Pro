@@ -3,6 +3,8 @@ slug: whatsapp-messages
 category: messages
 title_ar: رسائل واتساب لأولياء الأمور
 title_en: WhatsApp messages to parents
+seo_title_ar: إرسال رسائل الغياب والمستحقات: الخطوات
+seo_title_en: Sending absence and fee messages: the steps
 excerpt_ar: رسائل الغياب والمستحقات والدرجات: من أين تُرسل، ومن يرسلها، وكيف تعدّل نصوصها، وكيف تُرسل مباشرة من رقم المركز.
 excerpt_en: Absence, fees and marks messages: where they are sent from, who can send them, how to edit their text and how to send them from the center’s number.
 ---
