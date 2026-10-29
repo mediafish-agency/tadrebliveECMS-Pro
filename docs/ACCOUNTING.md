@@ -421,6 +421,64 @@ order by 1, 2;
 
 The backfill's dry run checks the first two (`INVARIANT_SQL` in `backfill.ts`) and reports them per center.
 
+### 10.3 Go-live runbook (for the operator, the owner and the accountant)
+
+**1. At the deploy (nothing to do in the centers).** Migration 0025 sets every existing center that has money or stock
+history to **not live**; a center with none is live at once.
+- In a center that is not live, nothing changes for the staff: receipts, refunds and sales work as before (without a
+  shift), and their postings wait in the queue, so nothing is lost.
+- The accounting screens and the reception show «لم تبدأ الحسابات بعد». Shifts, «إيرادات ومصروفات أخرى», expenses
+  and transfers are not open yet.
+- The history is posted by itself **at night**: the night job runs between **22:00 and 08:00 Cairo**, one center at a
+  time, 4 minutes per center per pass, every 15 minutes. It resumes where it stopped, so a large center takes several
+  passes or nights. It never runs during working hours.
+- The operator may instead run a center (or all of them) by hand at a quiet hour; the command does not wait for the
+  night:
+  `node --env-file=.env dist/cli/acc-backfill.js --tenant <slug> --apply`. Run the read-only `--dry-run` first: it
+  lists any broken subledger identity (§10.2).
+
+**2. Checking a center's backfill.**
+- **On the screen:** «الحسابات» ← «إعدادات الحسابات» (`acc:journal`). The card «ترحيل البيانات السابقة» shows the state
+  («في الانتظار» / «جارٍ الترحيل» / «اكتمل» / «تعذّر الترحيل»), the step and its progress (e.g. `payments 1,200/3,400`).
+  Once the backfill is done, the card is replaced by the form «بدء الحسابات» (stage `opening`).
+- **From the server:** `acc-backfill --tenant <slug> --dry-run` answers «backfilled already — … the subledger identities
+  only» for a center that is done. Otherwise it says what would still be posted. `--apply` prints the progress, then the
+  reconciliation per check (exit 1 when a check fails).
+- **A failed backfill:** «تعذّر الترحيل», or a CLI error. It stays resumable: fix the cause, then run `--apply` (or wait
+  for the night). The cursor keeps what is done.
+
+**3. The go-live step** (the owner or the accountant, on «إعدادات الحسابات» → «بدء الحسابات»; choose a quiet moment —
+before opening or after closing):
+1. **Stop cash collection** at every reception for the few minutes of the count. Nobody collects, refunds or sells for
+   cash until the step is confirmed.
+2. **Read the last reconciliation** shown at the top of the form (its time and every check). When a check failed, see
+   point 4 below before going on.
+3. **Count and enter the real balance of every active treasury.** Count the cash in «الخزينة الرئيسية» and in each
+   «صندوق الاستقبال». Take the bank and the e-wallet balances from their statements. Every active treasury must have a
+   value; the form shows each one's difference from the books, and the total difference.
+4. Tick «أوقفت التحصيل النقدي أثناء العد». If the last reconciliation failed, also tick «أبدأ رغم الفروق»
+   (acknowledging that its differences stay to be fixed after the start).
+5. «بدء الحسابات», then confirm. The differences post to 3102 «جاري المالك» in one entry «أرصدة الخزائن عند بدء
+   الحسابات». The center is live: shifts and «إيرادات ومصروفات أخرى» open at once, and the cashiers open their shifts
+   with the counted floats.
+6. Cash collection resumes.
+
+The step cannot be repeated. A wrong count found later is corrected with a manual journal against «جاري المالك»
+(«القيود» → «قيد يدوي جديد»), never by redoing the step.
+
+**4. When the reconciliation fails.** It is shown on the go-live form and on «التقارير المالية» → «مطابقة الحسابات».
+Each check lists its ledger and subledger amounts and the students or items behind the difference (§9).
+1. **Run it again first:** «تشغيل المطابقة الآن» (`acc:journal`). The stored run may be older than the last posting.
+   A failed `queue` check alone means postings were still waiting; they post before the go-live, so it is not a real
+   difference.
+2. **A broken subledger identity** (§10.2: a receipt or refund written around the money services) is reported per
+   document. The operator corrects that document's data on the server with a reviewed script — never the ledger.
+   A change to charges or allocations queues the student through the triggers, and the next posting brings the ledger
+   along. Then run the reconciliation again.
+3. **A small difference the owner accepts** (e.g. a test receipt from years ago): go live with «أبدأ رغم الفروق». Then
+   correct it after the start: void the wrong document, or post a manual journal with a clear memo.
+4. Never edit `acc_entries` / `acc_lines` by hand: they are append-only and the database refuses it.
+
 ## 11. Worked examples
 
 Center map: cash → 1101; vodafone_cash → 110401. Ahmed is a student; group G1 (teacher T1).
