@@ -23,7 +23,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 
 يبدأ أغلب المراكز التعليمية بملف إكسل: ورقة للطلاب، وورقة للمدفوعات، وربما ورقة للحضور. وهذا اختيار معقول في البداية؛ فإكسل مرن ومتاح، ويعرفه الجميع. لكن المركز يكبر، والملف يكبر معه، ويأتي يوم يصبح فيه الملف نفسه مصدرًا للأخطاء.
 
-في هذا الدليل: ما الذي يجيده إكسل، ومتى يصبح عبئًا، وخطة عملية لنقل بياناتك إلى نظام لإدارة المركز في أسبوع، دون أن تعيد كتابة طالب واحد.
+في هذا الدليل: ما الذي يجيده إكسل، ومتى يصبح عبئًا، وخطة عملية لنقل بياناتك إلى نظام لإدارة المركز في أسبوع، دون أن تعيد كتابة طالب واحد. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### ما الذي يجيده إكسل؟
 
@@ -65,13 +65,15 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 
 **اليوم الثاني: البيانات الأساسية.** المجموعة تشير إلى مادتها ومدرسها وصفها وقاعتها وخطة الدفع، لذلك ابدأ بها: استورد «المدرسون» و«المواد» و«القاعات»، وراجع «الصفوف الدراسية» (يبدأ كل مركز بأربعة عشر صفًا جاهزًا)، ثم «خطط الدفع» (يبدأ كل مركز بأربع خطط جاهزة).
 
-**اليوم الثالث: المجموعات.** استورد المجموعات بمواعيدها، فتُنشأ حصصها تلقائيًا.
+**اليوم الثالث: المجموعات.** استورد المجموعات، ثم افتح كل مجموعة وأضف مواعيدها الأسبوعية في «مواعيد المجموعة» واضغط «حفظ»، فتُنشأ حصصها تلقائيًا؛ فالمواعيد لا تُستورد من الملف. وتنظيم المجموعات نفسه في [تنظيم مجموعات الدروس الخصوصية](/blog/organizing-tutoring-groups).
 
-**اليوم الرابع: الطلاب.** استورد الطلاب، ويسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما على كل طالب من قبل. وإن كانت اشتراكات الطلاب في ملف مستقل، فاستوردها بعد الطلاب من قائمة «الاشتراكات».
+**اليوم الرابع: الطلاب.** استورد الطلاب، ويسجّلهم عمود «المجموعة» في مجموعاتهم (أو في قائمة انتظارها إن كانت مكتملة)، ويضيف عمود «متأخرات سابقة» ما على كل طالب من قبل. وإن كانت اشتراكات الطلاب في ملف مستقل، فاستوردها بعد الطلاب من قائمة «الاشتراكات».
 
 **اليوم الخامس: البطاقات وأول كشف.** اطبع بطاقات مجموعة واحدة، وسجّل حضور حصتها في النظام.
 
 **اليومان السادس والسابع: الفريق.** أضف المستخدمين بأدوارهم، ودرّب موظف الاستقبال على التحصيل وطباعة الإيصال، وأبقِ الملف القديم للاطلاع فقط حتى تطمئن.
+
+ولن تبدأ وحدك في هذه الأيام: يجد مالك المركز الجديد على الصفحة الرئيسية قائمة «ابدأ مركزك خطوة بخطوة» بسبع خطوات، من شعار المركز وأول مدرس إلى أول حصة يُسجَّل حضورها وأول دفعة، وبجوار كل خطوة «أرني كيف» ترشدك وأنت تنفذها بنفسك. ولكل شاشة جولة قصيرة تبدأ أول مرة يفتحها أي مستخدم، فيتعرف عليها موظفوك أيضًا. التفاصيل في [الجولة الإرشادية وقائمة البدء](/help/getting-started/guided-tours).
 
 ### كيف يعمل الاستيراد؟
 
@@ -86,10 +88,10 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 
 ### أخطاء شائعة في ملفات المراكز
 
-- **رقم ولي الأمر في عمود الطالب:** فتذهب رسائل الغياب إلى الطالب نفسه.
+- **رقم الطالب في عمود ولي الأمر:** فتذهب رسائل الغياب إلى الطالب نفسه بدل ولي أمره.
 - **خلايا مدمجة وعناوين في منتصف الورقة:** احذفها قبل الرفع، واجعل الصف الأول للعناوين فقط.
 - **أسماء مجموعات مكتوبة بأكثر من طريقة:** وحّدها، وإلا ظهرت كأنها مجموعات مختلفة.
-- **مبالغ مكتوبة مع كلمات:** مثل «200 ج» بدل 200.
+- **مبالغ مكتوبة مع كلمات:** مثل «200 شهريًا» بدل 200.
 
 ملف الأخطاء الذي تنزّله من المراجعة يحدد لك كل صف وسبب رفضه، فتصلحه وتعيد رفعه.
 
@@ -119,7 +121,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 
 #### هل أستورد المجموعات بمواعيدها؟
 
-نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة تلقائيًا. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.
+تستورد المجموعات من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، أما مواعيدها الأسبوعية فلا تُستورد: أضفها في كل مجموعة واضغط «حفظ»، فتُنشأ حصصها تلقائيًا. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.
 
 #### من يستطيع الاستيراد في المركز؟
 
@@ -129,7 +131,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tuto
 
 Most education centers start with an Excel file: a sheet for students, a sheet for payments, perhaps one for attendance. That is a sensible start; Excel is flexible, available and familiar to everyone. But the center grows, the file grows with it, and one day the file itself becomes a source of mistakes.
 
-In this guide: what Excel is good at, when it becomes a burden, and a practical plan to move your data into a center management system in a week, without retyping a single student.
+In this guide: what Excel is good at, when it becomes a burden, and a practical plan to move your data into a center management system in a week, without retyping a single student. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### What Excel is good at
 
@@ -171,13 +173,15 @@ Keep past school years and old payments that were settled in full in your old fi
 
 **Day two: master data.** A group points to its subject, teacher, grade, room and payment plan, so start with those: import teachers, subjects and rooms, review the grades (every center starts with fourteen ready ones), then payment plans (every center starts with four ready ones).
 
-**Day three: groups.** Import the groups with their schedules, and their sessions are created automatically.
+**Day three: groups.** Import the groups, then open each group, add its slots under “Weekly schedule” and press “Save”, and its sessions are created automatically; the schedules do not come in from the file. Organizing the groups themselves is covered in [Organizing tutoring groups](/blog/organizing-tutoring-groups).
 
-**Day four: students.** Import the students; the “Group” column enrolls them in their groups, and the “Opening balance” column adds what each student owed before. If enrollments are in a separate file, import them after the students from the enrollments list.
+**Day four: students.** Import the students; the “Group” column enrolls them in their groups (or puts them on a full group’s waitlist), and the “Opening balance” column adds what each student owed before. If enrollments are in a separate file, import them after the students from the enrollments list.
 
 **Day five: cards and the first register.** Print one group’s cards and take its session’s attendance in the system.
 
 **Days six and seven: the team.** Add your users with their roles, train the front desk on collecting and printing receipts, and keep the old file read-only until you are confident.
+
+You will not be on your own in these days: a new center’s owner finds the “Set up your center step by step” checklist on the home page, seven steps from the center’s logo and the first teacher to the first attendance taken and the first payment, with “Show me how” beside each step to guide you while you do it yourself. And every screen has a short tour that starts the first time any user opens it, so your staff learn it too. See [Guided tours and the start checklist](/help/getting-started/guided-tours).
 
 ### How the import works
 
@@ -192,10 +196,10 @@ Four clear steps: upload, match columns, review, finish.
 
 ### Common mistakes in centers’ files
 
-- **The guardian’s number in the student’s column:** so absence messages go to the student.
+- **The student’s number in the guardian’s column:** so absence messages go to the student instead of the guardian.
 - **Merged cells and titles mid-sheet:** remove them before uploading, and keep the first row for headers only.
 - **Group names written several ways:** make them one, or they look like different groups.
-- **Amounts written with words:** such as “200 EGP” instead of 200.
+- **Amounts written with words:** such as “200 a month” instead of 200.
 
 The errors file you download from the review names each row and why it was rejected, so you fix it and upload again.
 
@@ -225,7 +229,7 @@ Yes. In the student import, the “Opening balance” column adds what each stud
 
 #### Can I import groups with their schedules?
 
-Yes, from an Excel file with the same steps as the student import, and the imported groups’ sessions are created automatically. Teachers, subjects, grades, rooms and payment plans import the same way.
+You import the groups from an Excel file with the same steps as the student import, but not their weekly schedules: add those in each group and press “Save”, and its sessions are created automatically. Teachers, subjects, grades, rooms and payment plans import the same way.
 
 #### Who can import at the center?
 

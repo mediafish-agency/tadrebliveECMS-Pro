@@ -23,7 +23,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 
 المتأخرات في المراكز التعليمية لا تأتي فجأة: شهر لم يُدفع لأن الطالب نسي، وقسط دُفع نصفه، وخصم اتُّفق عليه شفهيًا ولم يُكتب. وبعد شهرين يجد صاحب المركز مبلغًا كبيرًا لا يعرف بدقة من يدين به، ويجد الموظف نفسه محرجًا وهو يطلب المال من ولي الأمر دون ورقة تثبت المستحق.
 
-الإحراج في التحصيل سببه غالبًا غياب الوضوح. وحين يكون المستحق محسوبًا ومكتوبًا، ومعروفًا للطرفين، يصبح طلبه أمرًا عاديًا. هذا الدليل يشرح كيف تصل إلى ذلك.
+الإحراج في التحصيل سببه غالبًا غياب الوضوح. وحين يكون المستحق محسوبًا ومكتوبًا، ومعروفًا للطرفين، يصبح طلبه أمرًا عاديًا. هذا الدليل يشرح كيف تصل إلى ذلك، وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### لماذا تتراكم المتأخرات؟
 
@@ -60,6 +60,8 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 
 وفي صفحة كل طالب ترى في الأعلى: «المستحق حتى اليوم»، و«متأخرات»، و«الرصيد»، و«الاستحقاق القادم».
 
+ومع [«الحسابات»](/features/accounting) يصبح مستحق الطالب إيرادًا في موعد استحقاقه، لا يوم تحصيله: ما لم يُدفع يبقى في حساب «مدينون — الطلاب» حتى يُحصَّل، وما يُدفع مقدمًا يبقى في «أرصدة دائنة للطلاب (مقدمات)» حتى يحل موعده. التفاصيل في [التقارير المالية](/help/accounting/financial-reports).
+
 ![خطة دفع الطالب بالتقسيط: الأقساط المدفوعة والمستحقة وسجل المدفوعات](media:feat.payments.student.desk.ar "browser: صفحة الطالب: الأقساط المدفوعة والمستحقة")
 
 ### 3. اعرف المتأخرين كل صباح
@@ -67,7 +69,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 لا تنتظر آخر الشهر لتعرف من تأخر:
 
 - **الصفحة الرئيسية** تعرض المتأخرات وعدد الطلاب المتأخرين في السداد، وأكثرهم تأخرًا بالمبلغ ورقم المحمول، وبجوار كل طالب زر «تحصيل» يفتح التحصيل بالمبلغ المتأخر.
-- **إشعار يومي** بملخص المتأخرين في السداد لمن اختار الإشعارات المالية.
+- **إشعار يومي** بملخص المتأخرين في السداد وإجمالي المتأخرات، لمن تسمح صلاحياته برؤية المبالغ.
 - **قائمة الطلاب** تُصفّى بـ«لديه مستحقات» أو «متأخر في السداد»، وتُصدَّر إلى إكسل.
 - **«المستحقات»** في قسم «الحسابات» تعرض كل البنود بحالاتها.
 
@@ -87,7 +89,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 
 ### 5. التحصيل عند الاستقبال في ثوانٍ
 
-يمسح الموظف بطاقة الطالب، أو يكتب كوده أو اسمه أو رقم محموله، فيرى المستحق عليه. ثم يختار مبلغًا سريعًا («المستحق» أو «إجمالي المفتوح») أو يكتب المبلغ، ويختار طريقة الدفع التي يقبلها مركزك مثل النقد وفودافون كاش وإنستاباي. ويرى قبل التحصيل «الباقي بعد الدفع»، وتذهب أي زيادة إلى رصيد الطالب.
+يمسح الموظف بطاقة الطالب بقارئ الرموز أو بكاميرا الجهاز من «مسح بالكاميرا»، أو يكتب كوده أو اسمه أو رقم محموله، فيرى المستحق عليه. ثم يختار مبلغًا سريعًا («المستحق» أو «إجمالي المفتوح») أو يكتب المبلغ، ويختار طريقة الدفع التي يقبلها مركزك مثل النقد وفودافون كاش وإنستاباي. ويرى قبل التحصيل «الباقي بعد الدفع»، وتذهب أي زيادة إلى رصيد الطالب.
 
 ويُطبع إيصال حراري مرقّم يحمل رمز QR يفتح نسخة الإيصال على هاتف الطالب أو ولي الأمر. وإذا فعّلت «إظهار المستحقات والإيصالات» في بوابة أولياء الأمور، يرى ولي الأمر مستحقات ابنه وإيصالاته بنفسه.
 
@@ -95,9 +97,11 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 
 ما يدفعه الطالب زيادةً على المستحق يبقى رصيدًا يُخصم تلقائيًا من الشهور القادمة. وإذا ترك الطالب المركز، فالاسترداد بإيصال خاص مرقّم: تختار البنود المدفوعة التي تُلغى، ويعرض النظام الحد الأقصى للاسترداد بعد سداد أي مستحقات مفتوحة أولًا، ويمكن أن يحتفظ المركز بمبلغ مستقطع. ورسوم التسجيل لا تُسترد، والاسترداد للمالك ومدير المركز والمحاسب.
 
-### 7. ملخص اليوم: ما دخل الخزينة
+### 7. ملخص اليوم ووردية الصندوق
 
-في آخر اليوم يرى كل موظف ما حصّله بكل طريقة دفع، والمسترد والصافي وأرقام الإيصالات، ويطبع «ملخص اليوم» ليوقّع المستلم. هكذا تُطابق النقدية مع النظام كل يوم، لا في آخر الشهر.
+في آخر اليوم يرى كل موظف ما حصّله بكل طريقة دفع، والمسترد والصافي وأرقام الإيصالات، ويطبع «ملخص اليوم» ليوقّع المستلم.
+
+وإن فتح موظف الاستقبال «وردية الصندوق» برصيد البداية، تُحسب على صندوقها كل نقدية يسجّلها، ويعرض زر «ملخص اليوم» تقرير الوردية. وعند إغلاقها يكتب ما عدّه في الصندوق، فيعرض النظام النقدية المتوقعة والفرق زيادةً أو عجزًا، ويُسجَّل الفرق بسببه باسم الموظف. أما التحصيل بفودافون كاش أو إنستاباي فيذهب إلى خزينة طريقته، مثل المحفظة الإلكترونية أو الحساب البنكي. هكذا تُطابق النقدية مع النظام كل يوم، لا في آخر الشهر. التفاصيل في [وردية الصندوق في شاشة الاستقبال](/help/accounting/cash-shifts) و[وردية الصندوق في المركز](/blog/cash-drawer-shift)، وتعرّف على [الحسابات](/features/accounting).
 
 ### أخطاء شائعة في متابعة المستحقات
 
@@ -124,13 +128,13 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a
 
 #### على طلابي متأخرات من قبل استخدام النظام؛ كيف أنقلها؟
 
-عند استيراد الطلاب من ملف إكسل، يضيف عمود «متأخرات سابقة» ما على كل طالب من قبل، فتبدأ من الأرقام الصحيحة.
+عند استيراد الطلاب من ملف إكسل، يضيف عمود «متأخرات سابقة» ما على كل طالب من قبل، فتبدأ من الأرقام الصحيحة. وخطوات الانتقال كاملة في [إدارة المركز التعليمي بالإكسل: متى تنتقل إلى نظام، وكيف تنقل بياناتك في أسبوع](/blog/from-excel-to-a-center-system).
 
 ## English
 
 Arrears at an education center do not appear overnight: a month unpaid because the student forgot, an installment half paid, a discount agreed out loud and never written down. Two months later, the owner finds a large sum and cannot say exactly who owes it, and the staff member feels awkward asking a parent for money with no paper showing what is due.
 
-Awkwardness about collecting usually comes from a lack of clarity. When what is due is worked out, written down and known to both sides, asking for it becomes routine. This guide shows how to get there.
+Awkwardness about collecting usually comes from a lack of clarity. When what is due is worked out, written down and known to both sides, asking for it becomes routine. This guide shows how to get there, and is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### Why do arrears build up?
 
@@ -167,6 +171,8 @@ An installment becomes overdue after the grace days you set in the center settin
 
 On each student’s page you see at the top: due to date, overdue, credit and the next due date.
 
+With [Accounting](/features/accounting), a student’s charge becomes revenue on its due date, not on the day it is collected: what is unpaid stays in “Receivables — students” until it is collected, and what is paid ahead stays in “Student credit (advances)” until it falls due. The details are in [Financial reports](/help/accounting/financial-reports).
+
 ![A student’s installment plan: paid and due installments and the payment history](media:feat.payments.student.desk.en "browser: the student page: paid and due installments")
 
 ### 3. Know who is behind every morning
@@ -174,13 +180,13 @@ On each student’s page you see at the top: due to date, overdue, credit and th
 Do not wait for the end of the month to find out who is late:
 
 - **The home page** shows overdue amounts and the number of students behind, the furthest behind listed with the amount and mobile number, each with a “Collect” button that opens collection at the overdue amount.
-- **A daily notification** summarizes the students behind on fees, for everyone who chose finance notifications.
+- **A daily notification** summarizes the students behind on fees and the total overdue, for users whose permissions let them see amounts.
 - **The students list** filters by “Has dues” or “Overdue”, and exports to Excel.
-- **Dues,** under Accounts, lists every item with its status.
+- **“Dues”,** under “Finance”, lists every item with its status.
 
 ### 4. Reminders without awkwardness
 
-A politely written message naming the amount and the group is easier for both the staff member and the parent than a phone call. On the “WhatsApp messages” page, the “Fees” tab lists the students who owe, with a choice of “All due” or “Overdue only”, and a ready message for each. “Not sent yet” hides those who already got theirs.
+A politely written message naming the amount and the group is easier for both the staff member and the parent than a phone call. On the “WhatsApp reminders” page, the “Fees” tab lists the students who owe, with a choice of “All due” or “Overdue only”, and a ready message for each. “Not sent yet” hides those who already got theirs.
 
 Fees messages are never sent automatically: they stay one tap away, because money needs a human decision. Teachers do not see dues and do not send their messages. You can edit the message text in the center settings, under WhatsApp messages.
 
@@ -194,7 +200,7 @@ Tips for the fees message:
 
 ### 5. Collecting at the front desk in seconds
 
-The staff member scans the student’s card, or types their code, name or mobile number, and sees what is due. They pick a quick amount (“Due” or “Total open”) or type one, and choose one of the payment methods your center accepts, such as cash, Vodafone Cash and InstaPay. Before collecting they see what remains after the payment, and any extra goes to the student’s credit.
+The staff member scans the student’s card with a scanner or with the device’s camera through “Scan with camera”, or types their code, name or mobile number, and sees what is due. They pick a quick amount (“Due” or “Total open”) or type one, and choose one of the payment methods your center accepts, such as cash, Vodafone Cash and InstaPay. Before collecting they see what remains after the payment, and any extra goes to the student’s credit.
 
 A numbered thermal receipt prints with a QR code that opens a copy on the student’s or parent’s phone. If you turn on showing dues and receipts in the guardian portal, parents see their child’s dues and receipts themselves.
 
@@ -202,9 +208,11 @@ A numbered thermal receipt prints with a QR code that opens a copy on the studen
 
 Anything a student pays above what is due stays as credit and is applied to the coming months automatically. If a student leaves, refunds come with their own numbered voucher: you pick the paid items to cancel, the system shows the most that can be refunded after any open dues are settled first, and the center can keep a deduction. Registration fees are not refunded, and refunds are for the owner, the administrator and the accountant.
 
-### 7. Today’s summary: what went into the cash drawer
+### 7. Today’s summary and the cash shift
 
-At the end of the day each staff member sees what they collected by payment method, with refunds, the net and the receipt numbers, and prints “Today’s summary” for the receiver to sign. That way the cash matches the system every day, not at the end of the month.
+At the end of the day each staff member sees what they collected by payment method, with refunds, the net and the receipt numbers, and prints “Today’s summary” for the receiver to sign.
+
+When the front desk opens a cash shift with its opening float, every cash amount it records counts on that drawer, and the “Today’s summary” button shows the shift report. At the close, the staff member enters the cash counted in the drawer: the system shows the expected cash and the difference, over or short, recorded with its reason under the staff member’s name. Payments by Vodafone Cash or InstaPay go to their method’s treasury, such as the e-wallet or the bank account. That way the cash matches the system every day, not at the end of the month. The details are in [Cash shifts at the reception screen](/help/accounting/cash-shifts) and [The cash drawer shift](/blog/cash-drawer-shift); see [Accounting](/features/accounting).
 
 ### Common mistakes in tracking dues
 
@@ -231,4 +239,4 @@ No. Teachers never see dues, payments or overdue amounts on any screen, nor in s
 
 #### My students owed money before I started using the system; how do I bring that over?
 
-When you import students from an Excel file, the “Opening balance” column adds what each student owed before, so you start from the right figures.
+When you import students from an Excel file, the “Opening balance” column adds what each student owed before, so you start from the right figures. Every step of the move is in [Running your center on Excel: when to move to a system, and how to bring your data over in a week](/blog/from-excel-to-a-center-system).

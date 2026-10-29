@@ -23,7 +23,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 المجموعة هي وحدة العمل في مركز الدروس الخصوصية: لها مدرس ومادة وصف، ومواعيد أسبوعية، وقاعة، وطلاب يدفعون بخطة واحدة غالبًا. وكلما زادت المجموعات زادت الأسئلة: أي قاعة متاحة يوم الثلاثاء في الخامسة؟ كم مكانًا بقي في مجموعة الكيمياء؟ وماذا نفعل بالطالب الذي فاتته حصة؟
 
-يشرح هذا الدليل كيف تنظم المجموعات ومواعيدها من البداية، حتى لا تتحول جداول المركز إلى سلسلة من المكالمات والتعديلات اليدوية.
+يشرح هذا الدليل كيف تنظم المجموعات ومواعيدها من البداية، حتى لا تتحول جداول المركز إلى سلسلة من المكالمات والتعديلات اليدوية. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### المجموعة: ما الذي تحدده عند إنشائها؟
 
@@ -53,13 +53,13 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 ### تجنّب تعارض القاعات والمدرسين
 
-أكثر ما يربك جدول المركز حصتان في قاعة واحدة، أو مدرس مطلوب في مكانين في الوقت نفسه. بعض القواعد البسيطة تمنع ذلك:
+أكثر ما يربك جدول المركز حصتان في قاعة واحدة، أو مدرس مطلوب في مكانين في الوقت نفسه. ولا يمنع النظام ذلك بين مجموعتين مختلفتين، فبعض القواعد البسيطة تقيك منه:
 
-- **ابنِ جدول القاعات أولًا:** لكل قاعة سعتها، ولكل يوم الأوقات المشغولة فيها.
+- **خطّط للقاعات أولًا:** اعرف سعة كل قاعة، والأوقات المشغولة فيها كل يوم.
 - **ضع مجموعات المدرس الواحد متتالية** في القاعة نفسها إن أمكن، فلا يضيع وقت بين الحصص.
 - **اترك فاصلًا قصيرًا** بين الحصص في القاعة الواحدة لدخول الطلاب وخروجهم.
 
-ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها، فتكتشف التعارض قبل أن يقف الطلاب أمام قاعة مشغولة.
+ولتراجع الأسبوع كله، افتح «الحصص» واختر تصفية «هذا الأسبوع»، ثم جمّع الحصص حسب «القاعة» ثم «التاريخ» باليوم، فترى حصص كل قاعة يومًا يومًا. ويعرض كشف كل حصة تحت «تُعقد هذه الحصة بالتزامن مع:» الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها.
 
 ### حين تتغير حصة واحدة
 
@@ -75,7 +75,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 ### الطالب الغائب والحصة التعويضية
 
-إذا فاتت الطالب حصة مجموعته، يمكنه حضور الدرس نفسه مع مجموعة أخرى. أضفه إلى كشف تلك الحصة بحضور مجاني. وإن حمل الدرسان رقم الحصة نفسه، في مجموعتين للمدرس نفسه والمادة نفسها والصف نفسه، لا يُحتسب غائبًا في مجموعته. لذلك اكتب رقم الحصة وعنوان الدرس بانتظام؛ فهما ما يربط الحصتين.
+إذا فاتت الطالب حصة مجموعته، يمكنه حضور الدرس نفسه مع مجموعة أخرى. أضفه إلى كشف تلك الحصة بزر «طالب من مجموعة أخرى»، وحضوره مجاني. وإن حمل الدرسان رقم الحصة نفسه، في مجموعتين للمدرس نفسه والمادة نفسها والصف نفسه، لا يُحتسب غائبًا في مجموعته. لذلك اكتب رقم الحصة وعنوان الدرس بانتظام؛ فهما ما يربط الحصتين. وتسجيل الحضور ومتابعة الغياب في [كشف حضور وغياب الطلاب](/blog/attendance-register-and-absences).
 
 ### تسجيل الطلاب في المجموعات
 
@@ -88,7 +88,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 - أدخل المدرسين والمواد والقاعات بسعتها، وراجع الصفوف الدراسية الجاهزة.
 - أنشئ خطط الدفع التي يعمل بها مركزك.
 - أنشئ المجموعات بحالة «قيد الإعداد» حتى تكتمل بياناتها ومواعيدها، ثم اجعلها «نشطة» فتُنشأ حصصها.
-- راجع جدول القاعات يومًا يومًا قبل الإعلان عن المواعيد.
+- راجع حصص كل قاعة يومًا يومًا من «الحصص» قبل الإعلان عن المواعيد.
 - انشر المجموعات على موقع المركز، ليعرف أولياء الأمور المواعيد والأماكن المتاحة.
 - سجّل الطلاب في مجموعاتهم، واطبع بطاقاتهم من صفحة كل مجموعة.
 
@@ -106,11 +106,11 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 #### هل ينبّهني النظام إذا تعارض موعدان؟
 
-يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها.
+يرفض النظام موعدين متداخلين في المجموعة نفسها. أما حصتان لمجموعتين مختلفتين في القاعة نفسها أو مع المدرس نفسه فلا يمنعهما، لكن كشف الحصة يعرض الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها.
 
 #### هل أستطيع استيراد المجموعات من إكسل؟
 
-نعم، بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.
+نعم، بالخطوات نفسها لاستيراد الطلاب، ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع. أما المواعيد الأسبوعية فلا تُستورد: أضفها في كل مجموعة واضغط «حفظ»، فتُنشأ حصصها. والخطة كاملة في [إدارة المركز التعليمي بالإكسل](/blog/from-excel-to-a-center-system).
 
 #### ماذا يحدث عند إلغاء حصة لطلاب يدفعون بالحصة؟
 
@@ -124,7 +124,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 The group is the unit of work at a tutoring center: a teacher, a subject and a grade, a weekly schedule, a room, and students who usually pay on one plan. The more groups you run, the more questions come up: which room is free on Tuesday at five? How many places are left in the chemistry group? What do we do with the student who missed a session?
 
-This guide shows how to organize groups and their schedules from the start, so your center’s timetable does not turn into a chain of phone calls and manual fixes.
+This guide shows how to organize groups and their schedules from the start, so your center’s timetable does not turn into a chain of phone calls and manual fixes. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### The group: what to set when you create it
 
@@ -132,7 +132,7 @@ In ECMS Pro you create a group in one form:
 
 - **The group’s name,** its subject, teacher and grade.
 - **Capacity:** the most students it takes.
-- **The room,** the **category** (mixed, boys or girls), and a **color** if you want it to stand out in the timetable.
+- **The room,** the **audience** (mixed, boys or girls), and a **color** if you want it to stand out in the timetable.
 - **The status:** Draft, Running or Closed.
 - **The payment plan** its students’ dues are worked out from.
 
@@ -154,13 +154,13 @@ When a running group with a schedule is saved, its sessions are created for the 
 
 ### Avoid room and teacher clashes
 
-What confuses a center’s timetable most is two sessions in one room, or a teacher needed in two places at once. A few simple rules prevent it:
+What confuses a center’s timetable most is two sessions in one room, or a teacher needed in two places at once. The system does not stop that between two different groups, so a few simple rules keep you clear of it:
 
-- **Build the rooms’ timetable first:** each room with its capacity, and for each day the times it is taken.
+- **Plan the rooms first:** know each room’s capacity, and the times it is taken each day.
 - **Put one teacher’s groups back to back** in the same room where you can, so no time is lost between sessions.
 - **Leave a short gap** between sessions in one room for students to come and go.
 
-The session register also shows sessions held at the same time with the same teacher or in the same room, so you spot a clash before students are standing outside a busy room.
+To go through the whole week, open “Sessions”, choose the “This week” filter, then group the sessions by “Room” and then by “Date” per day, and you see each room’s sessions day by day. And each session’s register shows, under “This session runs together with:”, the sessions held at the same time with the same teacher or in the same room.
 
 ### When one session changes
 
@@ -176,7 +176,7 @@ Every session has its number, its lesson title and its count of present and abse
 
 ### The absent student and the make-up session
 
-When a student misses their group’s session, they can attend the same lesson with another group. Add them to that register as a free make-up. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group. So record the lesson number and title consistently; they are what links the two sessions.
+When a student misses their group’s session, they can attend the same lesson with another group. Add them to that register with the “Student from another group” button, and their attendance is free. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group. So record the lesson number and title consistently; they are what links the two sessions. Taking attendance and following up absences are covered in [The student attendance register](/blog/attendance-register-and-absences).
 
 ### Enrolling students in groups
 
@@ -189,7 +189,7 @@ A student can be in more than one group: from the “Groups” tab on their page
 - Enter your teachers, subjects and rooms with their capacity, and review the ready grades.
 - Create the payment plans your center works with.
 - Create groups as Draft until their details and schedules are complete, then set them to Running so their sessions are created.
-- Go through the rooms’ timetable day by day before announcing times.
+- Go through each room’s sessions day by day under “Sessions” before announcing times.
 - Publish the groups on your center’s website, so parents see the times and the places left.
 - Enroll students in their groups, and print their cards from each group’s page.
 
@@ -207,11 +207,11 @@ See [Groups and schedules](/features/groups-schedules), [Attendance and self che
 
 #### Does the system warn me when two times clash?
 
-It rejects two overlapping slots in the same group. And the session register shows sessions held at the same time with the same teacher or in the same room.
+It rejects two overlapping slots in the same group. Two sessions of different groups in the same room or with the same teacher are not stopped, but the session register shows the sessions held at the same time with the same teacher or in the same room.
 
 #### Can I import groups from Excel?
 
-Yes, with the same steps as the student import, and the imported groups’ sessions are created. Teachers, subjects, grades, rooms and payment plans import the same way.
+Yes, with the same steps as the student import, and teachers, subjects, grades, rooms and payment plans import the same way. The weekly schedules do not import: add them in each group and press “Save”, and its sessions are created. The full plan is in [Running your center on Excel](/blog/from-excel-to-a-center-system).
 
 #### What happens when I cancel a session for students who pay per session?
 

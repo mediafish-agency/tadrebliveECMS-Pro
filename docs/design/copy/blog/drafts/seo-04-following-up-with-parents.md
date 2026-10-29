@@ -23,11 +23,11 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 يسأل ولي الأمر عادةً أربعة أسئلة: هل حضر ابني اليوم؟ كيف كان مستواه؟ ما المطلوب منه؟ ومتى الحصة القادمة؟ والمركز الذي يجيب عنها قبل أن تُطرح يكسب ثقة ولي الأمر، ويحتفظ بالطالب، ويأتيه طلاب جدد بالتوصية.
 
-لكن متابعة أولياء الأمور لا تعني أن يرسل الموظف عشرات الرسائل من هاتفه كل مساء. تعني خطة واضحة: معلومة صحيحة، في الوقت المناسب، بالأداة المناسبة. هذا الدليل يشرح الأدوات المتاحة ومتى تستخدم كلًا منها.
+لكن متابعة أولياء الأمور لا تعني أن يرسل الموظف عشرات الرسائل من هاتفه كل مساء. تعني خطة واضحة: معلومة صحيحة، في الوقت المناسب، بالأداة المناسبة. هذا الدليل يشرح الأدوات المتاحة ومتى تستخدم كلًا منها، وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### القاعدة الأولى: أخبر ولي الأمر في يومه
 
-رسالة الغياب التي تصل بعد الحصة بساعة تجعل ولي الأمر يسأل ابنه في اليوم نفسه. والرسالة التي تصل بعد أسبوع لا تغيّر شيئًا. ولذلك تأتي أهم أدوات المتابعة مباشرة من كشف الحصة: تحفظ الكشف، فتظهر الرسائل جاهزة.
+رسالة الغياب التي تصل بعد الحصة بساعة تجعل ولي الأمر يسأل ابنه في اليوم نفسه. والرسالة التي تصل بعد أسبوع لا تغيّر شيئًا. ولذلك تأتي أهم أدوات المتابعة مباشرة من كشف الحصة: تحفظ الكشف، فتظهر الرسائل جاهزة. وطريقة تسجيل الكشف نفسه ومتابعة الغياب المتكرر في [كشف حضور وغياب الطلاب](/blog/attendance-register-and-absences).
 
 ### الأداة الأولى: رسائل الغياب والدرجات بعد كل حصة
 
@@ -70,9 +70,9 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 ### خطة تواصل أسبوعية مقترحة
 
 - **بعد كل حصة:** رسائل الغياب للغائبين، ورسائل الدرجات للحاضرين إن سجّلت التسميع والواجب.
-- **بعد كل اختبار:** انشر النتائج حين تكتمل، فتصل رسالة النتيجة، ويتحدث رابط النتائج والبوابة.
+- **بعد كل اختبار:** انشر النتائج حين تكتمل، فتظهر رسائل النتيجة جاهزة في كشف الاختبار، أو تُرسل تلقائيًا إن فعّلت ذلك، ويتحدث رابط النتائج والبوابة.
 - **كل أسبوع:** راجع من تكرر غيابه، واتصل بولي أمره؛ المكالمة هنا أفضل من رسالة أخرى.
-- **كل شهر:** رسائل المستحقات للمتأخرين في السداد بعد أيام السماح، وتذكير بروابط النتائج لمن لم يفتحها.
+- **كل شهر:** رسائل المستحقات للمتأخرين في السداد بعد أيام السماح، وتذكير أولياء الأمور برابط النتائج.
 
 ### كيف تكتب رسالة يقرؤها ولي الأمر؟
 
@@ -86,7 +86,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 - تُرسل الرسالة إلى رقم محمول ولي الأمر أولًا، ثم رقم الطالب إن لم يوجد.
 - يرى كل رقم في البوابة الطلاب المرتبطين به فقط، ولا تظهر أرقام المحمول ولا الرقم القومي ولا العنوان.
-- إذا أرسل ولي الأمر «إيقاف» تتوقف الرسائل إلى رقمه.
+- مع واتساب للأعمال، إذا أرسل ولي الأمر «إيقاف» تتوقف الرسائل إلى رقمه.
 - يرسل المدرس رسائل الغياب والدرجات لمجموعاته، ولا يرى المستحقات ولا يرسل رسائلها.
 
 ### ابدأ بخطوة واحدة
@@ -113,17 +113,17 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-regi
 
 ## English
 
-Parents usually ask four questions: Did my child attend today? How did they do? What do they owe? When is the next session? The center that answers them before they are asked earns the parent’s trust, keeps the student, and gets new students by word of mouth.
+Parents usually ask four questions: Did my child attend today? How did they do? What is expected of them? When is the next session? The center that answers them before they are asked earns the parent’s trust, keeps the student, and gets new students by word of mouth.
 
-Keeping parents informed does not mean a staff member sending dozens of messages from their phone every evening. It means a clear plan: the right information, at the right time, through the right tool. This guide explains the tools available and when to use each.
+Keeping parents informed does not mean a staff member sending dozens of messages from their phone every evening. It means a clear plan: the right information, at the right time, through the right tool. This guide explains the tools available and when to use each, and is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### Rule one: tell the parent the same day
 
-An absence message that arrives an hour after the session lets the parent ask their child that same day. A message that arrives a week later changes nothing. That is why the most important follow-up tools come straight from the session register: you save the register, and the messages are ready.
+An absence message that arrives an hour after the session lets the parent ask their child that same day. A message that arrives a week later changes nothing. That is why the most important follow-up tools come straight from the session register: you save the register, and the messages are ready. How to take the register itself and follow up repeated absences is in [The student attendance register](/blog/attendance-register-and-absences).
 
 ### Tool one: absence and marks messages after every session
 
-Once the register is saved, “Message the guardian on WhatsApp” appears for every absent student, and the marks message to the parent and to the student for every present one when marks are on. The “Send the next one” bar goes through them in order.
+Once the register is saved, “Message the guardian on WhatsApp” appears for every absent student, and the marks message to the parent and to the student for every present one when marks are on. The “Send next” bar goes through them in order.
 
 The message goes out in one of two ways:
 - **Straight from the center’s number:** once your center’s number is connected to WhatsApp Business, a tap sends the message without opening WhatsApp, and its status shows: sent, then delivered, then read. Absence, marks and exam result messages can also go out automatically after a delay you choose.
@@ -162,9 +162,9 @@ When a parent replies to the center’s message, someone should answer. With Wha
 ### A suggested weekly plan
 
 - **After every session:** absence messages for absent students, and marks messages for present ones if you record recitation and homework.
-- **After every exam:** publish the results when they are complete, so the result message goes out and the results link and the portal update.
+- **After every exam:** publish the results when they are complete: the result messages are ready on the exam sheet, or go out automatically if you turned that on, and the results link and the portal update.
 - **Every week:** check who keeps missing sessions, and call their parent; a call works better here than another message.
-- **Every month:** fees messages for students behind on payments after the grace days, and a reminder of the results link for those who have not opened it.
+- **Every month:** fees messages for students behind on payments after the grace days, and a reminder of the results link to parents.
 
 ### How to write a message parents read
 
@@ -178,7 +178,7 @@ The six message texts are in the center settings, under WhatsApp messages: absen
 
 - A message goes to the guardian’s mobile number first, then the student’s if there is none.
 - In the portal, each number sees only the students linked to it, and mobile numbers, national IDs and addresses never show.
-- When a parent sends «إيقاف» (“stop”), messages to their number stop.
+- With WhatsApp Business, when a parent sends «إيقاف» (“stop”), messages to their number stop.
 - Teachers send absence and marks messages for their own groups; they never see dues or send fees messages.
 
 ### Start with one step

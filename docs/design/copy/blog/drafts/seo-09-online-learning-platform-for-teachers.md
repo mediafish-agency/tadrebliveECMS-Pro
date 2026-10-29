@@ -34,7 +34,7 @@ claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/le
 - **دخول سهل للطلاب،** دون أن تتحول كلمات المرور إلى مشكلة يومية.
 - **حماية للمحتوى المدفوع،** بحدود واضحة وصادقة.
 - **متابعة ولي الأمر** لتقدّم ابنه.
-- **مساحة لتخزين الملفات والفيديو،** ومعالجة الفيديو حتى يعمل على كل الأجهزة.
+- **مساحة لتخزين الملفات والفيديو،** ومعالجة الفيديو حتى يعمل على الهاتف والكمبيوتر.
 
 ### 1. المحتوى: مقررات ووحدات ودروس
 
@@ -43,7 +43,7 @@ claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/le
 - **دروس نصية** بمعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات «ملاحظة» و«نصيحة» و«تنبيه»، وجداول وصور، ورسوم توضيحية برموز الدوائر الكهربية، وصيغ بنائية للجزيئات.
 - **ملفات PDF** داخل الدروس.
 - **دروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى:** الصق رابط الفيديو أو كود التضمين، ويتعرّف النظام على المنصة، ولا يُحمَّل مشغّلها إلا عند الضغط على زر التشغيل.
-- **دروس الفيديو المحمي:** ترفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي.
+- **دروس الفيديو المحمي:** ترفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز. وحمايته وحدودها في القسم 5 أدناه.
 
 ![مقرر الفيزياء للصف الثالث الثانوي بوحداته ودروسه: دروس نصية ومحاضرة فيديو وملف PDF واختبارات](media:feat.learning.course.desk.ar "browser: مقرر بوحداته ودروسه")
 
@@ -92,7 +92,7 @@ claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/le
 
 إذا جعلت مقررًا «عامًا»، يظهر في صفحة «التعلّم الإلكتروني» على موقع مركزك بوحداته ودروسه، ومعه حتى معاينتين مجانيتين، وزر «ابدأ التعلّم» يفتح الدخول إلى البوابة. ولا تظهر ملفات PDF ولا الاختبارات ولا الطلاب.
 
-التفاصيل في [التعلّم الإلكتروني](/features/learning) و[بوابة الطلاب وأولياء الأمور](/features/portal) و[موقع المركز](/features/center-website)، والخطوات في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning) و[الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading) و[التعلّم للطلاب وأولياء الأمور](/help/learning/learning-for-students-and-guardians). واقرأ إعلان [باقة التعلّم](/blog/learning-plan).
+التفاصيل في [التعلّم الإلكتروني](/features/learning) و[بوابة الطلاب وأولياء الأمور](/features/portal) و[موقع المركز](/features/center-website)، والخطوات في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning) و[الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading) و[التعلّم للطلاب وأولياء الأمور](/help/learning/learning-for-students-and-guardians). واقرأ إعلان [باقة التعلّم](/blog/learning-plan)، و[دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### أسئلة شائعة
 
@@ -126,7 +126,7 @@ In this guide we set out what any learning platform for a teacher or a center ne
 - **Easy sign-in for students,** without passwords becoming a daily problem.
 - **Protection for paid content,** with clear and honest limits.
 - **Parents following** their child’s progress.
-- **Space for files and video,** and video processing so it plays on every device.
+- **Space for files and video,** and video processing so it plays on phones and computers.
 
 ### 1. Content: courses, units and lessons
 
@@ -135,7 +135,7 @@ In “Learning”, a course is made of units, and each unit of lessons:
 - **Text lessons** with math, physics and chemistry formulas, “Note”, “Tip” and “Warning” boxes, tables and pictures, diagrams with electric circuit symbols, and structural formulas of molecules.
 - **PDF files** inside lessons.
 - **Video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms:** paste the video’s link or its embed code; the system recognizes the platform, and a platform’s player loads only when the learner presses play.
-- **Protected video lessons:** you upload the lesson video yourself; it is processed on the platform’s servers and your students watch it in the center’s portal in a protected player.
+- **Protected video lessons:** you upload the lesson video yourself; it is processed on the platform’s servers and your students watch it in the center’s portal. Its protection and its limits are in section 5 below.
 
 ![The Secondary 3 physics course with its units and lessons: text lessons, a video lecture, a PDF and quizzes](media:feat.learning.course.desk.en "browser: a course with its units and lessons")
 
@@ -165,7 +165,7 @@ This is the question asked most, and where most untrue promises are made. What �
 
 We protect lesson videos in several layers: encrypted video segments, temporary keys for each viewing session, one device at a time, a device limit per student, and a moving watermark with the student’s name and code. Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder.
 
-Know the limits of other lessons too: a PDF can always be saved once it is opened, and “Allow download” controls only the download button. Lessons from YouTube and other platforms stay on those platforms, and an unlisted video can be shared by its link there: do not put content there that must stay with your students.
+Know the limits of other lessons too: a PDF can always be saved once it is opened; “Allow download” controls only the download button. Lessons from YouTube and other platforms stay on those platforms, and an unlisted video can be shared by its link there: do not put content there that must stay with your students.
 
 ![A protected video lecture in the student’s portal, with a moving watermark of their name and code](media:feat.learning.player.phone.en "phone: a protected video lesson on a student’s phone")
 
@@ -184,7 +184,7 @@ In ECMS Pro, “Learning” is part of the center’s own system: the portal is 
 
 When you make a course public, it appears on the online learning page of your center’s website with its units and lessons, up to two free previews, and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students never show there.
 
-See [Online learning](/features/learning), [the student and guardian portal](/features/portal) and [the center website](/features/center-website), and the steps in [Learning: online courses and quizzes](/help/learning/learning), [Online quizzes: question types and grading](/help/learning/quiz-questions-and-grading) and [Learning for students and guardians](/help/learning/learning-for-students-and-guardians). Read the [Learning plan](/blog/learning-plan) announcement.
+See [Online learning](/features/learning), [the student and guardian portal](/features/portal) and [the center website](/features/center-website), and the steps in [Learning: online courses and quizzes](/help/learning/learning), [Online quizzes: question types and grading](/help/learning/quiz-questions-and-grading) and [Learning for students and guardians](/help/learning/learning-for-students-and-guardians). Read the [Learning plan](/blog/learning-plan) announcement, and [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### Frequently asked questions
 

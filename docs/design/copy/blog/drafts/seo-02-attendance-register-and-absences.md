@@ -23,7 +23,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 
 الغياب أول علامة على أن الطالب قد يترك المركز. طالب يغيب حصة، ثم حصتين، ولا يعرف ولي الأمر إلا حين يسأل عن الدرجات في آخر الشهر. لذلك ليس كشف الحضور إجراءً شكليًا: هو أهم ما يسجّله المركز كل يوم، ومنه تبدأ متابعة الطالب ورسالة ولي الأمر.
 
-في هذا الدليل: ماذا يجب أن يسجّل الكشف، وكيف تسجّله في دقيقة، وكيف تحوّله إلى سجل تتابع منه الغياب المتكرر قبل أن يتحول إلى انسحاب.
+في هذا الدليل: ماذا يجب أن يسجّل الكشف، وكيف تسجّله في دقيقة، وكيف تحوّله إلى سجل تتابع منه الغياب المتكرر قبل أن يتحول إلى انسحاب. وهو جزء من [دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
 ### لماذا لا يكفي الكشف الورقي؟
 
@@ -48,7 +48,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 - **بالضغط أو بلوحة المفاتيح:** افتح «تسجيل الحضور» فتظهر حصص اليوم بحالاتها، ثم افتح الحصة. اختر الطالب واضغط 1 أو 2 أو 3 أو 4، وتنقّل بالأسهم. و«الكل حاضر» و«الباقون غائبون» تُنهيان الكشف بضغطة، والتعديلات تُحفظ تلقائيًا.
 - **بمسح البطاقة:** على بطاقة الطالب رمز QR ورمز شريطي يحملان كوده فقط. امسحها بقارئ رموز، أو اكتب الكود، فيُسجَّل الطالب حاضرًا، أو متأخرًا حسب الوقت الذي تحدده.
 - **عند الباب:** جهاز الحضور الذاتي يعرض «امسح بطاقتك»، فيمسح الطالب بطاقته ويُسجَّل في حصته الحالية. يبدأ التسجيل قبل الحصة بالمدة التي تحددها (30 دقيقة افتراضيًا)، ولا يعرض الجهاز أي مبالغ أو درجات.
-- **من شاشة الاستقبال:** بعد مسح بطاقة الطالب يسجّل الموظف حضوره من تبويب «الحضور» دون فتح الكشف.
+- **من شاشة الاستقبال:** بعد مسح بطاقة الطالب بقارئ الرموز، أو بكاميرا الهاتف أو الجهاز اللوحي من «مسح بالكاميرا»، يسجّل الموظف حضوره من تبويب «الحضور» دون فتح الكشف.
 - **من الهاتف:** يعمل النظام في المتصفح، فيسجّل المدرس الحضور من هاتفه بالحالات نفسها.
 
 ![كشف حصة الفيزياء الجارية: أعداد الحاضرين والمتأخرين، وخانة المسح، والحالات الأربع لكل طالب](media:feat.attendance.sheet.desk.ar "browser: كشف الحصة: الحالات الأربع وخانة المسح")
@@ -71,7 +71,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 
 ### متابعة الغياب: ثلاث خطوات
 
-**1. في اليوم نفسه.** بعد حفظ الكشف تظهر رسالة الغياب جاهزة لكل غائب. أرسلها بضغطة من واتساب، أو من رقم المركز مباشرة إن ربطته على واتساب للأعمال. ويمكن أن تُرسل رسائل الغياب تلقائيًا عند حفظ الكشف، بعد مدة انتظار تختارها بالدقائق.
+**1. في اليوم نفسه.** بعد حفظ الكشف تظهر رسالة الغياب جاهزة لكل غائب. أرسلها بضغطة من واتساب، أو من رقم المركز مباشرة إن ربطته على واتساب للأعمال. ومع ربط الرقم يمكن أن تُرسل رسائل الغياب تلقائيًا عند حفظ الكشف، بعد مدة انتظار تختارها بالدقائق.
 
 **2. بعد كل حصة.** يصل إلى فريقك إشعار بملخص الغائبين، أو تنبيه إن لم يُسجَّل الحضور بعد، فلا تمر حصة دون كشف.
 
@@ -91,13 +91,13 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 - قارئ رموز USB يعمل كلوحة مفاتيح (اختياري).
 - جهاز عند الباب للحضور الذاتي (اختياري).
 
-الخطوات بالتفصيل في [تسجيل الحضور من كشف الحصة](/help/attendance/take-attendance) و[جهاز الحضور الذاتي وبطاقات الطلاب](/help/attendance/self-check-in-and-cards)، والرسائل في [رسائل واتساب لأولياء الأمور](/help/messages/whatsapp-messages). وتعرّف على المزايا كلها في صفحة [الحضور والحضور الذاتي](/features/attendance) وصفحة [رسائل التذكير](/features/reminders).
+الخطوات بالتفصيل في [تسجيل الحضور من كشف الحصة](/help/attendance/take-attendance) و[جهاز الحضور الذاتي وبطاقات الطلاب](/help/attendance/self-check-in-and-cards)، والرسائل في [رسائل واتساب لأولياء الأمور](/help/messages/whatsapp-messages). وتعرّف على المزايا كلها في صفحة [الحضور والحضور الذاتي](/features/attendance) وصفحة [رسائل التذكير](/features/reminders). وخطة التواصل الكاملة مع أولياء الأمور، من رسالة الغياب إلى البوابة، في [متابعة أولياء الأمور: خطة تواصل عملية للمركز التعليمي](/blog/following-up-with-parents).
 
 ### أسئلة شائعة
 
 #### هل أحتاج إلى قارئ رموز؟
 
-لا. يمكنك كتابة كود الطالب أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع فقط.
+لا. يمكنك كتابة كود الطالب أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع فقط. وفي شاشة الاستقبال يقرأ «مسح بالكاميرا» البطاقة بكاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول.
 
 #### هل يُحتسب الطالب غائبًا إذا حضر الدرس نفسه مع مجموعة أخرى؟
 
@@ -115,7 +115,7 @@ links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-wi
 
 Absence is the first sign that a student may leave the center. A student misses one session, then two, and the parent only finds out when asking about marks at the end of the month. That is why the attendance register is not a formality: it is the most important thing a center records every day, and following up a student, and the parent’s message, start from it.
 
-In this guide: what the register should record, how to take it in a minute, and how to turn it into a log for following up repeated absences before they turn into a withdrawal.
+In this guide: what the register should record, how to take it in a minute, and how to turn it into a log for following up repeated absences before they turn into a withdrawal. It is part of [How to run a private tutoring center](/blog/private-tutoring-center-guide).
 
 ### Why a paper register is not enough
 
@@ -140,7 +140,7 @@ ECMS Pro takes attendance in more than one way, and you can mix them at the same
 - **By tap or keyboard:** open “Take attendance” to see today’s sessions with their state, then open the session. Pick a student and press 1, 2, 3 or 4, and move with the arrow keys. “All present” and “Rest absent” finish the register in one tap, and changes save automatically.
 - **By card scan:** the student card carries a QR code and a barcode, both holding the student code only. Scan it with a scanner, or type the code, and the student is marked present, or late according to the time you set.
 - **At the door:** the self check-in device shows “Scan your card”; the student scans it and is checked in to their current session. Check-in opens before the session by the time you set (30 minutes by default), and the device never shows amounts or marks.
-- **From the reception screen:** after scanning the student’s card, the staff member checks them in from the “Attendance” tab without opening the register.
+- **From the reception screen:** after scanning the student’s card with a scanner, or with a phone’s or tablet’s camera through “Scan with camera”, the staff member checks them in from the “Attendance” tab without opening the register.
 - **From a phone:** the system runs in the browser, so a teacher takes attendance from a phone with the same statuses.
 
 ![The register of the running physics session: the counts of present and late students, the scan box and the four statuses of each student](media:feat.attendance.sheet.desk.en "browser: the register: four statuses and the scan box")
@@ -163,7 +163,7 @@ On each student’s page, the “Attendance” tab counts every status with the 
 
 ### Following up absences: three steps
 
-**1. The same day.** Once the register is saved, the absence message is ready for every absent student. Send it in one tap from WhatsApp, or straight from the center’s number once it is connected to WhatsApp Business. Absence messages can also go out automatically when the register is saved, after a delay you choose in minutes.
+**1. The same day.** Once the register is saved, the absence message is ready for every absent student. Send it in one tap from WhatsApp, or straight from the center’s number once it is connected to WhatsApp Business. With the number connected, absence messages can also go out automatically when the register is saved, after a delay you choose in minutes.
 
 **2. After every session.** Your team gets a notification with the absent students, or an alert if attendance has not been taken yet, so no session passes without a register.
 
@@ -183,13 +183,13 @@ On each student’s page, the “Attendance” tab counts every status with the 
 - A USB scanner in keyboard mode (optional).
 - A device at the door for self check-in (optional).
 
-The detailed steps are in [Take attendance on the session register](/help/attendance/take-attendance) and [The self check-in device and student cards](/help/attendance/self-check-in-and-cards), and the messages in [WhatsApp messages to parents](/help/messages/whatsapp-messages). See every feature on [Attendance and self check-in](/features/attendance) and [Reminders](/features/reminders).
+The detailed steps are in [Take attendance on the session register](/help/attendance/take-attendance) and [The self check-in device and student cards](/help/attendance/self-check-in-and-cards), and the messages in [WhatsApp messages to parents](/help/messages/whatsapp-messages). See every feature on [Attendance and self check-in](/features/attendance) and [Reminders](/features/reminders). The whole communication plan with parents, from the absence message to the portal, is in [Keeping parents informed: a practical communication plan for your center](/blog/following-up-with-parents).
 
 ### Frequently asked questions
 
 #### Do I need a scanner?
 
-No. You can type the student’s code or tap the status; a scanner just makes it faster.
+No. You can type the student’s code or tap the status; a scanner just makes it faster. At the reception screen, “Scan with camera” reads the card with the camera of a phone, a tablet or a laptop.
 
 #### Is a student counted absent after attending the same lesson with another group?
 
