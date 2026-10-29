@@ -4,7 +4,8 @@ import { defineTour } from './helpers';
 /**
  * «إعدادات المركز» itself (/settings/center/:section; help 20): the section list and the save bar. Every section's own
  * tour (`settings-<key>`, here and in settings-extra.ts) sets `extends: 'settings'`, so these two steps come first the
- * first time a section is opened, and on every replay. No perms: the page lists only the sections the user may open.
+ * first time a section is opened, and on every replay. Its perms are any section's (the owner holds them all), so a user
+ * who may open no section (the page says «ليست لديك صلاحية لعرض هذه الصفحة») gets no tour there.
  */
 export const SETTINGS_TOUR = defineTour({
   id: 'settings',
@@ -12,6 +13,7 @@ export const SETTINGS_TOUR = defineTour({
   surface: 'staff',
   kind: 'screen',
   route: '/settings/center/:section',
+  perms: ['settings:center', 'users:manage', 'announcement:send', 'lms:manage', 'portal:manage', 'whatsapp:manage'],
   help: '/help/admin/center-settings',
   ready: TID.settings.tabs,
   steps: [
