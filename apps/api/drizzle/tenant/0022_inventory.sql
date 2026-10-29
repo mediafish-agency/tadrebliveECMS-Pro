@@ -24,10 +24,11 @@
 --   `book.ready`, CREATE OR REPLACE for the trigger, data appended only when missing.
 -- Locks: the new foreign keys reference students, installments, payments, groups, subjects, grades and teachers (SHARE
 --   ROW EXCLUSIVE: their writes wait for the catalog change, reads never); the check replacement and the default take
---   ACCESS EXCLUSIVE on portal_notifications and portal_settings (small; the re-added check is NOT VALID, then validated
---   under SHARE UPDATE EXCLUSIVE). All are taken FIRST, together, with NOWAIT and retried every 50 ms (the pattern of
---   0010 / 0014 / 0017 / 0019): live requests are never queued behind the migration. After 60 s of tries it waits for
---   them (bounded by the migrator's lock_timeout).
+--   ACCESS EXCLUSIVE on portal_notifications and portal_settings. The re-added check is added NOT VALID and validated
+--   in this same transaction, so its validation scan runs under the ACCESS EXCLUSIVE lock already held: reads and writes
+--   of portal_notifications wait for that scan (a small table: one row per push sent). All are taken FIRST, together,
+--   with NOWAIT and retried every 50 ms (the pattern of 0010 / 0014 / 0017 / 0019): live requests are never queued
+--   behind the migration. After 60 s of tries it waits for them (bounded by the migrator's lock_timeout).
 DO $$
 DECLARE
 	tries integer := 0;
