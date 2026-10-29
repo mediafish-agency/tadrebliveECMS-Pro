@@ -9,6 +9,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | `getting-started` | البدء | Getting started | `rocket` |
 | `attendance` | الحضور | Attendance | `clipboard-check` |
 | `reception` | الاستقبال والتحصيل | Front desk and payments | `scan-line` |
+| `books` | الكتب والمذكرات | Books and handouts | `book` |
 | `payments` | المدفوعات | Payments | `banknote` |
 | `marks` | الدرجات والنتائج | Marks and results | `graduation-cap` |
 | `messages` | رسائل أولياء الأمور | Messages to parents | `message-circle` |
@@ -54,7 +55,10 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 32 | `32-my-settings-and-devices.md` | admin | إعداداتي وأجهزتي وكلمة المرور | My settings, my devices and passwords |
 | 33 | `33-learning-for-students-and-guardians.md` | learning | التعلّم للطلاب وأولياء الأمور | Learning for students and guardians |
 | 34 | `34-center-reset.md` | admin | إعادة تهيئة بيانات المركز | Reset your center’s data |
-| 35 | `35-books-and-handouts.md` | reception | الكتب والمذكرات: الأصناف والمخزون والبيع في الاستقبال | Books and handouts: items, stock and selling at the reception |
+| 35 | `35-books-and-handouts.md` | books | الكتب والمذكرات: الأصناف والرموز الشريطية والملصقات | Books and handouts: items, barcodes and labels |
+| 36 | `36-books-receiving-and-counts.md` | books | استلام البضاعة والجرد وتقارير الكتب والمذكرات | Receiving goods, stock counts and book reports |
+| 37 | `37-books-at-the-reception.md` | books | بيع الكتب والمذكرات وتسليمها في شاشة الاستقبال | Books at the reception: sales and free copies |
+| 38 | `38-books-orders-and-returns.md` | books | طلبات الكتب والمرتجعات و«كتبي» في البوابة | Book orders, returns and “My books” in the portal |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -105,3 +109,15 @@ owner's own mobile, the progress page; 20 links it. Article 28 gains steps 7–8
 have new pictures with the new ring numbers (`help.my-settings-and-devices.step9`–`step14`; the old `step6`–`step8` stay in
 the manifest, unused). 10, 14 and 33 say where a teacher's photo shows (the portal only with the teacher's consent, never on
 the results link; `help.portal.step10`, `e2e/showcase/shots/help-d.ts`).
+
+**«الكتب والمذكرات» (2026-10-29, branch `books-content`): a category of its own.** A category `books` «الكتب والمذكرات»
+(`book`, `og.help.books`, after the reception's) holds article 35 — moved from `reception`: `cms-sync` writes the 301s
+from `/help/reception/books-and-handouts` and `/en/help/reception/books-and-handouts` (`cms/links.ts` movePost;
+`test/cms/cms-sync-help-move-books.int.spec.ts`) — rewritten as the items, their barcodes, free copies and labels, and the
+new 36 (receiving goods, the item's stock, «تسوية», «الجرد», «التقارير», «رصيد منخفض»), 37 (the reception screen's
+«الكتب» tab, the printed paper, «بيع سريع», a book scanned with no card, «ملخص اليوم») and 38 (pre-orders, «إبلاغ بجاهزية
+الطلب», «تسليم», «إرجاع» → «استرداد», the portal's «كتبي»). Every step has its numbered picture (`help.<slug>.step<n>`,
+`e2e/showcase/shots/books.ts`). They describe phase 1 only (docs/INVENTORY.md): no shipping, and no push notification
+(«طلبك جاهز للاستلام» is an app push, and the app is not offered: the guardian sees «جاهز للاستلام من المركز» in «كتبي»,
+and «إبلاغ بجاهزية الطلب» opens a WhatsApp message from the staff member's device). Articles 39 and up belong to the guided
+tours' branch.
