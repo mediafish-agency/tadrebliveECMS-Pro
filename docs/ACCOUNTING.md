@@ -705,6 +705,13 @@ refuse 2101: `CONTROL_KEYS` in journals.ts), so the identity holds by constructi
   reason (422 `acc_unlock_reason`).
 - Every change is audited (`audit_log` model `acc-period`, action lock / unlock, `{from, to, reason}`) and listed on the
   screen. The settings row is locked `FOR UPDATE` for the change.
+- **Against postings in flight** (fix round 4): the trigger reads `lock_date` with a plain SELECT, so a transaction that
+  checked an entry against the old date could commit after the lock. A forward move therefore first takes `LOCK TABLE
+  acc_entries IN SHARE ROW EXCLUSIVE MODE` (then the settings row): it waits until every transaction writing entries has
+  committed — their entries were open-period entries when written — and the entries written after it wait for it and meet
+  the new date. Same order as every writer that posts and then stores into `acc_settings` (the reconciliation, the
+  backfill); the go-live (settings row, then entries) never meets it, since a forward lock is refused before any lock
+  while the center is not live. The wait is bounded (`lock_timeout` 5 s → 409 `acc_lock_busy`, try again).
 - The rules of §8 hold: documents the user dates in the locked period → 422 `acc_period_locked` (expenses, other income,
   transfers, manual journals, vendor bills and payments, the opening wizard); automatic postings → the first open day; a
   void of an older document posts today. A posting that read the lock before it moved meets the trigger: `postEntry`

@@ -11,6 +11,8 @@
  *   - «الميزانية» balances, its result rows = the income statement since the fiscal year's start and before it; the
  *     reconciliation's AP check over the whole center.
  */
+import '../core/test-env.js';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, cairoToday, round2 } from '@ecms/shared';
@@ -152,6 +154,56 @@ describe('«إقفال الفترة» and the history (fix round 1)', () => {
       expect(await w.inTx((tx) => setPeriodLock(tx, { lockDate: L }, admin))).toBe(L);
     } finally {
       await setSettings(w, { live: true, lockDate: null });
+    }
+  });
+});
+
+describe('«إقفال الفترة» against postings in flight (fix round 4)', () => {
+  /** this run's source ids (the journal is append-only: a rerun must not meet the last run's keys) */
+  const RUN_ID = Date.now() % 100_000_000;
+  /** A raw transaction holding an entry dated `date` (not committed): what a document's transaction is in the middle of. */
+  async function entryInFlight(date: string, n: number): Promise<pg.Client> {
+    const c = new pg.Client({
+      host: process.env['DB_HOST'], port: Number(process.env['DB_PORT']), user: process.env['DB_USER'], password: process.env['DB_PASSWORD'],
+      database: `ecms_t_${process.env['ECMS_ACC2_ISOLATED_DB'] ?? 'acc2_iso'}`,
+    });
+    await c.connect();
+    await c.query('begin');
+    const e = (await c.query(`insert into acc_entries (entry_date, kind, source_type, source_id, purpose, total) values ($1, 'manual', 'test_inflight', $2, 'post', 1) returning id`,
+      [date, RUN_ID * 10 + n])).rows[0] as { id: number };
+    await c.query(`insert into acc_lines (entry_id, account_id, entry_date, debit) values ($1, $2, $3, 1)`, [e.id, k.cash_main, date]);
+    await c.query(`insert into acc_lines (entry_id, account_id, entry_date, credit) values ($1, $2, $3, 1)`, [e.id, k.owner_current, date]);
+    return c;
+  }
+
+  it('a forward lock waits for a transaction writing an entry in the period: it commits first; after the lock, the same is refused; a long wait is 409 acc_lock_busy', async (t) => {
+    need(t);
+    const L = addDays(today, -6);
+    const admin = { userId: boss.userId!, ip: null, canLock: true, isOwner: false };
+    const a = await entryInFlight(addDays(L, -1), 1);
+    try {
+      let settled = false;
+      const locking = w.inTx((tx) => setPeriodLock(tx, { lockDate: L }, admin)).finally(() => { settled = true; });
+      await new Promise((r) => setTimeout(r, 500));
+      // the lock waits for the posting's transaction (before the fix it committed at once: the entry then landed inside it)
+      expect(settled).toBe(false);
+      await a.query('commit');
+      expect(await locking).toBe(L);
+    } finally {
+      await a.end().catch(() => undefined);
+    }
+    // after the lock, a posting dated in the period is refused by the trigger
+    const late = await entryInFlight(addDays(L, -1), 2).then(async (c) => { await c.query('commit'); await c.end(); return 'committed'; },
+      (e: { code?: string }) => e.code);
+    expect(late).toBe('23514');
+    // a posting that holds its transaction open: the lock gives up after its timeout — 409, try again
+    const b = await entryInFlight(addDays(L, 2), 3);
+    try {
+      expect(await failure(w.inTx((tx) => setPeriodLock(tx, { lockDate: addDays(L, 3) }, admin, { lockTimeoutMs: 300 })))).toEqual({ status: 409, code: 'acc_lock_busy' });
+    } finally {
+      await b.query('rollback').catch(() => undefined);
+      await b.end().catch(() => undefined);
+      await setSettings(w, { lockDate: null });
     }
   });
 });

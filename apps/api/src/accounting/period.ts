@@ -12,6 +12,13 @@
  * go-live drain post the queue as history on its own dates, and a lock would push those dates past it), and refused while
  * postings DATED in the period are still queued (409 acc_lock_queue_pending {count}; the controller drains the queue
  * first) — a lock never moves a document's own date (queuedThrough).
+ * A forward move takes `LOCK TABLE acc_entries IN SHARE ROW EXCLUSIVE MODE` before the settings row (fix round 4): it
+ * waits for every transaction writing entries to commit (their entries were checked against the old date — they commit
+ * before the lock), and entries written after it wait for the lock to commit and meet the new date in the trigger. The
+ * order (the entries' table, then the settings row) is the order of every writer that posts and then stores into
+ * acc_settings (the reconciliation, the backfill); the go-live (settings row, then entries) never meets it — a forward
+ * lock is refused before any lock while the center is not live. The wait is bounded (`lock_timeout`, 5 s): then 409
+ * acc_lock_busy, try again.
  */
 import { ForbiddenException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -78,7 +85,23 @@ export async function periodLockState(conn: TenantConn, proposed: string | undef
 /** POST API.acc.periodLock. Returns the lock date now. */
 export async function setPeriodLock(
   tx: TenantConn, req: PeriodLockRequest, actor: { userId: number; ip?: string | null; canLock: boolean; isOwner: boolean },
+  opts: { lockTimeoutMs?: number } = {},
 ): Promise<string | null> {
+  // a forward move: its plain refusals first (no lock taken), then the entries' table (see the header)
+  const peek = await one<{ lockDate: string | null; live: boolean }>(tx, sql`select lock_date as "lockDate", live from acc_settings where id = 1`);
+  const target = req.lockDate ?? null;
+  if (target !== null && (peek?.lockDate == null || target > peek.lockDate)) {
+    if (!actor.canLock) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'acc:close' } });
+    if (target >= cairoToday()) throw err('acc_lock_future');
+    if (!peek?.live) throw err('acc_not_live');
+    await tx.execute(sql.raw(`set local lock_timeout = '${Math.max(1, Math.floor(opts.lockTimeoutMs ?? 5000))}ms'`));
+    try {
+      await tx.execute(sql`lock table acc_entries in share row exclusive mode`);
+    } catch (e) {
+      if (((e as { cause?: { code?: string } }).cause ?? (e as { code?: string })).code === '55P03') throw err('acc_lock_busy');
+      throw e;
+    }
+  }
   const s = await one<{ lockDate: string | null; live: boolean }>(tx, sql`select lock_date as "lockDate", live from acc_settings where id = 1 for update`);
   const from = s?.lockDate ?? null;
   const to = req.lockDate ?? null;

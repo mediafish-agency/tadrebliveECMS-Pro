@@ -301,6 +301,7 @@ export const ACC_ERRORS = {
   acc_allocation_bill: { status: 422, message: { ar: 'هذه الفاتورة ليست من فواتير هذا المورد المفتوحة.', en: "This bill is not one of the vendor's open bills." } },
   acc_owner_side: { status: 403, message: { ar: 'السداد من «جاري المالك» لصاحب المركز أو لمن لديه «اعتماد المصروفات» فقط.', en: "Paying from the owner's current account is for the owner or users who approve expenses only." } },
   acc_lock_future: { status: 422, message: { ar: 'تاريخ الإقفال يجب أن يكون قبل اليوم.', en: 'The lock date must be before today.' } },
+  acc_lock_busy: { status: 409, message: { ar: 'تُرحَّل عمليات على الحسابات الآن؛ حاول الإقفال مرة أخرى بعد لحظات.', en: 'Postings are being written right now; try the lock again in a moment.' } },
   /** details {count, lockDate}: queued postings dated on or before the lock date (they would be pushed past it) */
   acc_lock_queue_pending: { status: 409, message: { ar: 'ما زالت عمليات بتاريخ في هذه الفترة تنتظر الترحيل، فلا يمكن إقفالها الآن. حاول مرة أخرى بعد دقائق.', en: 'Postings dated in this period are still waiting to be posted, so it cannot be locked yet. Try again in a few minutes.' } },
   acc_unlock_owner: { status: 403, message: { ar: 'فتح فترة مغلقة لصاحب المركز فقط.', en: 'Only the center owner can reopen a locked period.' } },
