@@ -254,7 +254,7 @@ export const TID = {
       reference: 'pos-books-reference', quickClose: 'pos-quick-close', clear: 'pos-books-clear',
     },
     /**
-     * «وردية الصندوق» (accounting.ts): the header chip (data-state = none | open | closed), the require-shift banner and its
+     * «وردية الصندوق» (accounting.ts): the header chip (data-shift = none | open | closed), the require-shift banner and its
      * button; «فتح وردية» (a drawer by account id, the float, confirm); «إغلاق الوردية» (a cash row by ShiftCash key, the
      * expected / pending / target figures, counted, the live variance, the reason, the handover, confirm); the shift
      * report in «ملخص اليوم» (a line by kind and id, print).
