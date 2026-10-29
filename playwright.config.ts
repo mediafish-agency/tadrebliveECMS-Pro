@@ -29,9 +29,10 @@ const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|si
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the
- * door on the console's own host); Phase 9's admin-learning (L-C1: the console's limits and «التعلّم» settings).
+ * door on the console's own host); Phase 9's admin-learning (L-C1: the console's limits and «التعلّم» settings); the
+ * reception's camera scanning (pos-camera: at the door its ZXing chunk runs under the production CSP).
  */
-const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning)\.spec\.ts$/;
+const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning|pos-camera)\.spec\.ts$/;
 
 /** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
 const muteChromium = { args: ['--mute-audio'] };
