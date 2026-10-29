@@ -239,7 +239,8 @@ Notes:
 ## 7. The new articles (drafts)
 
 Ten drafts in `blog/drafts/`, the deck format of `blog/*.md` (front matter, `## العربية`, `## English`) plus draft-only
-front-matter fields (`target_keyword_*`, `secondary_keywords_ar`, `cover`, `links_after_publish`), removed at seeding.
+front-matter fields (`target_keyword_*`, `secondary_keywords_ar` and `keyword_map_row` from §4, `cover`,
+`links_after_publish`, and on seo-08 / seo-09 notes on claims to re-check), removed at seeding.
 Every FAQ question is a `####` heading under «أسئلة شائعة» / “Frequently asked questions”, so the seeding step (or the
 renderer) can emit `FAQPage`. Body links use only URLs on main; links between the new posts wait in
 `links_after_publish` until those posts are live. Word counts are the Arabic body (`wc -w`).

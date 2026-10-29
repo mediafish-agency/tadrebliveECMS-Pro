@@ -14,7 +14,8 @@ excerpt_en: Groups and schedules, attendance, payment plans and arrears, keeping
 draft_role: pillar
 target_keyword_ar: إدارة مركز الدروس الخصوصية
 target_keyword_en: how to run a tutoring center
-secondary_keywords_ar: [كيف تدير مركز دروس خصوصية, إدارة مركز تعليمي, تنظيم مركز الدروس الخصوصية]
+secondary_keywords_ar: [كيف تدير مركز دروس خصوصية, إدارة سَنتر دروس خصوصية, تنظيم مركز تعليمي]
+keyword_map_row: K23
 cover: "existing feat.dashboard.home.desk.{ar,en} (the home page: today’s figures, sessions and the students most behind on fees); or new blog.private-tutoring-center-guide.cover: the reception screen, a printed receipt and a parent’s phone on one desk at «مركز النور التعليمي»"
 links_after_publish: [/blog/attendance-register-and-absences, /blog/student-dues-and-arrears, /blog/following-up-with-parents, /blog/from-excel-to-a-center-system, /blog/organizing-tutoring-groups, /blog/books-and-handouts-distribution, /blog/center-website-on-google, /blog/online-learning-platform-for-teachers, /blog/running-the-center-team]
 ---

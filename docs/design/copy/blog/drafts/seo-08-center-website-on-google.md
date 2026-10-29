@@ -13,7 +13,8 @@ excerpt_en: "A Google Business Profile, pages search engines understand, one ste
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: ظهور موقع المركز التعليمي في جوجل
 target_keyword_en: tuition center website on Google
-secondary_keywords_ar: [تسويق مركز تعليمي على جوجل, تحسين ظهور موقع المركز في محركات البحث, إضافة المركز إلى خرائط جوجل]
+secondary_keywords_ar: [تسويق مركز تعليمي على جوجل, إضافة السَّنتر على خرائط جوجل, تحسين ظهور موقع المركز في محركات البحث]
+keyword_map_row: K30
 cover: "existing feat.center-website.public.phone.{ar,en} (Al-Nour’s site as visitors see it, «أكاديمي» design); or new blog.center-website-on-google.cover: a phone search for a subject and an area, with the center’s site and its groups page in the results (illustrative, no real search engine branding beyond the word)"
 links_after_publish: [/blog/private-tutoring-center-guide]
 claims_to_recheck_after_seo_b: "structured data (geo and course times are being fixed in SEO-B); verification fields for centers are not in the UI yet, so the article only describes verifying an own domain at its DNS provider"

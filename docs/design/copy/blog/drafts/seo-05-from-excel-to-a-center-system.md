@@ -13,7 +13,8 @@ excerpt_en: Signs that Excel no longer fits your center, and a one-week plan fro
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: إدارة المركز التعليمي بالإكسل
 target_keyword_en: running a tutoring center on Excel
-secondary_keywords_ar: [ملف إكسل لإدارة مركز تعليمي, حسابات المركز على إكسل, الانتقال من إكسل إلى برنامج]
+secondary_keywords_ar: [شيت إكسل لإدارة سَنتر, شيت حسابات سَنتر, برنامج إكسل لإدارة السناتر]
+keyword_map_row: K27
 cover: "existing feat.import-export.students.desk.{ar,en} (the students list after an import, with search and filters); or new blog.from-excel-to-a-center-system.cover: the import wizard’s review step, valid rows beside rows with errors"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/organizing-tutoring-groups]
 ---

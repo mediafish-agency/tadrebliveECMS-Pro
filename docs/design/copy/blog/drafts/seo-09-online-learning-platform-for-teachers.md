@@ -14,6 +14,7 @@ excerpt_en: "Courses and lessons, online quizzes, who studies what and video pro
 target_keyword_ar: عمل منصة تعليمية للمدرس
 target_keyword_en: building an online learning platform for teachers
 secondary_keywords_ar: [إنشاء منصة تعليمية خاصة, منصة تعليمية بفيديو محمي, حماية فيديوهات الدروس من التسريب]
+keyword_map_row: K31
 cover: "existing feat.learning.player.phone.{ar,en} (a protected video lecture in the student’s portal with the moving watermark); or new blog.online-learning-platform-for-teachers.cover: a course page with its units beside the same lesson on a student’s phone"
 links_after_publish: [/blog/private-tutoring-center-guide]
 claims: "every protection sentence is a P1 / 9b / P2 line of docs/design/copy/learning/claims.md (P2 approved 2026-10-22; protected video offered since 2026-10-23); no link to help/learning/protected-video (gate `video`)"

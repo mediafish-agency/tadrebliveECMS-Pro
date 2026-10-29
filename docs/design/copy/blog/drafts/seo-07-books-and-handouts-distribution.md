@@ -13,7 +13,8 @@ excerpt_en: Who gets a free copy, who paid for the handout, and how many are lef
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: توزيع الكتب والمذكرات على الطلاب
 target_keyword_en: distributing books and handouts to students
-secondary_keywords_ar: [برنامج كتب ومذكرات, مخزن المذكرات في المركز, بيع المذكرات للطلاب]
+secondary_keywords_ar: [برنامج كتب ومذكرات, مخزن المذكرات, بيع المذكرات في المركز]
+keyword_map_row: K29
 cover: "new blog.books-and-handouts-distribution.cover: the reception screen’s «الكتب» tab after a card scan, with «نسخ مجانية مستحقة» and a scanned handout, beside a printed «إيصال تسليم» (the manifest has no books shot yet; help 35 has no pictures)"
 links_after_publish: [/blog/private-tutoring-center-guide, /features/books (when the books release adds it)]
 ---

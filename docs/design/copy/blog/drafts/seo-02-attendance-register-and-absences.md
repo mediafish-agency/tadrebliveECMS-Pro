@@ -13,7 +13,8 @@ excerpt_en: What an attendance register should record, how to take it in a minut
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: كشف حضور وغياب الطلاب
 target_keyword_en: student attendance register
-secondary_keywords_ar: [سجل حضور وغياب الطلاب, متابعة غياب الطلاب, تقليل غياب الطلاب]
+secondary_keywords_ar: [سجل حضور وغياب الطلاب, شيت حضور وغياب, متابعة غياب الطلاب, تقليل غياب الطلاب]
+keyword_map_row: K24
 cover: "existing feat.attendance.log.desk.{ar,en} (the attendance log with filters and grouping); or new blog.attendance-register-and-absences.cover: a completed session register beside the attendance log filtered by absences"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/following-up-with-parents]
 ---

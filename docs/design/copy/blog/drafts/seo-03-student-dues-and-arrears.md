@@ -13,7 +13,8 @@ excerpt_en: A clear payment plan from day one, dues that work themselves out, a 
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: متابعة مستحقات الطلاب
 target_keyword_en: tracking student fees and arrears
-secondary_keywords_ar: [تحصيل متأخرات الطلاب, حسابات الدروس الخصوصية, دفتر حسابات المدرس]
+secondary_keywords_ar: [تحصيل متأخرات الطلاب, دفتر حسابات المدرس الخصوصي, تذكير ولي الأمر بالمصاريف]
+keyword_map_row: K25
 cover: "existing feat.payments.overdue.desk.{ar,en} (the students behind on their fees, with what each one owes); or new blog.student-dues-and-arrears.cover: the dues list filtered to overdue next to a printed fees reminder on a phone"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/from-excel-to-a-center-system]
 ---

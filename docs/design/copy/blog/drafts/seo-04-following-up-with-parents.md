@@ -14,6 +14,7 @@ excerpt_en: "Absence and marks messages, the results link, the guardian portal a
 target_keyword_ar: متابعة أولياء الأمور
 target_keyword_en: parent communication for tutoring centers
 secondary_keywords_ar: [التواصل مع أولياء الأمور, إشراك أولياء الأمور في متابعة الطالب, تقرير ولي الأمر]
+keyword_map_row: K26
 cover: "existing feat.portal.student-phone.phone.{ar,en} (a student in the portal: attendance rate, next session, marks); or new blog.following-up-with-parents.cover: a parent’s phone showing an absence message, the results link and the portal side by side"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-register-and-absences]
 ---

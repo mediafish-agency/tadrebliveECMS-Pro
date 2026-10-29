@@ -14,6 +14,7 @@ excerpt_en: How to set up a group and its capacity, plan weekly schedules withou
 target_keyword_ar: تنظيم مجموعات الدروس الخصوصية
 target_keyword_en: organizing tutoring groups
 secondary_keywords_ar: [توزيع الطلاب على المجموعات, سعة المجموعة وقائمة الانتظار, الحصة التعويضية]
+keyword_map_row: K28
 cover: "existing feat.groups-schedules.sessions.desk.{ar,en} (this month’s sessions with lesson numbers, present and absent); or new blog.organizing-tutoring-groups.cover: a week of sessions across three rooms, colored by subject"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/attendance-register-and-absences, /blog/from-excel-to-a-center-system]
 ---

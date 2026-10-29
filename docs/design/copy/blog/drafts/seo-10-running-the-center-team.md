@@ -13,7 +13,8 @@ excerpt_en: "Owner, administrator, secretary, accountant, teacher and assistant:
 # Draft-only fields (SEO-D phase 1, docs/design/copy/seo-keywords.md); removed when the post is seeded.
 target_keyword_ar: إدارة فريق عمل المركز التعليمي
 target_keyword_en: managing tuition center staff
-secondary_keywords_ar: [مهام سكرتير المركز التعليمي, توزيع المهام على موظفي المركز, متابعة الخزينة اليومية في المركز]
+secondary_keywords_ar: [مهام سكرتير السَّنتر, توزيع المهام على موظفي المركز, تسليم الخزينة آخر اليوم]
+keyword_map_row: K32
 cover: "existing feat.roles.teacher-view.desk.{ar,en} (what a teacher sees: their own groups and sessions, no money); or new blog.running-the-center-team.cover: the roles page with the ready roles above and per-screen permissions below"
 links_after_publish: [/blog/private-tutoring-center-guide, /blog/student-dues-and-arrears]
 ---
