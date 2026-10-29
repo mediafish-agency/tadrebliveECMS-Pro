@@ -9238,13 +9238,18 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
   - the kinds, states and limits: `INV_ITEM_KINDS`, `INV_BARCODE_TYPES`, `INV_MOVE_KINDS`, `INV_ORDER_CHANNELS`,
     `INV_PAY_MODES`, `INV_ORDER_STATUSES` (shipping / cod / return_pending reserved), `INV_LIMITS`;
   - permissions: `INV_PERMS`, `canSellBooks`, `canSellPaidBooks`, `canReturnBooks`, `canManageStock`,
-    `canSeeInventory`;
+    `canSeeInventory`, `canSeeCosts` (report:finance), `canSeeBookSales` (the sales report); `maskBuyerPhone`;
   - barcodes: `eanCheckDigit`, `eanValid`, `isbn10Valid`, `isbn10to13`, `internalEan` (`29` + ten digits + the check
     digit), `barcodeTypeOf`, `normalizeBarcode`, `classifyScan`;
   - the DTOs of `API.inventory.*`, `PortalBooksResponse`, `BookSlipData`;
-  - `INV_ERRORS` (thrown with `tableError(INV_ERRORS, code)`).
+  - `INV_ERRORS` (thrown with `tableError(INV_ERRORS, code)`), including `inv_stock_reserved` and
+    `inv_free_item_link` (its message names the items: `freeItemLinkMessage`);
+  - `InvCountDto.requeuedOrders` (only in the answer of «ترحيل الجرد»).
 - **`registry/inventory.ts`:** `inv-item` (archivable, importable by barcode / code, search_text), `inv-supplier`,
-  `inv-move`, `inv-free-grant`, `inv-receipt`, `inv-count`, `inv-order` (money; custom form), `inv-order-line` (money).
+  `inv-move`, `inv-free-grant`, `inv-receipt` (`totalCost` is `FieldDef.finance`), `inv-count`, `inv-order` (money; custom
+  form), `inv-order-line` (money).
+- **`model.ts`:** `FieldDef.finance` — a cost only for `canSeeCosts`. It is hidden like `balances`: the API's
+  `hiddenFields` and the web's `viewerModel(meta, viewerRights(user))`.
 - **`registry/billing.ts`:** `carrier_cod` in `PAYMENT_METHODS`; `SYSTEM_PAYMENT_METHODS` / `STAFF_PAYMENT_METHODS`
   (D4).
 - **`api.ts`:** `InstallmentRow.bookOrderId`; `isRefundCandidate` leaves out book charges (D5).
@@ -9275,9 +9280,14 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
 
 ### API (`apps/api/src/inventory/**`, `InventoryModule`)
 - **Code:**
-  - `stock.ts`: guarded updates in item-id order; one move per change; the moving average; `stock.low` after the commit.
-  - `sales.ts`: checkout; pre-order / deliver / cancel; return; filling waiting orders.
-  - `stock-ops.ts`: receipts with the portal push `book.ready`; adjustments; counts; the item card; labels.
+  - `stock.ts`: guarded updates in item-id order; one move per change; the moving average; `stock.low` after the commit;
+    reserved ≤ on hand (409 `inv_stock_reserved`).
+  - `sales.ts`: checkout; pre-order / deliver / cancel; return; `lockOrdersThenStock` (orders, then every stock row at
+    once); filling waiting orders (`book.ready`); `requeueOverReserved`.
+  - `stock-ops.ts`: receipts, positive adjustments, counts and restocked returns fill waiting orders; a count below the
+    reservations requeues the newest ready orders; the item card; labels.
+  - `items.hooks.ts` also has `registerFreeLinkGuards` (InventoryModule.onApplicationBootstrap): deleting a free item's
+    last link (group / subject / grade / teacher) is 409 `inv_free_item_link`.
   - `reads.ts`: the POS catalog and card, the order, the student's books, the slip, the portal «كتبي».
   - `reports.ts`, `items.hooks.ts`.
 - **Endpoints and their permissions** (`inventory.controller.ts`):
@@ -9285,9 +9295,13 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
     payment:collect (403 `inv_paid_needs_collect`);
   - book:return: `orders/:id/return` (a walk-in also payment:refund);
   - stock:manage: `receipts`, `adjustments`, `counts/*`;
-  - inv-item:read: `items/:id/card`, `labels`, `reports/:kind` (costs with report:finance).
+  - inv-item:read: `items/:id/card`, `labels`, `reports/:kind` (costs with report:finance; `reports/sales` needs
+    `canSeeBookSales`, else 403).
   - Never a teacher-limited user.
-  - The money writes need an `Idempotency-Key` (400 `inv_idempotency_key_required`).
+  - The money writes need an `Idempotency-Key` (400 `inv_idempotency_key_required`). A key belongs to one order and
+    one body (409 `inv_idempotency_mismatch` `fields: ['orderId']` or the differing fields); the fingerprint is kept
+    in the audit row's `changes.request`.
+  - `collectPayment(tx, req, key, actor, { asOf })`: the sale's own date for the month billing and the receipt.
 - **Billing and the cashier's day:**
   - `refunds.ts` `candidateSql` leaves out book charges;
   - `billing.schemas.ts` `STAFF_METHODS` (collect / refund) and `settings.schemas.ts` take staff methods only;
@@ -9297,8 +9311,8 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
   - `GET /api/portal/student/:id/books` (section `books`; `price` / `amount` only with showMoney);
   - `portal-admin.service.ts`: a settings PUT without `books` saves it on, and the DTO names every section.
 - **Tests:**
-  - `apps/api/test/inventory/*.int.spec.ts` (21: money, concurrency, stock, returns, walk-ins, permissions, portal,
-    migration 0022);
+  - `apps/api/test/inventory/*.int.spec.ts` (39: money, concurrency, stock, returns, walk-ins, permissions, portal,
+    migration 0022, and the review fixes in `hardening.int.spec.ts`);
   - the route-inventory / route-surfaces snapshots and access-decisions were updated.
 
 ### Web
@@ -9307,13 +9321,17 @@ The full design, money rules and invariants are in `docs/INVENTORY.md`.
 - **Inventory screens** (`features/inventory/**`, scope `inventory`):
   - the item's «المخزون» extension;
   - `/print/labels` (A4 3 × 8, thermal 50 × 25 / 40 × 30; `ean13.ts`, Code128 for other codes);
-  - `/books/receive`, `/books/counts[/:id]`, `/books/reports`;
+  - `/books/receive`, `/books/counts[/:id]` (the orders a count sent back to waiting: `TID.inv.countRequeued`),
+    `/books/reports` (the «المبيعات» tab only with `canSeeBookSales`);
   - the `inv-order` custom form (deliver / cancel / return → «استرداد», reprint, the wa.me «إبلاغ بجاهزية الطلب»);
   - `BookSlipDocument` + `/print/book-slip/:orderId`;
   - the student page's «الكتب» extension and «طلب جديد».
 - **POS** (`features/pos/pos-books.ts`, `packages/client/src/pos/books.state.ts`):
   - the «الكتب» tab and «بيع سريع»;
   - `scan-router.ts`: a checksum-valid EAN / UPC-A is a scan even on «تحصيل»;
+  - a label that is not an EAN (Code128): `PosStateDeps.unknownCode` tries a code no student has as an item's barcode
+    before «غير موجود» (the page routes it like an item scan); the «الكتب» search box falls back to the exact barcode;
+    while «بيع سريع» is open the label is tried first;
   - `pos-printer.ts`: the `book-slip` job;
   - the summary dialog / slip show walk-ins and hand-overs.
 - **Portal:** the «كتبي» tab (`portal-books.tab.ts`), its switch in the portal settings.

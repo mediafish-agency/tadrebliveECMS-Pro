@@ -74,15 +74,36 @@ Eligibility:
 - the student has an **active** enrollment in a group matching **all** of the item's links (group, subject, grade,
   teacher; at least one link, `inv_items_free_link_chk`).
 
+A free item keeps at least one link. Deleting the group, subject, grade or teacher that is a free item's only link is
+refused with 409 `inv_free_item_link`, and the message names the item(s). Link the item to another record, or clear
+«نسخة مجانية للمشتركين», then delete. The guard is chained at application bootstrap onto those models' `beforeDelete`
+hooks (`items.hooks.ts registerFreeLinkGuards`); the CHECK would refuse the delete anyway, without naming the item.
+
 A free line is one copy at no price (`inv_order_lines_free_chk`).
 
 ### D7: stock
 - Every change is a guarded `UPDATE inv_stock` after the rows are locked **in item-id order**.
+- **The lock order** is student → order → the orders the operation may fill or requeue (id order) → every stock row it
+  may touch, taken **at once** (`sales.ts lockOrdersThenStock`). For a goods receipt, these are the receipt's items and
+  every item of the waiting orders. A receipt for item 3 that fills an order for items 2 and 3 therefore never holds row 3
+  while a sale holding row 2 waits for it.
 - `inv_moves` is append-only (trigger `inv_moves_append_only`). Invariant: `on_hand = Σ moves`; the item card shows
   `balanced`.
 - Reservations (ready pre-orders) move `reserved` only.
+- **`reserved ≤ on_hand`** for every item that does not allow negative stock:
+  - «تسوية» / «إعدام تالف» cannot go below zero (409 `inv_negative_stock`), nor below what ready orders hold (409
+    `inv_stock_reserved` {itemId, onHand, reserved}). Cancel or deliver the order first, or post a count.
+  - «تسليم» needs the copies on hand as well as the reservation.
+  - A damaged return's write-off is the exception: the copies came back in the same transaction, so they leave
+    whatever other orders hold.
+- **A count** sets the counted quantity, whatever is reserved. Where it lands below what ready orders hold, the
+  **newest** of those orders go back to «في انتظار البضاعة» (their whole reservation is released, all lines or none)
+  until the rest fit. «ترحيل الجرد» answers with these orders (`requeuedOrders`), and the count page lists them. The next
+  receipt fills them again.
+- **Waiting orders are filled whenever the stock rises:** after a goods receipt, a positive «تسوية», a count that raises
+  the stock, and a restocked return. Each fill takes the orders oldest first and sends `book.ready`.
 - The cost is a moving average: a receipt re-weights it, and each issued line keeps its cost (`unit_cost`).
-- Below zero only for an item with «السماح بالبيع بدون رصيد»; a count may set any counted quantity.
+- Below zero only for an item with «السماح بالبيع بدون رصيد».
 
 ### D8: the internal barcode
 The internal barcode is an EAN-13 in the GS1 in-store range `29` + the `inv_barcode` counter (ten digits) + the check
@@ -96,7 +117,11 @@ The item hook normalizes what staff type:
 - a code another item has is 409 `inv_barcode_taken`;
 - a blank one gets an internal code.
 
-Other printed codes (letters) are kept and printed as Code128.
+Other printed codes (letters) are kept and printed as Code128. The POS scan router only treats EANs as items, so it
+sends such a label to the student lookup first. When no student has the code, the screen tries it as an item's exact
+barcode before «غير موجود»: the item goes to the student's basket, or, with no card on screen, to the
+«امسح بطاقة الطالب أولًا» hint. While «بيع سريع» is open the label is tried first. The «الكتب» search box does the same:
+a text that neither a name nor a code matches is looked up as the exact barcode (an ISBN-10 as its ISBN-13).
 
 ### D9: walk-in sale «بيع سريع»
 - An `inv_cash_sales` row WS-YYYY-NNNNNN (no student, so outside every balance), in the cashier's «ملخص اليوم»
@@ -104,6 +129,8 @@ Other printed codes (letters) are kept and printed as Code128.
 - Its return pays the cash back as its own negative WS row (`walk_in_return`, counted like a refund) and needs
   payment:refund.
 - No free copies and no shipping for walk-ins (`inv_orders_walk_in_chk`).
+- The buyer's optional phone is masked on the order page (`010****5678`, `maskBuyerPhone`). It is printed in full only
+  on that buyer's slip.
 
 ## 3. Orders
 
@@ -112,13 +139,24 @@ are phase 2's).
 
 - **A sale at the desk** (`POST checkout`) is delivered at once.
 - **A pre-order** (`POST orders`, from the student page) reserves its stock when there is enough (ready), else it waits.
-  A goods receipt locks the waiting orders **before** the stock rows (order → stock, the lock order of «تسليم» /
-  «إلغاء») and fills them oldest first. Each order made ready sends the portal push `book.ready` «طلبك جاهز للاستلام»
-  (muted with the guardian's «المواعيد» switch); the order page also offers a wa.me «إبلاغ بجاهزية الطلب».
+  Waiting orders are filled oldest first whenever the stock rises (D7). Each order made ready sends the portal push
+  `book.ready` «طلبك جاهز للاستلام» (muted with the guardian's «المواعيد» switch). An order that a count sent back and
+  that becomes ready again is told again. The order page also offers a wa.me «إبلاغ بجاهزية الطلب».
 - **«تسليم»** issues from the reservation and takes the money at the order's prices.
+- **One date per operation:** a sale or a «تسليم» takes Cairo's date once. The book charges' due date, the receipt's
+  date and the month billing before them (`collectPayment(…, { asOf })`) all use it, so a sale started at 23:59 on the
+  last day never bills the next month after midnight (the credit would then pay the books).
 - **Idempotency:** the money writes (checkout, «تسليم», «إرجاع») need an `Idempotency-Key`. The same key replays the
   result; another body under it is 409 `inv_idempotency_mismatch`; another total is 409 `inv_price_changed` with the
   current prices.
+  - A key belongs to **one order**: a «تسليم» or «إرجاع» key used for another order is 409 with `fields: ['orderId']`.
+    The «تسليم» check runs before anything else.
+  - Each write keeps its request's fingerprint in its audit row (`changes.request`):
+    - checkout: the buyer, the lines, the method, the reference and the total;
+    - «تسليم»: the method, the reference and the total;
+    - «إرجاع»: the lines, restock and the method.
+  - Without that audit row, the recorded order is compared instead: the buyer and the total for a checkout, the total
+    for a «تسليم», the lines and restock for a return.
 
 ## 4. Reports and notifications
 
@@ -129,7 +167,12 @@ are phase 2's).
   - `low`;
   - `moves`.
 
-  Cost columns only with report:finance; at most `INV_LIMITS.reportRowsMax` rows.
+  Cost columns only with report:finance (`canSeeCosts`). `sales` is revenue, so it needs report:finance, or
+  inv-order:read together with the right to see balances (`canSeeBookSales`). Otherwise it is 403, and the page hides
+  its tab (so not for the assistant). At most `INV_LIMITS.reportRowsMax` rows.
+- A goods receipt's total cost (`inv-receipt.totalCost`) is `FieldDef.finance`. Without report:finance the generic
+  engine leaves it out of every record, and using it in a filter, a sort, a group-by or a sum is 403 `field_forbidden`
+  (as for `FieldDef.balances`).
 - `stock.low` (staff, `stock:manage`): once when an item's available stock falls to its reorder level (> 0); cleared
   when it rises above it again (`inv_stock.low_notified_at`).
 
@@ -137,6 +180,7 @@ are phase 2's).
 
 `GET /api/portal/student/:id/books` returns names, quantities, free or not, the status, and the free copies handed over.
 `price` / `amount` come only with showMoney; never an address, a phone or a staff name (`forbiddenPortalKeys` spec).
+`amount` is net of returns: the paid lines' kept quantity × price.
 
 The section `books` is on by default: a stored `sections` without the key reads as on, and a settings PUT without `books`
 saves it on.
@@ -157,6 +201,16 @@ saves it on.
   - counts posted against on hand at posting;
   - the moves append-only.
 - **Walk-in** sale and return in «ملخص اليوم».
+- **The review fixes** (`hardening.int.spec.ts`), each one checked red before its fix and by mutation after it:
+  - a receipt never deadlocks with a sale;
+  - reserved never exceeds on hand (adjust, write-off, count requeue, «تسليم», damaged return);
+  - keys bound to one order and one body;
+  - one date per sale;
+  - the sales report, a buyer's phone and the receipt cost are hidden from those without the right;
+  - waiting orders are filled by every rise in stock;
+  - a free item's last link is kept;
+  - the checkout fallback works without its audit row;
+  - the portal amount is net of returns.
 - **Permissions:** book:sell without payment:collect = free copies only; a teacher-limited user never.
 - **The portal leak check**, and the migration's role grants and checks.
 

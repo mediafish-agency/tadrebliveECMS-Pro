@@ -57,8 +57,8 @@ excerpt_en: Add your books and handouts with their barcodes, receive them, and s
 
 ### 8. الجرد والتقارير
 
-- «الجرد» ← «جرد جديد»: اكتب الكمية الموجودة فعلًا لكل صنف، ثم «ترحيل الجرد». يُعدَّل الرصيد إلى الكمية المعدودة.
-- «التقارير»: المخزون وقيمته، والمبيعات في فترة، والنسخ المجانية لكل مجموعة، والأصناف المنخفضة، وحركة المخزون. تظهر التكلفة لمن لديه صلاحية التقارير المالية فقط.
+- «الجرد» ← «جرد جديد»: اكتب الكمية الموجودة فعلًا لكل صنف، ثم «ترحيل الجرد». يُعدَّل الرصيد إلى الكمية المعدودة. وإن جاءت الكمية المعدودة أقل من النسخ المحجوزة لطلبات جاهزة، يعود أحدث هذه الطلبات إلى «في انتظار البضاعة» وتعرضها صفحة الجرد، ثم تصبح جاهزة مع البضاعة التالية.
+- «التقارير»: المخزون وقيمته، والمبيعات في فترة، والنسخ المجانية لكل مجموعة، والأصناف المنخفضة، وحركة المخزون. تظهر التكلفة لمن لديه صلاحية التقارير المالية فقط، ولا يظهر تقرير المبيعات إلا لمن يرى المبالغ (فلا يراه «المساعد»).
 - يصل إشعار «رصيد منخفض» عندما يصل المتاح من صنف إلى «حد إعادة الطلب».
 
 ### ما يراه ولي الأمر
@@ -113,8 +113,8 @@ Open the order from “Orders” or the student’s page, press “Return”, ch
 
 ### 8. Stock counts and reports
 
-- “Stock counts” → “New count”: enter the quantity actually on the shelf for each item, then “Post the count”. The stock is set to the counted quantity.
-- “Reports”: stock and its value, sales in a period, free copies per group, low items and stock moves. Costs show only to users with the finance reports permission.
+- “Stock counts” → “New count”: enter the quantity actually on the shelf for each item, then “Post the count”. The stock is set to the counted quantity. If the count is below the copies held for ready orders, the newest of those orders go back to “Awaiting stock”; the count page lists them, and they become ready with the next goods.
+- “Reports”: stock and its value, sales in a period, free copies per group, low items and stock moves. Costs show only to users with the finance reports permission, and the sales report only to users who see amounts (not the Assistant).
 - A “Low stock” notification arrives when an item’s available stock reaches its “Reorder level”.
 
 ### What the guardian sees
