@@ -86,21 +86,31 @@ How it works:
    - `inv_cash_sales` insert → (`cash_sale`, id); `inv_moves` insert → (`item`, item_id);
    - `inv_receipts` insert → (`receipt`, id) (a receipt paid from a treasury, §7).
 2. **The flusher** (`registerBeforeCommit`, run by `runInTx` just before the outermost commit — every API write goes
-   through it): one query looks for queue rows of *this* transaction (`tx_id = txid_current_if_assigned()`, nothing
-   when the transaction wrote nothing). When there are some and the center is `live`, it opens a **savepoint** and
-   posts them (§3.1), then deletes them. If posting throws, the savepoint rolls back — the business write still commits,
-   and the queue rows stay.
+   through it) runs **entirely inside the core's savepoint**, its probe included: one query looks for queue rows of
+   *this* transaction (`tx_id = txid_current_if_assigned()`); when there are some and the center is `live`, it posts
+   them (§3.1), deletes them, and makes the deferred balance check immediate (`SET CONSTRAINTS acc_entries_balanced
+   IMMEDIATE`, then `DEFERRED`) before the savepoint is released. Whatever fails there rolls back to the savepoint — the
+   business write commits and the queue rows stay. The core fails closed for a flusher **without** a savepoint: its error
+   fails the request (nothing commits), so a printed receipt can never be silently rolled back.
 3. **The sweep** (every minute, the centers whose pool is open) and **the daily pass** (after the monthly billing, every
    center) drain what is left (rows of other transactions: a failed flush, a job or script that wrote outside `runInTx`),
-   oldest first, claiming rows with `FOR UPDATE SKIP LOCKED`. The daily pass also queues the students whose charges fell
-   due today (the accrual, §4) and runs the reconciliation (§9).
+   oldest first, claiming rows with `FOR UPDATE SKIP LOCKED`, one savepoint per kind; a kind that fails is retried **row by
+   row**, so one bad row (its `tries` and `last_error` recorded) never holds back the others. The daily pass also queues
+   the students whose charges fell due today (the accrual, §4), stores the reconciliation (§9), deletes orphan
+   attachments, and — for a center not live yet — runs its backfill with a time budget (§10).
 4. **The accounting's own documents** (expenses, other income, transfers, shifts, manual journals) post directly inside
    their service's transaction: an error there is the user's error (e.g. the lock date) and refuses the document.
 
 ### 3.1 What a flush posts
 - `payment` / `refund` / `cash_sale` / `receipt` rows: the **document entries** — keyed by (source, id, purpose), inserted
-  `ON CONFLICT DO NOTHING`: a payment's `collect` entry when it exists, its `void` entry (the exact reversal of the
-  collect entry's lines) once it is void; the same for refunds. A document posted twice is impossible by the index.
+  `ON CONFLICT DO NOTHING`: a payment's `collect` entry when it exists, its `void` entry (the reversal of the collect
+  entry's lines) once it is void; the same for refunds. A document posted twice is impossible by the index; a posting
+  that meets a concurrent one's key re-reads it (`postOrFind`) so the void that follows is never skipped. The void's
+  cash side (`voidCashSide`): back into the same drawer only while that shift is still open; otherwise into the voiding
+  user's open shift when the void is done at the reception, else into the method's treasury — never into a closed
+  shift. A method mapped to an account that is no longer an active treasury falls back to the main treasury, with an
+  alert (`audit_log` model `acc-alert`, action `method_fallback`); the settings refuse to delete, archive or retype an
+  account the map uses (409 `acc_method_account`).
 - `student` rows: **`syncStudents`** — a diff, not an event log. For each charge of the student it compares what the
   ledger recognised (`acc_charge_state.accrued` / `applied`) with what the charge says now:
   - target accrued = `amount − discount_amount` when the charge is live (`open` / `paid`) and due (`due_date ≤ the date`),
@@ -126,8 +136,8 @@ How it works:
   - Stock: moves after `last_move_id` only, under the stock row lock — the same lock every stock change takes, so the
     moves of an item commit in id order and none is skipped or seen twice.
 - **Not live yet.** A center that has money history when 0025 runs starts with `live = false`: the flusher and the
-  sweep leave its queue alone until its backfill (§10) has posted the history; then `live = true` and the queue drains.
-  A new center (no history) starts live.
+  sweep leave its queue alone; its backfill (§10) posts the history (stage `opening`) and the go-live step makes it live
+  (§10.1). A new center (no history) starts live.
 - The trial balance is balanced at every commit (the deferred trigger) whatever the state of the queue; the queue's
   length and age are shown on the reconciliation page.
 
@@ -156,27 +166,35 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
 ## 5. Treasuries, shifts and the POS
 
 - A treasury is an account with `treasury_kind`: cash (1101), drawer (1102xx), bank (1103xx), wallet (1104xx).
+- **Only once the center is live** (§10.1): until then shifts and every cash document answer 422 `acc_not_live` and the
+  screens say «لم تبدأ الحسابات بعد»; receipts and refunds work as before, without a shift.
 - **Shift «وردية الصندوق»** (`cash_sessions`, SH-…; permission `cash:shift`): one open shift per drawer and one per
   user (partial unique indexes: two cashiers opening the same drawer → one gets 409 `acc_drawer_busy`).
-  - **Open** with the counted float. When the float differs from the drawer's ledger balance, the difference is a
-    transfer from (or back to) the main treasury: Dr drawer / Cr 1101 «تغذية الصندوق» (or the reverse).
-  - While it is open, every **cash** document the user records — receipts, refunds, walk-in sales and returns, other
-    income, expenses and cash in/out at the POS — carries `session_id` and posts to the drawer. Non-cash methods post to
-    their mapped treasury and show in the report by method.
+  - **Open** with the counted float. What the drawer should hold is its ledger balance (its last close's counted −
+    handover, plus anything posted to it since). A different float is an **over / short with a required reason** (422
+    `acc_float_reason`): Dr drawer / Cr 5209 «فروق الصندوق» (or the reverse), the user as the party — never a transfer
+    from the main treasury. Topping the drawer up is an explicit «إيداع نقدية» after opening.
+  - **The station.** The reception screen sends `x-ecms-station: pos` with its money calls. Only those attach to the
+    user's open shift; back-office cash goes to the method's treasury without a shift (owner decision 2026-10-29).
+  - While the shift is open, every **cash-like** document the user records at the reception — receipts, refunds, walk-in
+    sales and returns (method `cash`, or one whose treasury is a cash box: `other` by default), other income, expenses and
+    cash in / out — carries `session_id` and posts to the drawer. Wallet / bank methods post to their mapped treasury and
+    show in the report by method.
   - **Expected cash** = float + cash receipts − cash refunds + walk-in sales − walk-in returns + other income − expenses
-    (posted) + cash in − cash out. Pending expenses (over the limit, §6) are listed separately: the cash left the drawer,
-    the posting waits for the approval.
-  - **Close** with the counted cash: variance = counted − (expected − pending expenses), a reason required when it is
-    not zero. Posted: Dr 5209 «فروق الصندوق» / Cr drawer for a shortage (or the reverse). Optional **handover** to the
-    main treasury: Dr 1101 / Cr drawer; the rest stays as the next float.
+    − **pending expenses** (their cash left the drawer when they were recorded, §6) + cash in − cash out + other movements
+    of the drawer while the shift was open (entries not from this shift's own documents, e.g. an earlier shift's receipt
+    voided at the desk now).
+  - **Close** with the counted cash: variance = counted − expected, a reason required when it is not zero; the shift's
+    queued documents are posted first. Posted: Dr 5209 / Cr drawer for a shortage (or the reverse). Optional
+    **handover** to the main treasury: Dr 1101 / Cr drawer; the rest is the next shift's expected float.
   - The close locks the shift row (`FOR UPDATE`); a receipt locks it `FOR SHARE` before attaching: a receipt either
-    commits before the close (and is counted) or sees the shift closed (and goes to the mapped treasury, or is refused
+    commits before the close (and is counted) or sees the shift closed (and goes to the method's treasury, or is refused
     when shifts are required).
-- **«تتطلب التحصيل النقدي وردية مفتوحة»** (`acc_settings.require_shift`, default **off**): when on, recording a cash
-  receipt, refund or walk-in sale / return without an open shift is 409 `acc_shift_required` («افتح وردية الصندوق
-  أولًا…»), whoever records it (`cashShiftFor`, called by collectPayment, refundCore and the walk-in sale before they
-  take a number); so is an expense / other income with no treasury chosen (the POS forms send none). A back-office
-  document that names its treasury is not refused; on a drawer with an open shift it counts in that shift.
+- **«تتطلب التحصيل النقدي وردية مفتوحة»** (`acc_settings.require_shift`, default **off**): when on, a cash-like receipt,
+  refund or walk-in sale / return **at the reception** without an open shift is 409 `acc_shift_required` (`cashShiftFor`,
+  called by collectPayment, refundCore and the walk-in sale before they take a number). The back office is never refused.
+- A back-office document never touches a drawer that another user's open shift is counting (409 `acc_drawer_in_shift`,
+  after taking that shift's row lock).
 - «ملخص اليوم» becomes the **shift report** while the user has a shift today (open or closed today); otherwise it stays
   as it is.
 
@@ -185,15 +203,25 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
 | Document | Permission | Posted |
 |---|---|---|
 | «إيراد متنوع» OI-… | `income:create` | Dr treasury / Cr the income category (4105xx) |
-| «مصروف» EX-… | `expense:create` | Dr the expense category / Cr treasury — at once up to the limit; over it **pending** until `expense:approve` |
-| «إيداع نقدية» / «سحب نقدية» / «تحويل» CT-… | `cash:shift` at the POS (drawer ↔ main treasury or جاري المالك), `cash:transfer` in the back office | Dr treasury to / Cr treasury from |
+| «مصروف» EX-… | `expense:create` | Dr the expense category / Cr treasury — at once within the limit; over it **pending**: Dr 1107 / Cr treasury at once, Dr category / Cr 1107 on approval |
+| «إيداع نقدية» / «سحب نقدية» / «تحويل» CT-… | `cash:shift` at the POS (the user's drawer ↔ «الخزينة الرئيسية» or «جاري المالك» only), `cash:transfer` in the back office | Dr treasury to / Cr treasury from |
 
-- **The expense limit** (`acc_settings.expense_limit`, default 500 EGP): an expense recorded by a user without
-  `expense:approve` above the limit is `pending` (shown separately in the shift close and on the dashboard of approvers);
-  approving posts it dated its own date. A user with `expense:approve` records any amount at once.
-- Every expense keeps its photo or receipt (`attachment` media) and its payee; voiding needs a reason (audit). A posted
-  document's void posts the reversal on the void date. A **pending** expense voided: nothing was posted — when its
-  money had left the treasury («صُرف المبلغ بالفعل»), Dr 1107 «عُهد وسلف» (party: the user who paid it) / Cr treasury.
+- **Who records where.** A user with neither `expense:approve` nor `cash:transfer` (a cashier) records only on their own
+  open shift's drawer (409 `acc_no_shift` / 403 `acc_own_drawer_only`) and only today (422 `acc_today_only`).
+- **The expense limit** (`acc_settings.expense_limit`, default **1,000 EGP**, owner decision 2026-10-29) counts **per
+  shift**: what the cashier's shift already auto-approved plus this expense; above it the expense is `pending`. Its cash
+  leaves the drawer **at once** as the recorder's advance (Dr 1107 «عُهد وسلف», party = the recorder / Cr drawer, with the
+  shift's id), so the shift's expected cash and the drawer's ledger are right at the close. **«اعتماد»**
+  (`expense:approve`, never by the recorder: 403 `acc_self_approval`) moves it to its category (Dr category / Cr 1107),
+  dated the expense's date. **Rejected**, it stays the recorder's advance (owner decision) — unless the cash came back
+  («عادت النقدية إلى الخزينة»: the advance entry reversed, its cash side as for a void). A user with `expense:approve`
+  records any amount at once.
+- Every expense keeps its photo or receipt (an attachment bound to its uploader until an expense holds it, then readable
+  by the expense's recorder, `acc:read` or `expense:approve`; a quota per center; orphans deleted by the daily pass) and
+  its payee; voiding needs a reason (audit). A posted document's void reverses its entries on the void date (its cash
+  side as in §3.1).
+- The same Idempotency-Key replays the recorded document — also for two requests racing (the insert runs in a
+  savepoint; the loser re-reads the winner's row); manual journals keep their keys in `acc_journal_keys`.
 - Vouchers print on the POS printer (80 / 58 mm, A5) like the receipts.
 
 ## 7. Books: stock at average cost; goods receipts through an interim account
@@ -239,7 +267,9 @@ price variance). So 2105 = what was received and not paid or billed yet.
 A mismatch is reported per check (amounts and the students / items behind it) on «التقارير المالية» and in the
 backfill's result — never "fixed" by a guess. (ACC-2 adds AP — vendors, ACC-3 AP — teachers.) The daily pass stores its
 result in `acc_settings.reconcile`; the report page runs the day's accrual first (idempotent), so a charge that fell due
-this morning is not reported as a difference.
+this morning is not reported as a difference. GET `report('reconciliation')` only reads the stored run; POST
+`API.acc.reconcile` (`acc:journal`) runs it (the day's accrual first, then the checks in one transaction under a 60 s
+statement timeout) and stores it.
 
 What a mismatch means: the posting follows the money services' own invariants (CONTRACTS «Refunds»: a posted payment's
 amount = Σ allocations + unallocated + refunded; a posted refund's amount = Σ its sources). Data written around those
@@ -250,9 +280,11 @@ never drawn from a receipt).
 
 ## 10. The history backfill
 
-`acc-backfill` (CLI, per center or all; `--dry-run` reports what it would post, `--apply` posts) posts what happened
-before accounting existed, **dated on the real dates**, in resumable steps; each chunk commits with its progress
-(`acc_settings.backfill`), so a crash resumes where it stopped, and a second run posts nothing new.
+The backfill posts what happened before accounting existed, **dated on the real dates**, in resumable steps; each
+chunk commits with its progress (`acc_settings.backfill`), so a crash or a time budget resumes where it stopped, and a
+second run posts nothing new. It runs **by itself** in the daily pass (5 minutes per center per day, resumed the next
+day) and with the CLI right after the deploy (`acc-backfill --all --apply`). It ends with the queue (what was recorded
+meanwhile, as history) and marks the center **backfilled** (stage `opening`); it never makes it live.
 
 1. **Charges and their payments** (students in id order, 100 per transaction, each locked): `syncStudents` in backfill
    mode — a charge is recognised on the later of its due date and its creation date; an allocation is applied on the
@@ -275,15 +307,58 @@ The CLI (`apps/api/src/cli/acc-backfill.ts`):
 
     node --env-file=.env dist/cli/acc-backfill.js --tenant <slug> | --all | --db <database> [--dry-run (default) | --apply] [--chunk 100]
 
-- `--dry-run` runs every step in ONE transaction that is rolled back, taking no row lock on students or stock (live
-  operations are never blocked), and prints the entries / lines it would write and the reconciliation it would end with.
+- `--dry-run` runs every step in one transaction, each chunk in a savepoint rolled back once its writes are counted, with
+  no row lock on students or stock (live operations are never blocked); it prints the entries / lines it would write,
+  any chunk that fails, and the broken subledger identities (§10.2). Its verdict leaves the queue out.
 - `--apply` runs the resumable steps (the cursor and progress in `acc_settings.backfill_cursor` / `backfill`), prints the
   progress, the counts and the reconciliation per center (each check with its ledger, subledger and the students / items
-  behind a difference); exit 1 when a center fails or does not reconcile. Run it once per center right after the deploy
-  that brings 0025; until then the center's operations queue (nothing is lost) and its reports say the history is not
-  posted yet.
+  behind a difference; the queue left out of the verdict); exit 1 when a center fails or does not reconcile. Then the
+  center waits for its go-live step (§10.1); until then its operations queue (nothing is lost) and its screens say
+  «لم تبدأ الحسابات بعد».
 - Not replayed: a charge's intermediate states (a cancelled charge is not revenue-then-reversal), and documents dated
   after today (a test fixture's future receipt posts on its own date).
+
+### 10.1 The go-live step «بدء الحسابات» (owner decision 2026-10-29)
+
+On /accounting/settings (stage `opening`, `acc:journal`), the owner or accountant enters the **real balance of every
+treasury** (the cash box, the drawers, the bank, the wallets) on go-live day. In one transaction (`golive.ts`): what is
+still queued is posted as history; each treasury's difference (real − ledger) posts against **3102 «جاري المالك»** (what
+the owner took or added over the years and never recorded) in one entry «أرصدة الخزائن عند بدء الحسابات»; the center
+becomes `live`. From then on every operation posts at once, shifts and the cash panel work. A second go-live is 409
+`acc_already_live`; before the backfill finished, 409 `acc_not_ready`.
+
+### 10.2 Before the deploy: the subledger identities (read-only SQL for production)
+
+The reconciliation relies on the money services' own identities. Run this per center (read-only; any row is a
+document the reconciliation will report as a mismatch — a receipt or refund written around the services):
+
+```sql
+-- a posted receipt: amount = Σ allocations + unallocated + refunded
+select 'payment' as kind, p.id, p.receipt_no as no, p.amount,
+  p.unallocated_amount + p.refunded_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0) as parts
+from payments p
+where p.state = 'posted'
+  and p.amount <> p.unallocated_amount + p.refunded_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)
+union all
+-- a posted refund: amount = Σ its sources
+select 'refund', r.id, r.refund_no, r.amount, coalesce((select sum(s.amount) from refund_sources s where s.refund_id = r.id), 0)
+from refunds r
+where r.state = 'posted' and r.amount <> coalesce((select sum(s.amount) from refund_sources s where s.refund_id = r.id), 0)
+union all
+-- a posted receipt's refunded part = Σ the posted refunds drawn from it
+select 'refunded', p.id, p.receipt_no, p.refunded_amount,
+  coalesce((select sum(s.amount) from refund_sources s join refunds r on r.id = s.refund_id where s.payment_id = p.id and r.state = 'posted'), 0)
+from payments p
+where p.refunded_amount <> coalesce((select sum(s.amount) from refund_sources s join refunds r on r.id = s.refund_id where s.payment_id = p.id and r.state = 'posted'), 0)
+union all
+-- a charge's paid amount = Σ its allocations
+select 'charge', i.id, i.kind, i.paid_amount, coalesce((select sum(pa.amount) from payment_allocations pa where pa.installment_id = i.id), 0)
+from installments i
+where i.paid_amount <> coalesce((select sum(pa.amount) from payment_allocations pa where pa.installment_id = i.id), 0)
+order by 1, 2;
+```
+
+The backfill's dry run checks the first two (`INVARIANT_SQL` in `backfill.ts`) and reports them per center.
 
 ## 11. Worked examples
 
@@ -310,12 +385,13 @@ Center map: cash → 1101; vodafone_cash → 110401. Ahmed is a student; group G
    Dr 5101 35 / Cr 1106 35; its return (restocked): Dr 4104 60 / Cr 1101 60 and Dr 1106 35 / Cr 5101 35.
 9. **Goods receipt** 100 copies × 30 = 3,000, not paid: Dr 1106 3,000 / Cr 2105 3,000; paid from the main treasury:
    also Dr 2105 3,000 / Cr 1101 3,000.
-10. **A shift**: open with float 500 while the drawer's balance is 0 → Dr 110201 500 / Cr 1101 500. Cash receipts 1,200
-    (Dr 110201 / Cr 2103 …), an expense of 150 under the limit (Dr 5204 150 / Cr 110201 150), other income 50 (Dr
-    110201 50 / Cr 410501 50), «سحب نقدية» 400 to the main treasury (Dr 1101 400 / Cr 110201 400), an expense of 800
-    over the limit (pending). Expected = 500 + 1,200 − 150 + 50 − 400 = 1,200; pending 800; counted 390 → variance =
-    390 − (1,200 − 800) = −10: Dr 5209 10 / Cr 110201 10. The approval later posts Dr 5207 800 / Cr 110201 800 → the
-    drawer's balance = 390 = counted.
+10. **A shift** (limit 1,000): open with float 0 (the drawer's balance), «إيداع نقدية» 500 from the main treasury (Dr
+    110201 500 / Cr 1101 500). Cash receipts 1,200 (Dr 110201 / Cr 2103 …), an expense of 150 (Dr 5204 150 / Cr 110201
+    150), other income 50 (Dr 110201 50 / Cr 410501 50), «سحب نقدية» 400 (Dr 1101 400 / Cr 110201 400), an expense of 900
+    (150 + 900 > 1,000: pending; its cash leaves now: Dr 1107 900 (the cashier) / Cr 110201 900). Expected = 0 + 500 +
+    1,200 − 150 + 50 − 400 − 900 = 300; counted 290 → variance −10: Dr 5209 10 / Cr 110201 10 → the drawer = 290. The next
+    shift opens with 290 (no gap). The approval then posts Dr 5207 900 / Cr 1107 900: the drawer stays 290; rejected, the
+    900 stays in 1107 on the cashier.
 11. **Manual journal** (accountant): the owner took 2,000 from the safe: Dr 3102 2,000 / Cr 1101 2,000.
 
 ## 12. Reports (ACC-1)

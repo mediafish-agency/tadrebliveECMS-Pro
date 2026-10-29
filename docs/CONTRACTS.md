@@ -9383,7 +9383,7 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
   - DTOs: `AccSettings` / `AccSettingsUpdate` (+ `AccBackfillStatus`), `AccAccountDto` / `AccAccountInput`, `AccOptions`
     (`AccOption` with `treasuryKind` / `pos`), shifts (`ShiftDto`, `ShiftOpenRequest`, `ShiftCloseRequest`, `ShiftCash`
     with `other` and `pendingExpenses`, `ShiftLine`, `ShiftReport`, `CurrentShift`), cash documents (`ExpenseRequest`,
-    `IncomeRequest`, `TransferRequest` in / out / transfer, `VoidDocRequest` with `cashOut`, `CashDocResponse`,
+    `IncomeRequest`, `TransferRequest` in / out / transfer, `VoidDocRequest` with `cashReturned` (a pending expense whose cash came back), `AccGoLiveState` / `AccGoLiveRequest`, `AccStage`, `ACC_STATION_HEADER`, `CashDocResponse`,
     `CashVoucherData`), the journal (`AccEntryDto`, `AccLineDto`, `AccSourceRef` with `link`, `ManualJournalRequest`),
     reports (`ACC_REPORTS`, `TrialBalance`, `AccountLedger`, `DailyCash`, `IncomeStatement`, `ExpensesByCategory`,
     `RevenueBySource`, `AccReconciliation` / `AccCheck`), `AccDashboard`, `ACC_SOURCE_LABELS`.
@@ -9438,8 +9438,9 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
   left to the sweep, the business write commits; `drainQueue` (the sweep every minute for the busy centers, the daily
   pass, the backfill) claims other transactions' rows `FOR UPDATE SKIP LOCKED`, one savepoint per kind, recording
   `tries` / `last_error`. Nothing posts while the center is not `live`.
-- **The daily pass** (`jobs.ts` `accountingDaily`, on `registerDailyCenterHook`): queue the students whose charges fell
-  due, drain, reconcile into `acc_settings.reconcile`.
+- **The daily pass** (`jobs.ts` `accountingDaily`, on `registerDailyCenterHook`): orphan attachments deleted; a center not
+  live runs its backfill (5-minute budget, resumed daily) — a live one: the students whose charges fell due queued,
+  drained, the reconciliation stored (`acc_settings.reconcile` / `reconcile_at`).
 - **Endpoints** (`accounting.controller.ts`, all on center hosts):
   - `GET settings` (acc:read | acc:journal | settings:center) · `PUT settings` (acc:journal | settings:center): require a
     shift, the expense limit, the method → treasury map (treasuries only);
@@ -9456,26 +9457,43 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
     expense:approve; transfer: cash:transfer) · `GET :kind/:id/voucher` (its recorder, acc:read or expense:approve);
   - `POST attachments` (expense:create; multipart `file`, PNG / JPEG / WebP / PDF by their bytes, ≤ 3 MB, else 413
     `acc_attachment_too_large`) · `GET attachments/:id` (expense:read | acc:read | expense:approve; nosniff, sandboxed);
-  - `GET entries/:id`, `GET reports/:kind` (`?from&to&accountId&by&date&format=xlsx`; `reconciliation` accrues first),
-    `GET dashboard` (acc:read) · `POST journals` (Idempotency-Key), `POST journals/:id/reverse` (acc:journal; manual
-    journals only).
+  - `GET entries/:id`, `GET reports/:kind` (`?from&to&accountId&by&date&format=xlsx`; `reconciliation` reads the stored run),
+    `GET dashboard` (acc:read) · `POST reconcile` (acc:journal: run + store, 60 s statement timeout) · `POST journals`
+    (Idempotency-Key, kept in `acc_journal_keys`: a concurrent same-key request answers the winner's entry; never a
+    control account — 1105, 2103, 1106, 2105, 2101, 2102 — nor a drawer with an open shift: 422 `acc_control_account`),
+    `POST journals/:id/reverse` (acc:journal; manual journals only);
+  - `GET go-live` (acc:read | acc:journal) · `POST go-live` (acc:journal): the go-live step — the real balance of each
+    treasury, the differences against 3102 «جاري المالك», then live (409 `acc_not_ready` before the backfill finished,
+    409 `acc_already_live`).
+  - While the center is not live: shifts, cash documents and approvals answer 422 `acc_not_live`.
   - The lists are the generic engine (`/api/m/expense`, `income`, `cash-transfer`, `cash-session`, `acc-entry`,
     `acc-line`, `acc-account`).
-- **Cash documents** (`cash-docs.ts`): an expense by a user without expense:approve above the limit is `pending` (no
-  entry) until approved (posted on its own date); voiding a posted document posts its reversal today; voiding a pending
-  expense posts nothing, or with `cashOut` Dr 1107 «عُهد وسلف» (the user who paid it) / Cr treasury. A document on a drawer
-  with an open shift counts in that shift.
-- **Shifts** (`shifts.ts`): open with the counted float (a difference from the drawer's balance is a transfer from / to
-  1101); expected = float + the shift's cash documents + the drawer's other movements while open; close = counted,
-  variance = counted − (expected − pending), a reason when non-zero (5209 «فروق الصندوق»), an optional handover to 1101;
-  the close snapshot is kept.
-- **Hooks in the existing services:** `cashShiftFor(tx, userId, method)` — a cash document of a user with an open shift
-  carries its `session_id` (`FOR SHARE` on the shift row: a close, `FOR UPDATE`, waits for it); without one and
-  `require_shift` on: 409 `acc_shift_required` — in `collectPayment` (before the receipt number), `refundCore` (commit) and
-  the walk-in sale / return (`insertCashSale`); `receiveGoods` stores `paidFromId` (422 `acc_not_treasury`).
-- **Backfill** (`backfill.ts` `runBackfill`, CLI `cli/acc-backfill.ts`): resumable steps students → payments → refunds →
-  walk-in sales → paid receipts → stock, then `live`, the drain and the reconciliation (stored in
-  `acc_settings.backfill.result`); `--dry-run` rolls back.
+- **Cash documents** (`cash-docs.ts`): a cashier (neither expense:approve nor cash:transfer) records on their own open
+  shift's drawer and today only (409 `acc_no_shift`, 403 `acc_own_drawer_only`, 422 `acc_today_only`); the expense limit
+  (default 1,000) counts per shift; above it the expense is `pending` and its cash leaves at once (Dr 1107, party = the
+  recorder / Cr drawer); approval (never by the recorder: 403 `acc_self_approval`) posts Dr category / Cr 1107 on the
+  expense's date; rejection leaves it the recorder's advance, or with `cashReturned` reverses it. A void reverses on the
+  void date; its cash side goes back into the same open shift, else the voider's open shift at the reception, else the
+  method's treasury. POS in / out: «الخزينة الرئيسية» or «جاري المالك» only (422 `acc_pos_side`). A back-office document
+  never on another user's open drawer (409 `acc_drawer_in_shift`). Attachments: bound to their uploader until an expense
+  holds them (403 `acc_attachment_not_yours`), a quota per center (413 `acc_attachment_quota`).
+- **Shifts** (`shifts.ts`): open with the counted float; a gap from the drawer's balance needs `floatReason` (422
+  `acc_float_reason`) and posts as over / short (5209), never a transfer; expected = float + the shift's cash documents −
+  pending expenses + the drawer's other movements while open; close (the shift's queued documents posted first) =
+  counted, variance = counted − expected, a reason when non-zero, an optional handover to 1101; the close snapshot is kept.
+- **Hooks in the existing services:** `cashShiftFor(tx, userId, method)` — only for a request from the reception
+  (`ReqCtx.station = 'pos'`, header `x-ecms-station: pos`, set by the tenancy middleware) and a live center: a cash-like
+  document (`cash`, or a method whose treasury is a cash box — `other` by default) of a user with an open shift carries
+  its `session_id` (`FOR SHARE` on the shift row: a close, `FOR UPDATE`, waits for it); without one and `require_shift`
+  on: 409 `acc_shift_required` — in `collectPayment` (before the receipt number), `refundCore` (commit) and the walk-in
+  sale / return (`insertCashSale`). `receiveGoods` stores `paidFromId` (422 `acc_not_treasury`; without cash:transfer the
+  main treasury only). `runInTx`'s before-commit flushers: one with `always` runs on every write; a flusher without a
+  savepoint that throws fails the request (fail closed).
+- **Backfill** (`backfill.ts` `runBackfill`, CLI `cli/acc-backfill.ts`, and the daily pass): resumable steps students →
+  payments → refunds → walk-in sales → paid receipts → stock → the queue (as history), then `backfilled_at` (stage
+  `opening`, never live) and the reconciliation (stored); `--dry-run`: chunks in rolled-back savepoints, the chunk errors
+  and the broken subledger identities (`INVARIANT_SQL`), the queue left out of the verdict. The go-live step
+  (`golive.ts`) makes the center live.
 - **Reports** (`reports.ts`): trial balance, ledger / cash book, journal, daily cash, income statement (vs the previous
   period of the same length), expenses by category, revenue by source (fees by group / teacher / subject, books, other
   income), reconciliation (`reconcile.ts`); Excel with `?format=xlsx`.
