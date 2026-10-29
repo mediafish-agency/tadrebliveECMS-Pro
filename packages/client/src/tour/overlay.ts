@@ -113,6 +113,7 @@ const CSS = `
 .ecms-tour-chip button{background:transparent;color:inherit;font-weight:600;border-radius:var(--ecms-radius-pill,999px)}
 @media (max-width:599.98px){.ecms-tour button{min-block-size:44px}.ecms-tour .icon{min-inline-size:44px}.ecms-tour-card{inline-size:calc(100vw - 16px)}}
 @media (prefers-reduced-motion:reduce){.ecms-tour-dim,.ecms-tour-ring,.ecms-tour-card{transition:none}}
+@media print{.ecms-tour{display:none!important}}
 `;
 
 const el = <K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls?: string, tid?: string): HTMLElementTagNameMap[K] => {

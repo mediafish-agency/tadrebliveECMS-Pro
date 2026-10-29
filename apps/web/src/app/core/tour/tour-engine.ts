@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
-  API, ONBOARDING_STEPS, TID, TOUR_LIMITS, autoTourDecision, tourAllowed, tourForUrl, tourModelOf, tourSeen, tourStepsFor,
+  API, ONBOARDING_STEPS, TID, TOUR_LIMITS, tourAllowed, tourForUrl, tourModelOf, tourSeen, tourStepsFor,
   type OnboardingState, type OnboardingStepKey, type TourBeforeAction, type TourDef, type TourFeature, type TourStatePatch,
   type TourStep, type TourSurface, type TourViewer,
 } from '@ecms/shared';
@@ -15,6 +15,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { tourHelpUrl } from './help-url';
+import { autoDecision, outsideShell } from './tour-pages';
 import { TENANT_MENU, matchMenuItem, navCan } from '../layout/menu';
 import { STAFF_TOURS } from './defs';
 import { TASK_TOURS } from './defs/tasks';
@@ -147,11 +148,11 @@ export class TourEngine {
     const viewer = this.viewer();
     const surface = surfaceOf(url);
     const page = this.pageDef(url, viewer);
-    // the welcome and the invitation need the shell (its «؟», its menu): never on the full-screen POS
-    const welcome = surface === 'staff' && tourAllowed(WELCOME_TOUR, viewer) ? WELCOME_TOUR : null;
+    // the welcome and the invitation need the shell (its «؟», its menu): never on the full-screen POS or the student cards
+    const inShell = surface === 'staff' && !outsideShell(url);
+    const welcome = inShell && tourAllowed(WELCOME_TOUR, viewer) ? WELCOME_TOUR : null;
     const state = this.svc.state();
-    let decision = autoTourDecision(state, welcome, page);
-    if (decision?.show !== 'page' && surface !== 'staff') decision = null;
+    const decision = autoDecision(state, welcome, page, inShell);
     if (!decision) return;
     const ready = decision.show === 'page' ? (page!.ready ?? page!.steps[0]?.anchors?.[0] ?? null) : TID.tour.help;
     if (ready && !(await waitForShown(this.doc, [ready], TOUR_LIMITS.readyWaitMs))) return;

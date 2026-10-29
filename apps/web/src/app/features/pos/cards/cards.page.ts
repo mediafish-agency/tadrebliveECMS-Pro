@@ -8,6 +8,7 @@ import { TuiSegmented, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, POS_LIMITS, TID, type StudentCardsResponse } from '@ecms/shared';
 import { PageTitle } from '../../../core/layout/page-title.service';
+import { TourService } from '../../../core/tour/tour.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -247,6 +248,10 @@ export class CardsPage {
 
   constructor() {
     inject(PageTitle).setKey('cards.title');
+    // «الجولة الإرشادية»: this page is outside the shell (a new tab from the student and group pages), so nothing else
+    // has created TourService yet; injecting it here lets its first navigation start the cards tour (tour-pages.ts) —
+    // the service is tiny, the engine chunk loads only when a tour starts
+    inject(TourService);
     effect(() => syncCardsPageStyle(this.doc, this.layout()));
     inject(DestroyRef).onDestroy(() => removeCardsPageStyle(this.doc));
   }

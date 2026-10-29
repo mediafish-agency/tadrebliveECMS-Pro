@@ -6,6 +6,7 @@ import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import type { TourEngine } from './tour-engine';
+import { tourWatches } from './tour-pages';
 
 /** localStorage key that lets an automated browser (Playwright: e2e/tour.spec.ts) get automatic tours */
 export const TOUR_AUTOMATION_KEY = 'ecms.tours.automation';
@@ -34,7 +35,7 @@ export interface TourShellHooks {
  * OWNER: tour-a. «الجولة الإرشادية» for the staff app — the EAGER part, kept tiny: it reads UserSettings.tours, watches
  * the navigation and loads the engine chunk (tour-engine.ts: the runner, the overlay, every definition and the `tour`
  * texts) only when a tour may start or the «؟» menu asks for one. Center staff sessions only (never the console, the
- * kiosk, the portal or a print page).
+ * kiosk, the portal or a print page other than the student cards: tour-pages.ts).
  */
 @Injectable({ providedIn: 'root' })
 export class TourService {
@@ -119,7 +120,7 @@ export class TourService {
   }
 
   private onNavigation(url: string): void {
-    if (!this.enabled() || /^\/(?:kiosk|portal|print|login|app)(?:[/?#]|$)/.test(url)) return;
+    if (!this.enabled() || !tourWatches(url)) return;
     if (!this.running() && automated()) return;
     const s = this.state();
     // nothing can start by itself: the engine stays unloaded (unless a tour is on screen and must follow the page)
