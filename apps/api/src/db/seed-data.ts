@@ -28,6 +28,9 @@ export const SEED_SEQUENCES = [
   { code: 'acc_transfer', prefix: 'CT', padding: 6, nextValue: 1, reset: 'yearly' as const },
   { code: 'acc_shift', prefix: 'SH', padding: 6, nextValue: 1, reset: 'yearly' as const },
   { code: 'acc_journal', prefix: 'MJ', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  /** ACC-2 (tenant migration 0026 adds them to existing centers): vendor bills VB-YYYY-NNNNNN, vendor payments VP-… */
+  { code: 'acc_vendor_bill', prefix: 'VB', padding: 6, nextValue: 1, reset: 'yearly' as const },
+  { code: 'acc_vendor_payment', prefix: 'VP', padding: 6, nextValue: 1, reset: 'yearly' as const },
 ];
 
 export const SEED_GRADES = [

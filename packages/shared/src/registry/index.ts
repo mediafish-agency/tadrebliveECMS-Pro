@@ -15,7 +15,7 @@ import { siteInquiryModel } from './site.js';
 import {
   invCountModel, invFreeGrantModel, invItemModel, invMoveModel, invOrderLineModel, invOrderModel, invReceiptModel, invSupplierModel,
 } from './inventory.js';
-import { accAccountModel, accEntryModel, accLineModel, cashSessionModel, cashTransferModel, expenseModel, incomeModel } from './accounting.js';
+import { accAccountModel, accEntryModel, accLineModel, cashSessionModel, cashTransferModel, expenseModel, incomeModel, vendorBillModel, vendorPaymentModel } from './accounting.js';
 
 export * from './common.js';
 export * from './master-data.js';
@@ -47,6 +47,8 @@ export const MODELS: Record<string, ModelDef> = byName([
   invItemModel, invSupplierModel, invMoveModel, invFreeGrantModel, invReceiptModel, invCountModel, invOrderModel, invOrderLineModel,
   // «الحسابات» (accounting.ts, docs/ACCOUNTING.md)
   accAccountModel, accEntryModel, accLineModel, expenseModel, incomeModel, cashTransferModel, cashSessionModel,
+  // ACC-2: «فواتير الموردين» and «سداد الموردين»
+  vendorBillModel, vendorPaymentModel,
 ]);
 
 /** Models served on the platform host (ecms.tadreb.live). */
