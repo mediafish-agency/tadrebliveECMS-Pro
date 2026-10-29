@@ -27,7 +27,13 @@ interface FeatureCopy {
   /** the page slug after `features/` and the section-id prefix */
   slug: string;
   key: string;
+  /** the page's name: its breadcrumb, the overview card and «جرّب …»'s neighbours */
   title: Pair;
+  /**
+   * SEO-D (docs/design/copy/seo-keywords.md §6): the hero's h1 when it says more than the name — the page's primary search
+   * term in words a visitor reads (the title stays the short name of the breadcrumb)
+   */
+  h1?: Pair;
   lead: Pair;
   mock: MockScreen | null;
   /** the blocks (four to six): [titleAr, textAr, titleEn, textEn, its link (optional)] */
@@ -38,6 +44,11 @@ interface FeatureCopy {
   isNew?: boolean;
   /** «جرّب {{feature}} في مركزك» / “Try {{feature}} at your center” */
   tryName: Pair;
+  /**
+   * SEO-D (docs/design/copy/seo-keywords.md §8): the tag of the blog's guides on this page's subject — «مقالات ذات صلة», the
+   * newest three (`blog-latest`) before the closing band. One word: the site keeps only one-word tags (site/store.ts).
+   */
+  related: string;
   seo: [string, string, string, string];
   order: number;
 }
@@ -46,6 +57,7 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'attendance', key: 'attendance', order: 1, mock: 'attendance',
     title: ['الحضور والحضور الذاتي', 'Attendance and self check-in'],
+    h1: ['برنامج حضور وغياب الطلاب والحضور الذاتي', 'Student attendance and self check-in'],
     lead: ['سجّل حضور المجموعة كلها في أقل من دقيقة من كشف الحصة، أو دع الطلاب يسجّلون حضورهم بأنفسهم بمسح بطاقاتهم عند الباب.',
       'Take the whole group’s attendance from the session register in under a minute, or let students check themselves in by scanning their cards at the door.'],
     rows: [
@@ -69,12 +81,14 @@ const FEATURES: FeatureCopy[] = [
         'Does the register work on a phone?', 'Yes. The system runs in the browser on a computer or a phone, and the same register, with its four statuses and the code box, works on a phone.'],
     ],
     tryName: ['الحضور والحضور الذاتي', 'attendance and self check-in'],
-    seo: ['برنامج حضور وغياب الطلاب بالبطاقة', 'كشف حضور وغياب لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
-      'Student attendance with card scans', 'A register for every session with four statuses and keyboard shortcuts, and a self check-in device where students scan their own card.'],
+    related: 'attendance',
+    seo: ['برنامج حضور وغياب الطلاب بالبطاقة وQR', 'كشف حضور وغياب لكل حصة بأربع حالات، ومسح بطاقة الطالب برمز QR أو الرمز الشريطي، وجهاز حضور ذاتي عند الباب، وسجل حضور تصفّيه وتصدّره إلى إكسل.',
+      'Student attendance system with QR cards', 'A register for every session with four statuses, student cards with a QR code and a barcode, a self check-in device at the door, and a log you can export.'],
   },
   {
     slug: 'reception', key: 'reception', order: 2, mock: 'pos',
     title: ['شاشة الاستقبال والإيصالات', 'Reception screen and receipts'],
+    h1: ['شاشة الاستقبال وطباعة إيصالات الطلاب', 'The front desk screen and student receipts'],
     lead: ['شاشة واحدة لموظف الاستقبال: يمسح بطاقة الطالب، فيرى حصصه ومستحقاته، ويحصّل ويطبع الإيصال ويسجّل الحضور والدرجات دون أن يغادرها.',
       'One screen for the front desk: scan a student’s card to see their sessions and dues, then collect, print the receipt and record attendance and marks without leaving it.'],
     rows: [
@@ -103,12 +117,14 @@ const FEATURES: FeatureCopy[] = [
         'Do I need a scanner?', 'No. Press “Scan with camera” to read the card with the device’s camera, or type the code, name or mobile number; a scanner just makes it faster at busy times.'],
     ],
     tryName: ['شاشة الاستقبال', 'the reception screen'],
-    seo: ['شاشة الاستقبال والإيصال الحراري', 'امسح بطاقة الطالب، وحصّل بلوحة الأرقام، واطبع إيصالًا حراريًا مرقّمًا برمز QR، وراجع ملخص اليوم عند الإغلاق.',
-      'Reception screen and thermal receipts', 'Scan a student’s card, collect on the keypad, print a numbered thermal receipt with a QR code, and check today’s summary at closing.'],
+    related: 'الاستقبال',
+    seo: ['برنامج طباعة إيصالات الطلاب وشاشة الاستقبال', 'امسح بطاقة الطالب بقارئ الرموز أو بالكاميرا فترى حصصه ومستحقاته، وحصّل بطريقة الدفع التي يقبلها مركزك، واطبع إيصالًا حراريًا مرقّمًا برمز QR، وراجع ملخص اليوم.',
+      'Front desk screen and student receipt printing', 'Scan a student’s card to see their sessions and dues, collect by the methods you accept, print a numbered thermal receipt with a QR code, and close the day.'],
   },
   {
     slug: 'payments', key: 'payments', order: 3, mock: 'student-account',
     title: ['المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'],
+    h1: ['تحصيل رسوم الطلاب: المدفوعات والأقساط والاسترداد', 'Student fees: payments, installments and refunds'],
     lead: ['خطة دفع لكل اشتراك، وشهور تُضاف وحدها، ورصيد ومتأخرات محسوبة لكل طالب في كل لحظة.',
       'A payment plan per enrollment, months added on their own, and every student’s credit and overdue amounts always up to date.'],
     rows: [
@@ -126,12 +142,14 @@ const FEATURES: FeatureCopy[] = [
       ['هل تُسترد رسوم التسجيل؟', 'لا؛ رسوم التسجيل لا تُسترد.', 'Are registration fees refundable?', 'No, registration fees are not refunded.'],
     ],
     tryName: ['المدفوعات والأقساط', 'payments and installments'],
-    seo: ['المدفوعات والأقساط والاسترداد', 'خطط دفع شهرية وبالحصة وبالأقساط، وشهور تُضاف تلقائيًا، ورصيد ومتأخرات محسوبة لكل طالب، واسترداد بإيصال خاص.',
-      'Payments, installments and refunds', 'Monthly, per-session and installment plans, months added automatically, credit and overdue amounts per student, and refunds with a voucher.'],
+    related: 'payments',
+    seo: ['برنامج تحصيل رسوم الطلاب والأقساط', 'خطط دفع شهرية وبالحصة وبالأقساط، وشهور تُضاف تلقائيًا، ومستحقات ومتأخرات ورصيد محسوبة لكل طالب، واسترداد بإيصال خاص. والمدرس لا يرى أي مبالغ.',
+      'Tuition fee management: plans, dues, refunds', 'Monthly, per-session and installment plans, months added automatically, dues, overdue amounts and credit per student, and refunds with their own voucher.'],
   },
   {
     slug: 'marks', key: 'marks', order: 4, mock: 'results',
     title: ['الدرجات ونتائج واتساب', 'Marks and WhatsApp results'],
+    h1: ['رصد درجات الطلاب ونتائجهم عبر واتساب', 'Student marks and results on WhatsApp'],
     lead: ['التسميع والواجب في كشف الحضور، والاختبارات بنتائج تنشرها متى أردت، ورابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب.',
       'Recitation and homework on the attendance register, exams with results you publish when you choose, and a private results link for every student that reaches the parent on WhatsApp.'],
     rows: [
@@ -149,12 +167,14 @@ const FEATURES: FeatureCopy[] = [
       ['هل يرصد المساعد درجات الاختبارات؟', 'نعم، فرصد درجات الاختبارات من صلاحيات دور المساعد، ويمكنك تعديلها من «الأدوار والصلاحيات».', 'Can an assistant enter exam scores?', 'Yes. Entering exam scores is part of the assistant role, and you can change that under “Roles and permissions”.'],
     ],
     tryName: ['الدرجات ونتائج واتساب', 'marks and WhatsApp results'],
-    seo: ['الدرجات ونتائج الطلاب عبر واتساب', 'التسميع والواجب في كشف الحضور، واختبارات تُنشر نتائجها، ورابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب.',
-      'Marks and WhatsApp results', 'Recitation and homework on the register, exams with published results, and a private results link for every student, sent to parents on WhatsApp.'],
+    related: 'marks',
+    seo: ['برنامج رصد درجات الطلاب ونتائجهم', 'التسميع والواجب في كشف الحصة بتقدير تلقائي، واختبارات تنشر نتائجها متى أردت، ورابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب.',
+      'Student marks and results software', 'Recitation and homework on the register with a rating, exams you publish when ready, and a private results link per student, sent to parents on WhatsApp.'],
   },
   {
     slug: 'reminders', key: 'reminders', order: 5, mock: 'whatsapp',
     title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
+    h1: ['رسائل الغياب والمستحقات والإشعارات', 'Absence and fee reminders, and team alerts'],
     lead: ['رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، تُرسل بضغطة من رقم مركزك إن ربطته على واتساب للأعمال، وإشعارات لفريقك بما يحدث في المركز.',
       'Ready WhatsApp messages to parents about absences and dues, sent in one tap from your center’s number once you connect WhatsApp Business, and notifications for your team about what happens at the center.'],
     rows: [
@@ -176,12 +196,14 @@ const FEATURES: FeatureCopy[] = [
         'Do teachers send dues reminders?', 'No. Teachers send absence and marks messages for their own groups only.'],
     ],
     tryName: ['رسائل التذكير والإشعارات', 'reminders and notifications'],
-    seo: ['رسائل تذكير واتساب بالغياب والمستحقات', 'رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات تعدّل نصوصها بنفسك، تُرسل من رقم مركزك إن ربطته، وإشعارات فورية لفريق المركز.',
-      'WhatsApp reminders for absences and dues', 'Ready WhatsApp messages to parents about absences and dues, with text you edit, sent from your own number once connected, and live team notifications.'],
+    related: 'whatsapp',
+    seo: ['رسائل الغياب والمستحقات لأولياء الأمور', 'رسالة غياب جاهزة لكل غائب بعد حفظ الكشف، ورسالة مستحقات للمتأخرين في السداد، بنصوص تعدّلها بنفسك وسجل لكل رسالة، وإشعارات فورية لفريق المركز.',
+      'Absence and fee reminders to parents', 'A ready absence message for every absent student, fee reminders for overdue ones, with text you edit and a log of every message, plus live alerts for your team.'],
   },
   {
     slug: 'whatsapp-business', key: 'wabusiness', order: 6, mock: 'wa-status', isNew: true,
     title: ['واتساب للأعمال من رقم مركزك', 'WhatsApp Business from your center’s number'],
+    h1: ['رسائل واتساب لأولياء الأمور من رقم مركزك', 'WhatsApp messages to parents from your number'],
     lead: ['اربط رقم مركزك على واتساب للأعمال، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، بحالة التسليم والقراءة، وتصل ردود أولياء الأمور إلى «محادثات واتساب».',
       'Connect your center’s WhatsApp Business number: absence, dues, marks and exam-result messages go out in one tap from the center’s number, with delivered and read ticks, and parents’ replies reach “WhatsApp chats”.'],
     rows: [
@@ -209,12 +231,14 @@ const FEATURES: FeatureCopy[] = [
         'How do I start?', 'In “Center settings” → “WhatsApp Business”: connect your center’s own Meta app and number, press “Test connection” and “Save”, then “Set up receiving automatically” and “Submit templates for review”; the center owner accepts the data processing notice, then “Enable”. Every step is in the [step-by-step guide](/help/messages/whatsapp-business), and if you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).'],
     ],
     tryName: ['واتساب للأعمال', 'WhatsApp Business'],
-    seo: ['رسائل واتساب لأولياء الأمور من رقم مركزك', 'أرسل رسائل الغياب والدرجات والمستحقات لأولياء الأمور من رقم مركزك على واتساب للأعمال، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف.',
-      'WhatsApp messages to parents from your number', 'Send absence, marks and dues messages to parents from your center’s WhatsApp Business number, with delivered and read ticks, or automatically.'],
+    related: 'whatsapp',
+    seo: ['رسائل واتساب لأولياء الأمور من رقم المركز', 'أرسل رسائل الغياب والدرجات والمستحقات لأولياء الأمور من رقم مركزك على واتساب للأعمال، بحالة التسليم والقراءة، بضغطة أو تلقائيًا بعد حفظ الكشف.',
+      'WhatsApp messages to parents from your number', 'Send absence, marks and dues messages to parents from your center’s WhatsApp Business number, with delivered and read ticks, in one tap or automatically.'],
   },
   {
     slug: 'whatsapp-chat', key: 'wachat', order: 7, mock: 'chat', isNew: true,
     title: ['محادثات واتساب', 'WhatsApp chats'],
+    h1: ['محادثات واتساب لفريق المركز في صندوق واحد', 'WhatsApp chats for your whole front office'],
     lead: ['ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام، فيرد فريقك برقم المركز، دون هواتف شخصية.',
       'Replies from parents and students to your center’s number reach one inbox inside the system, and your team answers with the center’s number, with no personal phones.'],
     rows: [
@@ -240,12 +264,14 @@ const FEATURES: FeatureCopy[] = [
         'Is there an extra fee?', 'No, the chats are included in the plan. Meta charges your center for template messages at its own prices.'],
     ],
     tryName: ['محادثات واتساب', 'WhatsApp chats'],
-    seo: ['محادثات واتساب للمراكز التعليمية', 'ردود أولياء الأمور على رقم مركزك في صندوق واحد: إسناد للفريق، والطالب المرتبط بكل رقم، ونافذة الرد والقوالب، ولا تظهر للمدرسين.',
-      'WhatsApp chats for education centers', 'Parents’ replies to your center’s number in one inbox: assignment, the student linked to each number, the reply window and templates. Never for teachers.'],
+    related: 'whatsapp',
+    seo: ['واتساب للأعمال لأكثر من موظف في المركز', 'ردود أولياء الأمور على رقم مركزك في صندوق واحد يعمل عليه فريقك: إسناد المحادثة، والطالب المرتبط بكل رقم، والصور والمستندات، ولا تظهر للمدرسين.',
+      'A shared WhatsApp inbox for your center’s team', 'Parents’ replies to your center’s number in one inbox your team shares: assignment, the student behind each number, photos and documents. Never for teachers.'],
   },
   {
     slug: 'center-website', key: 'centerwebsite', order: 8, mock: 'center-site', isNew: true,
     title: ['موقع المركز', 'Center website'],
+    h1: ['موقع إلكتروني لمركزك التعليمي', 'A website for your education center'],
     lead: ['موقع عام لمركزك تنشئه من بيانات النظام وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. بأربعة تصاميم جاهزة، على رابط مركزك أو نطاقك الخاص.',
       'A public site for your center that you build from the system’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, on your center’s address or your own domain.'],
     rows: [
@@ -272,12 +298,14 @@ const FEATURES: FeatureCopy[] = [
       ['هل للموقع رسوم إضافية؟', 'لا، الموقع مشمول في الباقة.', 'Is there an extra fee for the website?', 'No, the website is included in the plan.'],
     ],
     tryName: ['موقع المركز', 'the center website'],
-    seo: ['موقع إلكتروني لمركزك التعليمي', 'أنشئ موقعًا لمركزك من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم وبالعربية والإنجليزية، على رابطك أو نطاقك.',
-      'A website for your education center', 'Build a site for your center from the system’s data: courses and schedules, teachers and a sign-up form, in four designs, in Arabic and English.'],
+    related: 'website',
+    seo: ['موقع إلكتروني لمركز تعليمي من بيانات النظام', 'موقع لمركزك يأخذ المجموعات ومواعيدها والمدرسين من النظام، ونموذج التحاق يصل إليك، بأربعة تصاميم وبالعربية والإنجليزية، على رابطك أو نطاقك، دون رسوم إضافية.',
+      'A website for your education center', 'A site built from your system: courses, schedules and teachers, a form that reaches you as an inquiry, four designs, Arabic and English, on your link or domain.'],
   },
   {
     slug: 'portal', key: 'portal', order: 9, mock: 'portal', isNew: true,
     title: ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
+    h1: ['بوابة أولياء الأمور لمتابعة الحضور والدرجات', 'A parent portal for attendance and marks'],
     lead: ['يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم في مكان واحد. يفعّلها المركز ويختار ما يظهر فيها.',
       'Parents sign in with their mobile number and a verification code sent on WhatsApp to follow their children’s attendance, marks, results and schedule in one place. The center turns it on and chooses what it shows.'],
     rows: [
@@ -303,8 +331,9 @@ const FEATURES: FeatureCopy[] = [
       ['هل للبوابة رسوم إضافية؟', 'لا، البوابة مشمولة في الباقة.', 'Is there an extra fee for the portal?', 'No, the portal is included in the plan.'],
     ],
     tryName: ['بوابة الطلاب وأولياء الأمور', 'the student and guardian portal'],
-    seo: ['بوابة أولياء الأمور لمتابعة الطلاب', 'يتابع ولي الأمر حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم من هاتفه، بدخول برقم المحمول ورمز عبر واتساب، ويرى طلابه فقط.',
-      'Guardian portal to follow each student', 'Parents follow their children’s attendance, marks, results and schedule from their phone, signing in with a mobile number and a WhatsApp code.'],
+    related: 'portal',
+    seo: ['بوابة أولياء الأمور لمتابعة الطالب', 'يتابع ولي الأمر حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم من هاتفه، بدخول برقم المحمول ورمز عبر واتساب، ويرى طلابه فقط. مشمولة في الباقة.',
+      'Parent portal to follow each student', 'Parents follow their children’s attendance, marks, results and schedule on their phone, signing in with a mobile number and a WhatsApp code. In every plan.'],
   },
   // Phase 10: the built-in «التعلّم» that «باقة التعلّم» sells (Phase 9 / 9b). Every sentence is approved copy: the Learning
   // plan's features and the P1 / 9b / P2 lines of docs/design/copy/learning/claims.md (verbatim for protection), help
@@ -313,6 +342,7 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'learning', key: 'learning', order: 15, mock: null, isNew: true,
     title: ['التعلّم الإلكتروني لطلاب مركزك', 'Online learning for your students'],
+    h1: ['منصة التعلّم الإلكتروني لطلاب مركزك', 'An online learning platform for your students'],
     lead: ['مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.',
       'Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.'],
     rows: [
@@ -363,12 +393,14 @@ const FEATURES: FeatureCopy[] = [
         'What is “1080p quality”?', 'A setting in “Learning settings” for protected video lessons, to keep writing on a board sharp. It doubles the storage and the processing time, and applies to the videos uploaded after it is turned on.'],
     ],
     tryName: ['التعلّم الإلكتروني', 'online learning'],
-    seo: ['التعلّم الإلكتروني لطلاب مركزك التعليمي', 'مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، في باقة التعلّم.',
-      'Online learning for your center’s students', 'Online courses, lessons and auto-graded quizzes in your portal, and encrypted videos that do not play outside the student’s account. In the Learning plan.'],
+    related: 'learning',
+    seo: ['منصة تعليمية للمراكز بفيديو محمي واختبارات', 'مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
+      'Online learning platform for your center', 'Courses, auto-graded quizzes, encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video.'],
   },
   {
     slug: 'lms', key: 'lms', order: 10, mock: null,
     title: ['المنصة التعليمية', 'Learning platform'],
+    h1: ['ربط المركز بموقعه التعليمي على tadreb.live', 'Your center, connected to tadreb.live'],
     lead: ['إذا كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا بمجرد سداد ذلك الشهر، ويُلغى اشتراكه أو يُوقف إذا لم يعد الشهر مسددًا.',
       'If your center has a learning site on tadreb.live, a student is enrolled in the month’s course as soon as that month is paid, and removed or suspended if it stops being paid.'],
     rows: [
@@ -388,12 +420,14 @@ const FEATURES: FeatureCopy[] = [
         'What if the month’s payment is voided?', 'The student’s enrollment in that month’s course is removed automatically, or suspended once it is more than 7 days old.'],
     ],
     tryName: ['ربط المنصة التعليمية', 'the learning platform'],
-    seo: ['ربط المنصة التعليمية على tadreb.live', 'اشتراك تلقائي للطالب في دورة الشهر على منصتك التعليمية في tadreb.live بمجرد سداد الشهر.',
-      'Learning platform on tadreb.live', 'Students are enrolled in the month’s course on your tadreb.live learning site as soon as that month is paid.'],
+    related: 'learning',
+    seo: ['اشتراك تلقائي في دورات tadreb.live', 'يشترك الطالب تلقائيًا في دورة الشهر على موقعك التعليمي في tadreb.live بمجرد سداد الشهر، دون إدخال يدوي.',
+      'Automatic enrollment on tadreb.live', 'Students are enrolled in the month’s course on your tadreb.live learning site as soon as that month is paid, with no manual entry.'],
   },
   {
     slug: 'roles', key: 'roles', order: 11, mock: null,
     title: ['الأدوار والصلاحيات', 'Roles and permissions'],
+    h1: ['الأدوار وصلاحيات المستخدمين', 'Roles and user permissions'],
     lead: ['لكل مستخدم في مركزك دوره، ولكل دور ما يحتاجه فقط، من المالك حتى جهاز الحضور الذاتي.',
       'Every user at your center gets a role, and every role gets only what it needs, from the owner to the self check-in device.'],
     rows: [
@@ -416,12 +450,14 @@ const FEATURES: FeatureCopy[] = [
         'Can users have a photo?', 'Yes. Each user adds a photo and edits their name under “My settings”, or the management adds it from “Profile” under “Users”, and it shows beside their name across the system. A teacher’s photo shows to students and guardians in the portal only with the teacher’s consent.'],
     ],
     tryName: ['الأدوار والصلاحيات', 'roles and permissions'],
-    seo: ['الأدوار والصلاحيات', 'المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، ولكل دور صلاحياته. المدرس يرى مجموعاته فقط دون المبالغ.',
-      'Roles and permissions', 'Owner, administrator, secretary, accountant, teacher and assistant, each with its own permissions. Teachers see their groups, never the money.'],
+    related: 'team',
+    seo: ['صلاحيات المستخدمين والأدوار في المركز', 'المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، ولكل دور صلاحيات تحددها لكل شاشة. والمدرس يرى مجموعاته فقط دون أي مبالغ.',
+      'User roles and permissions for your center', 'Owner, administrator, secretary, accountant, teacher and assistant, with permissions you set per screen. Teachers see their own groups and never the money.'],
   },
   {
     slug: 'import-export', key: 'importexport', order: 12, mock: null,
     title: ['الاستيراد والتصدير', 'Import and export'],
+    h1: ['استيراد بيانات مركزك من إكسل وتصدير أي قائمة', 'Bring your data from Excel, export any list'],
     lead: ['انقل بيانات مركزك من ملفات إكسل في دقائق، وصدّر أي قائمة بالتصفية التي تختارها.',
       'Move your center’s data over from Excel files in minutes, and export any list with the filters you choose.'],
     rows: [
@@ -431,8 +467,8 @@ const FEATURES: FeatureCopy[] = [
         'A ready-made Arabic template', 'With Arabic column names, an example row and ready drop-down lists. Known columns are matched automatically, and you can save your matching as a template to reuse.'],
       ['لا شيء يُحفظ قبل المراجعة', 'ترى الصفوف السليمة والصفوف التي بها أخطاء قبل الاستيراد، وتختار تحديث السجلات الموجودة أو تركها، وتنزّل الأخطاء في ملف إكسل لتصحيحها.',
         'Nothing is saved before you review it', 'You see the valid rows and the rows with errors before importing, choose whether existing records are updated or left alone, and download the errors as an Excel file to fix them.'],
-      ['ليس الطلاب فقط', 'تستورد بالخطوات نفسها المجموعات (وتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل.',
-        'Not only students', 'The same steps import groups (with their sessions), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before.',
+      ['ليس الطلاب فقط', 'تستورد بالخطوات نفسها المجموعات (ثم تضيف مواعيد كل مجموعة فتُنشأ حصصها)، واشتراكات الطلاب فيها، وخطط الدفع، والمدرسين، والمواد، والصفوف، والقاعات. وفي استيراد الطلاب يسجّلهم عمود «المجموعة» في مجموعاتهم، ويضيف عمود «متأخرات سابقة» ما عليهم من قبل.',
+        'Not only students', 'The same steps import groups (add each group’s schedule afterwards and its sessions are created), enrollments, payment plans, teachers, subjects, grades and rooms. In the student import, the “Group” column enrolls each student in their group, and the “Opening balance” column adds what they owed before.',
         link('دليل استيراد البيانات الأخرى', 'Importing other data', '/help/getting-started/import-other-data')],
       ['بحث وتصفية وتصدير في كل قائمة', 'تصفية جاهزة أو مخصصة، وتجميع حتى مستويين بمجاميعه، ومفضلة تحفظ البحث والأعمدة وتشاركها مع المركز إن أردت، و«تثبيت في القائمة» يضع القائمة بتصفيتها في «المفضلة» بالقائمة الجانبية. ثم صدّر السجلات المختارة أو كل النتائج إلى إكسل أو CSV، للقراءة أو بصيغة تقبلها شاشة الاستيراد.',
         'Search, filter and export every list', 'Ready-made or custom filters, grouping up to two levels with totals, favorites that save the search and the columns and can be shared with the center, and “Pin to the menu”, which puts the list with its filters under “Favorites” in the side menu. Then export the selected records or all the results to Excel or CSV, readable or in the form the import accepts.',
@@ -448,12 +484,14 @@ const FEATURES: FeatureCopy[] = [
         'I entered test data; can I start afresh?', 'Yes. The center’s owner deletes all the center’s data under “Center settings” → “Reset data”, after a verification code sent to their mobile, and starts afresh with the same center link, subscription and password. Export what you need first. [Resetting your center’s data](/help/admin/center-reset)'],
     ],
     tryName: ['الاستيراد والتصدير', 'import and export'],
-    seo: ['استيراد الطلاب من إكسل والتصدير', 'انقل بيانات طلابك من ملف إكسل بنموذج عربي جاهز وربط للأعمدة ومراجعة قبل الحفظ، وصدّر أي قائمة.',
-      'Import students from Excel, export any list', 'Move your students from Excel with a ready Arabic template, column matching and a review before saving, and export any list.'],
+    related: 'excel',
+    seo: ['استيراد بيانات الطلاب من إكسل وتصديرها', 'انقل طلابك ومجموعاتهم ومتأخراتهم السابقة من ملف إكسل بنموذج عربي جاهز وربط للأعمدة ومراجعة قبل الحفظ، وصدّر أي قائمة.',
+      'Import students from Excel, export any list', 'Move your students, their groups and past dues from Excel with a ready Arabic template, column matching and a review before saving, and export any list.'],
   },
   {
     slug: 'center-address', key: 'centeraddress', order: 13, mock: null,
     title: ['رابط خاص لكل مركز', 'An address for every center'],
+    h1: ['رابط خاص وقاعدة بيانات مستقلة لكل مركز', 'An address and a database of its own'],
     lead: ['يعمل مركزك على رابطه الخاص، مثل alnour.ecms.tadreb.live، وبقاعدة بيانات مستقلة لا يصل إليها أي مركز آخر.',
       'Your center runs on its own address, such as alnour.ecms.tadreb.live, with its own database that no other center can reach.'],
     rows: [
@@ -470,8 +508,9 @@ const FEATURES: FeatureCopy[] = [
       ['هل تُحفظ نسخ احتياطية؟', 'نعم، نسخة احتياطية يومية لكل مركز.', 'Are there backups?', 'Yes, a daily backup of every center.'],
     ],
     tryName: ['ECMS Pro', 'ECMS Pro'],
-    seo: ['رابط خاص وقاعدة بيانات لكل مركز', 'يعمل مركزك على رابطه الخاص وبقاعدة بيانات مستقلة ونسخ احتياطية يومية، ويمكنك ربط نطاقك الخاص.',
-      'Its own address and database', 'Your center runs on its own address with its own database and daily backups, and you can connect your own domain.'],
+    related: 'website',
+    seo: ['رابط ونطاق وقاعدة بيانات مستقلة لكل مركز', 'يعمل مركزك على رابطه الخاص وبقاعدة بيانات مستقلة ونسخ احتياطية يومية، ويمكنك ربط نطاقك الخاص بشهادة أمان تصدر تلقائيًا.',
+      'Its own address, domain and database', 'Your center runs on its own address with its own database and daily backups, and you can connect your own domain with an automatic security certificate.'],
   },
   // Phase 11 (W1): the screens every center uses from the first day — the home page, the groups and their sessions with the
   // master data, the student record — each checked against the code (features/dashboard, features/groups, the registry,
@@ -479,6 +518,7 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'dashboard', key: 'dashboard', order: 16, mock: 'kpis',
     title: ['لوحة المتابعة', 'Dashboard'],
+    h1: ['لوحة متابعة المركز التعليمي', 'Your education center at a glance'],
     lead: ['أول ما يراه فريقك بعد الدخول: مؤشرات المركز اليوم، وحصصه بحالاتها، وأكثر الطلاب تأخرًا في السداد، واختصارات أكثر الأعمال تكرارًا، مع إشعارات فورية بما يحدث في المركز.',
       'The first thing your team sees after signing in: today’s figures, the day’s sessions and their status, the students most behind on fees and shortcuts to the most frequent tasks, with live notifications of what happens at the center.'],
     rows: [
@@ -511,12 +551,14 @@ const FEATURES: FeatureCopy[] = [
         'Can the guided tours be turned off?', 'Yes. Every tour card has “Skip tour” and “Don’t show tours automatically”, and each user turns automatic tours on or off from the “?” button. Tours don’t start by themselves for accounts created more than 30 days before they were added, and stay available there from “?”.'],
     ],
     tryName: ['لوحة المتابعة', 'the dashboard'],
-    seo: ['لوحة متابعة المركز التعليمي', 'مؤشرات المركز اليوم: الطلاب المستمرون وحصص اليوم ونسبة الحضور والمحصَّل والمتأخرات، وإشعارات فورية لفريقك، وقائمة «ابدأ مركزك خطوة بخطوة».',
-      'Education center dashboard', 'Today’s figures at a glance: active students, today’s sessions, attendance rate, collections and overdue amounts, live team notifications and a guided start.'],
+    related: 'guide',
+    seo: ['لوحة متابعة المركز التعليمي ومؤشراته', 'مؤشرات المركز اليوم: الطلاب المستمرون وحصص اليوم ونسبة الحضور والمحصَّل والمتأخرات، وإشعارات فورية لفريقك، وقائمة «ابدأ مركزك خطوة بخطوة».',
+      'Education center dashboard and daily figures', 'Today’s figures at a glance: active students, today’s sessions, attendance rate, collections and overdue amounts, live team notifications and a guided start.'],
   },
   {
     slug: 'groups-schedules', key: 'groups', order: 17, mock: null,
     title: ['المجموعات والمواعيد', 'Groups and schedules'],
+    h1: ['إدارة المجموعات ومواعيد الحصص', 'Groups, schedules and sessions'],
     lead: ['أنشئ المجموعة بمادتها ومدرسها وصفها ومواعيدها الأسبوعية وخطة دفعها، فتُنشأ حصصها تلقائيًا وتظهر في «تسجيل الحضور» يوم موعدها. وتبقى المواد والصفوف والمدرسون والقاعات في «البيانات الأساسية» تختار منها.',
       'Create a group with its subject, teacher, grade, weekly schedule and payment plan, and its sessions are created automatically and show under “Take attendance” on their day. Subjects, grades, teachers and rooms stay in “Master data”, ready to pick from.'],
     rows: [
@@ -537,18 +579,20 @@ const FEATURES: FeatureCopy[] = [
     faq: [
       ['هل ينبّهني النظام إذا تعارض موعدان؟', 'يرفض النظام موعدين متداخلين في المجموعة نفسها. ويعرض كشف الحصة الحصص التي تُعقد في الوقت نفسه مع المدرس نفسه أو في القاعة نفسها.',
         'Does the system warn me about clashing times?', 'The system refuses two overlapping slots in the same group, and the session register lists the sessions held at the same time with the same teacher or in the same room.'],
-      ['هل أستطيع استيراد المجموعات؟', 'نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، وتُنشأ حصص المجموعات المستوردة. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.',
-        'Can I import groups?', 'Yes, from an Excel file with the same steps as the student import, and the imported groups get their sessions. Teachers, subjects, grades, rooms and payment plans import too.'],
+      ['هل أستطيع استيراد المجموعات؟', 'نعم، من ملف إكسل بالخطوات نفسها لاستيراد الطلاب، ثم تضيف مواعيد كل مجموعة وتحفظها فتُنشأ حصصها. ويُستورد كذلك المدرسون والمواد والصفوف والقاعات وخطط الدفع.',
+        'Can I import groups?', 'Yes, from an Excel file with the same steps as the student import; then add each group’s schedule and save it, and its sessions are created. Teachers, subjects, grades, rooms and payment plans import too.'],
       ['ماذا يحدث عند إنهاء مجموعة؟', 'عند تغيير حالتها إلى «منتهية» تُحذف حصصها القادمة، وتتوقف مستحقاتها بعد آخر يوم لها، ويبقى حضور حصصها السابقة ودرجاتها كما هي.',
         'What happens when a group ends?', 'When its status changes to “Closed”, its coming sessions are removed and its dues stop after its last day; the attendance and marks of its past sessions stay as they are.'],
     ],
     tryName: ['المجموعات والمواعيد', 'groups and schedules'],
-    seo: ['إدارة المجموعات ومواعيد الحصص', 'مجموعات بمادتها ومدرسها وصفها ومواعيدها الأسبوعية، وحصص تُنشأ تلقائيًا، وتسجيل الطلاب بالسعة وقائمة الانتظار، والمدرسون والمواد والصفوف والقاعات.',
-      'Groups, schedules and sessions', 'Groups with their subject, teacher, grade and weekly schedule, sessions created automatically, enrollments with capacity and a waitlist, and your master data.'],
+    related: 'groups',
+    seo: ['برنامج مواعيد المجموعات والحصص', 'مجموعات بمادتها ومدرسها وصفها ومواعيدها الأسبوعية، وحصص تُنشأ تلقائيًا، وتسجيل الطلاب بالسعة وقائمة الانتظار، والمدرسون والمواد والصفوف والقاعات.',
+      'Group schedules and sessions software', 'Groups with their subject, teacher, grade and weekly schedule, sessions created automatically, enrollments with capacity and a waitlist, and your master data.'],
   },
   {
     slug: 'students', key: 'students', order: 18, mock: null,
     title: ['الطلاب', 'Students'],
+    h1: ['ملف لكل طالب وولي أمره', 'A record for every student and guardian'],
     lead: ['صفحة لكل طالب تجمع بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب تبحث فيها وتصفّيها وتصدّرها، واستيراد من ملف إكسل تنقل به كل طلابك في دقائق.',
       'A page for every student with their details, guardian, groups, attendance, marks and payments; a students list you search, filter and export; and an Excel import to bring all your students in within minutes.'],
     rows: [
@@ -577,8 +621,9 @@ const FEATURES: FeatureCopy[] = [
         'How do I bring my students over from Excel?', 'Under “Students” → “Import from Excel”: download the ready template or upload your own file, match its columns and review the rows before saving. Every step is in the [student import guide](/help/getting-started/import-students), and importing groups, master data and payment plans in the [guide to importing other data](/help/getting-started/import-other-data).'],
     ],
     tryName: ['إدارة الطلاب', 'student records'],
-    seo: ['إدارة بيانات الطلاب وأولياء الأمور', 'صفحة لكل طالب: بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب بالتصفية والتجميع والتصدير، واستيراد الطلاب من إكسل.',
-      'Student records and guardians', 'A page for every student: details, guardian, groups, attendance, marks and payments, a students list with filters, grouping and export, and Excel import.'],
+    related: 'excel',
+    seo: ['برنامج إدارة بيانات الطلاب وأولياء الأمور', 'صفحة لكل طالب: بياناته وولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته، وقائمة طلاب بالتصفية والتجميع والتصدير، واستيراد الطلاب من إكسل.',
+      'Student and guardian records software', 'A page for every student: details, guardian, groups, attendance, marks and payments, a students list with filters, grouping and export, and Excel import.'],
   },
   // 2026-10-29: «الكتب والمذكرات» (phase 1, docs/INVENTORY.md; live since 96413b86) — every sentence checked against
   // apps/api/src/inventory, features/inventory, the POS «الكتب» tab and the portal «كتبي», and help 35–38. Phase 1 only:
@@ -617,6 +662,7 @@ const FEATURES: FeatureCopy[] = [
         'Are books and handouts in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
     ],
     tryName: ['الكتب والمذكرات', 'books and handouts'],
+    related: 'books',
     seo: ['الكتب والمذكرات: المخزون والبيع في مركزك', 'أصناف برموزها الشريطية وملصقاتها، واستلام البضاعة والجرد، والبيع وتسليم النسخ المجانية من شاشة الاستقبال، والبيع السريع، والمرتجعات والتقارير.',
       'Books and handouts: stock and sales', 'Items with barcodes and labels, receiving goods and stock counts, sales and free copies at the reception, quick sales, returns and reports.'],
   },
@@ -659,10 +705,14 @@ const FEATURES: FeatureCopy[] = [
         'Can teachers see the accounts?', 'No. Teachers see nothing of the accounts, the front desk records expenses and income on its own shift’s drawer only, and the reports are for those whose permissions allow them.'],
     ],
     tryName: ['الحسابات', 'accounting'],
+    related: 'accounting',
     seo: ['برنامج حسابات المراكز التعليمية', 'قيود مزدوجة تلقائية من كل عملية، ووردية الصندوق في شاشة الاستقبال، والمصروفات بحد يومي واعتماد، والخزائن، وقائمة الدخل وميزان المراجعة، في الباقتين.',
       'Accounting for education centers', 'Automatic double entries from every operation, cash shifts at the front desk, expenses with a daily limit and approval, the income statement and trial balance.'],
   },
 ];
+
+/** SEO-D: the related guides' heading on every feature page */
+const RELATED_TITLE = (): L => l('مقالات ذات صلة', 'Related guides');
 
 const FEATURE_CTA_LEAD = (): L => l('تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.', 'A 14-day free trial with every feature, no payment details.');
 
@@ -730,7 +780,7 @@ function featurePage(f: FeatureCopy): SeedPage {
   const build = (m: SeedMedia) => {
     const extra = shotSections(f, m);
     const hero = section(id('hero'), 'hero', f.mock ? 'mockup' : 'centered', {
-      ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
+      ...pageHero(f.h1 ? l(...f.h1) : title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
       mock: f.mock,
     }, { band: 'paper' });
     // the details right under the hero, as in Phase 6; the real screens come after them (Phase 7): their pictures then
@@ -746,12 +796,15 @@ function featurePage(f: FeatureCopy): SeedPage {
       jsonLd: true,
       more: null,
     }, { band: extra.how.length || !extra.shots.length || extra.tools.length ? 'paper' : 'white' });
+    // SEO-D: the blog's guides on the page's subject, on the band the FAQ's is not (seo-keywords.md §8)
+    const related = section(id('related'), 'blog-latest', 'cards', { title: RELATED_TITLE(), kind: 'blog', count: 3, tag: f.related },
+      { band: faq.design?.background === 'muted' ? 'white' : 'paper' });
     const cta = section(id('cta'), 'cta-band', 'contrast', ctaBand(
       l(`جرّب ${f.tryName[0]} في مركزك`, `Try ${f.tryName[1]} at your center`),
       FEATURE_CTA_LEAD(),
     ));
     const og = m.optional(`og.feat.${f.slug}`);
-    return { sections: [hero, rows, ...extra.shots, ...extra.tools, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
+    return { sections: [hero, rows, ...extra.shots, ...extra.tools, ...extra.how, faq, related, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
   };
   return {
     slug: `features/${f.slug}`,
@@ -806,7 +859,9 @@ function soonPage(s: SoonCopy): SeedPage {
     nav: { header: false, footer: false, order: s.order },
     langs: ['ar', 'en'],
     legalVersion: null,
-    ...withMedia((m) => ({ sections, seo: { ...seo(...s.seo), ogImageMediaId: m.optional(`og.feat.${s.slug}`)?.mediaId ?? null } })),
+    // SEO-D (owner decision O2, 2026-10-29): a «قريبًا» page has no product behind it — noindex until it ships, so it is
+    // out of the sitemap, llms.txt and the search index (it stays linked from /features and the footer)
+    ...withMedia((m) => ({ sections, seo: { ...seo(...s.seo, true), ogImageMediaId: m.optional(`og.feat.${s.slug}`)?.mediaId ?? null } })),
   };
 }
 
@@ -831,7 +886,8 @@ const overview: SeedPage = {
   ...withMedia((m) => ({
     sections: [
       section('featureshero', 'hero', 'centered', pageHero(
-        l('كل مزايا ECMS Pro', 'Every ECMS Pro feature'),
+        // SEO-D (seo-keywords.md §6, K02): the hub's h1 names its search term
+        l('كل مزايا إدارة الدروس الخصوصية في نظام واحد', 'Every feature for running a tuition center'),
         // Phase 11: «التعلّم» is listed here, so the lead names its plan instead of «في كلتا الباقتين» (docs/PHASE11-PLAN.md)
         l('كل ما يحتاجه المركز التعليمي، من لوحة المتابعة والمجموعات والحضور حتى رسالة ولي الأمر وموقع المركز، دون رسوم على عدد الطلاب. و«التعلّم» في «باقة التعلّم».',
           'Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan.'),
@@ -896,10 +952,10 @@ const overview: SeedPage = {
       section('featurescta', 'cta-band', 'contrast', ctaBand(l('جرّب ECMS Pro في مركزك', 'Try ECMS Pro at your center'), FEATURE_CTA_LEAD())),
     ],
     seo: seo(
-      'مزايا نظام إدارة المراكز التعليمية',
-      'المجموعات والحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، و«التعلّم» في باقة التعلّم.',
-      'Features for running an education center',
-      'Groups, card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website, a parent portal, and Learning in its plan.',
+      'برنامج إدارة الدروس الخصوصية: كل المزايا',
+      'كل ما يحتاجه مركز الدروس الخصوصية: المجموعات ومواعيدها، والحضور بالبطاقة، والتحصيل والأقساط، ورسائل واتساب لأولياء الأمور، والموقع والبوابة والتعلّم الإلكتروني.',
+      'Tuition center management system: features',
+      'Groups and schedules, card attendance, fees and installments, WhatsApp messages to parents, a center website, a parent portal, and online learning in its plan.',
     ),
   })),
 };

@@ -366,7 +366,7 @@ describe('SEO-A: the page', () => {
     expect(head(tag.html)).not.toContain('hreflang');
     const many = { ...POSTS, blog: Array.from({ length: 13 }, (_, i) => post({ id: 10 + i, slug: `p-${i}` })) };
     const p2 = view({ kind: 'blog-index', page: 2 }, { posts: many, path: '/blog' });
-    expect(head(p2.html)).toContain('<title>مدونة إدارة المراكز التعليمية (الصفحة 2) | ECMS Pro</title>');
+    expect(head(p2.html)).toContain('<title>أدلة عملية لإدارة المراكز التعليمية (الصفحة 2) | ECMS Pro</title>');
     expect(head(p2.html)).toContain('<link rel="canonical" href="https://ecms.tadreb.live/blog?page=2">');
   });
 });

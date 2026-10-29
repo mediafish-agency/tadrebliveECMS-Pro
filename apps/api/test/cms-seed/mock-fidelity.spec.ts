@@ -144,6 +144,14 @@ const NOT_SEEDED: Record<string, string[]> = {
   ],
   // Phase 11 (docs/PHASE11-PLAN.md «W1»): the announcement bar announces «التعلّم» (one feature) with «تعرّف على التعلّم»
   phase11: ['تعرّف عليها', 'See them'],
+  /*
+   * SEO-D (owner decision O3, 2026-10-29; docs/design/copy/seo-keywords.md §6): the h1s name each page's primary search
+   * term. The home's «مركزك التعليمي في نظام واحد» became «إدارة مركزك التعليمي في نظام واحد» (K01, «برنامج إدارة المراكز
+   * التعليمية») — the mock's words are still inside the new h1, listed so the change is on record — and "Your center, in
+   * one system" became "Run your education center in one system". The pricing h1 (the mock's «سعر واحد واضح لكل مركز»,
+   * phase10's above; then «باقتان واضحتان بسعر ثابت لكل مركز») is «أسعار الباقتين: سعر ثابت لكل مركز» now (K20).
+   */
+  seoD: ['مركزك التعليمي في نظام واحد', 'Your center, in one system'],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());
 
@@ -164,6 +172,15 @@ describe('the seed reproduces the approved M1.1 mock', () => {
   it('every listed exception is still in the mock', () => {
     const all = new Set(Object.values(mocks).flat());
     expect([...EXCEPTIONS].filter((t) => !all.has(t))).toEqual([]);
+  });
+
+  it('SEO-D (O3): the home and pricing h1s are the keyword map’s, not the mock’s', () => {
+    const h1 = (slug: string) => (SEED_PAGES.find((p) => p.slug === slug)!.doc.sections.find((s) => s.type === 'hero') as SiteSection<'hero'>).data.title;
+    expect(h1('home')).toEqual({ ar: 'إدارة مركزك التعليمي في نظام واحد', en: 'Run your education center in one system' });
+    expect(h1('pricing')).toEqual({ ar: 'أسعار الباقتين: سعر ثابت لكل مركز', en: 'Pricing: two plans, one flat price per center' });
+    expect(mockTexts('home.html')).toContain('مركزك التعليمي في نظام واحد');
+    expect(mockTexts('home-en.html')).toContain('Your center, in one system');
+    expect(mockTexts('pricing.html')).toContain('سعر واحد واضح لكل مركز');
   });
 
   it('home and pricing use the mock’s blocks in the mock’s order (DESIGN.md §9.5), with Phase 6’s sections between them', () => {

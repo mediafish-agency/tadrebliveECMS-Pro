@@ -69,6 +69,8 @@ excerpt_en: Print student cards and set up a device at the door where students s
 | يعرض الجهاز «راجع الاستقبال» | الكود غير مسجّل، أو الطالب مؤرشف أو غير مستمر، أو لا توجد له حصة الآن. راجع «الحضور الذاتي: قبل بدء الحصة بـ». |
 | لا يُلتقط المسح | جرّب القارئ في «المفكرة»: يجب أن يظهر الكود ثم سطر جديد. فعّل إرسال Enter بعد المسح وعطّل وضع Alt في القارئ. |
 
+تعرّف على [الحضور والحضور الذاتي](/features/attendance) في صفحة المزايا.
+
 ## English
 
 Every card shows the center’s logo and name, the student’s name, code and grade, a QR code and a Code 128 barcode. Both codes hold the student code only.
@@ -130,3 +132,5 @@ Put your center’s address in place of `<center>`, open it once and sign in wit
 | The device asks to sign in after every restart | Use the startup-folder shortcut instead of Assigned Access. |
 | It shows “Please see the front desk” | The code is not registered, the student is archived or not active, or they have no session now. Check “Self check-in: before the session starts by”. |
 | Scans are not picked up | Test the scanner in Notepad: the code should appear followed by a new line. Turn on the Enter suffix and turn off Alt mode on the scanner. |
+
+Learn more about [attendance and self check-in](/features/attendance) on the features page.

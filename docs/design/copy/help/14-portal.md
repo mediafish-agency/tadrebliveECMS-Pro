@@ -103,6 +103,8 @@ excerpt_en: Guardians sign in with their mobile number to follow attendance, mar
 
 اختر «تفعيل البوابة» مرة أخرى لإيقافها، واضغط «إيقاف البوابة» للتأكيد: يتوقف دخول جميع أولياء الأمور والطلاب فورًا، ويختفي رابط البوابة من موقع المركز. ولتسجيل خروج الجميع دون إيقافها، اضغط «تسجيل الخروج من جميع الأجهزة» في قسم «الأجهزة».
 
+تعرّف على [بوابة الطلاب وأولياء الأمور](/features/portal) في صفحة المزايا.
+
 ## English
 
 The student and guardian portal is a page on your center’s address, such as `alnour.ecms.tadreb.live/portal`, where a guardian signs in with the mobile number the center has on record and sees their children’s data at the center: attendance, recitation and homework, published exams, results, the schedule, the learning platform, and dues if you choose. The portal is read-only: no data can be changed from it.
@@ -198,3 +200,5 @@ A short tour introduces the portal at the first sign-in, then each tab the first
 ### Turning the portal off
 
 Choose “Enable the portal” again to turn it off, and press “Switch off” to confirm: every guardian and student loses access at once, and the portal link disappears from the center’s website. To sign everyone out without turning it off, press “Sign out of all devices” under “Devices”.
+
+Learn more about [the student and guardian portal](/features/portal) on the features page.

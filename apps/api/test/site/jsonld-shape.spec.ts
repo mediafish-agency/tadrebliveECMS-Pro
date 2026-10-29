@@ -7,9 +7,11 @@
  *  - each page kind carries its types: the home (Organization, WebSite, SoftwareApplication), pricing
  *    (SoftwareApplication, BreadcrumbList), a feature (BreadcrumbList), the features hub, the blog, the help center and
  *    its categories (CollectionPage + ItemList), «من نحن» (AboutPage), «تواصل معنا» (ContactPage), a post (BlogPosting),
- *    an article (Article), both with their BreadcrumbList.
+ *    an article (Article), both with their BreadcrumbList; SEO-D: a post with a «أسئلة شائعة» section its FAQPage.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { postFaq } from '../../src/site-kit/jsonld.js';
+import { BLOG_POSTS } from '../../src/cms/seed/index.js';
 import { ORIGIN, pathOf, readJsonLd, readSitemap, startWorld, type World } from './seo-world.js';
 
 type Json = Record<string, unknown>;
@@ -151,5 +153,36 @@ describe('JSON-LD shapes', () => {
     expect(((cat[0]!['mainEntity'] as Json)['itemListElement'] as Json[]).length).toBeGreaterThan(0);
     const soft = readJsonLd((await w.get('/pricing')).body).find((o) => o['@type'] === 'SoftwareApplication')!;
     expect((soft['offers'] as Json[]).map((x) => [x['price'], x['priceCurrency']])).toEqual([['1140.00', 'EGP'], ['11400.00', 'EGP']]);
+  });
+
+  it('SEO-D: a post with a «أسئلة شائعة» section carries its questions as a FAQPage, in both languages; a post without one none', async () => {
+    const withFaq = BLOG_POSTS.filter((p) => postFaq(p.body.ar).length);
+    // the ten SEO-D guides and the two accounting guides
+    expect(withFaq.map((p) => p.slug)).toEqual(expect.arrayContaining(['private-tutoring-center-guide', 'running-the-center-team', 'accounting-for-education-centers']));
+    expect(withFaq.length).toBeGreaterThanOrEqual(12);
+    for (const p of withFaq) {
+      for (const lang of ['ar', 'en'] as const) {
+        const graph = readJsonLd((await w.get(`${lang === 'en' ? '/en' : ''}/blog/${p.slug}`)).body);
+        const faq = graph.filter((o) => o['@type'] === 'FAQPage');
+        expect(faq, `${p.slug} ${lang}`).toHaveLength(1);
+        const questions = (faq[0]!['mainEntity'] as Json[]).map((q) => q['name']);
+        expect(questions, `${p.slug} ${lang}`).toEqual(postFaq(p.body[lang]).map((x) => x.q));
+        expect(questions.length, `${p.slug} ${lang}`).toBe(postFaq(p.body.ar).length);
+      }
+    }
+    expect(readJsonLd((await w.get('/blog/ecms-pro-launch')).body).map((o) => o['@type'])).toEqual(['BlogPosting', 'BreadcrumbList']);
+  });
+
+  it('postFaq: only the `####` under the FAQ heading, each with its answer; code blocks and other sections are not questions', () => {
+    const md = [
+      'intro', '#### not a question', '', '### أسئلة شائعة', '', '#### هل **يعمل** على الهاتف؟', '', 'نعم، في [المتصفح](/help).', '',
+      '#### بلا إجابة؟', '', '#### سؤال ثالث؟', 'سطر', '```', '#### داخل كود', '```', '', '### قسم آخر', '#### ليس سؤالًا', 'نص',
+    ].join('\n');
+    expect(postFaq(md)).toEqual([
+      { q: 'هل يعمل على الهاتف؟', a: 'نعم، في [المتصفح](/help).' },
+      { q: 'سؤال ثالث؟', a: 'سطر\n```\n#### داخل كود\n```' },
+    ]);
+    expect(postFaq('### Frequently asked questions\n#### Q?\nA.')).toEqual([{ q: 'Q?', a: 'A.' }]);
+    expect(postFaq('no faq here')).toEqual([]);
   });
 });

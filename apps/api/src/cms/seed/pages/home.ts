@@ -18,7 +18,9 @@ import { tourVideoSections } from './tour-video.js';
 
 const hero = section('homehero', 'hero', 'split', {
   eyebrow: l('نظام إدارة المراكز التعليمية في مصر', 'Education center management for Egypt'),
-  title: l('مركزك التعليمي في نظام واحد', 'Your center, in one system'),
+  // SEO-D (owner decision O3, docs/design/copy/seo-keywords.md §6): the h1 names the home page's search term — a recorded
+  // difference from the M1.1 mock's «مركزك التعليمي في نظام واحد» (test/cms-seed/mock-fidelity.spec.ts)
+  title: l('إدارة مركزك التعليمي في نظام واحد', 'Run your education center in one system'),
   subtitle: l(
     'سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الغياب والدرجات إلى أولياء الأمور من رقم مركزك على واتساب. ومعه موقع لمركزك وبوابة لأولياء الأمور.',
     'Take attendance with a card scan, collect fees and print the receipt in seconds, and send absences and marks to parents from your center’s own WhatsApp number. With a website for your center and a portal for parents.',
@@ -565,6 +567,11 @@ const teaser = section('homepricing', 'pricing', 'teaser', {
 const faq = section('homefaq', 'faq', 'two-columns', {
   title: l('الأسئلة الشائعة', 'Frequently asked questions'),
   items: [
+    // SEO-D (owner decision O1 (b), 2026-10-29): the one quoted colloquial searched phrase of the site's pages, «برنامج
+    // السنتر» (K01's searched form), in an answer — an ALLOW entry with its reason in docs/design/copy/lint.py and
+    // scripts/test/arabic-lint.spec.ts; the only other one is the pillar post's (content/blog.ts)
+    qa('هل يصلح ECMS Pro لإدارة مركز الدروس الخصوصية؟', 'نعم، فقد صُمّم له، وكثيرون يسمّونه «برنامج السنتر»: نظام واحد للمجموعات ومواعيدها، والحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور، سواء كان في مركزك مدرس واحد أو مدرسون كثيرون.',
+      'Does ECMS Pro suit a private tutoring center?', 'Yes, it is built for one, and many people call it a “center program”: one system for groups and their schedules, card attendance, fees and receipts and WhatsApp messages to parents, whether your center has one teacher or many.'),
     qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الباقة، والدفع الشهري أو السنوي.',
       'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose your plan, and to pay monthly or yearly.'),
     qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا.',
@@ -625,9 +632,9 @@ export const HOME_PAGE: SeedPage = {
   ...withMedia((m) => ({
     sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), ...tourVideoSections(m, 'hometourvideo', 'paper'), security, steps, quotes, teaser, faq, cta],
     seo: seo(
-      'نظام إدارة المراكز التعليمية في مصر',
-      'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',
-      'Education center management for Egypt',
+      'برنامج إدارة المراكز التعليمية في مصر',
+      'برنامج عربي لإدارة المراكز التعليمية والدروس الخصوصية: الحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',
+      'Education center management software, Egypt',
       'Card attendance, fees and receipts, WhatsApp messages to parents from your own number, a website and a parent portal for your center. Try it free for 14 days.',
     ),
   })),

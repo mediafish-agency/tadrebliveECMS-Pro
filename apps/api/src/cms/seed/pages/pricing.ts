@@ -36,7 +36,8 @@ export const PRICING_PAGE: SeedPage = {
   doc: {
     sections: [
       section('pricinghero', 'hero', 'centered', pageHero(
-        l('باقتان واضحتان بسعر ثابت لكل مركز', 'Two clear plans, each at a flat price per center'),
+        // SEO-D (owner decision O3, seo-keywords.md §6): the h1 names the page's search term — «أسعار …»
+        l('أسعار الباقتين: سعر ثابت لكل مركز', 'Pricing: two plans, one flat price per center'),
         l('الباقة الأساسية لإدارة مركزك من الحضور حتى رسالة ولي الأمر، وباقة التعلّم تضيف إليها المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، دون رسوم على عدد الطلاب.',
           'The Basic plan runs your center, from attendance to the parent’s message; the Learning plan adds online courses and quizzes for your students. Monthly or yearly, with no per-student fees.'),
       ), { band: 'paper' }),
@@ -251,10 +252,10 @@ export const PRICING_PAGE: SeedPage = {
       )),
     ],
     seo: seo(
-      'الأسعار',
-      'باقتان بسعر ثابت شامل الضريبة: الأساسية لإدارة مركزك، وباقة التعلّم ومعها المقررات والاختبارات الإلكترونية. ادفع عبر فوري، وجرّب 14 يومًا مجانًا.',
-      'Pricing',
-      'Two plans at a flat price with VAT: Basic runs your center, Learning adds online courses and quizzes. Pay with Fawry, and try it free for 14 days.',
+      'أسعار برنامج إدارة المراكز التعليمية',
+      'باقتان بسعر ثابت لكل مركز شامل الضريبة، دون رسوم على عدد الطلاب: الأساسية لإدارة مركزك، وباقة التعلّم معها. ادفع عبر فوري، وجرّب 14 يومًا مجانًا.',
+      'Tuition center software pricing',
+      'Two plans at a flat price per center with VAT and no per-student fees: Basic runs your center, Learning adds online courses. Pay with Fawry; 14 days free.',
     ),
   },
 };

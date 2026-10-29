@@ -117,8 +117,9 @@ describe('CMS seed: pages', () => {
         expect(description[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
         expect(description[lang].length, `${p.slug} ${lang} description`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
       }
-      // Phase 7: an ad landing page is noindex too (newPageDoc('landing')): an ad's destination, never a search result
-      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal' || p.kind === 'landing');
+      // Phase 7: an ad landing page is noindex too (newPageDoc('landing')): an ad's destination, never a search result;
+      // SEO-D (owner decision O2): the desktop app's «قريبًا» page until the app ships
+      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal' || p.kind === 'landing' || p.slug === 'features/desktop');
     }
   });
 
@@ -180,7 +181,7 @@ describe('CMS seed: pages', () => {
       const page = SEED_PAGES.find((p) => p.slug === `features/${slug}`)!;
       const hero = page.doc.sections[0] as SiteSection<'hero'>;
       expect([hero.variant, hero.data.mock, hero.data.eyebrow, hero.data.primary?.href], slug).toEqual(['mockup', mock, { ar: 'جديد', en: 'New' }, '/signup']);
-      expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+      expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'blog-latest', 'cta-band']);  // SEO-D: the related guides
       const tile = bento.data.items.find((t) => t.link?.href === `/features/${slug}`);
       if (slug === 'whatsapp-chat') expect(tile, slug).toBeUndefined();
       else expect(tile?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
@@ -191,7 +192,7 @@ describe('CMS seed: pages', () => {
     const learning = SEED_PAGES.find((p) => p.slug === 'features/learning')!;
     const lh = learning.doc.sections[0] as SiteSection<'hero'>;
     expect([lh.variant, lh.data.mock, lh.data.eyebrow, lh.data.primary?.href]).toEqual(['centered', null, { ar: 'جديد', en: 'New' }, '/signup']);
-    expect(learning.doc.sections.map((s) => s.type)).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+    expect(learning.doc.sections.map((s) => s.type)).toEqual(['hero', 'feature-rows', 'faq', 'blog-latest', 'cta-band']);
     expect(bento.data.items.find((t) => t.link?.href === '/features/learning')?.badge).toEqual({ ar: 'جديد', en: 'New' });
     expect(bento.data.items.some((t) => t.link?.href === '/features/lms')).toBe(false);
   });
@@ -379,10 +380,10 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('14 blog posts and 46 help articles, each in an existing category of its kind', () => {
-    // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides (the
-    // 13th, the newest, featured)
-    expect(BLOG_POSTS).toHaveLength(14);
+  it('24 blog posts and 46 help articles, each in an existing category of its kind', () => {
+    // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides; SEO-D
+    // phase 2: the 15th to 24th, the pillar guide (the newest, featured) and its nine cluster guides
+    expect(BLOG_POSTS).toHaveLength(24);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
@@ -393,7 +394,9 @@ describe('CMS seed: posts, categories, plan', () => {
     // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
     // مركزك في جوجل» (file 49)
     expect(HELP_ARTICLES).toHaveLength(46);
-    expect(SEED_POSTS).toHaveLength(60);
+    expect(SEED_POSTS).toHaveLength(70);
+    // SEO-D: the pillar is the featured post (posts.ts BLOG_ORDER's first)
+    expect(SEED_POSTS.filter((p) => p.kind === 'blog' && p.featured).map((p) => p.slug)).toEqual(['private-tutoring-center-guide']);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

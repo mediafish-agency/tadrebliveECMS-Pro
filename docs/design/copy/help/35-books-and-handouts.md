@@ -70,6 +70,8 @@ excerpt_en: Add your books and handouts with their barcodes, set free copies for
 
 يقرأ قارئ الرموز في شاشة الاستقبال هذه الملصقات، وأرقام ISBN المطبوعة على الكتب. وتجهيز القارئ والطابعات في [تجهيز شاشة الاستقبال والطابعة الحرارية وقارئ الرموز](/help/reception/set-up-reception-screen).
 
+تعرّف على [الكتب والمذكرات](/features/books) في صفحة المزايا.
+
 ## English
 
 “Books and handouts” in the side menu is where you run your center’s books and handouts: add the items with their barcodes, receive them into stock, and sell them or hand free copies to your groups’ students at the reception screen. This article covers the items and their labels; each task after that has its own guide:
@@ -131,3 +133,5 @@ Choose “A4 sheet (24 labels)”, a label sheet of 3 columns and 8 rows, or “
 ![The Print labels page: “A4 sheet (24 labels)”, the copies and the Print button, with the items’ labels and barcodes below](media:help.books-and-handouts.step7.desk.en "browser: Step 7: the paper and the copies, then “Print”")
 
 The reception screen’s scanner reads these labels and the ISBNs printed on books. Setting up the scanner and the printers is in [Set up the reception screen, thermal printer and scanner](/help/reception/set-up-reception-screen).
+
+Learn more about [books and handouts](/features/books) on the features page.

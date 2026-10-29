@@ -57,6 +57,8 @@ excerpt_en: Enter session marks on the register, create exams and publish their 
 
 بعد حفظ كشف الحصة تظهر في صف كل طالب حاضر رابطا «ولي الأمر» و«الطالب» (رابط الطالب إن كان له رقم محمول خاص به). وبعد نشر نتائج اختبار يظهر الإرسال في كشف الاختبار. شريط «إرسال للتالي» يمرّ على كل الرسائل غير المرسلة بضغطة لكل رسالة. انظر «رسائل واتساب لأولياء الأمور».
 
+تعرّف على [الدرجات ونتائج واتساب](/features/marks) في صفحة المزايا.
+
 ## English
 
 ### 1. Recitation and homework
@@ -106,3 +108,5 @@ Parents open the link on their phone or a computer and see each subject’s atte
 ### Sending marks on WhatsApp
 
 Once the session register is saved, each present student’s row shows a “Guardian” link and a “Student” link (the student’s only when they have their own mobile number). After an exam’s results are published, sending is offered on the exam sheet. The “Send the next one” bar walks through every unsent message, one tap each. See “WhatsApp messages to parents”.
+
+Learn more about [marks and WhatsApp results](/features/marks) on the features page.

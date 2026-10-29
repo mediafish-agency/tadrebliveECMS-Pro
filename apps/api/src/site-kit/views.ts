@@ -11,7 +11,7 @@ import { pageHeroFor } from './blocks/index.js';
 import { attrs, html, type SafeHtml } from './html.js';
 import { t, tHtml, tl } from './i18n.js';
 import { icon } from './icons.js';
-import { article, blogPosting, breadcrumbList, itemList, plainText, webPage, type ListEntry } from './jsonld.js';
+import { article, blogPosting, breadcrumbList, faqJsonLd, itemList, plainText, postFaq, webPage, type ListEntry } from './jsonld.js';
 import { num, numText } from './num.js';
 import { renderMarkdown, type MarkdownHeading } from './richtext.js';
 import type { SitePageType } from './page-types.js';
@@ -148,15 +148,18 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
   const related = postsFor(ctx, 'blog').filter((x) => x.id !== p.id && x.tags.some((tg) => p.tags.includes(tg))).slice(0, 3);
   const relatedHtml = related.length ? html`<section class="band band-paper" aria-labelledby="related"><div class="wrap"><h2 id="related" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('related', lang)}</h2><div class="post-grid">${related.map((r) => postCard(ctx, r))}</div></div></section>` : '';
   const cover = image(ctx, p.coverMediaId ? { mediaId: p.coverMediaId } : null, { priority: true, sizes: '(max-width: 760px) 100vw, 760px', cls: 'post-hero-img' });
-  const head = html`<header class="page-hero post-head"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('blogH1', lang), path: langPath('/blog', lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${meta}</div></header>`;
+  const head = html`<header class="page-hero post-head"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('blogCrumb', lang), path: langPath('/blog', lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${meta}</div></header>`;
   const article = html`<article class="post">${head}<div class="band band-white post-band"><div class="wrap post-layout">${toc(ctx, body.headings, 'toc')}<div class="prose prose-narrow">${cover}${body.html}${tags}${share}</div></div></div></article>`;
   const main = html`${article}${relatedHtml}${postCta(ctx)}`;
   const ogId = ogImageIdFor(p.seo, lang) ?? p.coverMediaId;
   const og = ogImage(ctx, ogId);
   const jsonLd = [
     blogPosting(ctx, { url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt, author: author || null, image: og ? mediaUrl(ctx, og.path) : null }),
-    breadcrumbList([{ name: t('blogH1', lang), url: ctx.origin + langPath('/blog', lang) }, { name: title, url }]),
+    breadcrumbList([{ name: t('blogCrumb', lang), url: ctx.origin + langPath('/blog', lang) }, { name: title, url }]),
   ];
+  // SEO-D: the post's «أسئلة شائعة» (its `####` questions) as a FAQPage
+  const faq = postFaq(md);
+  if (faq.length) jsonLd.push(faqJsonLd(faq));
   const alternates = postAlternates(p, path);
   return {
     main, jsonLd, pageType: 'blog-post', status: 200, otherLangPath: postOffered(p, other(lang)) ? langPath(path, other(lang)) : null,

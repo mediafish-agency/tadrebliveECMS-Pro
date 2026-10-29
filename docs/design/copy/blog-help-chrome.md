@@ -10,7 +10,8 @@ releases. Counts use «label: {{n}}» (docs/ARABIC-STYLE.md rule 10); dates go t
 
 | Key | AR | EN |
 |---|---|---|
-| h1 | المدونة | Blog |
+| h1 (SEO-D, K22) | أدلة إدارة المراكز التعليمية | Guides to running an education center |
+| crumb (a post's breadcrumb, its BreadcrumbList) | المدونة | Blog |
 | lead | أخبار ECMS Pro وأدلة عملية لإدارة المركز التعليمي: الاستقبال والحضور والتحصيل والتواصل مع أولياء الأمور. | ECMS Pro news and practical guides to running an education center: the front desk, attendance, payments and parents. |
 | featured | مقال مميز | Featured |
 | latest ✎ (`blog-latest.title`) | أحدث المقالات | Latest posts |
@@ -34,7 +35,9 @@ post's `tags` hold its Arabic and its English tags; each language's pages show t
 | `news` | أخبار ECMS Pro | ECMS Pro news | `ecms-pro-launch` |
 | `guides` | أدلة عملية | Practical guides | `whatsapp-business-for-centers` (featured), `a-website-for-your-center`, `the-guardian-portal`, `front-desk-without-queues`, `a-message-after-every-session` |
 
-The blog lists the Phase 6 posts first (newest; `posts.ts` BLOG_ORDER), the WhatsApp Business post featured.
+The blog lists its posts newest first (`posts.ts` BLOG_ORDER), the first one featured: since SEO-D phase 2 the pillar
+guide `private-tutoring-center-guide` (posts 15–24 are the guides of the keyword map, `seo-keywords.md` §7), before it the
+accounting guide, at first the WhatsApp Business post.
 
 ## Tag page (`/blog/tag/:tag`)
 
@@ -69,7 +72,7 @@ The blog lists the Phase 6 posts first (newest; `posts.ts` BLOG_ORDER), the What
 
 | Key | AR | EN |
 |---|---|---|
-| h1 ✎ (`help-search.title`) | كيف يمكننا مساعدتك؟ | How can we help? |
+| h1 (SEO-D, K21; also the `help-search` block's title when it has none) | مركز المساعدة: كيف يمكننا مساعدتك؟ | Help center: how can we help? |
 | lead | أدلة خطوة بخطوة لكل ما يعمل عليه فريق مركزك، بأسماء الأزرار كما تظهر في النظام. | Step-by-step guides to everything your center’s team works with, using the button names you see in the system. |
 | search.label | البحث في مركز المساعدة | Search the help center |
 | search.placeholder ✎ (`help-search.placeholder`) | اكتب سؤالك، مثل: طباعة الإيصال | Type your question, e.g. printing a receipt |

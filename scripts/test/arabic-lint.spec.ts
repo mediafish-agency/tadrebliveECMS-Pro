@@ -47,6 +47,25 @@ delete HAMZA['اسم المستخدم']; // correct as written (hamzat al-waṣl
 /** `<file>|<key path>|<word>` entries that are deliberately kept (reason; TODO when it should change). */
 const ALLOW: Record<string, string> = {};
 
+/**
+ * SEO-D (owner decision O1 (b), 2026-10-29; docs/design/copy/seo-keywords.md §10): a FEW quoted mentions of a colloquial
+ * SEARCHED phrase — the words people type into a search engine, quoted as theirs, never the site's own term («المركز») —
+ * only in the home FAQ and the pillar post. Allowed by the phrase they sit in (a line number would drift), and each
+ * phrase must occur exactly once in the whole scan (the test below), so the allowance cannot spread. The copy deck's
+ * lint (docs/design/copy/lint.py ALLOW) lists the same two.
+ */
+const ALLOW_PHRASES: { file: string; phrase: string; word: string; reason: string }[] = [
+  {
+    file: 'apps/api/src/cms/seed/pages/home.ts', phrase: 'كثيرون يسمّونه «برنامج السنتر»', word: 'السنتر',
+    reason: 'the home FAQ «هل يصلح ECMS Pro لإدارة مركز الدروس الخصوصية؟»: the searched phrase of K01 («برنامج إدارة المراكز التعليمية»), quoted',
+  },
+  {
+    file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'يسمّيه كثيرون «برنامج السنتر»', word: 'السنتر',
+    reason: 'the pillar post «دليل إدارة مركز الدروس الخصوصية» (/blog/private-tutoring-center-guide), its intro: the searched phrase of K01 / K23, quoted',
+  },
+];
+const allowedPhrase = (rel: string, text: string, word: string) => ALLOW_PHRASES.some((a) => a.file === rel && a.word === word && text.includes(a.phrase));
+
 const AR_LETTER = '\\u0600-\\u06FF';
 /**
  * Short colloquial words that a proclitic turns into correct MSA («لدي» I have, «بزي» in a uniform, «ودي» amicable,
@@ -127,11 +146,28 @@ describe('Arabic lint (docs/ARABIC-STYLE.md)', () => {
       const list = file.endsWith('ar.json') ? strings(JSON.parse(readFileSync(file, 'utf8'))) : seedStrings(file);
       for (const [path, text] of list) {
         for (const f of lintArabic(text)) {
-          if (`${rel}|${path}|${f.word}` in ALLOW) continue;
+          if (`${rel}|${path}|${f.word}` in ALLOW || allowedPhrase(rel, text, f.word)) continue;
           findings.push(`${rel} ${path}: «${f.word}» (${f.kind}) → «${f.fix}»`);
         }
       }
     }
     expect(findings).toEqual([]);
+  });
+
+  it('SEO-D (O1): each allowed searched phrase is used exactly once, in its own file, and still needs its allowance', () => {
+    const scanned = [
+      ...files(join(ROOT, 'apps/web/public/i18n'), (n) => n === 'ar.json'),
+      ...files(join(ROOT, 'apps/api/src/cms/seed'), (n) => /\.(ts|json)$/.test(n)),
+    ];
+    for (const a of ALLOW_PHRASES) {
+      const hits = scanned.flatMap((file) => {
+        const rel = relative(ROOT, file);
+        const list = file.endsWith('ar.json') ? strings(JSON.parse(readFileSync(file, 'utf8'))) : seedStrings(file);
+        return list.filter(([, text]) => text.includes(a.phrase)).map(([path]) => `${rel} ${path}`);
+      });
+      expect(hits, a.phrase).toHaveLength(1);
+      expect(hits[0]!.startsWith(`${a.file} `), a.phrase).toBe(true);
+      expect(lintArabic(a.phrase).map((f) => f.word), a.phrase).toEqual([a.word]);
+    }
   });
 });

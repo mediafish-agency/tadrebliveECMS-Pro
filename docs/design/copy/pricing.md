@@ -26,7 +26,7 @@ the «جديد» badge.
 
 | Key | AR | EN |
 |---|---|---|
-| h1 | باقتان واضحتان بسعر ثابت لكل مركز | Two clear plans, each at a flat price per center |
+| h1 (SEO-D, O3) | أسعار الباقتين: سعر ثابت لكل مركز | Pricing: two plans, one flat price per center |
 | lead | الباقة الأساسية لإدارة مركزك من الحضور حتى رسالة ولي الأمر، وباقة التعلّم تضيف إليها المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، دون رسوم على عدد الطلاب. | The Basic plan runs your center, from attendance to the parent’s message; the Learning plan adds online courses and quizzes for your students. Monthly or yearly, with no per-student fees. |
 | toggle (aria) | مدة اشتراك المركز | Billing period |
 | toggle.month | شهري | Monthly |

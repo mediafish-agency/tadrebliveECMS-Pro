@@ -77,6 +77,6 @@ describe('hreflang', () => {
     // the later page keeps its own canonical, with a numbered title
     const p4 = await w.get('/blog?page=4');
     expect(readHead(p4.body).canonical).toBe(`${ORIGIN}/blog?page=4`);
-    expect(p4.body).toContain('<title>مدونة إدارة المراكز التعليمية (الصفحة 4) | ECMS Pro</title>');
+    expect(p4.body).toContain('<title>أدلة عملية لإدارة المراكز التعليمية (الصفحة 4) | ECMS Pro</title>');
   });
 });

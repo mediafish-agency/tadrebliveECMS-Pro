@@ -4,7 +4,7 @@
  * §C.3): BreadcrumbList on feature pages, Article on help articles, VideoObject for click-to-play videos; SEO-A: the
  * SoftwareApplication's `@id`, CollectionPage + ItemList on the listings (the blog, the help center and its categories,
  * the features hub), AboutPage / ContactPage, BreadcrumbList on pricing and the help categories (the shapes are pinned by
- * test/site/jsonld-shape.spec.ts). Emitted as JSON data blocks
+ * test/site/jsonld-shape.spec.ts); SEO-D: FAQPage on a blog post with a «أسئلة شائعة» section (postFaq). Emitted as JSON data blocks
  * (`<script type="application/ld+json">`, not executed: CSP-clean) with `<`, `>`, `&` and the line separators escaped,
  * so no text can close the element.
  */
@@ -81,6 +81,47 @@ export function faqJsonLd(items: readonly { q: string; a: string }[]): Json {
     '@type': 'FAQPage',
     mainEntity: items.map((it) => ({ '@type': 'Question', name: it.q, acceptedAnswer: { '@type': 'Answer', text: plainText(it.a) } })),
   };
+}
+
+/**
+ * SEO-D (docs/design/copy/seo-keywords.md §7): a post's questions — each `####` heading under its «الأسئلة الشائعة» /
+ * «أسئلة شائعة» / “Frequently asked questions” `###` (or `##`) heading, answered by the text up to the next heading — for
+ * its FAQPage. Bounded: the body's first 60 000 characters, 30 questions; a fenced code block is never read as headings.
+ */
+const FAQ_HEADING = /^(?:الأسئلة الشائعة|أسئلة شائعة|frequently asked questions|faq)$/i;
+
+export function postFaq(md: string): { q: string; a: string }[] {
+  const out: { q: string; a: string }[] = [];
+  let inFaq = false;
+  let fenced = false;
+  let cur: { q: string; a: string[] } | null = null;
+  const flush = () => {
+    if (cur && cur.q && out.length < 30) {
+      const a = cur.a.join('\n').trim();
+      if (a) out.push({ q: cur.q, a });
+    }
+    cur = null;
+  };
+  for (const line of md.slice(0, 60_000).split('\n')) {
+    if (/^\s{0,3}(```|~~~)/.test(line)) fenced = !fenced;
+    const h = fenced ? null : /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (!h) {
+      if (cur) cur.a.push(line);
+      continue;
+    }
+    const level = h[1]!.length;
+    if (level <= 3) {
+      flush();
+      inFaq = FAQ_HEADING.test(plainText(h[2]!));
+    } else if (level === 4 && inFaq) {
+      flush();
+      cur = { q: plainText(h[2]!, 300), a: [] };
+    } else if (cur) {
+      cur.a.push(line);
+    }
+  }
+  flush();
+  return out;
 }
 
 export interface BlogPostingInput {

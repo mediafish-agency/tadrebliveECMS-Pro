@@ -73,6 +73,8 @@ excerpt_en: Move your teachers, subjects, grades, rooms, payment plans, groups a
 
 لتعديل بيانات كثيرة مرة واحدة، صدّر القائمة بـ«متوافق مع الاستيراد (أكواد وقيم خام)» (انظر [القوائم: البحث والتصفية والتجميع والمفضلة والتصدير](/help/admin/lists-filters-export))، وعدّل الملف، ثم استورده واختر في «مطابقة السجلات الموجودة» المطابقة بالكود أو بالاسم، وفي «عند وجود السجل مسبقًا» «تحديث بياناته». وفي التحديث تبقى الخانة الفارغة في الملف على قيمتها المحفوظة.
 
+تعرّف على [الاستيراد والتصدير](/features/import-export) في صفحة المزايا.
+
 ## English
 
 The import wizard you import students with (see [Import students from Excel](/help/getting-started/import-students)) imports seven more lists in the same steps: “Teachers”, “Subjects”, “Grades”, “Rooms”, “Payment plans”, “Groups” and “Enrollments”.
@@ -138,3 +140,5 @@ When the wizard can’t find a value in the list it points to, such as a subject
 ### Moving your data from another system, or editing it in Excel
 
 To change many records at once, export the list as “Import-compatible (codes and raw values)” (see [Lists: search, filters, group by, favorites, export](/help/admin/lists-filters-export)), edit the file, then import it, choosing under “Existing records” to match by the code or the name, and under “When a record exists” “Update it”. On an update, an empty cell in the file keeps the stored value.
+
+Learn more about [import and export](/features/import-export) on the features page.
