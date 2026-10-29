@@ -5,6 +5,8 @@
  *   students_ar     1105 = Σ (net − paid) of live charges due on or before asOf
  *   student_credit  2103 = Σ unallocated_amount of posted payments + Σ allocations to live charges not due yet
  *   inventory       1106 = Σ round2(on_hand × avg_cost)
+ *   ap_vendors      2101 (credit balance) = Σ (amount − paid_amount) of posted vendor bills − Σ unallocated_amount of posted
+ *                   vendor payments (ACC-2: an over-payment is the vendor's advance, a debit inside 2101)
  *   drawers         each open shift's drawer balance = its expected cash
  *   queue           nothing waiting
  * The ledger side counts every posted line (whatever its date): the subledgers are "now" too.
@@ -34,6 +36,24 @@ export async function reconcile(conn: TenantConn, asOf: string = cairoToday()): 
       + coalesce((select sum(pa.amount) from payment_allocations pa join installments i on i.id = pa.installment_id
           where i.state in ('open', 'paid') and i.due_date > ${asOf}::date), 0))::float8 as v`);
   const inv = await one<{ v: number }>(conn, sql`select coalesce(sum(round(on_hand * avg_cost, 2)), 0)::float8 as v from inv_stock`);
+  const ap = await one<{ ledger: number; sub: number }>(conn, sql`
+    select -${bal('ap_vendors')} as ledger,
+      (coalesce((select sum(amount - paid_amount) from acc_vendor_bills where state = 'posted'), 0)
+        - coalesce((select sum(unallocated_amount) from acc_vendor_payments where state = 'posted'), 0))::float8 as sub`);
+  const vendors = await rows<{ id: number; name: string; ledger: number; subledger: number }>(conn, sql`
+    with l as (
+      select l.party_id as id, sum(l.credit - l.debit) as v from acc_lines l join acc_accounts a on a.id = l.account_id
+      where a.system_key = 'ap_vendors' group by l.party_id
+    ),
+    s as (
+      select x.id, sum(x.v) as v from (
+        select vendor_id as id, amount - paid_amount as v from acc_vendor_bills where state = 'posted'
+        union all select vendor_id, -unallocated_amount from acc_vendor_payments where state = 'posted'
+      ) x group by x.id
+    )
+    select coalesce(l.id, s.id, 0) as id, coalesce(v.name, '—') as name, coalesce(l.v, 0)::float8 as ledger, coalesce(s.v, 0)::float8 as subledger
+    from l full join s on s.id = l.id left join inv_suppliers v on v.id = coalesce(l.id, s.id)
+    where coalesce(l.v, 0) <> coalesce(s.v, 0) order by 1 limit 50`);
 
   // the students / items behind a difference
   const arStudents = await rows<{ id: number; name: string; ledger: number; subledger: number }>(conn, sql`
@@ -78,6 +98,7 @@ export async function reconcile(conn: TenantConn, asOf: string = cairoToday()): 
     check('students_ar', t!.ar, ar?.v ?? 0, arStudents),
     check('student_credit', t!.credit, credit?.v ?? 0),
     check('inventory', t!.inv, inv?.v ?? 0, items),
+    check('ap_vendors', ap?.ledger ?? 0, ap?.sub ?? 0, vendors),
     check('drawers', dl, ds, drawerDetails),
     check('queue', t!.queue, 0),
   ];

@@ -46,7 +46,7 @@ export interface CashActor extends AccActor {
 }
 
 /** May choose any treasury and date (an approver or a treasurer); a cashier works in their own shift, today. */
-const free = (a: CashActor): boolean => a.canApprove || a.canTransfer;
+export const free = (a: CashActor): boolean => a.canApprove || a.canTransfer;
 
 interface AccountRow {
   id: number;
@@ -65,7 +65,7 @@ async function account(conn: TenantConn, id: number): Promise<AccountRow> {
   return a;
 }
 
-async function treasuryAccount(conn: TenantConn, id: number): Promise<AccountRow> {
+export async function treasuryAccount(conn: TenantConn, id: number): Promise<AccountRow> {
   const a = await account(conn, id);
   if (!a.treasuryKind) throw err('acc_not_treasury', { accountId: id });
   if (!a.active) throw err('acc_account_inactive', { accountId: id });
@@ -95,7 +95,7 @@ async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number
  *   - none given: the user's open shift's drawer, whatever the screen; without one the main treasury — or, at the
  *     reception, 409 acc_shift_required when the center requires a shift.
  */
-async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: number | null | undefined, actor: CashActor): Promise<{ treasuryId: number; sessionId: number | null }> {
+export async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: number | null | undefined, actor: CashActor): Promise<{ treasuryId: number; sessionId: number | null }> {
   const own = await openShiftOf(tx, actor.userId);
   if (!free(actor)) {
     if (!own) throw err('acc_no_shift');
@@ -120,7 +120,7 @@ async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: n
   return { treasuryId: acct(pc, 'cash_main'), sessionId: null };
 }
 
-function docDate(date: string | null | undefined, pc: PostingContext, actor: CashActor): string {
+export function docDate(date: string | null | undefined, pc: PostingContext, actor: CashActor): string {
   const today = cairoToday();
   const d = date ?? today;
   if (d > today) throw err('acc_date_future');
@@ -129,7 +129,7 @@ function docDate(date: string | null | undefined, pc: PostingContext, actor: Cas
   return d;
 }
 
-function positive(amount: number): number {
+export function positive(amount: number): number {
   const a = round2(amount);
   if (!(a > 0)) throw err('acc_amount_positive');
   return a;
@@ -200,7 +200,8 @@ export async function createExpense(tx: TenantConn, req: ExpenseRequest, key: st
   if (req.attachmentId) {
     // FOR KEY SHARE: the orphan cleanup cannot delete it under this expense (the foreign key holds it afterwards)
     const att = await one<{ by: number | null; used: boolean }>(tx, sql`
-      select created_by as by, exists (select 1 from acc_expenses e where e.attachment_id = ${req.attachmentId}) as used
+      select created_by as by, (exists (select 1 from acc_expenses e where e.attachment_id = ${req.attachmentId})
+        or exists (select 1 from acc_vendor_bills b where b.attachment_id = ${req.attachmentId})) as used
       from acc_attachments where id = ${req.attachmentId} for key share`);
     if (!att) throw err('acc_doc_not_found', { attachmentId: req.attachmentId });
     if (att.by !== actor.userId || att.used) throw err('acc_attachment_not_yours');

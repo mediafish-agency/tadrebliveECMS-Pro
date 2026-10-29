@@ -53,12 +53,13 @@ export async function runReconcile(db: TenantDb | TenantConn, asOf: string): Pro
   });
 }
 
-/** Attachments no expense uses, older than ACC_LIMITS.attachmentOrphanHours (a photo uploaded, the form abandoned). */
+/** Attachments no expense or vendor bill uses, older than ACC_LIMITS.attachmentOrphanHours (a photo uploaded, the form abandoned). */
 export async function deleteOrphanAttachments(db: TenantDb | TenantConn): Promise<number> {
   const r = await rows<{ id: number }>(db as TenantConn, sql`
     delete from acc_attachments a
     where a.created_at < now() - make_interval(hours => ${ACC_LIMITS.attachmentOrphanHours})
       and not exists (select 1 from acc_expenses e where e.attachment_id = a.id)
+      and not exists (select 1 from acc_vendor_bills b where b.attachment_id = a.id)
     returning a.id`);
   return r.length;
 }

@@ -7,7 +7,7 @@ POST    /api/acc/accounts  tenant  can=acc:journal  AccountingController.createA
 DELETE  /api/acc/accounts/:id  tenant  can=acc:journal  AccountingController.deleteAccount
 PATCH   /api/acc/accounts/:id  tenant  can=acc:journal  AccountingController.updateAccount
 POST    /api/acc/accounts/:id/archive  tenant  can=acc:journal  AccountingController.archiveAccount
-POST    /api/acc/attachments  tenant  can=expense:create  AccountingController.attach
+POST    /api/acc/attachments  tenant  AccountingController.attach
 GET     /api/acc/attachments/:id  tenant  AccountingController.attachment
 GET     /api/acc/dashboard  tenant  can=acc:read  AccountingController.dashboard
 GET     /api/acc/entries/:id  tenant  can=acc:read  AccountingController.entry
@@ -18,9 +18,13 @@ POST    /api/acc/go-live  tenant  can=acc:journal  AccountingController.goLive
 POST    /api/acc/income  tenant  can=income:create  AccountingController.income
 POST    /api/acc/journals  tenant  can=acc:journal  AccountingController.journal
 POST    /api/acc/journals/:id/reverse  tenant  can=acc:journal  AccountingController.reverse
+GET     /api/acc/opening  tenant  can=acc:journal  AccountingController.opening
+POST    /api/acc/opening  tenant  can=acc:journal  AccountingController.postOpening
 GET     /api/acc/options  tenant  AccountingController.options
+GET     /api/acc/period-lock  tenant  AccountingController.periodLock
+POST    /api/acc/period-lock  tenant  can=acc:close  AccountingController.setPeriodLock
 POST    /api/acc/reconcile  tenant  can=acc:journal  AccountingController.reconcileNow
-GET     /api/acc/reports/:kind  tenant  can=acc:read  AccountingController.reportOf
+GET     /api/acc/reports/:kind  tenant  AccountingController.reportOf
 GET     /api/acc/settings  tenant  AccountingController.settings
 PUT     /api/acc/settings  tenant  AccountingController.saveSettings
 POST    /api/acc/shifts  tenant  can=cash:shift  AccountingController.open
@@ -28,6 +32,15 @@ POST    /api/acc/shifts/:id/close  tenant  AccountingController.close
 GET     /api/acc/shifts/:id/report  tenant  AccountingController.report
 GET     /api/acc/shifts/current  tenant  can=cash:shift  AccountingController.current
 POST    /api/acc/transfers  tenant  AccountingController.transfer
+POST    /api/acc/vendor-bills  tenant  can=vendor-bill:create  AccountingController.vendorBill
+GET     /api/acc/vendor-bills/:id  tenant  AccountingController.vendorBillOf
+POST    /api/acc/vendor-bills/:id/void  tenant  can=vendor-bill:delete  AccountingController.voidBill
+POST    /api/acc/vendor-payments  tenant  can=vendor-payment:create  AccountingController.vendorPayment
+GET     /api/acc/vendor-payments/:id  tenant  AccountingController.vendorPaymentOf
+POST    /api/acc/vendor-payments/:id/void  tenant  can=vendor-payment:delete  AccountingController.voidPayment
+GET     /api/acc/vendors  tenant  AccountingController.vendors
+POST    /api/acc/vendors/:id/allocate  tenant  can=vendor-payment:create  AccountingController.allocate
+GET     /api/acc/vendors/:id/open  tenant  AccountingController.vendorOpen
 GET     /api/announcements  tenant  can=announcement:send  AnnouncementsController.list
 POST    /api/announcements  tenant  can=announcement:send  AnnouncementsController.create
 GET     /api/attendance/day  tenant  AttendanceController.day

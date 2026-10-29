@@ -32,6 +32,9 @@ export function sourceLink(type: string, id: number): string | null {
     case 'other_income': return `/m/income/${id}`;
     case 'cash_transfer': return `/m/cash-transfer/${id}`;
     case 'cash_session': return `/accounting/shifts/${id}`;
+    case 'vendor_bill': return `/m/vendor-bill/${id}`;
+    case 'vendor_payment': return `/m/vendor-payment/${id}`;
+    case 'opening': return '/accounting/opening';
     default: return null;
   }
 }

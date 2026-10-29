@@ -11,6 +11,13 @@
  *   GET  :kind/:id/voucher                        its recorder, acc:read or expense:approve
  *   POST attachments · GET attachments/:id        expense:create · expense:read | acc:read
  *   GET  entries/:id, reports/:kind, dashboard    acc:read;  POST journals, journals/:id/reverse: acc:journal
+ * ACC-2 (docs/ACCOUNTING.md §16–§20):
+ *   GET  vendors · vendors/:id/open               acc:read | vendor-bill:read | vendor-payment:read (open: or creating either)
+ *   POST vendor-bills · vendor-bills/:id/void     vendor-bill:create · vendor-bill:delete;  GET vendor-bills/:id: vendor-bill:read | acc:read
+ *   POST vendor-payments · …/:id/void · vendors/:id/allocate   vendor-payment:create · vendor-payment:delete · vendor-payment:create
+ *   GET  vendor-payments/:id                      vendor-payment:read | acc:read
+ *   GET  period-lock                              acc:read | acc:close;  POST: acc:close forward, the owner back / clear
+ *   GET / POST opening                            acc:journal
  * The document writes need an Idempotency-Key header (400 idempotency_key_required).
  */
 import {
@@ -23,8 +30,11 @@ import multer from 'multer';
 import type { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import {
-  ACC_ERRORS, ACC_LIMITS, canApproveExpense, canCreateExpense, canCreateIncome, canPostJournal, canReadAccounts, canSeeAccounting, canTransferCash, canUseCashPanel,
+  ACC_ERRORS, ACC_LIMITS, ACC_VENDOR_PERMS, canApproveExpense, canCreateExpense, canCreateIncome, canLockPeriod, canPayVendor, canPostJournal, canReadAccounts,
+  canRecordVendorBill, canSeeAccounting, canSeeVendors, canTransferCash, canUnlockPeriod, canUseCashPanel, canVoidVendorBill, canVoidVendorPayment,
   cairoToday, canUseShift, isTeacherLimited, userCan,
+  type OpeningResponse, type OpeningState, type PeriodLockState, type VendorBillDto, type VendorDocResponse, type VendorOpenItems, type VendorPaymentDto,
+  type VendorSummary,
   type AccAccountDto, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccSettings, type CashDocKind, type CashDocResponse,
   type AccGoLiveState, type AccReconciliation, type CashVoucherData, type CurrentShift, type ShiftDto, type ShiftReport,
 } from '@ecms/shared';
@@ -36,8 +46,9 @@ import { attachmentDisposition, XLSX_MIME } from '../import-export/xlsx/styles.j
 import { actor } from '../modules/billing/access.js';
 import { one } from '../modules/billing/sql.js';
 import {
-  AccountPatchSchema, AccountSchema, ArchiveSchema, ExpenseSchema, GoLiveSchema, IncomeSchema, JournalSchema, KeySchema, ReasonSchema, ReportKindSchema,
-  ReportQuerySchema, SettingsSchema, ShiftCloseSchema, ShiftOpenSchema, TransferSchema, VoidSchema,
+  AccountPatchSchema, AccountSchema, ArchiveSchema, ExpenseSchema, GoLiveSchema, IncomeSchema, JournalSchema, KeySchema, OpeningSchema, PeriodLockQuerySchema,
+  PeriodLockSchema, ReasonSchema, ReportKindSchema, ReportQuerySchema, SettingsSchema, ShiftCloseSchema, ShiftOpenSchema, TransferSchema, VendorBillSchema,
+  VendorPaymentSchema, VoidSchema,
 } from './accounting.schemas.js';
 import { accOptions, archiveAccount, createAccount, deleteAccount, listAccounts, loadSettings, saveSettings, updateAccount } from './accounts.js';
 import { approveExpense, cashVoucher, createExpense, createIncome, createTransfer, docOwner, voidCashDoc, type CashActor } from './cash-docs.js';
@@ -45,7 +56,13 @@ import { goLive, goLiveDrain, goLiveState } from './golive.js';
 import { runReconcile } from './jobs.js';
 import { createJournal, entryDto, reverseJournal } from './journals.js';
 import { dashboard, reportWorkbook, runReport } from './reports.js';
+import { openingState, postOpening } from './opening.js';
+import { periodLockState, setPeriodLock } from './period.js';
+import { drainQueue } from './queue.js';
 import { closeShift, currentShift, openShift, shiftReport } from './shifts.js';
+import {
+  allocateVendor, createVendorBill, createVendorPayment, vendorBillDto, vendorOpen, vendorPaymentDto, vendorSummaries, voidVendorBill, voidVendorPayment,
+} from './vendors.js';
 
 const forbidden = (permission: string) => new ForbiddenException({ code: 'forbidden', details: { permission } });
 const need = (ok: boolean, permission: string): void => {
@@ -235,6 +252,122 @@ export class AccountingController {
     return runInTx((tx) => createTransfer(tx, body, k, who));
   }
 
+  /* ------------------------------------------------------------------ ACC-2: vendors, bills, payments
+   * (declared before the cash documents' `:kind/:id/void`, which would take `vendor-bills/:id/void`) */
+
+  @Get('vendors')
+  vendors(): Promise<VendorSummary[]> {
+    need(canSeeVendors(currentUser()), 'acc:read');
+    return vendorSummaries(tdb());
+  }
+
+  @Get('vendors/:id/open')
+  vendorOpen(@Param('id', ParseIntPipe) id: number): Promise<VendorOpenItems> {
+    const u = currentUser();
+    need(canSeeVendors(u) || canRecordVendorBill(u) || canPayVendor(u), 'vendor-bill:create');
+    return vendorOpen(tdb(), id);
+  }
+
+  @Post('vendors/:id/allocate')
+  @HttpCode(200)
+  @Can('vendor-payment:create')
+  async allocate(@Param('id', ParseIntPipe) id: number): Promise<VendorOpenItems> {
+    need(canPayVendor(currentUser()), 'vendor-payment:create');
+    const who = cashActor();
+    await runInTx((tx) => allocateVendor(tx, id, who));
+    return vendorOpen(tdb(), id);
+  }
+
+  @Post('vendor-bills')
+  @Can('vendor-bill:create')
+  vendorBill(@Body(new ZodPipe(VendorBillSchema)) body: z.infer<typeof VendorBillSchema>, @Headers('idempotency-key') rawKey?: string): Promise<VendorDocResponse> {
+    need(canRecordVendorBill(currentUser()), 'vendor-bill:create');
+    const k = key(rawKey);
+    const who = cashActor();
+    return runInTx((tx) => createVendorBill(tx, body, k, who));
+  }
+
+  @Get('vendor-bills/:id')
+  vendorBillOf(@Param('id', ParseIntPipe) id: number): Promise<VendorBillDto> {
+    const u = currentUser();
+    need(canReadAccounts(u) || (!isTeacherLimited(u) && userCan(u, ACC_VENDOR_PERMS.billRead)), 'vendor-bill:read');
+    return vendorBillDto(tdb(), id, ctx().lang);
+  }
+
+  @Post('vendor-bills/:id/void')
+  @HttpCode(200)
+  @Can('vendor-bill:delete')
+  voidBill(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(ReasonSchema)) body: z.infer<typeof ReasonSchema>): Promise<VendorDocResponse> {
+    need(canVoidVendorBill(currentUser()), 'vendor-bill:delete');
+    const who = cashActor();
+    return runInTx((tx) => voidVendorBill(tx, id, body.reason, who));
+  }
+
+  @Post('vendor-payments')
+  @Can('vendor-payment:create')
+  vendorPayment(@Body(new ZodPipe(VendorPaymentSchema)) body: z.infer<typeof VendorPaymentSchema>, @Headers('idempotency-key') rawKey?: string): Promise<VendorDocResponse> {
+    need(canPayVendor(currentUser()), 'vendor-payment:create');
+    const k = key(rawKey);
+    const who = cashActor();
+    return runInTx((tx) => createVendorPayment(tx, body, k, who));
+  }
+
+  @Get('vendor-payments/:id')
+  vendorPaymentOf(@Param('id', ParseIntPipe) id: number): Promise<VendorPaymentDto> {
+    const u = currentUser();
+    need(canReadAccounts(u) || (!isTeacherLimited(u) && userCan(u, ACC_VENDOR_PERMS.payRead)), 'vendor-payment:read');
+    return vendorPaymentDto(tdb(), id, ctx().lang);
+  }
+
+  @Post('vendor-payments/:id/void')
+  @HttpCode(200)
+  @Can('vendor-payment:delete')
+  voidPayment(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(ReasonSchema)) body: z.infer<typeof ReasonSchema>): Promise<VendorDocResponse> {
+    need(canVoidVendorPayment(currentUser()), 'vendor-payment:delete');
+    const who = cashActor();
+    return runInTx((tx) => voidVendorPayment(tx, id, body.reason, who));
+  }
+
+  /* ------------------------------------------------------------------ ACC-2: the period lock, the opening balances */
+
+  @Get('period-lock')
+  periodLock(@Query(new ZodPipe(PeriodLockQuerySchema)) q: z.infer<typeof PeriodLockQuerySchema>): Promise<PeriodLockState> {
+    const u = currentUser();
+    need(canReadAccounts(u) || canLockPeriod(u), 'acc:close');
+    return periodLockState(tdb(), q.date, { canLock: canLockPeriod(u), canUnlock: canUnlockPeriod(u) });
+  }
+
+  /** POST /api/acc/period-lock — forward: acc:close (what is queued posts first, on its own dates); back / clear: the owner. */
+  @Post('period-lock')
+  @HttpCode(200)
+  @Can('acc:close')
+  async setPeriodLock(@Body(new ZodPipe(PeriodLockSchema)) body: z.infer<typeof PeriodLockSchema>): Promise<PeriodLockState> {
+    const u = currentUser();
+    need(canLockPeriod(u), 'acc:close');
+    const who = { ...actor(), userId: u.id, canLock: canLockPeriod(u), isOwner: canUnlockPeriod(u) };
+    // what is queued posts before the period closes (in short transactions of its own; a row another request holds waits for the sweep)
+    const live = await one<{ live: boolean }>(tdb(), sql`select live from acc_settings where id = 1`);
+    if (live?.live) await drainQueue(tdb(), { maxRounds: 20 }).catch(() => undefined);
+    await runInTx((tx) => setPeriodLock(tx, body, who));
+    return periodLockState(tdb(), undefined, { canLock: canLockPeriod(u), canUnlock: canUnlockPeriod(u) });
+  }
+
+  @Get('opening')
+  @Can('acc:journal')
+  opening(): Promise<OpeningState> {
+    need(canPostJournal(currentUser()), 'acc:journal');
+    return openingState(tdb(), ctx().lang);
+  }
+
+  @Post('opening')
+  @Can('acc:journal')
+  postOpening(@Body(new ZodPipe(OpeningSchema)) body: z.infer<typeof OpeningSchema>, @Headers('idempotency-key') rawKey?: string): Promise<OpeningResponse> {
+    need(canPostJournal(currentUser()), 'acc:journal');
+    const k = key(rawKey);
+    const who = actor();
+    return runInTx((tx) => postOpening(tx, body, k, who));
+  }
+
   @Post(':kind/:id/void')
   @HttpCode(200)
   voidDoc(@Param('kind') rawKind: string, @Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(VoidSchema)) body: z.infer<typeof VoidSchema>): Promise<CashDocResponse> {
@@ -260,13 +393,13 @@ export class AccountingController {
     return cashVoucher(tdb(), kind, id, ctx().lang);
   }
 
+  /** an expense's photo or receipt, or (ACC-2) a vendor bill's invoice: expense:create | vendor-bill:create (checked here) */
   @Post('attachments')
-  @Can('expense:create')
   @UseFilters(AttachmentTooLargeFilter)
   @UseInterceptors(FileInterceptor('file', { storage: multer.memoryStorage(), limits: { fileSize: ATTACHMENT_MAX, files: 1, fields: 2 } }))
   async attach(@UploadedFile() file: { buffer: Buffer; size: number } | undefined): Promise<{ id: number }> {
     const u = currentUser();
-    need(canCreateExpense(u), 'expense:create');
+    need(canCreateExpense(u) || canRecordVendorBill(u), 'expense:create');
     if (!file?.buffer?.length) throw new BadRequestException({ code: 'acc_attachment_required', message: { ar: 'اختر صورة أو ملف PDF.', en: 'Choose an image or a PDF.' } });
     const mime = sniff(file.buffer);
     if (!mime) throw new BadRequestException({ code: 'acc_attachment_type', message: { ar: 'الملف يجب أن يكون صورة (PNG أو JPEG أو WebP) أو PDF.', en: 'The file must be a PNG, JPEG or WebP image or a PDF.' } });
@@ -285,13 +418,16 @@ export class AccountingController {
   @Get('attachments/:id')
   async attachment(@Param('id', ParseIntPipe) id: number, @Res() res: Response): Promise<void> {
     const u = currentUser();
-    need(!isTeacherLimited(u) && (userCan(u, 'expense:read') || canReadAccounts(u) || canApproveExpense(u)), 'expense:read');
-    // through the expense that holds it: its recorder, acc:read or expense:approve; one no expense holds yet: its uploader
-    const a = await one<{ mime: string; data: Buffer; by: number | null; recorder: number | null; held: boolean }>(tdb(), sql`
-      select a.mime, a.data, a.created_by as by, e.created_by as recorder, e.id is not null as held
-      from acc_attachments a left join acc_expenses e on e.attachment_id = a.id where a.id = ${id} limit 1`);
+    need(!isTeacherLimited(u) && (userCan(u, 'expense:read') || canReadAccounts(u) || canApproveExpense(u) || userCan(u, ACC_VENDOR_PERMS.billRead) || canRecordVendorBill(u)), 'expense:read');
+    // through the expense (or vendor bill) that holds it: its recorder, acc:read or expense:approve (a bill's: vendor-bill:read);
+    // one nothing holds yet: its uploader
+    const a = await one<{ mime: string; data: Buffer; by: number | null; recorder: number | null; held: boolean; bill: boolean }>(tdb(), sql`
+      select a.mime, a.data, a.created_by as by, coalesce(e.created_by, b.created_by) as recorder, (e.id is not null or b.id is not null) as held,
+        b.id is not null as bill
+      from acc_attachments a left join acc_expenses e on e.attachment_id = a.id left join acc_vendor_bills b on b.attachment_id = a.id
+      where a.id = ${id} limit 1`);
     if (!a) throw tableError(ACC_ERRORS, 'acc_doc_not_found');
-    const mayAll = canReadAccounts(u) || canApproveExpense(u);
+    const mayAll = canReadAccounts(u) || (a.bill ? userCan(u, ACC_VENDOR_PERMS.billRead) : canApproveExpense(u));
     if (a.held ? !(mayAll || a.recorder === u.id) : a.by !== u.id) throw tableError(ACC_ERRORS, 'acc_attachment_not_yours');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -326,10 +462,11 @@ export class AccountingController {
     return runInTx((tx) => reverseJournal(tx, id, body.reason, who, ctx().lang));
   }
 
+  /** acc:read; a vendor's statement also for those who read the vendor bills or payments (canSeeVendors) */
   @Get('reports/:kind')
-  @Can('acc:read')
   async reportOf(@Param('kind', new ZodPipe(ReportKindSchema)) kind: AccReportKind, @Query(new ZodPipe(ReportQuerySchema)) q: z.infer<typeof ReportQuerySchema>): Promise<unknown> {
-    need(canReadAccounts(currentUser()), 'acc:read');
+    const u = currentUser();
+    need(kind === 'vendor-statement' ? canSeeVendors(u) : canReadAccounts(u), 'acc:read');
     const data = await runReport(tdb(), kind, q, ctx().lang);
     if (q.format !== 'xlsx') return data;
     const f = await reportWorkbook(kind, data, ctx().lang);

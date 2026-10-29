@@ -3,7 +3,8 @@
  * pool on PLATFORM_DB): who may do what, per seeded role (docs/ACCOUNTING.md §13) — owner, admin, accountant, secretary,
  * teacher, assistant, the kiosk device — and a teacher-limited user who also holds the accountant role (never anything of
  * it, whatever the roles grant). Plus: the secretary's lists show her own documents only; the report's Excel file;
- * 401 signed out.
+ * 401 signed out. ACC-2: vendors, bills, payments, aging, the balance sheet (acc:read / the vendor models: owner, admin,
+ * accountant), the period lock (acc:close: owner and admin, never the accountant), the opening balances (acc:journal).
  */
 import '../core/test-env.js';
 import 'reflect-metadata';
@@ -15,7 +16,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { ACC_LIMITS, API, type CashDocResponse, type RecordData } from '@ecms/shared';
+import { ACC_LIMITS, API, cairoToday, type CashDocResponse, type RecordData, type VendorDocResponse } from '@ecms/shared';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
@@ -207,5 +208,39 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     // the voucher: the secretary her own only
     expect((await call('GET', API.acc.voucher('expense', mine.id), { token: tok['secretary'] })).status).toBe(200);
     expect((await call('GET', API.acc.voucher('expense', theirs.id), { token: tok['secretary'] })).status).toBe(403);
+  });
+
+  it('ACC-2: vendors, bills, payments, aging, the balance sheet — owner, admin, accountant; the period lock — acc:close; the opening — acc:journal', async (t) => {
+    need(t);
+    const staff = ['owner', 'admin', 'accountant'] as const;
+    const vendor = ((await db.execute(sql`insert into inv_suppliers (name) values (${`مورد ${RUN}`}) returning id`)).rows[0] as { id: number }).id;
+    expect(await matrix('GET', API.acc.vendors)).toEqual(only(staff, 200));
+    expect(await matrix('GET', API.acc.vendorOpen(vendor))).toEqual(only(staff, 200));
+    const bills = await matrix('POST', API.acc.vendorBills, { body: { vendorId: vendor, kind: 'expense', lines: [{ accountId: cat, amount: 10 }] }, key: true });
+    expect(bills).toEqual(only(staff, 201));
+    const b = (await call('POST', API.acc.vendorBills, { token: tok['accountant'], body: { vendorId: vendor, kind: 'expense', lines: [{ accountId: cat, amount: 5 }] }, key: true })).json as VendorDocResponse;
+    expect(await matrix('GET', API.acc.vendorBill(b.id))).toEqual(only(staff, 200));
+    expect(await matrix('POST', '/api/m/vendor-bill/search', { body: { limit: 1 } })).toEqual(only(staff, 200));
+    expect(await matrix('POST', '/api/m/vendor-payment/search', { body: { limit: 1 } })).toEqual(only(staff, 200));
+    const cash = ((await db.execute(sql`select id from acc_accounts where system_key = 'cash_main'`)).rows[0] as { id: number }).id;
+    expect(await matrix('POST', API.acc.vendorPayments, { body: { vendorId: vendor, amount: 1, treasuryId: cash }, key: true })).toEqual(only(staff, 201));
+    // the void: vendor-bill:delete (the secretary, a teacher with the accountant role: never)
+    for (const who of ['secretary', 'teacherAcc', 'assistant'] as const) {
+      expect((await call('POST', API.acc.voidVendorBill(b.id), { token: tok[who], body: { reason: 'إلغاء' } })).status, who).toBe(403);
+    }
+    expect((await call('POST', API.acc.voidVendorBill(b.id), { token: tok['accountant'], body: { reason: 'إلغاء للتجربة' } })).status).toBe(200);
+    for (const kind of ['ap-aging', 'ar-aging', 'balance-sheet'] as const) {
+      expect(await matrix('GET', API.acc.report(kind)), kind).toEqual(only(staff, 200));
+    }
+    expect(await matrix('GET', `${API.acc.report('vendor-statement')}?vendorId=${vendor}`)).toEqual(only(staff, 200));
+    const x = await call('GET', `${API.acc.report('balance-sheet')}?format=xlsx`, { token: tok['accountant'] });
+    expect([x.status, x.type.includes('spreadsheetml')]).toEqual([200, true]);
+    // the period lock: read with acc:read or acc:close; set with acc:close (owner, admin) — today itself refused, so nothing locks here
+    expect(await matrix('GET', API.acc.periodLock)).toEqual(only(staff, 200));
+    const lock = await matrix('POST', API.acc.periodLock, { body: { lockDate: cairoToday() } });
+    expect(lock).toEqual({ ...only(['owner', 'admin'], 422), accountant: 403 });
+    // the opening balances: acc:journal
+    expect(await matrix('GET', API.acc.opening)).toEqual(only(staff, 200));
+    expect(await matrix('POST', API.acc.opening, { body: { date: cairoToday() }, key: true })).toEqual(only(staff, 422));
   });
 });
