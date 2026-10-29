@@ -20,7 +20,7 @@
  */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { delimiter, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { featureLanding } from './pages.js';
 import { PACK, PRICE } from './prices.js';
@@ -34,11 +34,13 @@ export const WORK = resolve(OUT, 'work');
  * The showcase's output (P7-D): `<repo>/.tmp/showcase` when it was run here, then the showcase worktree's (or
  * SHOWCASE_DIR first). Phase 10 (S6/S7): a showcase run of a few new shots (scripts/showcase/prepare.ts --merge) holds
  * only those, so a picture or a clip is looked up in each directory in turn, the first one that has it winning: this
- * run's new and refreshed shots, then the base generation's.
+ * run's new and refreshed shots, then the base generation's. 2026-10-29: SHOWCASE_DIR may list several directories
+ * (`:` between them, the first wins), and a directory with `shots/` only (a run of a few shots, no clips) counts too.
  */
 export function showcaseDirs(): string[] {
-  const candidates = [process.env.SHOWCASE_DIR, resolve(ROOT, '.tmp/showcase'), resolve(homedir(), 'ecms-wt/s-p7d/.tmp/showcase')];
-  const found = [...new Set(candidates.filter((c): c is string => !!c && existsSync(resolve(c, 'shots')) && existsSync(resolve(c, 'clips'))))];
+  const listed = (process.env.SHOWCASE_DIR ?? '').split(delimiter).filter(Boolean).map((d) => resolve(d));
+  const candidates = [...listed, resolve(ROOT, '.tmp/showcase'), resolve(homedir(), 'ecms-wt/s-p7d/.tmp/showcase')];
+  const found = [...new Set(candidates.filter((c) => existsSync(resolve(c, 'shots')) || existsSync(resolve(c, 'clips'))))];
   if (!found.length) throw new Error(`the showcase output was not found (tried ${candidates.filter(Boolean).join(', ')}); run scripts/showcase/run.sh or set SHOWCASE_DIR`);
   return found;
 }
@@ -177,7 +179,8 @@ export const LEARN_PRICE = {
   },
 } satisfies Record<string, Bi>;
 
-export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn' | 'marks' | 'groups' | 'team' | 'chat' | 'allinone' | 'books';
+export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn' | 'marks' | 'groups' | 'team' | 'chat' | 'allinone' | 'books'
+  | 'accounting' | 'camera' | 'start';
 
 export interface Concept {
   id: ConceptId;
@@ -303,6 +306,43 @@ export const CONCEPTS: Concept[] = [
     benefit: { ar: 'بِع الكتب وسلّم النسخ المجانية بمسح بطاقة الطالب، والمخزون محسوب لكل صنف.', en: 'Sell books and hand over free copies with a card scan, with the stock kept for every item.' },
     main: { src: 'feat.books.pos', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 960, z: 1.06 } },
     second: { src: 'feat.books.portal', view: 'phone', device: 'phone' },
+  },
+  /*
+   * 2026-10-29: three more concepts, each in both plans and in the free trial.
+   *  - «الحسابات» (ACC-1, docs/ACCOUNTING.md, help 40–45) → /p/accounting: the ledger posted from every operation, the
+   *    cash drawer shift at the reception, «إيرادات ومصروفات أخرى» with its printed vouchers, expenses with the daily
+   *    limit per cashier and approval, treasuries, the reports. Never: supplier bills or payables, AR aging, a balance
+   *    sheet, a period-lock screen, teacher settlements, VAT, «replaces your accountant». No figure of the limit (the
+   *    numbers rule of check.ts): «حد يومي». The pictures: the showcase's feat.accounting.* (scripts/showcase/accounting.ts).
+   *  - «مسح بالكاميرا» (apps/web/src/app/shared/camera-scan, pos.page.ts, the `pos` scope's camera.*) → /features/reception:
+   *    the student card's QR code or Code 128 barcode and the books' barcodes with the device's own camera (a phone, a
+   *    tablet, a laptop's webcam), in the scan bar and the «الكتب» tab; switch cameras, the torch where there is one;
+   *    over https in a current Chrome or Safari. The pictures: feat.reception.camera / camera-scan, feat.reception.card,
+   *    feat.books.pos.
+   *  - «الجولة الإرشادية» and «ابدأ مركزك خطوة بخطوة» (help 39, 01; the `dashboard` page's rows) → /features/dashboard: the
+   *    welcome tour, each screen's tour the first time, «؟», the seven steps with «أرني كيف». The pictures: help 39's steps
+   *    (the tours release, ~/ecms-wt/s-tour-int's showcase) and feat.dashboard.home.
+   */
+  {
+    id: 'accounting', name: 'accounting', title: 'Accounting: the cash drawer shift, expenses with approval and the financial reports', landing: '/p/accounting', theme: 'ink',
+    headline: { ar: 'حسابات مركزك تُسجَّل تلقائيًا', en: 'Your center’s accounts, posted for you' },
+    benefit: { ar: 'وردية صندوق في الاستقبال، ومصروفات بحد يومي واعتماد، وقائمة الدخل في أي وقت.', en: 'A cash shift at the front desk, expenses with a daily limit and approval, and the income statement any time.' },
+    main: { src: 'feat.accounting.income-statement', view: 'desk', device: 'browser', cam: { cx: 1200, cy: 1000, z: 1.25 } },
+    second: { src: 'feat.accounting.cash-panel', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'camera', name: 'camera', title: 'Scan with the camera: student cards and book barcodes without a scanner', landing: featureLanding('reception'), theme: 'paper',
+    headline: { ar: 'امسح بطاقة الطالب بكاميرا جهازك', en: 'Scan student cards with your camera' },
+    benefit: { ar: 'بطاقة الطالب ورموز الكتب الشريطية بكاميرا الهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول، دون قارئ.', en: 'Student cards and book barcodes with a phone’s, a tablet’s or a laptop’s camera, with no scanner.' },
+    main: { src: 'feat.reception.camera-scan', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 900, z: 1.04 } },
+    second: { src: 'feat.reception.camera-scan', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'start', name: 'start', title: 'Guided tours and «Set up your center step by step»', landing: featureLanding('dashboard'), theme: 'ink',
+    headline: { ar: 'ابدأ مركزك خطوة بخطوة', en: 'Set up your center step by step' },
+    benefit: { ar: 'جولة إرشادية في كل شاشة، وسبع خطوات للبدء، وبجوار كل خطوة «أرني كيف».', en: 'A guided tour of every screen, seven steps to start, and “Show me how” beside each step.' },
+    main: { src: 'help.guided-tours.step4', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 840, z: 1.12 } },
+    second: { src: 'help.guided-tours.step1', view: 'phone', device: 'phone' },
   },
 ];
 
@@ -1417,6 +1457,157 @@ export const CUTS: Cut[] = [
         kind: 'pic', dur: 4, pic: shot('feat.books.reports', 'desk'),
         cam: [{ cx: 1300, cy: 800, z: 1.15 }, { cx: 1300, cy: 750, z: 1.4 }],
         caps: [{ at: 0, text: { ar: 'وتقارير المخزون والمبيعات', en: 'And stock and sales reports' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- «الحسابات» (2026-10-29): the showcase's feat.accounting.* in both languages (the
+   * «إغلاق وردية الصندوق» shot counts 0 in the drawer, a 1,350 shortfall: left out of the ads) */
+  {
+    concept: 'accounting', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'حسابات مركزك تُسجَّل تلقائيًا', en: 'Your center’s accounts, posted for you' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.accounting.pos-shift', 'desk'),
+        cam: [{ cx: 1440, cy: 760, z: 1.15 }, { cx: 1700, cy: 700, z: 1.7 }],
+        caps: [{ at: 0, text: { ar: 'وردية صندوق لكل موظف استقبال', en: 'A cash shift for every front-desk user' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.accounting.dashboard', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1500, cy: 650, z: 1.7 }],
+        caps: [{ at: 0, text: { ar: 'وصافي ربح الشهر على الصفحة الرئيسية', en: 'And this month’s net profit on your home page' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'accounting', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'حسابات مركزك تُسجَّل تلقائيًا', en: 'Your center’s accounts, posted for you' }, sub: { ar: 'من شاشة الاستقبال إلى قائمة الدخل', en: 'From the front desk to the income statement' } },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.accounting.pos-shift', 'desk'),
+        cam: [{ cx: 1440, cy: 760, z: 1.15 }, { cx: 1700, cy: 700, z: 1.7 }],
+        caps: [{ at: 0, text: { ar: 'وردية الصندوق وتقريرها في الاستقبال', en: 'The cash shift and its report at the desk' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.accounting.cash-panel', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.3 }, { cx: 1440, cy: 1150, z: 1.75 }],
+        caps: [
+          { at: 0, to: 2.5, text: { ar: '«إيرادات ومصروفات أخرى» بإذن مطبوع', en: '“Other income and expenses”, with a voucher' } },
+          { at: 2.5, text: { ar: 'وما يتجاوز الحد اليومي ينتظر الاعتماد', en: 'Over the daily limit, it waits for approval' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.accounting.expenses', 'desk'),
+        cam: [{ cx: 1180, cy: 900, z: 1.2 }, { cx: 1180, cy: 560, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: 'وكل مصروف ببنده وحالته', en: 'Every expense with its category and status' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.accounting.income-statement', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.04 }, { cx: 1180, cy: 1000, z: 1.3 }],
+        caps: [{ at: 0, text: { ar: 'قائمة الدخل مقارنةً بالشهر السابق', en: 'The income statement against last month' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.accounting.dashboard', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1500, cy: 650, z: 1.7 }],
+        caps: [{ at: 0, text: { ar: 'وصافي ربح الشهر والنقدية في الخزائن', en: 'And this month’s net profit and the cash on hand' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- «مسح بالكاميرا» (2026-10-29): the reception screen's camera, both languages */
+  {
+    concept: 'camera', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'لا يوجد قارئ؟ امسح بالكاميرا', en: 'No scanner? Scan with the camera' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.reception.camera', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 2100, cy: 500, z: 2 }],
+        caps: [{ at: 0, text: { ar: 'اضغط «مسح بالكاميرا» في شاشة الاستقبال', en: 'Press “Scan with camera” at the front desk' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.reception.camera-scan', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.08 }],
+        caps: [{ at: 0, text: { ar: 'ووجّه الكاميرا إلى بطاقة الطالب', en: 'And point it at the student’s card' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'camera', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'لا يوجد قارئ؟ امسح بالكاميرا', en: 'No scanner? Scan with the camera' }, sub: { ar: 'بالهاتف أو الجهاز اللوحي أو الكمبيوتر المحمول', en: 'On a phone, a tablet or a laptop' } },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.reception.camera', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 2100, cy: 500, z: 2 }],
+        caps: [{ at: 0, text: { ar: '«مسح بالكاميرا» في شاشة الاستقبال', en: '“Scan with camera” on the reception screen' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.reception.camera-scan', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1440, cy: 850, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'رمز QR أو الرمز الشريطي على البطاقة', en: 'The card’s QR code or its barcode' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.reception.camera-scan', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.08 }],
+        caps: [{ at: 0, text: { ar: 'وبكاميرا الهاتف أو الجهاز اللوحي', en: 'With a phone’s or a tablet’s camera too' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.reception.card', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.04 }, { cx: 1440, cy: 900, z: 1.25 }],
+        caps: [{ at: 0, text: { ar: 'ثم التحصيل والحضور من بطاقة الطالب', en: 'Then collect and check in from the card' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.books.pos', 'desk'),
+        cam: [{ cx: 1440, cy: 960, z: 1.1 }, { cx: 1440, cy: 1050, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: 'ورموز الكتب الشريطية في تبويب «الكتب»', en: 'And book barcodes in the “Books” tab' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- «ابدأ مركزك خطوة بخطوة» (2026-10-29): help 39's steps in both languages */
+  {
+    concept: 'start', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'ابدأ مركزك خطوة بخطوة', en: 'Set up your center step by step' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('help.guided-tours.step4', 'desk'),
+        cam: [{ cx: 1300, cy: 840, z: 1.12 }, { cx: 1200, cy: 800, z: 1.28 }],
+        caps: [{ at: 0, text: { ar: 'سبع خطوات على الصفحة الرئيسية', en: 'Seven steps on your home page' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('help.guided-tours.step5', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1100, cy: 1130, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: 'و«أرني كيف» ترشدك وأنت تنفذ', en: 'And “Show me how” guides you through' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'start', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'ابدأ مركزك خطوة بخطوة', en: 'Set up your center step by step' }, sub: { ar: 'جولة إرشادية في كل شاشة', en: 'A guided tour of every screen' } },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('help.guided-tours.step1', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1440, cy: 900, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: '«الجولة الترحيبية» عند أول دخول', en: 'The “Welcome tour” at your first sign-in' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('help.guided-tours.step2', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1300, cy: 650, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'وجولة قصيرة في كل شاشة أول مرة', en: 'And a short tour of each new screen' } }],
+      },
+      {
+        kind: 'pic', dur: 5.5, pic: shot('help.guided-tours.step4', 'desk'),
+        cam: [{ cx: 1300, cy: 840, z: 1.12 }, { cx: 1200, cy: 800, z: 1.28 }],
+        caps: [
+          { at: 0, to: 2.8, text: { ar: 'سبع خطوات لتجهيز مركزك', en: 'Seven steps to set up your center' } },
+          { at: 2.8, text: { ar: 'والتقدم يُحدَّث تلقائيًا', en: 'Progress updates on its own' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('help.guided-tours.step5', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1100, cy: 1130, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: '«أرني كيف» ترشدك وأنت تنفذ بنفسك', en: '“Show me how” guides you as you do it' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('help.guided-tours.step6', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.08 }],
+        caps: [{ at: 0, text: { ar: 'وللبوابة جولاتها على هاتف ولي الأمر', en: 'And the portal has tours of its own' } }],
       },
       { kind: 'end', dur: 4.5 },
     ],

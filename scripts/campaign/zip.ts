@@ -9,10 +9,12 @@
  * A small ZIP writer (no dependency): PNG / MP4 stored (already compressed), text deflated, UTF-8 names, CRC-32 from
  * node:zlib, one fixed timestamp (the kit's date) so the archive's bytes depend only on its contents.
  *
- *   npx tsx scripts/campaign/zip.ts [--date YYYY-MM-DD] [--concept <name>]
+ *   npx tsx scripts/campaign/zip.ts [--date YYYY-MM-DD] [--concept <name>[,<name>…]] [--name <archive name>]
  *
  * `--concept <name>` (2026-10-29): one concept added to a released kit — `ECMS-Pro-campaign-kit-<name>-<date>.zip` holds
  * only that concept's files (by platform), with the same copy CSVs, CAMPAIGNS.md, manifest and music licence record.
+ * Several names (`--concept accounting,camera,start`) make one add-on archive of them all; `--name` sets the archive's
+ * name (its file and top folder, e.g. `ECMS-Pro-campaign-kit-2026-10-29b`) instead of the one built from the names.
  */
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -162,8 +164,9 @@ Names and links
 ---------------
 Campaigns: p7_<objective>_<audience>_<yyyymm> (this kit: ${MONTH}); ads: the utm_content of plan/utm-urls.csv.
 Landing pages: https://ecms.tadreb.live/p/whatsapp-messages, /p/attendance-reception, /p/fees-receipts,
-/p/center-website, /p/learning-video, /p/books, /, /pricing, and the feature pages (/features/portal, /features/marks,
-/features/roles, /features/whatsapp-chat, /features/groups-schedules). Sales WhatsApp: ${WA_SALES.display}.
+/p/center-website, /p/learning-video, /p/books, /p/accounting, /, /pricing, and the feature pages (/features/portal,
+/features/marks, /features/roles, /features/whatsapp-chat, /features/groups-schedules, /features/reception,
+/features/dashboard). Sales WhatsApp: ${WA_SALES.display}.
 
 Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» ${PRICE.basic.month} EGP a month or
 ${PRICE.basic.year} EGP a year and «باقة التعلّم» ${PRICE.learning.month} EGP a month or ${PRICE.learning.year} a year, VAT included; extra learning
@@ -180,13 +183,17 @@ function main(): void {
   const di = process.argv.indexOf('--date');
   const date = di >= 0 ? process.argv[di + 1]! : today();
   const ci = process.argv.indexOf('--concept');
-  const concept = ci >= 0 ? process.argv[ci + 1]! : null;
-  if (concept && !CONCEPTS.some((c) => c.name === concept)) throw new Error(`--concept ${concept}: no such concept`);
+  const concepts = ci >= 0 ? process.argv[ci + 1]!.split(',').filter(Boolean) : [];
+  for (const n of concepts) if (!CONCEPTS.some((c) => c.name === n)) throw new Error(`--concept ${n}: no such concept`);
+  const concept = concepts.length ? concepts.join('-') : null;
+  const ni = process.argv.indexOf('--name');
+  const name = ni >= 0 ? process.argv[ni + 1]! : null;
+  if (name != null && !/^[A-Za-z0-9._-]+$/.test(name)) throw new Error(`--name ${name}: letters, digits, «.», «_» and «-» only`);
   const manifestPath = resolve(KIT, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error('no manifest: run scripts/campaign/render.ts first');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { file: string; checks: string; platforms: string[]; kind: string; audio: string; music: string }[];
   const byFile = new Map(manifest.map((m) => [m.file, m]));
-  const expected = parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((r) => !concept || r[2] === concept).map((r) => r[0]!);
+  const expected = parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((r) => !concepts.length || concepts.includes(r[2]!)).map((r) => r[0]!);
   const missing = expected.filter((f) => byFile.get(f)?.checks !== 'ok' || !existsSync(resolve(KIT, f)));
   if (missing.length) throw new Error(`not packing a kit with missing or failing files:\n  ${missing.join('\n  ')}`);
   // Phase 11: only licensed music — every video's bed a downloaded track with the record's sha256, never the placeholder
@@ -194,7 +201,7 @@ function main(): void {
   const music = musicProblems(true);
   if (unlicensed.length || music.length) throw new Error(`not packing a kit without its licensed music:\n  ${[...music, ...unlicensed.map((f) => `${f}: ${byFile.get(f)!.music || 'no music'}`)].join('\n  ')}`);
 
-  const root = concept ? `ECMS-Pro-campaign-kit-${concept}-${date}` : `ECMS-Pro-campaign-kit-${date}`;
+  const root = name ?? (concept ? `ECMS-Pro-campaign-kit-${concept}-${date}` : `ECMS-Pro-campaign-kit-${date}`);
   const entries: Entry[] = [];
   const counts: Record<string, Record<string, number>> = {};
   for (const f of expected) {
@@ -216,9 +223,13 @@ function main(): void {
   entries.push({ name: `${root}/CAMPAIGNS.md`, data: readFileSync(resolve(ROOT, 'docs/CAMPAIGNS.md')), compress: true });
   entries.push(...musicEntries(root));
   const total = entries.length + 1;
-  const intro = concept
-    ? `This archive adds ONE concept to the released kit: ${CONCEPTS.find((c) => c.name === concept)!.title} (${concept}_*), in Arabic and English, every format.\nIts Meta ads, copy and links: CAMPAIGNS.md §13.5.\n\n`
-    : '';
+  // the section of CAMPAIGNS.md that holds each add-on concept's Meta ads (§13.5 books, §13.6 the three of 2026-10-29)
+  const section = (n: string) => (n === 'books' ? '§13.5' : ['accounting', 'camera', 'start'].includes(n) ? '§13.6' : '§4.1');
+  const intro = concepts.length === 1
+    ? `This archive adds ONE concept to the released kit: ${CONCEPTS.find((c) => c.name === concept)!.title} (${concept}_*), in Arabic and English, every format.\nIts Meta ads, copy and links: CAMPAIGNS.md ${section(concept!)}.\n\n`
+    : concepts.length
+      ? `This archive adds ${concepts.length} concepts to the released kit, in Arabic and English, every format:\n${concepts.map((n) => `  ${n}_* — ${CONCEPTS.find((c) => c.name === n)!.title} (its Meta ads, copy and links: CAMPAIGNS.md ${section(n)})`).join('\n')}\n\n`
+      : '';
   entries.unshift({ name: `${root}/README.txt`, data: Buffer.from(intro + readme(date, counts, total), 'utf8'), compress: true });
   entries.sort((a, b) => (a.name.endsWith('README.txt') ? -1 : b.name.endsWith('README.txt') ? 1 : a.name.localeCompare(b.name)));
 

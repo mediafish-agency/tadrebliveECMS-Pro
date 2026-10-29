@@ -6,6 +6,7 @@
  * `students`) join the list by themselves once the seed has them.
  */
 import { FEATURE_PAGES } from '../../apps/api/src/cms/seed/pages/features.js';
+import { LANDING_PAGES } from '../../apps/api/src/cms/seed/pages/landing.js';
 
 interface HeroData { eyebrow?: { ar?: string; en?: string } }
 
@@ -28,4 +29,12 @@ export const FEATURES_OVERVIEW = '/features';
  */
 export function featureLanding(slug: string): string {
   return featureSlugs().includes(slug) ? `/features/${slug}` : FEATURES_OVERVIEW;
+}
+
+/**
+ * 2026-10-29: the ad landings (`/p/<slug>`, noindex) the CMS seed has (apps/api/src/cms/seed/pages/landing.ts
+ * `LANDING_PAGES`): an ad may land only on one of them, so a concept whose landing is not seeded yet fails check.ts.
+ */
+export function landingPaths(): string[] {
+  return LANDING_PAGES.filter((p) => p.kind === 'landing' && p.slug.startsWith('p/')).map((p) => `/${p.slug}`);
 }
