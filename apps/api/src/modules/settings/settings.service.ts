@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { CenterSettings, UserSettings } from '@ecms/shared';
-import { API, POS_LIMITS, mergeUserSettings as mergeShared, normalizeUserSettings } from '@ecms/shared';
+import { API, POS_LIMITS, isTourId, mergeUserSettings as mergeShared, normalizeTourState, normalizeUserSettings } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, pdb, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
@@ -52,11 +52,13 @@ function fromRow(r: UserSettingsRow | undefined): UserSettings {
 
 /**
  * Apply a PATCH: plain fields replace, listPrefs merges per model (null deletes), notificationPrefs per field,
- * nav.open per key (null deletes; the oldest keys past NOTIF_LIMITS.navOpenKeysMax are dropped), nav.pins replaces.
+ * nav.open per key (null deletes; the oldest keys past NOTIF_LIMITS.navOpenKeysMax are dropped), nav.pins replaces;
+ * tours: auto / invite replace, seen per tour id (null forgets one) — only real tours (isTourId), at most 300.
  * Each key is a user_settings column of the same name (patchMine writes them all).
  */
 export function mergeUserSettings(current: UserSettings, patch: UserSettingsPatch): UserSettings {
-  return mergeShared(current, patch);
+  const next = mergeShared(current, patch);
+  return { ...next, tours: normalizeTourState(next.tours, isTourId) };
 }
 
 const diff = (before: Record<string, unknown>, after: Record<string, unknown>, keys: readonly string[]) => {

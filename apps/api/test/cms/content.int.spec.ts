@@ -11,9 +11,10 @@
 import { removeTestFilesDir } from './cms-test-env.js';
 import { HttpException } from '@nestjs/common';
 import { eq, like } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from 'vitest';
 import { emptyPageDoc, newSection, type L } from '@ecms/shared';
 import { GlobalsService } from '../../src/cms/globals.service.js';
+import { indexNow } from '../../src/cms/indexnow.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { PagesService } from '../../src/cms/pages.service.js';
 import { PostsService } from '../../src/cms/posts.service.js';
@@ -139,6 +140,41 @@ describe('posts', () => {
     // a republish keeps the first publish date
     await as(() => posts.publish(postId, { draftRev: s3.draftRev }));
     expect((await as(() => posts.get(postId))).publishedAt).toBe(firstPublished);
+  });
+
+  it('SEO-A: updated_at (the post\'s dateModified, the sitemap\'s lastmod) moves only with the live content', async (t) => {
+    need(t);
+    const created = await as(() => engine.create('cms-post', { kind: 'blog', slug: 'lastmod', title: { ar: 'تاريخ التعديل', en: 'Last modified' } }));
+    const id = Number(created['id']);
+    const at = async () => (await db.select({ u: cmsPosts.updatedAt }).from(cmsPosts).where(eq(cmsPosts.id, id)))[0]!.u.getTime();
+    const s = await as(() => posts.saveDraft(id, 1, { bodyMd: L('نص', 'Text'), excerpt: L('ملخص', 'Summary') }));
+    // IndexNow: the publish queues the post's URLs after its commit (the queue itself is off in specs: indexnow.spec.ts)
+    const submit = vi.spyOn(indexNow, 'submit');
+    await as(() => posts.publish(id, { draftRev: s.draftRev }));
+    expect(submit).toHaveBeenCalledWith(['http://ecms.localhost/blog/lastmod', 'http://ecms.localhost/en/blog/lastmod']);
+    submit.mockRestore();
+    const published = await at();
+    await sleep(20);
+    // a draft body save of the live post, and a save that changes nothing the site shows: unchanged
+    let rev = (await as(() => posts.get(id))).draftRev;
+    rev = (await as(() => posts.saveDraft(id, rev, { bodyMd: L('مسودة', 'Draft') }))).draftRev;
+    rev = (await as(() => posts.saveDraft(id, rev, { excerpt: L('ملخص', 'Summary'), tags: [] }))).draftRev;
+    expect(await at()).toBe(published);
+    // a republish of the same body: unchanged; of a new body: moved
+    rev = (await as(() => posts.saveDraft(id, rev, { bodyMd: L('نص', 'Text') }))).draftRev;
+    await as(() => posts.publish(id, { draftRev: rev }));
+    expect(await at()).toBe(published);
+    rev = (await as(() => posts.get(id))).draftRev;
+    rev = (await as(() => posts.saveDraft(id, rev, { bodyMd: L('نص جديد', 'New text') }))).draftRev;
+    await sleep(20);
+    await as(() => posts.publish(id, { draftRev: rev }));
+    const republished = await at();
+    expect(republished).toBeGreaterThan(published);
+    // a live field the site shows (the excerpt): moved
+    rev = (await as(() => posts.get(id))).draftRev;
+    await sleep(20);
+    await as(() => posts.saveDraft(id, rev, { excerpt: L('ملخص آخر', 'Another summary') }));
+    expect(await at()).toBeGreaterThan(republished);
   });
 
   it('a new slug of a live post adds 301s (draft save and engine edit) and purges', async (t) => {

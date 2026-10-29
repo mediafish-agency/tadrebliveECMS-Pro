@@ -358,6 +358,7 @@ GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeC
 POST    /api/portal/me/erase  tenant  portal="session"  portal-notice=false  PortalSelfEraseController.erase
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
 POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
+PATCH   /api/portal/me/tours  tenant  portal="session"  portal-notice=true  PortalMeController.tours
 GET     /api/portal/notifications  tenant  portal="session"  PortalNotificationsController.list
 POST    /api/portal/notifications/:id/read  tenant  portal="session"  PortalNotificationsController.read
 POST    /api/portal/notifications/read-all  tenant  portal="session"  PortalNotificationsController.readAll

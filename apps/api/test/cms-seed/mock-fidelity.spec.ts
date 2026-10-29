@@ -183,8 +183,9 @@ describe('the seed reproduces the approved M1.1 mock', () => {
     ]);
     const pricing = SEED_PAGES.find((p) => p.slug === 'pricing')!.doc.sections;
     // the mock's six groups of four checks, with Phase 6's WhatsApp Business, center website and portal groups after «التواصل»,
-    // and Phase 11's dashboard, groups and schedules, and students groups before «الحضور»
-    expect((pricing.find((s) => s.type === 'feature-grid') as SiteSection<'feature-grid'>).data.items.map((i) => i.bullets.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
+    // and Phase 11's dashboard, groups and schedules, and students groups before «الحضور»; 2026-10-29: «شاشة الاستقبال» gains a
+    // fifth line, «الكتب والمذكرات» (the grid holds its twelve groups)
+    expect((pricing.find((s) => s.type === 'feature-grid') as SiteSection<'feature-grid'>).data.items.map((i) => i.bullets.length)).toEqual([4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4]);
     expect((pricing.find((s) => s.type === 'pricing' && s.variant === 'cards') as SiteSection<'pricing'>).data).toMatchObject({ showToggle: true, defaultPeriod: 'month', planCodes: [] });
   });
 });

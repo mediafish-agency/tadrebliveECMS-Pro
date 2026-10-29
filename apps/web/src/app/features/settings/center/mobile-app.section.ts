@@ -42,7 +42,7 @@ import { SettingsSection } from './settings-section';
       }
 
       <div class="rows">
-        <div class="row">
+        <div class="row" [attr.data-testid]="TID.kiosk">
           <span class="row-ico" aria-hidden="true"><tui-icon icon="@tui.tablet" /></span>
           <div class="row-text">
             <strong>{{ 'settings.center.app.kioskTitle' | transloco }}</strong>
@@ -50,7 +50,7 @@ import { SettingsSection } from './settings-section';
             <a tuiLink routerLink="/settings/center/users">{{ 'settings.center.app.kioskLink' | transloco }}</a>
           </div>
         </div>
-        <div class="row">
+        <div class="row" [attr.data-testid]="TID.push">
           <span class="row-ico" aria-hidden="true"><tui-icon [icon]="push() ? '@tui.bell' : '@tui.bell-off'" /></span>
           <div class="row-text">
             <strong>{{ 'settings.center.app.pushTitle' | transloco }}</strong>

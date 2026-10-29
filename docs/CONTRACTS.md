@@ -9367,7 +9367,7 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
 - **`accounting.ts`:**
   - the chart: `ACC_TYPES` (+ `ACC_TYPE_LABELS`, `DEBIT_NORMAL`), `TREASURY_KINDS` (cash / drawer / bank / wallet, +
     labels), `ACC_CATEGORIES` (expense / income), `ACC_KEYS` (the system keys), `ACC_CHART` (the Egyptian template
-    migration 0023 seeds), `REVENUE_KEY_BY_KIND` (installment kind → revenue; a book line's `extra` → `rev_books`),
+    migration 0025 seeds), `REVENUE_KEY_BY_KIND` (installment kind → revenue; a book line's `extra` → `rev_books`),
     `DEFAULT_METHOD_KEYS` (method → treasury);
   - permissions: `ACC_PERMS`, `canReadAccounts`, `canPostJournal`, `canLockPeriod`, `canUseShift`, `canTransferCash`,
     `canCreateExpense`, `canApproveExpense`, `canCreateIncome`, `canUseCashPanel`, `canSeeAccounting`;
@@ -9399,7 +9399,7 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
   `voidDoc(kind, id)`, `voucher(kind, id)`, `attachments`, `attachment(id)`, `entry(id)`, `journals`, `reverseJournal(id)`,
   `report(kind)`, `dashboard`.
 
-### Database: tenant `0023_accounting.sql` + `db/tenant.schema.ts`
+### Database: tenant `0025_accounting.sql` + `db/tenant.schema.ts`
 - **Tables:** `acc_accounts` (the chart; `system_key` unique; `treasury_kind`, `category`, `pos_visible`), `acc_entries`
   (date, kind auto / sync / manual / reversal, source type + id + purpose, `source_ref`, `reversal_of`, `total`, `tx_id`),
   `acc_lines` (account, debit or credit, the entry's date, party / group / teacher / shift / item), `acc_charge_state`,
@@ -9494,7 +9494,7 @@ ACC-2 (vendors, the balance sheet, the lock screen) and ACC-3 (teacher settlemen
 | `expense:approve` | admin, accountant |
 | the models' `read` / `export` | admin all; accountant all; secretary `expense:read`, `income:read`, `cash-transfer:read`, `cash-session:read` |
 
-Teacher, assistant and kiosk get none. Migration 0023 grants existing centers' system roles; new centers get them from
+Teacher, assistant and kiosk get none. Migration 0025 grants existing centers' system roles; new centers get them from
 `SEEDED_ROLES`.
 
 ### Web (contract; the screens are `features/accounting/**` and `features/pos/**`)

@@ -25,7 +25,7 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
   selector: 'ecms-group-header',
   imports: [TuiAvatar, TuiButton, TuiButtonLoading, TuiIcon, TuiProgress, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   template: `
-    <div class="header" *transloco="let t">
+    <div class="header" *transloco="let t" [attr.data-testid]="TID.group.header">
       <div class="identity">
         <span tuiAvatar="@tui.users" size="l" class="swatch" [round]="false" [class.tinted]="!!color()"
               [style.--swatch]="color()" aria-hidden="true"></span>

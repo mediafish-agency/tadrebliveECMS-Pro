@@ -10,6 +10,7 @@ import { landingUrl, platformHome, staffEntryHref } from '../auth/home';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
+import { TourService } from '../tour/tour.service';
 import { PageTitle } from './page-title.service';
 import { PLATFORM_MENU, TENANT_MENU, matchMenuItem } from './menu';
 import { Sidebar } from './sidebar';
@@ -101,6 +102,10 @@ export class Shell {
     inject(ThemeService); // applies theme/density on <html> and Taiga's dark mode
     this.prefs.applyUserSettings(); // saved language + numerals of the signed-in user
     const destroyRef = inject(DestroyRef);
+    // «الجولة الإرشادية»: the tours watch the navigation from here on and borrow the phone drawer
+    const tours = inject(TourService);
+    tours.attachShell({ isMobile: () => this.isMobile(), openDrawer: () => this.mobileOpen.set(true), closeDrawer: () => this.mobileOpen.set(false) });
+    destroyRef.onDestroy(() => tours.attachShell(null));
     this.router.events.pipe(filter((e) => e instanceof NavigationStart), takeUntilDestroyed(destroyRef)).subscribe((e) => {
       this.pageTitle.setKey(this.menuTitleKey((e as NavigationStart).url));
     });

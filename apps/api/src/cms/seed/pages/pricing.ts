@@ -63,7 +63,7 @@ export const PRICING_PAGE: SeedPage = {
             ['مؤشرات المركز اليوم في صفحة واحدة', 'Today’s figures on one page'],
             ['حصص اليوم بحالاتها', 'Today’s sessions and their status'],
             ['أكثر الطلاب تأخرًا في السداد', 'The students most behind on fees'],
-            ['قائمة «ابدأ مركزك في خمس خطوات»', 'The five-step start list'],
+            ['بداية خطوة بخطوة وجولة في كل شاشة', 'A step-by-step start and a tour of every screen'],
           ]),
           group('calendar-days', 'المجموعات والمواعيد', 'Groups and schedules', [
             ['مواعيد أسبوعية لكل مجموعة', 'A weekly schedule for every group'],
@@ -88,6 +88,8 @@ export const PRICING_PAGE: SeedPage = {
             ['تحصيل بلوحة الأرقام وطباعة صامتة', 'Keypad collection and silent printing'],
             ['إيصال حراري 80 مم أو 58 مم برمز QR', 'An 80 mm or 58 mm thermal receipt with a QR code'],
             ['ملخص اليوم لكل موظف', 'Today’s summary for every staff member'],
+            // 2026-10-29: «الكتب والمذكرات» (the grid holds its twelve groups: a line here, at the reception)
+            ['بيع الكتب والمذكرات وتسليم النسخ المجانية', 'Selling books and handouts, and handing over free copies'],
           ]),
           group('banknote', 'المدفوعات', 'Payments', [
             ['خطط شهرية وبالحصة والدورة كاملة والتقسيط', 'Monthly, per-session, full-course and installment plans'],

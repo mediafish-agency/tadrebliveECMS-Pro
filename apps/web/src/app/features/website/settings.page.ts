@@ -34,7 +34,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
   template: `
     <ecms-website-stale />
     @if (f(); as f) {
-      <section class="card">
+      <section class="card" [attr.data-testid]="TID.website.area('settings-show')">
         <header class="section-header">
           <span class="section-icon"><tui-icon icon="@tui.sliders-horizontal" /></span>
           <div class="heads"><h2>{{ 'website.settings.showTitle' | transloco }}</h2><div class="hint">{{ 'website.settings.showHint' | transloco }}</div></div>
@@ -71,7 +71,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
                          [hint]="'website.settings.headerCtaHint' | transloco" [testId]="TID.website.settingsField('cta')" (valueChange)="setCta($event)" />
       </section>
 
-      <section class="card">
+      <section class="card" [attr.data-testid]="TID.website.area('settings-contact')">
         <header class="section-header">
           <span class="section-icon"><tui-icon icon="@tui.phone" /></span>
           <div class="heads"><h2>{{ 'website.settings.contactTitle' | transloco }}</h2><div class="hint">{{ 'website.settings.contactHint' | transloco }}</div></div>
@@ -171,7 +171,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" [attr.data-testid]="TID.website.area('settings-domain')">
         <header class="section-header">
           <span class="section-icon"><tui-icon icon="@tui.globe" /></span>
           <div class="heads"><h2>{{ 'website.settings.domainTitle' | transloco }}</h2><div class="hint">{{ 'website.settings.domainHint' | transloco }}</div></div>

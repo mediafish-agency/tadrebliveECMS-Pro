@@ -23,7 +23,7 @@ import { ExamSheetStore } from './exam-sheet.store';
   selector: 'ecms-exam-header',
   imports: [RouterLink, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, TuiStatus, TranslocoDirective, FieldWidget, ...I18N_PIPES],
   template: `
-    <div class="head" *transloco="let t">
+    <div class="head" *transloco="let t" [attr.data-testid]="TID.exam.header">
       @if (exam(); as e) {
         <div class="top">
           <div class="facts">
@@ -34,7 +34,7 @@ import { ExamSheetStore } from './exam-sheet.store';
               <span><tui-icon icon="@tui.calendar" />{{ e.examDate | appDate: 'weekday' }}</span>
               <span class="max"><tui-icon icon="@tui.trophy" />{{ t('marks.exam.max') }}: <bdi class="num">{{ e.maxScore | num }}</bdi></span>
             </p>
-            <div class="state">
+            <div class="state" [attr.data-testid]="TID.exam.state">
               @if (e.publishedAt) {
                 <span tuiBadge tuiStatus size="m" appearance="positive" [attr.data-testid]="TID.exam.published">{{ t('marks.exam.published') }}</span>
                 <span class="when">{{ t('marks.exam.publishedOn', { at: (e.publishedAt | appDate: 'datetime') }) }}@if (e.publishedBy) { · {{ e.publishedBy }} }</span>
@@ -72,7 +72,7 @@ import { ExamSheetStore } from './exam-sheet.store';
         <span class="sk" [tuiSkeleton]="true">— — — — — — — — — — — — — — — —</span>
       }
 
-      <details class="details">
+      <details class="details" [attr.data-testid]="TID.exam.details">
         <summary><tui-icon icon="@tui.pencil" />{{ canEdit() ? t('marks.exam.edit') : t('marks.exam.details') }}</summary>
         <div class="grid">
           <ecms-field name="title" />

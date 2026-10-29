@@ -42,7 +42,7 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
               @if (unreadBadge(); as n) { <tui-badge-notification size="s" dir="ltr">{{ n }}</tui-badge-notification> }
             </button>
           </tui-segmented>
-          <div class="chips" role="group" [attr.aria-label]="'notif.page.categories' | transloco">
+          <div class="chips" role="group" [attr.aria-label]="'notif.page.categories' | transloco" [attr.data-testid]="TID.notif.categories">
             @for (c of categories; track c) {
               <button tuiChip type="button" size="s" class="chip" [class.on]="category() === c" [appearance]="category() === c ? 'primary' : 'neutral'"
                       [attr.aria-pressed]="category() === c" (click)="toggleCategory(c)" [attr.data-testid]="TID.notif.category(c)">

@@ -16,7 +16,7 @@ import { consoleIsolated } from '../core/tenancy/console-host.js';
 import { normalizeHost } from '../core/tenancy/host.js';
 import { deriveSiteKey } from '../site-kit/api.js';
 import { loadWebAssets, resolveWebDist } from './assets.js';
-import { HtmlCache, PayloadCache } from './cache.js';
+import { HtmlCache, PayloadCache, isPlatformKey } from './cache.js';
 import { createCenterSiteHandler } from './center-handler.js';
 import { createSitePool, PgSiteSource } from './db.js';
 import { WindowLimiter } from './limiter.js';
@@ -56,6 +56,8 @@ const server = createSiteServer({
   devStatic: production ? null : { filesDir: e.FILES_DIR },
   limits: { signin: new WindowLimiter(20, 60_000), search: new WindowLimiter(30, 60_000) },
   log, mediaBase,
+  // SEO-A: the IndexNow key file on every host (cms/indexnow.ts pings with it); unset = no file
+  indexNowKey: e.INDEXNOW_KEY ?? null,
   // Phase 3: the center sites (S2); every failure there falls back to the SPA index (site/center-seam.ts)
   center: createCenterSiteHandler({ pool, payloads, html, assets, production, platformHost, tenantBaseDomain, log, mediaBase }),
 });
@@ -81,7 +83,8 @@ const poll = setInterval(() => {
   store.refreshIfChanged()
     .then((changed) => {
       if (!changed) return;
-      html.clear();
+      // the platform's pages only (SEO-A): a center's entries follow its own stamp
+      html.deleteWhere(isPlatformKey);
       log('info', 'ecms-site snapshot reloaded (epoch change)', { epoch: store.snapshot?.epoch });
     })
     .catch((err: unknown) => {

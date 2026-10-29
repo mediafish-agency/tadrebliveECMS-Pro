@@ -7,7 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
-import { canManageLms } from '@ecms/shared';
+import { TID, canManageLms } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -78,10 +78,10 @@ const OWNER_ONLY = 'owner';
         <div class="card empty-hint"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
       } @else {
         <div class="layout">
-          <nav class="tabs" [attr.aria-label]="'settings.center.title' | transloco">
+          <nav class="tabs" [attr.aria-label]="'settings.center.title' | transloco" [attr.data-testid]="TID.settings.tabs">
             @for (s of sections(); track s.key) {
               <a tuiCell class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
-                 replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
+                 replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="TID.settings.tab(s.key)">
                 <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
                 <span tuiTitle class="tab-text">
                   <span class="tab-title">{{ (s.title ?? 'settings.center.sections.' + s.key) | transloco }}</span>
@@ -164,6 +164,7 @@ const OWNER_ONLY = 'owner';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CenterSettingsPage {
+  protected readonly TID = TID;
   /** route param :section */
   readonly section = input<string | undefined>(undefined);
   protected readonly ctx = inject(AppContext);

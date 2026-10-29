@@ -10,8 +10,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
-  AD_GROUPS, AUDIENCE_LIST, BUDGET, BUDGET_PLAN, GOOGLE_ASSETS, KEYWORDS, MACROS, META_ADS, META_COPY, MONTH, NEGATIVES, RSA_LIMITS, TIKTOK_ADS,
-  campaignName, daily, landing, metaPath, urlTable,
+  AD_GROUPS, AUDIENCE_LIST, BUDGET, BUDGET_PLAN, GOOGLE_ASSETS, KEYWORDS, MACROS, META_ADS, META_COPY, META_LIVE_COPY, MONTH, NEGATIVES, RSA_LIMITS,
+  SITE, TIKTOK_ADS, campaignName, daily, landing, metaPath, urlTable, utmUrl,
 } from './copy.js';
 import { CONCEPTS, CUTS, ROOT, STATIC_FORMATS, VIDEO_FORMATS, videoConcepts } from './kit.js';
 import { AD_BEDS, MUSIC_SRC, licensesMd, musicRecord } from './music.js';
@@ -182,6 +182,30 @@ export function mdBlocks(): Map<string, string> {
     t.role === 'tour' ? 'the tour (docs/design/copy/tour.md)' : Object.entries(AD_BEDS).filter(([, x]) => x.role === t.role).map(([c, x]) => `${c} (${t.offsets[x.slot]})`).join(', '),
     `${Math.floor(t.seconds / 60)}:${String(Math.round(t.seconds % 60)).padStart(2, '0')}`, t.downloaded,
   ])));
+  // 2026-10-29: §13.5 — the live ads of «الكتب والمذكرات»: text 1 (the video ad) and text 2 (the image ad), each with its
+  // headline and description, the landing with its UTM and the four files to upload (check.ts lints every word)
+  const live = META_LIVE_COPY.books!;
+  const quote = (t: string) => t.split('\n').map((x) => (x ? `> ${x}` : '>')).join('\n');
+  const url = (content: string) => utmUrl('/p/books', { source: 'facebook', medium: 'paid_social', campaign: campaignName('leads', 'owners'), content });
+  const books = CONCEPTS.find((c) => c.id === 'books')!;
+  b.set('meta-live-books', [
+    table(['Ad (= utm_content)', 'Kind', 'Feeds', 'Stories / Reels', 'Copy', 'Final URL'], [
+      ['books-v15_1x1_v1', 'video ad', `${books.name}_ar_1080x1080_15s.mp4`, `${books.name}_ar_1080x1920_15s.mp4`, 'text 1, headline 1, description 1', url('books-v15_1x1_v1')],
+      ['books-img_4x5_v1', 'image ad', `${books.name}_ar_1080x1350.png`, `${books.name}_ar_1080x1920.png`, 'text 2, headline 2, description 2', url('books-img_4x5_v1')],
+    ]),
+    '',
+    `CTA «Sign up» (SIGN_UP), display link \`${new URL(SITE).host}\`, landing \`/p/books\` (\`/en/p/books\` for the English copy).`,
+    ...(['ar', 'en'] as const).flatMap((l) => [
+      '',
+      `**${l === 'ar' ? 'Arabic' : 'English'}** — text 1 (the video ad), headline «${live[l].headline1}», description «${live[l].description1}»:`,
+      '',
+      quote(live[l].text1),
+      '',
+      `Text 2 (the image ad), headline «${live[l].headline2}», description «${live[l].description2}»:`,
+      '',
+      quote(live[l].text2),
+    ]),
+  ].join('\n'));
   b.set('storyboards', table(['Concept', 'Lang', 'Cut', 'Scenes (seconds: what shows · caption)'], CUTS.flatMap((c) => c.langs.map((l) => [
     CONCEPTS.find((x) => x.id === c.concept)!.name, l, `${c.seconds} s`,
     c.scenes.map((s) => (s.kind === 'hook' ? `${s.dur}: «${s.title[l]}»` : s.kind === 'end' ? `${s.dur}: end card${s.price ? ' + price' : ''}` : `${s.dur}: ${s.pic.src.replace('clip:', 'clip ')} · ${s.caps.map((cp) => `«${cp.text[l]}»`).join(' ')}`)).join(' → '),

@@ -29,7 +29,7 @@ export async function postingContext(conn: TenantConn, today: string = cairoToda
   const s = await one<{ lockDate: string | null; methodAccounts: Record<string, number>; live: boolean }>(conn, sql`
     select lock_date as "lockDate", method_accounts as "methodAccounts", live from acc_settings where id = 1`);
   const keys = new Map(accounts.map((a) => [a.key, a.id]));
-  for (const k of ACC_KEYS) if (!keys.has(k)) throw new Error(`accounting: system account '${k}' is missing (tenant migration 0023 seeds it)`);
+  for (const k of ACC_KEYS) if (!keys.has(k)) throw new Error(`accounting: system account '${k}' is missing (tenant migration 0025 seeds it)`);
   return { keys, lockDate: s?.lockDate ?? null, methodAccounts: s?.methodAccounts ?? {}, live: s?.live ?? true, today };
 }
 

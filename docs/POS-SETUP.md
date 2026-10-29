@@ -85,6 +85,10 @@
 - يقرأ القارئ الرمز الشريطي (Code 128) أو رمز QR على البطاقة؛ وكلاهما يحمل كود الطالب فقط.
 - إذا لم تُلتقط بعض عمليات المسح لأن القارئ بطيء، فزِد «الفاصل بين ضغطات القارئ» في إعدادات هذا الجهاز من شاشة الاستقبال (مثلًا 100 مللي ثانية).
 
+### المسح بالكاميرا (دون قارئ)
+
+على جهاز به كاميرا (هاتف محمول أو جهاز لوحي أو كمبيوتر محمول)، اضغط زر «مسح بالكاميرا» في أول خانة البحث (أو بجوار البحث في تبويب «الكتب»)، ووجّه الكاميرا إلى رمز QR أو الرمز الشريطي للبطاقة أو للكتاب. تُغلق الكاميرا وحدها بعد القراءة، وتُعامل القراءة كمسح القارئ تمامًا: تُفتح بطاقة الطالب، ويُضاف الكتاب إلى سلة «الكتب». تعمل الكاميرا على الرابط الآمن (https) فقط؛ وعند أول استخدام اسمح للمتصفح باستخدام الكاميرا، وإن رُفض الإذن فغيّره من إعدادات الموقع في المتصفح. تُفضَّل الكاميرا الخلفية في الهاتف والجهاز اللوحي، ويظهر زر «تبديل الكاميرا» عند وجود أكثر من كاميرا، وزر الكشاف إن كانت الكاميرا تدعمه. وفي مكتب استقبال مزدحم يبقى قارئ USB أسرع.
+
 ## ٥. حسابات الأجهزة
 
 - **شاشة الاستقبال:** حساب الموظف الذي يجلس عليها (حساب واحد لكل جهاز). تظهر له الأقسام التي تسمح بها صلاحياته: «تحصيل» (تحصيل المدفوعات)، و«الحضور» و«التسميع والواجب» (تسجيل الحضور)، و«الاختبارات» (رصد الدرجات).
@@ -204,6 +208,11 @@
 - **Scanner:** USB HID keyboard mode, CR (Enter) suffix, Alt-numpad (ALT mode) **off**. English keyboard layout
   recommended; the Arabic layout is handled (the screen reads key positions: «سف00001» still scans as ST00001). Test in
   Notepad. Raise the terminal's scan gap for slow scanners.
+- **Camera scanning** (no scanner): on a device with a camera (phone, tablet, laptop) the «مسح بالكاميرا» button at the
+  start of the search box (and beside the «الكتب» search) reads a card's QR / Code 128 or a book's EAN / UPC / Code 128
+  label and handles it exactly like a scanner's read. HTTPS only; allow the camera permission the first time (if it was
+  refused, change it in the browser's site settings). The back camera is preferred; «تبديل الكاميرا» appears with more
+  than one camera, the torch where the camera has one. A USB scanner is still faster at a busy desk.
 - **Accounts:** one staff account per reception PC. For the door device the owner creates a user with the role «جهاز
   الحضور الذاتي» only (it only ever sees `/kiosk`). The self check-in window is «الحضور الذاتي: قبل بدء الحصة بـ» in
   «إعدادات المركز» ← «الدراسة» (0–180 min, default 30), until the session ends.

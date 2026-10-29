@@ -1,7 +1,7 @@
 /**
- * Tenant migration 0023_accounting (docs/ACCOUNTING.md; integration, local docker Postgres; a database of its own,
- * `ecms_t_acc_m0023_*`, created and dropped on PLATFORM_DB's server): a center at 0022 with money history (a student, a
- * charge, a receipt), its seeded system roles as they were before «الحسابات» and a custom role. Then 0023: the tables,
+ * Tenant migration 0025_accounting (docs/ACCOUNTING.md; integration, local docker Postgres; a database of its own,
+ * `ecms_t_acc_m0025_*`, created and dropped on PLATFORM_DB's server): a center at 0024 with money history (a student, a
+ * charge, a receipt), its seeded system roles as they were before «الحسابات» and a custom role. Then 0025: the tables,
  * the chart = ACC_CHART (codes, keys, parents, kinds), acc_settings not live (history present) with the method map, the
  * sequences, the triggers, the roles' default rights (admin / accountant / secretary; owner, teacher, assistant, kiosk and
  * the custom role untouched) = what SEEDED_ROLES gives a new center; nothing queued by the migration itself; a new charge
@@ -22,8 +22,8 @@ import { SEED_SEQUENCES } from '../../src/db/seed-data.js';
 
 const ADMIN_DB = process.env.PLATFORM_DB ?? 'ecms_platform';
 const SUFFIX = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
-const TENANT_DB = `ecms_t_acc_m0023_${SUFFIX}`;
-const EMPTY_DB = `ecms_t_acc_m0023e_${SUFFIX}`;
+const TENANT_DB = `ecms_t_acc_m0025_${SUFFIX}`;
+const EMPTY_DB = `ecms_t_acc_m0025e_${SUFFIX}`;
 const conn = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD };
 const TABLES = [
   'acc_accounts', 'acc_attachments', 'acc_cash_transfers', 'acc_charge_state', 'acc_entries', 'acc_expenses', 'acc_lines', 'acc_other_income', 'acc_queue',
@@ -31,13 +31,13 @@ const TABLES = [
 ];
 const ACC_MODELS = ['acc-account', 'acc-entry', 'acc-line', 'expense', 'income', 'cash-transfer', 'cash-session'];
 const ACC_SPECIALS = ['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve'];
-/** The permissions 0023 adds (a role's grants before it = SEEDED_ROLES without them). */
+/** The permissions 0025 adds (a role's grants before it = SEEDED_ROLES without them). */
 const isNew = (p: string) => ACC_SPECIALS.includes(p) || ACC_MODELS.includes(p.split(':')[0]!);
 
 const journalOf = (kind: DbKind) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../drizzle/${kind}/meta/_journal.json`, import.meta.url)), 'utf8')) as { entries: { tag: string }[] };
 const statements = (file: string) => readFileSync(fileURLToPath(new URL(`../../drizzle/${file}`, import.meta.url)), 'utf8')
   .split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean);
-const TENANT_MIGRATION = statements('tenant/0023_accounting.sql');
+const TENANT_MIGRATION = statements('tenant/0025_accounting.sql');
 
 async function client(database: string): Promise<pg.Client> {
   const cl = new pg.Client({ ...conn, database, connectionTimeoutMillis: 2000 });
@@ -80,7 +80,7 @@ async function drop(name: string): Promise<void> {
 
 type Row = Record<string, unknown>;
 
-describe.skipIf(!up)('tenant migration 0023_accounting (integration)', () => {
+describe.skipIf(!up)('tenant migration 0025_accounting (integration)', () => {
   let db: pg.Client;
   const q = async <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> => (await db.query(text, params)).rows as T[];
   const one = async <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T> => (await q<T>(text, params))[0]!;
@@ -101,7 +101,7 @@ describe.skipIf(!up)('tenant migration 0023_accounting (integration)', () => {
 
   beforeAll(async () => {
     db = await client(TENANT_DB);
-    await migrateBefore(db, 'tenant', '0023');
+    await migrateBefore(db, 'tenant', '0025');
     const seed = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions.filter((p) => !isNew(p));
     await q(`insert into roles (key, name_ar, permissions, is_system) values
       ('owner', 'المالك', '{*}', true), ('admin', 'مدير المركز', $1, true), ('secretary', 'السكرتير', $2, true),

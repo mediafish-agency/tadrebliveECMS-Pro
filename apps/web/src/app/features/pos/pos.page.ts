@@ -21,8 +21,10 @@ import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES, MoneyPipe, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
+import { TourService } from '../../core/tour/tour.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { parseNumberText } from '../../shared/forms/number-text';
+import { cameraScanAvailable, cameraScanClosed, coarsePointer, scanWithCamera } from '../../shared/camera-scan/camera-scan';
 import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
 import { openGuestDialog } from '../attendance/guest.dialog';
 import { ExamsApi } from '../marks/exams-api';
@@ -72,9 +74,9 @@ interface ExamDraft {
 
 /**
  * /pos — «شاشة الاستقبال», the front desk's touch screen (full screen, outside the shell). A scan anywhere on the page
- * (ScanRouter), the scan bar or «بحث بالاسم» opens the student's card; then the big tabs, each shown only with its
- * permission: «تحصيل» (keypad, quick amounts, methods, the red «تحصيل وطباعة» — the receipt prints silently on a
- * --kiosk-printing browser), «الحضور» (today's sessions: check-in, present ↔ late, another group's session as a
+ * (ScanRouter), the scan bar, «مسح بالكاميرا» (the device's camera: shared/camera-scan) or «بحث بالاسم» opens the
+ * student's card; then the big tabs, each shown only with its permission: «تحصيل» (keypad, quick amounts, methods,
+ * the red «تحصيل وطباعة» — the receipt prints silently on a --kiosk-printing browser), «الحضور» (today's sessions: check-in, present ↔ late, another group's session as a
  * guest), «التسميع والواجب», «الاختبارات», «الكتب» (inventory.ts: free copies, the student's items, ready pre-orders, the
  * basket — BooksState). A book's barcode (classifyScan) adds the item to the «الكتب» basket of the student on screen;
  * without a card it asks for the card first, or offers «بيع سريع» (a walk-in sale, the header button). The header: the
@@ -106,6 +108,7 @@ export class PosPage {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly doc = inject(DOCUMENT);
+  private readonly tours = inject(TourService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly posApi = inject(PosApi);
   private readonly billing = inject(BillingApi);
@@ -248,9 +251,16 @@ export class PosPage {
   protected readonly markFields = MARK_FIELDS;
 
   private readonly scanBox = viewChild<ElementRef<HTMLInputElement>>('scanBox');
+  private readonly cameraBtn = viewChild<ElementRef<HTMLButtonElement>>('cameraBtn');
+  /** «مسح بالكاميرا»: shown where the browser can be asked for a camera (a phone, a tablet, a laptop's webcam) */
+  protected readonly cameraOk = cameraScanAvailable(this.doc.defaultView);
+  private cameraOpen = false;
 
   constructor() {
     inject(PageTitle).setKey('nav.pos');
+    // «الجولة الإرشادية»: never start a tour by itself while a student is open (a collection may be under way)
+    this.tours.setBusy('pos', () => !!this.card() || this.state.paymentPending());
+    this.destroyRef.onDestroy(() => this.tours.setBusy('pos', null));
     const scans = new ScanRouter({
       onScan: (text) => this.onScan(text),
       onType: (key) => this.onType(key),
@@ -468,6 +478,41 @@ export class PosPage {
     box.focus();
   }
 
+  /**
+   * «مسح بالكاميرا» (the scan bar's camera button, and the «الكتب» tab's): the camera scanner (a lazy chunk) in a full-screen
+   * dialog; scans from the USB scanner wait for it like for any dialog. A read goes exactly where a scanner's would
+   * (onScan: the student card, a code, a phone, a book's barcode), and the focus leaves the boxes as after a scan. Cancelled:
+   * the focus back in the scan box — on a touch screen on the camera button instead (no on-screen keyboard over the page).
+   */
+  protected async scanCamera(): Promise<void> {
+    if (!this.cameraOk || this.cameraOpen) return;
+    this.cameraOpen = true;
+    this.state.activity();
+    let text: string | null = null;
+    try {
+      text = await this.withDialog(() => scanWithCamera(this.dialogs, {
+        label: this.i18n.t('pos.camera.title'), injector: this.injector, destroyRef: this.destroyRef,
+      }));
+    } catch {
+      // the scanner's chunk did not load (offline, a new version deployed): the page carries on
+      this.toast.error({ message: this.i18n.t('pos.camera.failedToOpen') });
+    } finally {
+      this.cameraOpen = false;
+    }
+    if (text) this.onScan(text);
+    // the dialog's focus trap hands the focus back to the camera button once the scanner has left the page
+    await cameraScanClosed(this.doc);
+    const active = this.doc.activeElement as HTMLElement | null;
+    const onCamera = !active || active === this.doc.body || !!active.closest(`[data-testid="${TID.pos.camera}"], [data-testid="${TID.pos.books.camera}"]`);
+    if (!onCamera) return; // the user has moved on meanwhile
+    if (text) {
+      active?.blur?.();
+      return;
+    }
+    const target = coarsePointer(this.doc.defaultView) ? this.cameraBtn()?.nativeElement : this.scanBox()?.nativeElement;
+    target?.focus();
+  }
+
   protected submitScan(input: HTMLInputElement) {
     const text = input.value;
     input.value = '';
@@ -598,6 +643,11 @@ export class PosPage {
       label: this.i18n.t('pos.scan.pickTitle'), size: 'm', injector: this.injector, destroyRef: this.destroyRef,
     }));
     if (id) this.state.open(id);
+  }
+
+  /** «؟»: this screen's tour */
+  tour(): void {
+    void this.tours.startPage();
   }
 
   async toggleFullscreen() {

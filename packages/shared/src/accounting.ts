@@ -63,7 +63,7 @@ export interface AccChartSeed {
 }
 
 /**
- * The Egyptian template seeded in every center (migration 0023 inserts it; codes are text, sub-accounts six digits).
+ * The Egyptian template seeded in every center (migration 0025 inserts it; codes are text, sub-accounts six digits).
  * Order = insertion order (a parent before its children).
  */
 export const ACC_CHART: readonly AccChartSeed[] = [

@@ -192,6 +192,7 @@
 	# The SPA's pages left here (MARKETING_SPA_PATHS: the signup wizard, the desktop app's page; the exact /downloads)
 	@marketingSpa path /signup /signup/* /download /downloads
 	handle @marketingSpa {
+		import spa_noindex
 		root * {args[2]}
 		header Cache-Control "no-cache"
 		rewrite * /index.html

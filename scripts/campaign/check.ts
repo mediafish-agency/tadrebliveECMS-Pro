@@ -19,14 +19,15 @@
  *  - budget: every phase's shares sum to 100%, the month's projected spend under the 15,000 EGP ceiling;
  *  - CSVs: docs/campaigns/*.csv parse (RFC 4180), their headers, a cell per column, and they equal what docs.ts
  *    generates (and so do the generated blocks of docs/CAMPAIGNS.md);
- *  - `--kit`: the rendered kit's manifest — every expected file present and passing its spec check.
+ *  - `--kit`: the rendered kit's manifest — every expected file present and passing its spec check (`--concept <name>`:
+ *    one concept's files only, for a concept added to a released kit).
  *
- *   npx tsx scripts/campaign/check.ts [--kit]
+ *   npx tsx scripts/campaign/check.ts [--kit [--concept <name>]]
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  AD_GROUPS, BUDGET, BUDGET_PLAN, CAMPAIGN_RE, CONTENT_RE, CTWA_GREETING, GOOGLE_ASSETS, KEYWORDS, MEDIUMS, META_ADS, META_COPY, NEGATIVES, RSA_LIMITS,
+  AD_GROUPS, BUDGET, BUDGET_PLAN, CAMPAIGN_RE, CONTENT_RE, CTWA_GREETING, GOOGLE_ASSETS, KEYWORDS, MEDIUMS, META_ADS, META_COPY, META_LIVE_COPY, NEGATIVES, RSA_LIMITS,
   SITE, SOURCES, TIKTOK_ADS, daily, urlTable, type Medium, type Source,
 } from './copy.js';
 import { CSV_HEADERS, csvFiles, differences, len, parseCsv } from './docs.js';
@@ -55,6 +56,8 @@ export function visibleTexts(): Text[] {
     if (s.kind === 'pic') for (const cp of s.caps) add(`video ${c.concept} ${c.seconds}s caption`, l, cp.text[l]);
   }
   for (const [k, v] of Object.entries(META_COPY)) for (const l of ['ar', 'en'] as const) for (const f of ['primary', 'headline', 'description'] as const) add(`meta ${k} ${f}`, l, v[l][f]);
+  // 2026-10-29: the live ads' text 1 / text 2 with their headlines and descriptions (§13.5)
+  for (const [k, v] of Object.entries(META_LIVE_COPY)) for (const l of ['ar', 'en'] as const) for (const [f, text] of Object.entries(v![l])) add(`meta live ${k} ${f}`, l, text);
   for (const l of ['ar', 'en'] as const) add('meta click-to-WhatsApp greeting', l, CTWA_GREETING[l]);
   for (const g of AD_GROUPS) {
     g.headlines.forEach((h, i) => add(`rsa ${g.id} headline ${i + 1}`, g.lang, h));
@@ -160,6 +163,12 @@ export function lengthProblems(): string[] {
     if (len(v[l].description) > 30) p.push(`meta ${k} ${l} description: ${len(v[l].description)} > 30`);
     if (len(v[l].primary) > 600) p.push(`meta ${k} ${l} primary text: ${len(v[l].primary)} > 600`);
   }
+  for (const [k, v] of Object.entries(META_LIVE_COPY)) for (const l of ['ar', 'en'] as const) {
+    const m = v![l];
+    for (const h of [m.headline1, m.headline2]) if (len(h) > 40) p.push(`meta live ${k} ${l} headline «${h}»: ${len(h)} > 40`);
+    for (const d of [m.description1, m.description2]) if (len(d) > 30) p.push(`meta live ${k} ${l} description «${d}»: ${len(d)} > 30`);
+    for (const t of [m.text1, m.text2]) if (len(t) > 600) p.push(`meta live ${k} ${l} primary text: ${len(t)} > 600`);
+  }
   for (const a of TIKTOK_ADS) if (len(a.text) > 100 || len(a.text) < 12) p.push(`tiktok ${a.name}: ad text ${len(a.text)} characters (12–100)`);
   for (const a of GOOGLE_ASSETS) {
     if (len(a.text) > a.limit) p.push(`google ${a.kind} «${a.text}»: ${len(a.text)} > ${a.limit}`);
@@ -176,7 +185,7 @@ export function lengthProblems(): string[] {
  * desktop page is not one) and the features overview — read from the seed, so a page W1 adds joins by itself.
  */
 export const ALLOWED_PATHS = new Set(
-  ['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video', FEATURES_OVERVIEW, ...featureSlugs().map((s) => `/features/${s}`)]
+  ['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video', '/p/books', FEATURES_OVERVIEW, ...featureSlugs().map((s) => `/features/${s}`)]
     .flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]),
 );
 const MEDIUM_OF: Record<Source, Medium[]> = { facebook: ['paid_social'], instagram: ['paid_social'], google: ['cpc'], tiktok: ['paid_video'] };
@@ -303,13 +312,14 @@ export function csvProblems(): string[] {
 
 /* ------------------------------------------------------------------------------------------------ the rendered kit */
 
-export function kitProblems(): string[] {
+/** `--concept <id>`: the kit check of one concept's files only (a concept added to a released kit, zip.ts --concept). */
+export function kitProblems(concept?: string): string[] {
   const p: string[] = [];
   const path = resolve(KIT, 'manifest.json');
   if (!existsSync(path)) return ['.tmp/campaign/kit/manifest.json is missing (run scripts/campaign/run.sh)'];
   const rows = JSON.parse(readFileSync(path, 'utf8')) as { file: string; kind: string; checks: string; audio: string; music: string }[];
   const byFile = new Map(rows.map((r) => [r.file, r]));
-  for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1)) {
+  for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1).filter((x) => !concept || x[2] === concept)) {
     const f = r[0]!;
     const m = byFile.get(f);
     if (!m) p.push(`kit: ${f} was not rendered`);
@@ -320,19 +330,22 @@ export function kitProblems(): string[] {
   return p;
 }
 
-export function allProblems(kit: boolean): string[] {
+export function allProblems(kit: boolean, concept?: string): string[] {
   return [
     ...lengthProblems(), ...languageProblems(), ...claimsFile(), ...storyboardProblems(), ...tourDeckProblems(), ...tourStoryboardProblems(), ...musicProblems(kit), ...utmProblems(),
-    ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : []),
+    ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems(concept) : []),
   ];
 }
 
 function main(): void {
   const kit = process.argv.includes('--kit');
-  const p = allProblems(kit);
+  const ci = process.argv.indexOf('--concept');
+  const concept = ci >= 0 ? process.argv[ci + 1] : undefined;
+  if (concept && !CONCEPTS.some((c) => c.name === concept)) throw new Error(`--concept ${concept}: no such concept (${CONCEPTS.map((c) => c.name).join(', ')})`);
+  const p = allProblems(kit, concept);
   const counts = { rsa: AD_GROUPS.length, headlines: AD_GROUPS.reduce((a, g) => a + g.headlines.length, 0), keywords: KEYWORDS.length, negatives: NEGATIVES.length, metaAds: META_ADS.length, tiktokAds: TIKTOK_ADS.length, urls: urlTable().length };
   const spend = projectedSpend();
-  console.log(`checked: ${counts.rsa} RSAs (${counts.headlines} headlines), ${counts.keywords} keywords, ${counts.negatives} negatives, ${counts.metaAds} Meta ads, ${counts.tiktokAds} TikTok ads, ${counts.urls} URLs; projected spend month 1 ${spend.month1} EGP, month 2 ${spend.month2} EGP (ceiling ${BUDGET.ceiling})${kit ? '; the kit manifest' : ''}`);
+  console.log(`checked: ${counts.rsa} RSAs (${counts.headlines} headlines), ${counts.keywords} keywords, ${counts.negatives} negatives, ${counts.metaAds} Meta ads, ${counts.tiktokAds} TikTok ads, ${counts.urls} URLs; projected spend month 1 ${spend.month1} EGP, month 2 ${spend.month2} EGP (ceiling ${BUDGET.ceiling})${kit ? `; the kit manifest${concept ? ` (${concept})` : ''}` : ''}`);
   if (p.length) { console.error(`${p.length} problem(s):\n  ${p.join('\n  ')}`); process.exit(1); }
   console.log('all campaign checks pass');
 }

@@ -84,7 +84,7 @@ import { addItem, lineValid, receiptLines, receiveTotals, type ReceiveLine } fro
           }
         </div>
 
-        <div class="card">
+        <div class="card" [attr.data-testid]="TID.inv.receiveLines">
           <h3 class="card-title">{{ t('inventory.receive.lines') }}</h3>
           @if (lines().length) {
             <div class="table-wrap">

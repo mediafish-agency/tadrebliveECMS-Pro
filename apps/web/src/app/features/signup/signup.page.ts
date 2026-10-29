@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { Title } from '@angular/platform-browser';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton } from '@taiga-ui/core';
@@ -65,6 +65,7 @@ export class SignupPage {
   protected readonly store = inject(SignupStore);
   protected readonly i18n = inject(I18nService);
   private title = inject(Title);
+  private meta = inject(Meta);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
 
@@ -132,6 +133,12 @@ export class SignupPage {
     void loadFonts(doc).then(() => this.fontsReady.set(true));
     // the tab title of a public page: «إنشاء حساب — ECMS Pro» (not the console's «… · لوحة تحكم المنصة»)
     effect(() => this.title.setTitle(this.i18n.t('signup.docTitle') || 'ECMS Pro'));
+    // SEO-A: its own description (docs/design/copy/seo.md row /signup); the page itself is never indexed (Caddy's
+    // X-Robots-Tag on every SPA answer, robots.txt), but a shared link shows it
+    effect(() => {
+      const description = this.i18n.t('signup.docDescription');
+      if (description && description !== 'signup.docDescription') this.meta.updateTag({ name: 'description', content: description });
+    });
     // a new step takes the focus to its heading (keyboard and screen-reader users land on it); the first one does not
     let first = true;
     effect(() => {

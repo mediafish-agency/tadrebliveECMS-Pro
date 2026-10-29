@@ -8,7 +8,7 @@
   } @else {
     @let s = store.summary();
     @let max = store.maxScore();
-    <div class="summary" aria-live="polite">
+    <div class="summary" aria-live="polite" [attr.data-testid]="TID.exam.summary">
       <div class="stat"><span class="k">{{ t('marks.exam.sheet.scored') }}</span><bdi dir="ltr" class="v num">{{ s.scored | num }} / {{ s.total | num }}</bdi></div>
       <div class="stat bad"><span class="k">{{ t('marks.exam.sheet.absent') }}</span><span class="v num">{{ s.absent | num }}</span></div>
       <div class="stat"><span class="k">{{ t('marks.exam.sheet.empty') }}</span><span class="v num">{{ s.empty | num }}</span></div>
@@ -19,7 +19,7 @@
     }
 
     @if (store.rows().length) {
-      <ol class="rows">
+      <ol class="rows" [attr.data-testid]="TID.exam.rows">
         @for (row of store.rows(); track row.studentId; let i = $index) {
           @let d = store.draft(row.studentId);
           @let g = grade(row.studentId);
@@ -161,7 +161,7 @@
     }
 
     @if (canMark()) {
-      <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite">
+      <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite" [attr.data-testid]="TID.exam.saveBar">
         @switch (store.state()) {
           @case ('saving') {
             <tui-loader size="s" [inheritColor]="true" /><span>{{ t('marks.exam.sheet.saving') }}</span>

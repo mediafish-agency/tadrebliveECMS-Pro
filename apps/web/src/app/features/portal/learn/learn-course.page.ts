@@ -35,7 +35,7 @@ import { UserAvatar } from '../../../shared/ui/user-avatar';
         }
         @default {
           @if (load.data(); as v) {
-            <header class="card hero">
+            <header class="card hero" [attr.data-testid]="TID.course.hero">
               @if (v.course.coverUrl) { <img class="cover" [src]="v.course.coverUrl" alt="" /> }
               <div class="hero-main">
                 <h1>{{ v.course.title | l }}</h1>

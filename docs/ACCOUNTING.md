@@ -9,7 +9,7 @@ screen, opening wizard) and ACC-3 (teacher settlements) build on the tables and 
   keys, report kinds), `registry/accounting.ts` (the `acc-*`, `expense`, `other-income`, `cash-transfer`,
   `cash-session` models), `perms.ts` (the new permissions and defaults).
 - **API:** `apps/api/src/accounting/**` (`AccountingModule`); CLI `apps/api/src/cli/acc-backfill.ts`.
-- **Migration:** tenant `drizzle/tenant/0023_accounting.sql`.
+- **Migration:** tenant `drizzle/tenant/0025_accounting.sql`.
 - **Web:** `apps/web/src/app/features/accounting/**` (back office), `features/pos/` (shift + «إيرادات ومصروفات أخرى»).
 
 ## 1. The ledger
@@ -26,7 +26,7 @@ screen, opening wizard) and ACC-3 (teacher settlements) build on the tables and 
 | `cash_sessions` | «وردية الصندوق» SH-…: drawer, cashier, opening float, close (counted, expected, variance + reason, handover) |
 | `acc_expenses` EX-…, `acc_other_income` OI-…, `acc_cash_transfers` CT-… | the cash documents (§6) |
 
-Database rules (migration 0023), each enforced by the database, not only by the code:
+Database rules (migration 0025), each enforced by the database, not only by the code:
 - **Balanced:** a deferred constraint trigger checks at commit that every entry touched has ≥ 2 lines and Σ debit =
   Σ credit (`acc_lines_balanced`, `acc_entries_has_lines`).
 - **Append-only:** `acc_entries` and `acc_lines` refuse UPDATE and DELETE (`ecms_inv_append_only`, as `inv_moves`).
@@ -78,7 +78,7 @@ shift goes to that shift's drawer instead** (§5).
 posted later. Nothing the existing money services do changes; the hooks only add rows.
 
 How it works:
-1. **The triggers** (migration 0023) record what changed, in the business transaction itself, as `acc_queue (kind,
+1. **The triggers** (migration 0025) record what changed, in the business transaction itself, as `acc_queue (kind,
    ref_id, tx_id = txid_current())`:
    - `installments` insert / update / delete → (`student`, student_id);
    - `payment_allocations` insert / update / delete → (`student`, the payment's student);
@@ -125,7 +125,7 @@ How it works:
     first's state (READ COMMITTED re-reads every statement). A second sync of an unchanged student posts nothing.
   - Stock: moves after `last_move_id` only, under the stock row lock — the same lock every stock change takes, so the
     moves of an item commit in id order and none is skipped or seen twice.
-- **Not live yet.** A center that has money history when 0023 runs starts with `live = false`: the flusher and the
+- **Not live yet.** A center that has money history when 0025 runs starts with `live = false`: the flusher and the
   sweep leave its queue alone until its backfill (§10) has posted the history; then `live = true` and the queue drains.
   A new center (no history) starts live.
 - The trial balance is balanced at every commit (the deferred trigger) whatever the state of the queue; the queue's
@@ -280,7 +280,7 @@ The CLI (`apps/api/src/cli/acc-backfill.ts`):
 - `--apply` runs the resumable steps (the cursor and progress in `acc_settings.backfill_cursor` / `backfill`), prints the
   progress, the counts and the reconciliation per center (each check with its ledger, subledger and the students / items
   behind a difference); exit 1 when a center fails or does not reconcile. Run it once per center right after the deploy
-  that brings 0023; until then the center's operations queue (nothing is lost) and its reports say the history is not
+  that brings 0025; until then the center's operations queue (nothing is lost) and its reports say the history is not
   posted yet.
 - Not replayed: a charge's intermediate states (a cancelled charge is not revenue-then-reversal), and documents dated
   after today (a test fixture's future receipt posts on its own date).
@@ -342,7 +342,7 @@ reconciliation. The dashboard shows `acc:read` users this month's net profit and
 | models `acc-account`, `acc-entry`, `acc-line`, `expense`, `other-income`, `cash-transfer`, `cash-session` | admin all; accountant all; secretary reads its own cash documents |
 
 Teacher, assistant and kiosk get none. A teacher-limited user never gets any of it whatever the roles say (`canAcc*`
-helpers; every model is `money: true`; the ledger's amounts are `finance: true`). Migration 0023 grants the defaults to
+helpers; every model is `money: true`; the ledger's amounts are `finance: true`). Migration 0025 grants the defaults to
 existing centers' system roles; new centers get them from `SEEDED_ROLES`.
 
 ## 14. What ACC-2 and ACC-3 build on
@@ -363,7 +363,7 @@ existing centers' system roles; new centers get them from `SEEDED_ROLES`.
 | `reports.int.spec.ts` | every report and its Excel file, the trial balance vs the accounts, revenue by group / teacher / subject, the chart's rules | ECMS_DOMAIN_TEST_DB |
 | `access-http.int.spec.ts` | every role over HTTP, teacher-limited never, the secretary's own documents | ECMS_DOMAIN_TEST_DB + PLATFORM_DB |
 | `isolated.int.spec.ts` | the seeded-center backfill (dry run, apply, real dates, reconciled, rerun = nothing), the lock date, require-shift | ECMS_ACC_ISOLATED_DB (`acc_iso`) |
-| `migration-0023.int.spec.ts` | 0023 on a center with history: tables, chart = ACC_CHART, not live, roles, triggers, reruns; a new center live | its own `ecms_t_acc_m0023_*` |
+| `migration-0025.int.spec.ts` | 0025 on a center with history: tables, chart = ACC_CHART, not live, roles, triggers, reruns; a new center live | its own `ecms_t_acc_m0025_*` |
 
 The specs never change a center-wide setting on the shared domain DB (another suite may be collecting cash); those
 that do run on the isolated one. `e2e/accounting.spec.ts` drives the reception's shift and the reports in the browser.

@@ -539,9 +539,17 @@
     });
   }
 
+  /**
+   * SEO-A: setup that can wait for an idle moment — the vitals sample, the reveal, the CTA bar's observer, the video loops
+   * — so nothing but the consent banner, the menu and the forms runs before the page's first frames (the observers are
+   * `buffered`: they still see everything from the start).
+   * @param {() => void} fn
+   */
+  const idle = (fn) => ('requestIdleCallback' in window ? requestIdleCallback(() => fn(), { timeout: 2000 }) : setTimeout(fn, 200));
+
   /* ---------------------------------------------------------------- Core Web Vitals (a sample, no identifier) */
 
-  if (Math.random() < cfg.rumSample && typeof PerformanceObserver === 'function') {
+  if (Math.random() < cfg.rumSample && typeof PerformanceObserver === 'function') idle(() => {
     /** @type {Record<string, number>} */
     const vitals = {};
     let cls = 0;
@@ -581,7 +589,7 @@
     };
     d.addEventListener('visibilitychange', () => flush(false));
     addEventListener('pagehide', () => flush(true));
-  }
+  });
 
   /* ---------------------------------------------------------------- menu, tabs, pricing, video */
 
@@ -1228,30 +1236,32 @@
   // the screens rise into place on approach: CSS alone where scroll-driven animations exist; elsewhere only what is still
   // below the fold is held back (nothing on screen ever disappears), and nothing moves when motion is reduced
   const IO = 'IntersectionObserver' in window ? IntersectionObserver : null;
-  if (IO && !cfg.preview && !CSS.supports('animation-timeline: view()') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-    const seen = new IO((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        e.target.classList.replace('rv', 'rv-go');
-        seen.unobserve(e.target);
-      }
-    }, { rootMargin: '0px 0px -8% 0px' });
-    for (const el of d.querySelectorAll('.reveal')) {
-      if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rv'); seen.observe(el); }
-    }
-  }
-  // on phones the CTA bar waits while the hero's own buttons are on screen
+  // on phones the CTA bar waits while the hero's own buttons are on screen (at once: the bar must not flash over the hero)
   const dock = d.querySelector('.dock');
   const heroCta = d.querySelector('.hero-cta');
   if (IO && dock && heroCta) new IO(([e]) => dock.classList.toggle('at-top', !!e && e.isIntersecting)).observe(heroCta);
+  idle(() => {
+    if (IO && !cfg.preview && !CSS.supports('animation-timeline: view()') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const seen = new IO((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.replace('rv', 'rv-go');
+          seen.unobserve(e.target);
+        }
+      }, { rootMargin: '0px 0px -8% 0px' });
+      for (const el of d.querySelectorAll('.reveal')) {
+        if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rv'); seen.observe(el); }
+      }
+    }
 
-  /* ---------------------------------------------------------------- Phase 7 (P7-C): self-hosted video loops */
-  // OWNER: P7-C (docs/CONTRACTS.md «Phase 7 — P7-C»). Without this the server's markup is the native click-to-play
-  // player (`controls`, preload=none). A loop clip (`video[data-play="loop"]`, always muted and silent) loses its
-  // controls, plays only while at least half of it is on screen and pauses otherwise (and while the tab is hidden);
-  // under prefers-reduced-motion or Save-Data it never starts by itself. Its toggle (WCAG 2.2.2) pauses or plays it, and
-  // a visitor's choice is kept for that clip.
-  videoLoops(IO);
+    /* ---------------------------------------------------------------- Phase 7 (P7-C): self-hosted video loops */
+    // OWNER: P7-C (docs/CONTRACTS.md «Phase 7 — P7-C»). Without this the server's markup is the native click-to-play
+    // player (`controls`, preload=none). A loop clip (`video[data-play="loop"]`, always muted and silent) loses its
+    // controls, plays only while at least half of it is on screen and pauses otherwise (and while the tab is hidden);
+    // under prefers-reduced-motion or Save-Data it never starts by itself. Its toggle (WCAG 2.2.2) pauses or plays it, and
+    // a visitor's choice is kept for that clip.
+    videoLoops(IO);
+  });
 })();
 
 /**

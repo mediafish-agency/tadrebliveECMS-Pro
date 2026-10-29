@@ -37,7 +37,7 @@ import { WebsiteApi } from './website-api';
         } @else if (!loading() && !rows().length) {
           <ecms-empty-state icon="book-user" [title]="'website.teachers.empty' | transloco" [message]="'website.teachers.emptyHint' | transloco" />
         } @else {
-          <ul class="list" role="list">
+          <ul class="list" role="list" [attr.data-testid]="TID.website.area('teachers')">
             @for (r of rows(); track r.p.teacherId) {
               <li class="row" [attr.data-testid]="TID.website.teacherRow(r.p.teacherId)">
                 <span class="avatar" aria-hidden="true">{{ initials(r.name) }}</span>
@@ -49,12 +49,12 @@ import { WebsiteApi } from './website-api';
                     @if (r.p.photoMediaId) { · <tui-icon [icon]="r.photo ? '@tui.image' : '@tui.image-off'" class="mini" />{{ (r.photo ? 'website.teachers.photoShown' : 'website.teachers.photoHiddenShort') | transloco }} }
                   </span>
                 </div>
-                <label class="vis">
+                <label class="vis" [attr.data-testid]="TID.website.rowShow">
                   <input tuiSwitch type="checkbox" [ngModel]="shown(r.p)" [disabled]="busy() === r.p.teacherId" (ngModelChange)="setVisible(r.p, !!$event)"
                          [attr.data-testid]="TID.website.teacherVisible(r.p.teacherId)" />
                   <span>{{ (r.p.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
-                <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="edit(r.p, r.name)">{{ 'common.edit' | transloco }}</button>
+                <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="edit(r.p, r.name)" [attr.data-testid]="TID.website.rowEdit">{{ 'common.edit' | transloco }}</button>
               </li>
             }
           </ul>

@@ -151,7 +151,15 @@
     "platformBadge": "Platform console",
     "typeToConfirm": "To confirm, type:",
     "collapseMenu": "Collapse",
-    "expandMenu": "Expand"
+    "expandMenu": "Expand",
+    "tour": {
+      "help": "Help and tours",
+      "page": "Tour of this page",
+      "welcome": "Welcome tour",
+      "setup": "Set up your center",
+      "guide": "This page’s guide",
+      "auto": "Run tours automatically"
+    }
   },
   "auth": {
     "welcome": "Welcome back 👋",

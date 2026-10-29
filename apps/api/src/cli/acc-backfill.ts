@@ -44,7 +44,7 @@ async function oneCenter(label: string, dbName: string, apply: boolean, chunk: n
   try {
     const has = await pool.query<{ ok: boolean }>("select to_regclass('acc_settings') is not null as ok");
     if (!has.rows[0]!.ok) {
-      console.log(`${label}: not migrated to 0023 yet, skipped`);
+      console.log(`${label}: not migrated to 0025 yet, skipped`);
       return true;
     }
     const db: TenantDb = drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' });

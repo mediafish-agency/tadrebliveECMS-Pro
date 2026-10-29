@@ -1,5 +1,5 @@
 /**
- * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 41 help articles in 12
+ * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 45 help articles in 13
  * categories (docs/design/copy/help/README.md) and the 12 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
@@ -20,31 +20,36 @@ export const SEED_CATEGORIES: SeedCategory[] = [
     description: l('كشف الحصة، وجهاز الحضور الذاتي، وبطاقات الطلاب.', 'The session register, the self check-in device and student cards.') },
   { kind: 'help', slug: 'reception', sort: 3, icon: 'scan-line', name: l('الاستقبال والتحصيل', 'Front desk and payments'),
     description: l('شاشة الاستقبال وتبويباتها، والطابعة الحرارية، وقارئ الرموز، والإيصالات.', 'The reception screen and its tabs, the thermal printer, the scanner and receipts.') },
-  { kind: 'help', slug: 'payments', sort: 4, icon: 'banknote', name: l('المدفوعات', 'Payments'),
+  // 2026-10-29: «الكتب والمذكرات» gets its own category after the reception's; help 35 moved here from `reception` (cms-sync
+  // writes the 301 from /help/reception/books-and-handouts: cms/links.ts movePost), with the new 36–38
+  { kind: 'help', slug: 'books', sort: 4, icon: 'book', name: l('الكتب والمذكرات', 'Books and handouts'),
+    description: l('الأصناف ورموزها الشريطية وملصقاتها، واستلام البضاعة والجرد والتقارير، والبيع والنسخ المجانية في شاشة الاستقبال، والطلبات والمرتجعات.',
+      'Items, their barcodes and labels, receiving goods, stock counts and reports, sales and free copies at the reception, orders and returns.') },
+  { kind: 'help', slug: 'payments', sort: 5, icon: 'banknote', name: l('المدفوعات', 'Payments'),
     description: l('خطط الدفع، والمستحقات، والرصيد، والاسترداد.', 'Payment plans, dues, credit and refunds.') },
-  { kind: 'help', slug: 'marks', sort: 5, icon: 'graduation-cap', name: l('الدرجات والنتائج', 'Marks and results'),
+  { kind: 'help', slug: 'marks', sort: 6, icon: 'graduation-cap', name: l('الدرجات والنتائج', 'Marks and results'),
     description: l('التسميع والواجب، والاختبارات، ورابط النتائج.', 'Recitation and homework, exams and the results link.') },
-  { kind: 'help', slug: 'messages', sort: 6, icon: 'message-circle', name: l('رسائل أولياء الأمور', 'Messages to parents'),
+  { kind: 'help', slug: 'messages', sort: 7, icon: 'message-circle', name: l('رسائل أولياء الأمور', 'Messages to parents'),
     description: l('رسائل واتساب لأولياء الأمور، وربط رقم المركز على واتساب للأعمال، ومحادثات واتساب.',
       'WhatsApp messages to parents, connecting the center’s WhatsApp Business number, and WhatsApp chats.') },
-  { kind: 'help', slug: 'website', sort: 7, icon: 'globe', name: l('موقع المركز', 'Center website'),
+  { kind: 'help', slug: 'website', sort: 8, icon: 'globe', name: l('موقع المركز', 'Center website'),
     description: l('إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق، ورابط المركز ونطاقه الخاص.',
       'Building, designing and publishing your center’s website, its inquiries, and the center’s address and custom domain.') },
-  { kind: 'help', slug: 'portal', sort: 8, icon: 'smartphone', name: l('بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'),
+  { kind: 'help', slug: 'portal', sort: 9, icon: 'smartphone', name: l('بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'),
     description: l('تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول.', 'Turning the portal on, who signs in, what it shows and login links.') },
   // Phase 11 (W2): «التعلّم» gets its own category; help 21, 23, 24 and 25 moved here from `portal` (cms-sync writes the
   // 301s from their old paths: cms/links.ts movePost), with 33, the learners' and guardians' guide
-  { kind: 'help', slug: 'learning', sort: 9, icon: 'presentation', name: l('التعلّم', 'Learning'),
+  { kind: 'help', slug: 'learning', sort: 10, icon: 'presentation', name: l('التعلّم', 'Learning'),
     description: l('إعداد المقررات والدروس والاختبارات الإلكترونية وتصحيحها، وأدوات كتابة الدروس، ودليل الطلاب وأولياء الأمور.',
       'Building courses, lessons and online quizzes and grading them, the lesson tools, and the guide for students and guardians.') },
-  { kind: 'help', slug: 'subscription', sort: 10, icon: 'credit-card', name: l('اشتراك المركز', 'Center subscription'),
+  { kind: 'help', slug: 'subscription', sort: 11, icon: 'credit-card', name: l('اشتراك المركز', 'Center subscription'),
     description: l('الدفع عبر فوري، والفواتير، والتجديد، والإلغاء.', 'Paying with Fawry, invoices, renewals and cancelling.') },
-  { kind: 'help', slug: 'admin', sort: 11, icon: 'shield-check', name: l('الإدارة', 'Administration'),
+  { kind: 'help', slug: 'admin', sort: 12, icon: 'shield-check', name: l('الإدارة', 'Administration'),
     description: l('إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية، وإعادة تهيئة بيانات المركز.',
       'Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, the learning platform, and resetting the center’s data.') },
   // ACC-1 (docs/ACCOUNTING.md): «الحسابات» — help 40–45 (cash shifts, the reception's other income and expenses, expenses and
   // their approval, treasuries and transfers, the chart of accounts and journal entries, financial reports)
-  { kind: 'help', slug: 'accounting', sort: 12, icon: 'calculator', name: l('الحسابات', 'Accounting'),
+  { kind: 'help', slug: 'accounting', sort: 13, icon: 'calculator', name: l('الحسابات', 'Accounting'),
     description: l('وردية الصندوق، والإيرادات والمصروفات الأخرى، واعتماد المصروفات، والخزائن والتحويلات، وشجرة الحسابات والقيود، والتقارير المالية.',
       'Cash shifts, other income and expenses, approving expenses, treasuries and transfers, the chart of accounts and journal entries, and financial reports.') },
   { kind: 'blog', slug: 'news', sort: 1, icon: 'megaphone', name: l('أخبار ECMS Pro', 'ECMS Pro news'), description: noText() },

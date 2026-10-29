@@ -18,7 +18,7 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
   - set the campaign's `lifetime_budget` (piastres), never above 4,000,000 (40,000 EGP — only the owner raises it);
   - publish or re-activate with `ads_activate_entity` (a campaign only if it is this one);
   - new ad sets only inside this campaign, without a budget of their own (they share the campaign budget), Egypt only;
-  - new ads only with one of the 24 approved creatives (`{"creative_id": …}`); new copy or media go to the owner;
+  - new ads only with one of the 26 approved creatives (`{"creative_id": …}`); new copy or media go to the owner;
   - website, engagement and lookalike audiences.
   Never DELETED, never a new campaign, never edit the main ad set's targeting or optimization.
 - **Publishing** (the Meta tools run in draft mode, so a budget edit or a new ad set/ad is only staged): call
@@ -36,8 +36,10 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
   20,000 EGP (2,000,000 piastres), 2026-10-24 19:57 → 2026-11-23 23:59 Cairo (+02:00 from 2026-10-30), highest volume.
 - Ad set `120250303497180430` «M-A1_eg_broad_signup_img+vid»: Egypt, 22+, Advantage+ audience, optimizes
   CompleteRegistration on pixel 1592197298774594; destination the website.
-- 24 ads: 12 concepts (all, attend, wa, fees, groups, learn, portal, marks, chat, site, team, trial) × a video
-  (`<concept>-vid15_v3`) and an image (`<concept>-img_v3`). Each ad's `utm_content` is its name; read an ad's
+- 26 ads: 12 concepts (all, attend, wa, fees, groups, learn, portal, marks, chat, site, team, trial) × a video
+  (`<concept>-vid15_v3`) and an image (`<concept>-img_v3`), plus books (2026-10-29, landing `/p/books`): the video
+  `books-v15_1x1_v1` (ad 120250376816520430, creative 1003555596125157) and the image `books-img_4x5_v1` (ad
+  120250376817950430, creative 4423509487866138) — new on 10-29: judge them from 11-05 (7 days), not with the others. Each ad's `utm_content` is its name; read an ad's
   `creative_id` from `ads_get_ad_entities` when you reuse it. Facebook Page tadreb.live `441909706357219`.
 
 ## Measuring

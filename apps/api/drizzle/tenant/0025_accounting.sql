@@ -1,6 +1,6 @@
 -- «الحسابات» (docs/ACCOUNTING.md; contracts @ecms/shared accounting.ts): the center's double-entry accounting, ACC-1 —
 -- the chart of accounts, the journal (entries + lines), treasuries and cash shifts «وردية الصندوق», other income (OI-),
--- expenses (EX-) and cash in / out / transfers (CT-), and the posting outbox. Tenant migration 0023.
+-- expenses (EX-) and cash in / out / transfers (CT-), and the posting outbox. Tenant migration 0025 (0023 is the guided tours, 0024 SEO-B).
 -- EXPAND-ONLY: thirteen new tables and four new nullable columns (payments / refunds / inv_cash_sales.session_id,
 --   inv_receipts.paid_account_id) — the previous release reads none of them. The new triggers only add rows to acc_queue
 --   (the previous release never writes the new tables, so its writes simply queue postings the next release drains), so a

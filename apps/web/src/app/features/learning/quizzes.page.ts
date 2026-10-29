@@ -68,7 +68,7 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
               @if (q.publishedAt) { <span>{{ 'learning.quizzes.published' | transloco: { date: (q.publishedAt | appDate) } }}</span> }
               @if (q.teacher) { <span>{{ q.teacher.name }}</span> }
             </span>
-            <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', q.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
+            <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', q.id, 'attempts']" [attr.data-testid]="TID.quiz.attemptsLink">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
           </li>
         }
       </ul>

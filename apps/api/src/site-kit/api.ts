@@ -14,14 +14,15 @@ import { composeSections, pageHeroFor } from './blocks/index.js';
 import { EMPTY_POSTS, type RenderCtx } from './context.js';
 import { buildCsp, tagPageHeaders, type SiteCspMode } from './csp.js';
 import { t, tl } from './i18n.js';
-import { breadcrumbList, organization, softwareApplication, website } from './jsonld.js';
+import { html } from './html.js';
+import { breadcrumbList, featureItems, itemList, organization, softwareApplication, webPage, website } from './jsonld.js';
 import { renderDocument } from './layout.js';
 import { PAGE_KIND_TYPES } from './page-types.js';
 import { sitePagePath } from './paths.js';
-import { pageComplete, type HeadSeo } from './seo.js';
+import { ogImageIdFor, pageComplete, robotsValue, type HeadSeo } from './seo.js';
 import type { SiteAssetUrls, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from './types.js';
 import { langPath } from './url.js';
-import { renderView, type SiteView } from './views.js';
+import { breadcrumbNav, renderView, type SiteView } from './views.js';
 
 export type { SiteCspMode } from './csp.js';
 export type {
@@ -127,7 +128,7 @@ export function renderPlatformView(input: PlatformViewRenderInput): RenderResult
   const ctx = contextOf(input, null);
   const v = renderView(ctx, input.view, input.baseDomain);
   const html = renderDocument({ ctx, seo: v.seo, main: v.main, pageType: v.pageType, assets: input.assets, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd });
-  const headers = liveHeaders(ctx, v.seo.noindex);
+  const headers = liveHeaders(ctx, v.seo);
   return { status: v.status, headers, html };
 }
 
@@ -144,14 +145,16 @@ function contextOf(input: Omit<SiteRenderBase, 'page'> & { preview: boolean }, p
   };
 }
 
-function liveHeaders(ctx: RenderCtx, noindex: boolean): Record<string, string> {
+function liveHeaders(ctx: RenderCtx, seo: Pick<HeadSeo, 'noindex' | 'follow'>): Record<string, string> {
   const headers: Record<string, string> = {
     ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', { ...ctx.needs, mediaOrigin: ctx.mediaBase }), 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'public, max-age=0, must-revalidate',
     // Phase 7: a tag page's Permissions-Policy and report-only Trusted Types (none on any other page)
     ...tagPageHeaders(ctx.needs),
   };
-  if (noindex) headers['X-Robots-Tag'] = 'noindex';
+  // the page's robots line as a header too: ecms-site (server.ts) never lets a shared cache keep a page that has one
+  const robots = robotsValue(seo, false);
+  if (robots) headers['X-Robots-Tag'] = robots;
   return headers;
 }
 
@@ -173,21 +176,33 @@ function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResu
   }
   const other: Lang = lang === 'ar' ? 'en' : 'ar';
   const otherLangPath = !system && offered(other) ? pathIn(other) : null;
-  const noindex = page.doc.seo.noindex || system;
+  // SEO-A: a language the page lists but that is not complete renders (200) without hreflang — and is noindex, so the
+  // index holds exactly the sitemap's pages (sitemap.ts lists only the complete languages)
+  const noindex = page.doc.seo.noindex || system || !offered(lang);
   const seo: HeadSeo = {
     title: tl(page.doc.seo.title, lang) || (page.kind === 'home' ? '' : title), description: tl(page.doc.seo.description, lang), path: input.path, alternates,
-    ogType: 'website', ogImageMediaId: page.doc.seo.ogImageMediaId, noindex,
+    ogType: 'website', ogImageMediaId: ogImageIdFor(page.doc.seo, lang), noindex,
   };
 
   const url = ctx.origin + input.path;
-  // Phase 7: a feature page's place in the site (الرئيسية › المزايا › the page)
-  const crumbs = page.kind === 'feature' ? [breadcrumbList([
-    { name: t('homeCrumb', lang), url: ctx.origin + langPath('/', lang) }, { name: t('featuresCrumb', lang), url: ctx.origin + langPath('/features', lang) },
-    { name: title, url },
-  ])] : [];
+  const home = ctx.origin + langPath('/', lang);
+  // Phase 7: a feature page's place in the site (الرئيسية › المزايا › the page); SEO-A: shown on the page too
+  const featureCrumbs = [
+    { name: t('homeCrumb', lang), url: home }, { name: t('featuresCrumb', lang), url: ctx.origin + langPath('/features', lang) }, { name: title, url },
+  ];
   const jsonLd = page.kind === 'home' ? [organization(ctx), website(ctx), softwareApplication(ctx, url)]
-    : page.kind === 'pricing' ? [softwareApplication(ctx, url)] : crumbs;
-  const html = renderDocument({ ctx, seo, main: composed.html, pageType: PAGE_KIND_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd });
+    : page.kind === 'pricing' ? [softwareApplication(ctx, url), breadcrumbList([{ name: t('homeCrumb', lang), url: home }, { name: title, url }])]
+      : page.kind === 'feature' ? [breadcrumbList(featureCrumbs)]
+        // SEO-A: the features hub lists its feature pages; «من نحن» and «تواصل معنا» say what they are
+        : page.kind === 'features' ? [webPage(ctx, 'CollectionPage', url, title, itemList(featureItems(page.doc.sections, lang, ctx.origin)))]
+          : page.kind === 'about' ? [webPage(ctx, 'AboutPage', url, title)]
+            : page.kind === 'contact' ? [webPage(ctx, 'ContactPage', url, title)]
+              : [];
+  // the visible trail sits on the hero's paper, above it (the last crumb is the page itself: no link)
+  const crumbs = page.kind === 'feature'
+    ? html`<div class="crumbs-bar"><div class="wrap">${breadcrumbNav(ctx, [{ name: t('homeCrumb', lang), path: langPath('/', lang) }, { name: t('featuresCrumb', lang), path: langPath('/features', lang) }, { name: title, path: null }])}</div></div>`
+    : html``;
+  const doc = renderDocument({ ctx, seo, main: html`${crumbs}${composed.html}`, pageType: PAGE_KIND_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd });
 
   if (input.preview) {
     const headers: Record<string, string> = {
@@ -195,9 +210,9 @@ function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResu
       // the token is in the URL: never send it to anyone in a Referer
       'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
     };
-    return { status: 200, headers, html, skipped: composed.skipped };
+    return { status: 200, headers, html: doc, skipped: composed.skipped };
   }
   const status = page.kind === 'system_404' ? 404 : page.kind === 'system_500' ? 500 : 200;
-  return { status, headers: liveHeaders(ctx, noindex), html, skipped: composed.skipped };
+  return { status, headers: liveHeaders(ctx, seo), html: doc, skipped: composed.skipped };
 }
 

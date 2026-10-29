@@ -39,6 +39,10 @@ excerpt_en: What the home page figures mean, today’s sessions and their states
 
 ![الاختصارات في أعلى الصفحة الرئيسية: «تحصيل» و«طالب جديد» و«استيراد طلاب» و«تسجيل الحضور»](media:help.dashboard.step4.desk.ar "browser: الخطوة 4: أكثر الأعمال تكرارًا بضغطة")
 
+### قائمة البدء وجولة الصفحة
+
+يجد مالك المركز الجديد في أعلى الصفحة الرئيسية قائمة «ابدأ مركزك خطوة بخطوة» بسبع خطوات، من الشعار وأول مدرس إلى أول حضور وأول تحصيل، وبجوار كل خطوة لم تكتمل «أرني كيف». ولهذه الصفحة جولة إرشادية تشرح المؤشرات والاختصارات وحصص اليوم وأكثر الطلاب تأخرًا في السداد ورسم التحصيل، تبدأ وحدها مرة واحدة، وتعيدها من زر «؟» ← «جولة في هذه الصفحة». التفاصيل في [الجولة الإرشادية وقائمة البدء](/help/getting-started/guided-tours).
+
 ### الصفحة الافتتاحية
 
 تبدأ «الرئيسية» افتراضيًا بعد الدخول. ولموظف الاستقبال أو المدرس أن يختار صفحة أخرى، مثل «تسجيل الحضور» أو «شاشة الاستقبال»، من «إعداداتي» ← «الصفحة الافتتاحية بعد تسجيل الدخول».
@@ -74,6 +78,10 @@ A list of the students most behind on their fees, with each one’s overdue amou
 At the top of the page: “Collect”, “New student”, “Import students” and “Take attendance”. Further down, the “Net collections, last 6 months” chart.
 
 ![The shortcuts at the top of the home page: Collect, New student, Import students and Take attendance](media:help.dashboard.step4.desk.en "browser: Step 4: the most frequent tasks in one tap")
+
+### The start checklist and the page’s tour
+
+A new center’s owner finds the “Set up your center step by step” checklist at the top of the home page: seven steps, from the logo and the first teacher to the first attendance and the first payment, with “Show me how” beside each step left. The page also has a guided tour of the figures, the shortcuts, today’s sessions, the students most behind on fees and the collections chart: it starts by itself once, and you replay it from the “?” button → “Tour of this page”. The details are in [Guided tours and the start checklist](/help/getting-started/guided-tours).
 
 ### The landing page
 

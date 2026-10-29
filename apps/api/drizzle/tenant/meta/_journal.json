@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1793273394573,
-      "tag": "0023_accounting",
+      "when": 1793127816263,
+      "tag": "0023_user_tours",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793280005102,
+      "tag": "0025_accounting",
       "breakpoints": true
     }
   ]

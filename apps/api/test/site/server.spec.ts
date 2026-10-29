@@ -128,7 +128,8 @@ describe('ecms-site routes', () => {
     expect(r.status).toBe(200);
     expect(r.headers['x-ecms-renderer']).toBe('site');
     expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(r.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    // SEO-A: a cached, indexable page may sit a minute at the edge (Cloudflare); the browser revalidates every time
+    expect(r.headers['cache-control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=600');
     expect(r.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(r.headers['x-content-type-options']).toBe('nosniff');
     expect(r.headers['content-security-policy']).toContain("script-src 'self';");
@@ -241,7 +242,7 @@ describe('ecms-site routes', () => {
     expect(r.headers['cache-control']).toBe('no-store');
     expect(r.body).toMatch(/data-form-success tabindex="-1">/);
     expect((await call('/demo?error=rate_limited')).body).toContain('أرسلت طلبات كثيرة');
-    expect((await call('/demo')).headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    expect((await call('/demo')).headers['cache-control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=600');
   });
 
   it('a lead form page keeps the landing campaign for its no-JS post: hidden fields, never stored', async () => {
@@ -253,7 +254,7 @@ describe('ecms-site routes', () => {
     expect(r.body).not.toContain('name="zzz"');
     // a page without a lead form ignores them (cached as usual)
     const p = await call('/pricing?utm_source=fb');
-    expect(p.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    expect(p.headers['cache-control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=600');
     expect(p.body).not.toContain('name="utm_source"');
     expect((await call('/demo')).body).not.toContain('name="utm_source"');
   });
@@ -261,11 +262,23 @@ describe('ecms-site routes', () => {
   it('robots.txt, sitemap.xml and security.txt', async () => {
     const robots = await call('/robots.txt');
     expect(robots.headers['content-type']).toBe('text/plain; charset=utf-8');
-    expect(robots.body).toContain('Disallow: /admin\nDisallow: /signup\nDisallow: /api\nDisallow: /__preview');
+    expect(robots.body).toContain('Disallow: /admin\nDisallow: /signup\nDisallow: /download\nDisallow: /downloads\nDisallow: /app\nDisallow: /api\nDisallow: /__preview');
     const sm = await call('/sitemap.xml');
     expect(sm.headers['content-type']).toBe('application/xml; charset=utf-8');
     expect(sm.body).toContain('<loc>https://ecms.tadreb.live/pricing</loc>');
     expect((await call('/.well-known/security.txt')).body).toContain('Expires: ');
+  });
+
+  it('SEO-A: /llms.txt and /site.webmanifest from the snapshot, cached per epoch like the sitemap', async () => {
+    const llms = await call('/llms.txt');
+    expect([llms.status, llms.headers['content-type']]).toEqual([200, 'text/plain; charset=utf-8']);
+    expect(llms.body).toMatch(/^# ECMS Pro\n/);
+    expect(llms.body).toContain('https://ecms.tadreb.live/pricing');
+    const again = await call('/llms.txt', { headers: { 'If-None-Match': String(llms.headers['etag']) } });
+    expect(again.status).toBe(304);
+    const m = await call('/site.webmanifest');
+    expect([m.status, m.headers['content-type']]).toEqual([200, 'application/manifest+json; charset=utf-8']);
+    expect(JSON.parse(m.body)).toMatchObject({ name: 'ECMS Pro', start_url: '/' });
   });
 
   it('another host gets the SPA index bytes as they are: no-cache, no CSP header (Phase 3 fallback)', async () => {
@@ -275,7 +288,12 @@ describe('ecms-site routes', () => {
     expect(r.headers['cache-control']).toBe('no-cache');
     expect(r.headers['content-security-policy']).toBeUndefined();
     expect(r.headers['x-ecms-renderer']).toBe('site');
+    // SEO-A: the SPA is never indexed (Caddy's own SPA answers carry the same header: spa.caddy spa_noindex)
+    expect(r.headers['x-robots-tag']).toBe('noindex, nofollow');
     expect((await call('/robots.txt', { host: 'nour.ecms.tadreb.live' })).body).toBe('User-agent: *\nDisallow: /\n');
+    // SEO-A: and it has no sitemap (never the SPA's index.html under that name)
+    const sm = await call('/sitemap.xml', { host: 'nour.ecms.tadreb.live' });
+    expect([sm.status, sm.headers['cache-control'], sm.body]).toEqual([404, 'no-store', 'Not Found']);
     expect(spaIndexResponse({ ...assets, spaIndex: null }).status).toBe(503);
   });
 
@@ -387,6 +405,27 @@ describe('the purge endpoint /__site/*', () => {
     expect((await purge({ scope: 't:12', epoch: 3 })).status).toBe(200);
   });
 
+  it('SEO-A: a center\'s purge evicts only that center\'s pages; a platform purge only the platform\'s', async () => {
+    const entry = { status: 200, headers: {}, body: Buffer.from('x'), etag: 'W/"x"' };
+    await call('/');
+    await call('/pricing');
+    const platformKeys = html.size;
+    expect(platformKeys).toBeGreaterThan(0);
+    // two centers' entries as center-handler.ts keys them in production (`c|t<id>|<origin>|v…`), t1 beside t12
+    for (const k of ['c|t12|https://a.ecms.tadreb.live|v3:|robots', 'c|t12|https://a.ecms.tadreb.live|v3:|ar|/|', 'c|t1|https://b.ecms.tadreb.live|v1:|robots', 'c|t13|https://c.example|v1:|robots']) html.set(k, entry);
+    expect(html.size).toBe(platformKeys + 4);
+    expect((await purge({ scope: 't:12', epoch: 4 })).status).toBe(200);
+    expect(html.size).toBe(platformKeys + 2);
+    expect(html.get('c|t1|https://b.ecms.tadreb.live|v1:|robots')).toBeDefined();
+    expect(html.get('c|t13|https://c.example|v1:|robots')).toBeDefined();
+    // the platform's epoch moves: its pages go, the centers' stay (they never read the platform's snapshot)
+    source.epochNow = 3;
+    expect((await purge({ scope: 'platform', epoch: 3 })).status).toBe(200);
+    expect(html.size).toBe(2);
+    expect(html.get('c|t1|https://b.ecms.tadreb.live|v1:|robots')).toBeDefined();
+    html.clear();
+  });
+
   it('a center\'s purge (t:<id>) also reaches the center handler\'s own caches (its hosts: the status / access)', async () => {
     const purged: number[] = [];
     const s2 = createSiteServer({
@@ -415,7 +454,7 @@ describe('the purge endpoint /__site/*', () => {
     const plain = JSON.parse((await call('/__site/health')).body);
     expect(plain).toEqual({ ok: true, renderer: 'site' });
     const full = JSON.parse((await call('/__site/health', { headers: { 'X-ECMS-Site-Key': KEY } })).body);
-    expect(full.epoch).toBe(2);
+    expect(full.epoch).toBe(source.epochNow);
     expect(full.html).toBeDefined();
   });
 });

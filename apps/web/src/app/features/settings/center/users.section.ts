@@ -46,12 +46,12 @@ interface UserRow {
   ],
   template: `
     <ecms-settings-section icon="users-round" [title]="'settings.center.sections.users' | transloco" [hint]="'settings.center.hints.users' | transloco" [savable]="false">
-      <button sectionActions tuiButton type="button" appearance="accent" iconStart="@tui.user-plus" (click)="create()" data-testid="user-add">
+      <button sectionActions tuiButton type="button" appearance="accent" iconStart="@tui.user-plus" (click)="create()" [attr.data-testid]="PTID.add">
         {{ 'settings.center.users.add' | transloco }}
       </button>
 
       <div class="table-wrap">
-        <table class="simple users" data-testid="users-table" [attr.aria-busy]="loading()">
+        <table class="simple users" [attr.data-testid]="PTID.table" [attr.aria-busy]="loading()">
           <thead>
             <tr>
               <th>{{ 'settings.center.users.name' | transloco }}</th>
@@ -96,7 +96,7 @@ interface UserRow {
                     {{ (u.active ? 'settings.center.users.active' : 'settings.center.users.inactive') | transloco }}
                   </span>
                 </td>
-                <td class="actions">
+                <td class="actions" [attr.data-testid]="u.id === firstActionable() ? PTID.rowActions : null">
                   @if (!u.isOwner && u.id !== me()) {
                     <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.ellipsis-vertical"
                             [tuiDropdown]="menu" [tuiDropdownOpen]="menuFor() === u.id" (tuiDropdownOpenChange)="menuFor.set($event ? u.id : null)"
@@ -167,6 +167,8 @@ export class UsersSection {
   /** user id whose actions menu is open */
   readonly menuFor = signal<number | null>(null);
   readonly me = () => this.auth.user()?.id ?? 0;
+  /** the first row with the ⋮ menu (not the owner, not me): the guided tour's anchor (PEOPLE_TID.users.rowActions) */
+  protected readonly firstActionable = computed(() => this.users().find((u) => !u.isOwner && u.id !== this.me())?.id ?? null);
   /** the first load: «add» waits for it, the new-user dialog lists the roles */
   private readonly ready = this.load();
 

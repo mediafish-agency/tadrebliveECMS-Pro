@@ -20,6 +20,11 @@ describe('onboardingLink: each step opens the screen that does it', () => {
     expect(onboardingLink('cards', 12)).toEqual({ path: '/print/cards', query: { groupId: '12' }, action: 'cards' });
   });
 
+  it('teacher → a new teacher, payment → the reception screen', () => {
+    expect(onboardingLink('teacher', null)).toEqual({ path: '/m/teacher/new', query: null, action: 'teacher' });
+    expect(onboardingLink('payment', 4)).toEqual({ path: '/pos', query: null, action: 'payment' });
+  });
+
   it('every step has a link and an action text key', () => {
     for (const key of ONBOARDING_STEPS) expect(onboardingLink(key, null).path, key).toMatch(/^\//);
   });

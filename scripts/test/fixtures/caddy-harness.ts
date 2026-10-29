@@ -400,6 +400,27 @@ export function withApiBodyAsBefore(lines: string[]): string[] {
 }
 
 /** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */
+/**
+ * SEO-A: the SPA's noindex (spa.caddy `(spa_noindex)`: X-Robots-Tag on every HTML answer of the SPA) — one `headers`
+ * handler with a response matcher, in a route of its own inside each SPA handle (or merged into another route's
+ * handlers) — left out of the comparisons with Release 0 (scripts/test/caddy.spec.ts checks it on its own). Lines of
+ * `hostRoutes()`.
+ */
+export const SPA_NOINDEX_HANDLER = '{"handler":"headers","response":{"require":{"headers":{"Content-Type":["text/html*"]}},"set":{"X-Robots-Tag":["noindex, nofollow"]}}}';
+export function withoutSpaNoindex(lines: string[]): string[] {
+  const indent = (l: string) => l.length - l.trimStart().length;
+  return lines.flatMap((l, i) => {
+    if (!l.includes(SPA_NOINDEX_HANDLER)) return [l];
+    const out = l.split(`,${SPA_NOINDEX_HANDLER}`).join('').split(`${SPA_NOINDEX_HANDLER},`).join('').split(SPA_NOINDEX_HANDLER).join('');
+    // a route of its own (Caddy keeps the header in a route of its own): gone with it, unless it holds sub-routes
+    const leaf = !(lines[i + 1] && indent(lines[i + 1]!) > indent(l));
+    return out.trim() === '{"handle":[]}' && leaf ? [] : [out];
+  });
+}
+
+/** SEO-A: the IndexNow key file's route on a center host (center.caddy `@indexNowKey` → ecms-site). */
+export const INDEXNOW_KEY_MARKER = '"name":"indexNowKey"';
+
 export function withoutRoutes(lines: string[], markers: string[]): string[] {
   const out: string[] = [];
   let skipping = false;

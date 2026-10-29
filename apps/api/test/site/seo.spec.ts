@@ -9,7 +9,8 @@ import { newSection } from '@ecms/shared';
 import { renderPlatformPage, renderPlatformView, renderPreviewDocument, type PlatformViewRenderInput, type SiteView } from '../../src/site-kit/api.js';
 import { buildCsp } from '../../src/site-kit/csp.js';
 import { jsonLdScript, scriptJson } from '../../src/site-kit/jsonld.js';
-import { robotsTxt, securityTxt, sitemapEntries, sitemapXml } from '../../src/site-kit/sitemap.js';
+import { llmsTxt } from '../../src/site-kit/llms.js';
+import { robotsTxt, securityTxt, sitemapEntries, sitemapXml, webManifest } from '../../src/site-kit/sitemap.js';
 import { themeCss, themeIssues } from '../../src/site-kit/themes.js';
 import { GLOBALS, MEDIA, ORIGIN, POSTS, SETTINGS, docOf, draft, l, live, page, plans, post, showcaseSections } from './fixtures.js';
 
@@ -156,7 +157,8 @@ describe('sitemap, robots, security.txt', () => {
   });
 
   it('robots: the platform disallows /admin /signup /api /__preview; an unpublished host disallows everything', () => {
-    expect(robotsTxt('platform', ORIGIN)).toBe(`User-agent: *\nDisallow: /admin\nDisallow: /signup\nDisallow: /api\nDisallow: /__preview\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+    // SEO-A: the SPA's own pages too (/download, /downloads, /app); every SPA answer also carries X-Robots-Tag (Caddy)
+    expect(robotsTxt('platform', ORIGIN)).toBe(`User-agent: *\nDisallow: /admin\nDisallow: /signup\nDisallow: /download\nDisallow: /downloads\nDisallow: /app\nDisallow: /api\nDisallow: /__preview\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
     expect(robotsTxt('unpublished', ORIGIN)).toBe('User-agent: *\nDisallow: /\n');
   });
 
@@ -265,5 +267,147 @@ describe('the site’s own views', () => {
     const p = renderPreviewDocument(draft(page(docOf([hero()])))).html;
     expect(p).not.toContain('data-consent-banner');
     expect(JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(p)![1]!)).toMatchObject({ collect: false, rumSample: 0, preview: true });
+  });
+});
+
+/* ------------------------------------------------------------------ SEO-A (docs/SITE.md §12) */
+
+describe('SEO-A: the head', () => {
+  it('robots: max-image-preview:large on an indexable page, noindex (header and meta alike) on the rest; og:image:alt', () => {
+    const doc = docOf([hero()]);
+    doc.seo.ogImageMediaId = 1;
+    const r = renderPlatformPage(live(page(doc, { kind: 'pricing', slug: PRICING_SLUG }), { path: '/pricing' }));
+    const h = head(r.html);
+    expect(h).toContain('<meta name="robots" content="max-image-preview:large">');
+    expect(r.headers['X-Robots-Tag']).toBeUndefined();
+    expect(h).toContain('<meta property="og:image:alt" content="شاشة الاستقبال">');
+    expect(h).toContain('<meta name="twitter:image:alt" content="شاشة الاستقبال">');
+    doc.seo.noindex = true;
+    const n = renderPlatformPage(live(page(doc, { kind: 'pricing', slug: PRICING_SLUG }), { path: '/pricing' }));
+    expect(head(n.html)).toContain('<meta name="robots" content="noindex">');
+    expect(n.headers['X-Robots-Tag']).toBe('noindex');
+    expect(head(renderPreviewDocument(draft(page(docOf([hero()])))).html)).toContain('<meta name="robots" content="noindex">');
+  });
+
+  it('an English page shows its own share image when it has one (ogImageMediaIdEn), the common one otherwise', () => {
+    const en = { ...[...MEDIA.values()][0]!, id: 2, ogVariant: { w: 1200, h: 630, path: '/files/cd/cde-og.jpg', sha256: 'e', bytes: 1 }, alt: l('شاشة', 'The screen in English') };
+    const media = new Map([...MEDIA, [2, en as typeof en]]);
+    const doc = docOf([hero()]);
+    doc.seo.ogImageMediaId = 1;
+    (doc.seo as { ogImageMediaIdEn?: number | null }).ogImageMediaIdEn = 2;
+    const p = page(doc, { kind: 'pricing', slug: PRICING_SLUG });
+    expect(head(renderPlatformPage(live(p, { path: '/pricing', media })).html)).toContain('og:image" content="https://ecms.tadreb.live/files/ab/abc-og.jpg"');
+    const h = head(renderPlatformPage(live(p, { lang: 'en', path: '/en/pricing', media })).html);
+    expect(h).toContain('og:image" content="https://ecms.tadreb.live/files/cd/cde-og.jpg"');
+    expect(h).toContain('<meta property="og:image:alt" content="The screen in English">');
+  });
+
+  it('a language listed but incomplete renders noindex, without hreflang (the sitemap leaves it out)', () => {
+    const doc = docOf([hero()]);
+    const p = page(doc, { title: l('صفحة', ''), langs: ['ar', 'en'], slug: 'half' });
+    const r = renderPlatformPage(live(p, { lang: 'en', path: '/en/half' }));
+    expect(r.status).toBe(200);
+    expect(r.headers['X-Robots-Tag']).toBe('noindex');
+    expect(head(r.html)).not.toContain('hreflang');
+  });
+
+  it('the speed hints: preconnect to the media CDN, the LCP picture preloaded, both Rubik subsets on an Arabic page, versioned icons, the manifest', () => {
+    const doc = docOf([hero()]);
+    const assets = {
+      css: '/site.css?v=11111111', js: '/site.js?v=22222222', fonts: { ar: '/media/rubik-arabic.woff2', en: '/media/rubik-latin.woff2' }, fontsAlso: { ar: '/media/rubik-latin.woff2' },
+      brand: { favicon: '/favicon.ico?v=aaaaaaaa', markSvg: '/brand/mark.svg?v=bbbbbbbb', appleTouch: '/brand/apple-touch-icon.png?v=cccccccc', mark192: '/brand/mark-192.png?v=d', mark512: '/brand/mark-512.png?v=e' },
+      mocksCss: '/site-mocks.css?v=ffffffff',
+    };
+    const r = renderPlatformPage(live(page(doc), { assets, mediaBase: 'https://cdn.example/ecms/media' }));
+    const h = head(r.html);
+    expect(h).toContain('<link rel="preconnect" href="https://cdn.example"><link rel="dns-prefetch" href="https://cdn.example">');
+    expect(h).toContain('<link rel="preload" href="/media/rubik-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/media/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>');
+    expect(h).toContain('<link rel="icon" href="/favicon.ico?v=aaaaaaaa" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark.svg?v=bbbbbbbb"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=cccccccc"><link rel="manifest" href="/site.webmanifest">');
+    // the English page preloads its own subset once
+    expect((head(renderPlatformPage(live(page(doc), { assets, lang: 'en', path: '/en' })).html).match(/rel="preload"[^>]*as="font"/g) ?? []).length).toBe(1);
+    // the hero's mock screen needs the mocks' stylesheet, right after site.css; a page without one never loads it
+    expect(h).toContain('<link rel="stylesheet" href="/site.css?v=11111111"><link rel="stylesheet" href="/site-mocks.css?v=ffffffff">');
+    const plain = newSection('rich-text', 'richtext01');
+    Object.assign(plain.data, { body: l('نص', 'Text') });
+    expect(renderPlatformPage(live(page(docOf([plain])), { assets })).html).not.toContain('site-mocks.css');
+    // without a CDN: no preconnect; the preview: no manifest
+    expect(head(renderPlatformPage(live(page(doc), { assets })).html)).not.toContain('preconnect');
+    expect(head(renderPreviewDocument(draft(page(doc))).html)).not.toContain('rel="manifest"');
+  });
+
+  it('the LCP picture: a hero image is preloaded with its srcset and sizes; a page without one preloads none', () => {
+    const h = hero();
+    Object.assign(h.data, { mock: null, media: { mediaId: 1, alt: l('', '') } });
+    const html = head(renderPlatformPage(live(page(docOf([h])))).html);
+    expect(html).toMatch(/<link rel="preload" as="image" href="\/files\/ab\/abc-1280\.webp" imagesrcset="\/files\/ab\/abc-640\.webp 640w, \/files\/ab\/abc-1280\.webp 1280w" imagesizes="[^"]+" fetchpriority="high">/);
+    expect(head(renderPlatformPage(live(page(docOf([hero()])))).html)).not.toContain('as="image"');
+  });
+});
+
+describe('SEO-A: the page', () => {
+  it('one h1 even when the hero has no headline in the language (the page title, for crawlers and screen readers)', () => {
+    const h = hero();
+    Object.assign(h.data, { title: l('', '') });
+    const r = renderPlatformPage(live(page(docOf([h]), { title: l('المزايا', 'Features') })));
+    expect(r.html.match(/<h1\b/g)).toHaveLength(1);
+    expect(r.html).toContain('<h1 id="t-' + h.id + '" class="sr-only">المزايا</h1>');
+  });
+
+  it('a feature page shows its breadcrumb (الرئيسية › المزايا › the page); the trail is its BreadcrumbList too', () => {
+    const r = renderPlatformPage(live(page(docOf([hero()]), { kind: 'feature', slug: 'features/attendance', title: l('الحضور', 'Attendance') }), { path: '/features/attendance' }));
+    expect(r.html).toContain('<div class="crumbs-bar"><div class="wrap"><nav class="crumbs" aria-label="مسار التنقل"><ol role="list"><li><a href="/">الرئيسية</a></li><li><a href="/features">المزايا</a></li><li aria-current="page">الحضور</li></ol></nav></div></div>');
+    expect(renderPlatformPage(live(page(docOf([hero()]), { kind: 'pricing', slug: PRICING_SLUG }))).html).not.toContain('crumbs-bar');
+  });
+
+  it('thin listings: a tag is noindex, follow; a later blog page has its own canonical and a numbered title', () => {
+    const tag = view({ kind: 'blog-tag', tag: 'أخبار' });
+    expect(tag.headers['X-Robots-Tag']).toBe('noindex, follow');
+    expect(head(tag.html)).toContain('<meta name="robots" content="noindex, follow">');
+    expect(head(tag.html)).not.toContain('hreflang');
+    const many = { ...POSTS, blog: Array.from({ length: 13 }, (_, i) => post({ id: 10 + i, slug: `p-${i}` })) };
+    const p2 = view({ kind: 'blog-index', page: 2 }, { posts: many, path: '/blog' });
+    expect(head(p2.html)).toContain('<title>مدونة إدارة المراكز التعليمية (الصفحة 2) | ECMS Pro</title>');
+    expect(head(p2.html)).toContain('<link rel="canonical" href="https://ecms.tadreb.live/blog?page=2">');
+  });
+});
+
+describe('SEO-A: the host files', () => {
+  it('the image sitemap: a page\'s section pictures and a post\'s cover and figures, image namespace only then', () => {
+    const h = hero();
+    Object.assign(h.data, { mock: null, media: { mediaId: 1, alt: l('', '') } });
+    const p = { ...page(docOf([h]), { kind: 'feature', slug: 'features/attendance' }), publishedAt: '2026-10-08T12:00:00.000Z' };
+    const md = l('![لقطة](/files/ab/abc-1280.webp)', 'Text');
+    const xml = sitemapXml(ORIGIN, sitemapEntries({ pages: [p], posts: [post({ body: md })], categories: [], media: MEDIA }));
+    expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(xml).toContain('<url><loc>https://ecms.tadreb.live/features/attendance</loc><lastmod>2026-10-08T12:00:00.000Z</lastmod>');
+    expect(xml).toMatch(/<loc>https:\/\/ecms\.tadreb\.live\/features\/attendance<\/loc>[^]*?<image:image><image:loc>https:\/\/ecms\.tadreb\.live\/files\/ab\/abc-1280\.webp<\/image:loc><\/image:image>/);
+    // the post: its cover (the widest web variant) once, even when its body shows the same file
+    const blog = /<url><loc>https:\/\/ecms\.tadreb\.live\/blog\/launch<\/loc>.*?<\/url>/.exec(xml)![0];
+    expect(blog.match(/<image:image>/g)).toHaveLength(1);
+    expect(sitemapXml(ORIGIN, sitemapEntries({ pages: [], posts: [], categories: [] }))).not.toContain('xmlns:image');
+  });
+
+  it('llms.txt is generated from the published content: features, plans with prices, help — nothing hand-written', () => {
+    const feature = { ...page(docOf([hero()]), { id: 2, kind: 'feature', slug: 'features/attendance', title: l('الحضور', 'Attendance') }) };
+    feature.doc.seo.description = l('وصف الحضور', 'Attendance, described');
+    const home = page(docOf([hero()]), { id: 1, kind: 'home', slug: 'home' });
+    home.doc.seo.title = l('نظام المراكز', 'Center system');
+    home.doc.seo.description = l('الوصف', 'The description');
+    const txt = llmsTxt({ origin: ORIGIN, product: 'ECMS Pro', pages: [home, feature], posts: { blog: [post()], help: [], categories: [] }, plans: plans(true) });
+    expect(txt.startsWith('# ECMS Pro\n\n> Center system: The description\n> نظام المراكز: الوصف\n')).toBe(true);
+    expect(txt).toContain('- [Attendance](https://ecms.tadreb.live/en/features/attendance) · [الحضور](https://ecms.tadreb.live/features/attendance): Attendance, described');
+    expect(txt).toMatch(/## Pricing · الأسعار\n\n- .+: \d+ EGP per month, \d+ EGP per year \(VAT included\)/);
+    expect(txt).toContain('## Optional\n\n- [ECMS Pro is live](https://ecms.tadreb.live/en/blog/launch) · [أطلقنا ECMS Pro](https://ecms.tadreb.live/blog/launch)');
+    // a noindex page is never named
+    feature.doc.seo.noindex = true;
+    expect(llmsTxt({ origin: ORIGIN, product: 'ECMS Pro', pages: [home, feature], posts: { blog: [], help: [], categories: [] }, plans: plans(false) })).not.toContain('/features/attendance');
+  });
+
+  it('the web manifest: the name, the marks at 192 / 512, a browser display (nothing to install)', () => {
+    const m = JSON.parse(webManifest({ product: 'ECMS Pro', description: 'وصف', icons: { s192: '/brand/mark-192.png?v=1', s512: '/brand/mark-512.png?v=2' } }));
+    expect(m).toMatchObject({ name: 'ECMS Pro', short_name: 'ECMS Pro', description: 'وصف', lang: 'ar', dir: 'rtl', start_url: '/', display: 'browser' });
+    expect(m.icons).toEqual([
+      { src: '/brand/mark-192.png?v=1', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/brand/mark-512.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    ]);
   });
 });

@@ -28,7 +28,7 @@ import { inquiryWhatsapp, prefillDefaults, studentDefaultsFrom } from './inquiry
   template: `
     <ecms-form-shell class="sectioned" model="site-inquiry" [recordId]="recordId()">
       @if (record()) {
-        <div formHeader class="actions" role="group" [attr.aria-label]="'website.inquiries.actions' | transloco">
+        <div formHeader class="actions" role="group" [attr.aria-label]="'website.inquiries.actions' | transloco" [attr.data-testid]="TID.website.inquiryActions">
           @if (phone(); as p) {
             <a tuiButton appearance="secondary" size="s" iconStart="@tui.phone" [href]="'tel:' + p"><bdi dir="ltr">{{ p | phone }}</bdi></a>
           }

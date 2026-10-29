@@ -70,6 +70,15 @@ export interface SiteTagIds {
 export type SiteMediaView = Pick<CmsMediaDto, 'id' | 'mime' | 'width' | 'height' | 'variants' | 'ogVariant' | 'alt' | 'focal'>
   & Partial<Pick<CmsMediaDto, 'kind' | 'durationMs' | 'posterMediaId'>>;
 
+/** SEO-A: the brand icons ecms-site links, versioned. */
+export interface SiteBrandUrls {
+  favicon: string;
+  markSvg: string;
+  appleTouch: string;
+  mark192: string;
+  mark512: string;
+}
+
 /** The site bundle's URLs: ecms-site hashes the files at boot (`/site.css?v=<sha8>`). */
 export interface SiteAssetUrls {
   css: string;
@@ -81,6 +90,18 @@ export interface SiteAssetUrls {
   tagsJsIntegrity?: string;
   /** the Rubik woff2 subset each language's page preloads (`/media/rubik-arabic-…woff2`), when known */
   fonts?: Partial<Record<Lang, string>>;
+  /**
+   * SEO-A: the other subset a page in this language also needs early (an Arabic page's spaces, digits and Latin words are
+   * in the Latin file: without it they reflow when it arrives — the desktop CLS of /pricing)
+   */
+  fontsAlso?: Partial<Record<Lang, string>>;
+  /**
+   * SEO-A: the icons as versioned URLs (`/favicon.ico?v=<sha8>`, `/brand/mark.svg?v=…`: Caddy serves `?v=` immutable);
+   * absent = the plain paths
+   */
+  brand?: SiteBrandUrls;
+  /** SEO-A: the mock screens' stylesheet (`/site-mocks.css?v=<sha8>`), linked only by pages that show a mock screen */
+  mocksCss?: string;
 }
 
 /** A published blog post or help article (`cms_posts`, status published, `body` = body_published). */

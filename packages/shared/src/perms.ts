@@ -88,7 +88,7 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'expense:approve': { ar: 'اعتماد المصروفات', en: 'Approve expenses' },
 };
 
-/** «الحسابات»: the model permissions of each default role (tenant migration 0023 grants existing centers the same). */
+/** «الحسابات»: the model permissions of each default role (tenant migration 0025 grants existing centers the same). */
 export const ACC_SECRETARY_PERMS = [
   'cash:shift', 'expense:create', 'income:create', 'expense:read', 'income:read', 'cash-transfer:read', 'cash-session:read',
 ] as const;
@@ -234,7 +234,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'chat:read', 'chat:reply',
       // «الكتب والمذكرات»: sells and hands over at the reception (tenant migration 0022 grants existing centers)
       'book:sell', 'inv-item:read', 'inv-order:read', 'inv-free-grant:read',
-      // «الحسابات»: her own shift, expenses up to the limit and other income at the reception (tenant migration 0023)
+      // «الحسابات»: her own shift, expenses up to the limit and other income at the reception (tenant migration 0025)
       ...ACC_SECRETARY_PERMS,
     ],
   },
@@ -249,7 +249,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       // «الكتب والمذكرات»: returns and the reports (tenant migration 0022 grants existing centers)
       'book:return', 'inv-item:read', 'inv-order:read', 'inv-order:export', 'inv-order-line:read', 'inv-move:read', 'inv-move:export',
       'inv-free-grant:read', 'inv-receipt:read', 'inv-count:read', 'inv-supplier:read',
-      // «الحسابات»: everything but the period lock (tenant migration 0023 grants existing centers)
+      // «الحسابات»: everything but the period lock (tenant migration 0025 grants existing centers)
       ...ACC_ACCOUNTANT_PERMS,
     ],
   },

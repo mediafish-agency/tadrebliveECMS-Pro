@@ -14,9 +14,10 @@
 import { removeTestFilesDir, TEST_SECRET_KEY } from './cms-test-env.js';
 import { HttpException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from 'vitest';
 import { emptyPageDoc, newSection, type L, type SitePageDoc } from '@ecms/shared';
 import { GlobalsService } from '../../src/cms/globals.service.js';
+import { indexNow } from '../../src/cms/indexnow.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { PagesService } from '../../src/cms/pages.service.js';
 import { PostsService } from '../../src/cms/posts.service.js';
@@ -224,6 +225,29 @@ describe('publish, epoch and purge', () => {
 });
 
 describe('a live page', () => {
+  it('SEO-A: a publish announces the page\'s URLs to IndexNow after its commit — its old ones too when it moved; a noindex page never', async (t) => {
+    need(t);
+    const submit = vi.spyOn(indexNow, 'submit');
+    try {
+      const { id } = await createPublished('p/seo-a-news', 'standard', 'خبر');
+      expect(submit).toHaveBeenLastCalledWith(['http://ecms.localhost/p/seo-a-news', 'http://ecms.localhost/en/p/seo-a-news']);
+      const cur = await as(() => pages.get(id));
+      const moved = await as(() => pages.saveDraft(id, cur.draftRev, { draft: cur.draft, slug: 'p/seo-a-moved' }));
+      await as(() => pages.publish(id, { draftRev: moved.draftRev }));
+      expect(submit).toHaveBeenLastCalledWith([
+        'http://ecms.localhost/p/seo-a-moved', 'http://ecms.localhost/en/p/seo-a-moved', 'http://ecms.localhost/p/seo-a-news', 'http://ecms.localhost/en/p/seo-a-news',
+      ]);
+      const n = submit.mock.calls.length;
+      const hidden = await as(() => pages.create({ slug: 'p/seo-a-hidden', kind: 'standard', title: L('صفحة مخفية', 'Hidden page') }));
+      const doc = richDoc('مخفية');
+      const saved = await as(() => pages.saveDraft(hidden.id, hidden.draftRev, { draft: { ...doc, seo: { ...doc.seo, noindex: true } } }));
+      await as(() => pages.publish(hidden.id, { draftRev: saved.draftRev }));
+      expect(submit.mock.calls.length).toBe(n);
+    } finally {
+      submit.mockRestore();
+    }
+  });
+
   it('keeps slug, title and languages with the draft until publish; a slug change adds 301s and rewrites the navigation', async (t) => {
     need(t);
     // a campaign page may drop English; the core marketing pages may not

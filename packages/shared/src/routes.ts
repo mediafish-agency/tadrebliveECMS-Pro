@@ -215,7 +215,7 @@ export const API = {
   },
   /** GET ?ids=1,2,3 | ?groupId= (StudentCardsResponse): «طباعة بطاقة الطالب» / «طباعة بطاقات الطلاب»; student:read */
   cards: '/api/students/cards',
-  /** «ابدأ مركزك في خمس خطوات» (onboarding.ts; center host) */
+  /** «ابدأ مركزك خطوة بخطوة» (onboarding.ts; center host) */
   onboarding: {
     /** GET (OnboardingState): the owner only (403 owner_only) */
     state: '/api/onboarding',
@@ -673,6 +673,8 @@ export const API = {
     me: '/api/portal/me',
     /** POST PortalNoticeAcceptRequest (PortalMe): accept the privacy notice (A6) */
     notice: '/api/portal/me/notice',
+    /** PATCH TourStatePatch (TourState) «الجولة الإرشادية»: the signed-in identity's own tours (tours.ts; bounded like UserSettings.tours) */
+    tours: '/api/portal/me/tours',
     /** GET (PortalSessionDto[]) «الأجهزة»; DELETE (204) = «تسجيل الخروج من الأجهزة الأخرى» (every family but this one) (A6) */
     sessions: '/api/portal/sessions',
     /** DELETE (204): end one device (a family of this identity) (A6) */

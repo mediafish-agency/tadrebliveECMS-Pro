@@ -74,7 +74,7 @@ export async function flushOwn(tx: TenantConn, asOf?: string): Promise<number> {
   return done.length;
 }
 
-/** Center databases known to have the queue (tenant migration 0023): checked once per database and process. */
+/** Center databases known to have the queue (tenant migration 0025): checked once per database and process. */
 const migrated = new Set<string>();
 
 /** The before-commit flusher (core/tenancy/tenant-context.ts): always runs, its own savepoint only when there is work. */
@@ -84,7 +84,7 @@ const flusher = {
   async flush(tx: TenantConn, c: ReqCtx): Promise<void> {
     if (c.kind !== 'tenant') return;
     // never a statement that could fail outside a savepoint (it would abort the business transaction): a center not
-    // migrated to 0023 yet has no queue and nothing to post
+    // migrated to 0025 yet has no queue and nothing to post
     const dbName = c.tenant?.dbName ?? '';
     if (!migrated.has(dbName)) {
       const t = await one<{ ok: boolean }>(tx, sql`select to_regclass('public.acc_queue') is not null and to_regclass('public.acc_settings') is not null as ok`);

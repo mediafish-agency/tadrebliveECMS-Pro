@@ -17,7 +17,7 @@
 import { SAAS_PERIODS, saasYearlySavingPct, type SaasPeriod, type SaasPublicAddon, type SaasPublicPlan } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../html.js';
 import { countedHtml, t, tHtml, tl } from '../i18n.js';
-import { icon } from '../icons.js';
+import { ICONS, icon } from '../icons.js';
 import { money, num, numText } from '../num.js';
 import { button, hrefOf, image, sectionHead, sectionOpen, titleId, type RenderCtx } from '../context.js';
 import type { BlockRenderer } from './types.js';
@@ -107,7 +107,7 @@ function planCard(ctx: RenderCtx, plan: Plan, o: { periods: readonly SaasPeriod[
   const name = tl(plan.name, lang);
   const tagline = tl(plan.tagline, lang);
   const h = o.headingLevel === 'h2' ? html`<h2 id="${o.id}">${numText(name)}</h2>` : html`<h3 id="${o.id}">${numText(name)}</h3>`;
-  const features = plan.features.map((f) => tl(f.text, lang)).filter(Boolean);
+  const features = plan.features.map((f) => ({ text: tl(f.text, lang), icon: f.icon })).filter((f) => f.text);
   const defaultPeriod = o.periods[0] ?? 'month';
 
   if (o.teaser) {
@@ -123,7 +123,10 @@ function planCard(ctx: RenderCtx, plan: Plan, o: { periods: readonly SaasPeriod[
   }
 
   const includes = features.length
-    ? html`<div class="divider"></div><p class="includes-title">${t('includes', lang)}</p><ul class="checks" role="list">${features.map((x) => html`<li>${numText(x)}</li>`)}</ul>`
+    // a feature's own icon (set in /admin/plans) when the sites have it; the check otherwise
+    ? html`<div class="divider"></div><p class="includes-title">${t('includes', lang)}</p><ul class="checks" role="list">${features.map((f) => (Object.hasOwn(ICONS, f.icon)
+      ? html`<li class="has-icon">${icon(f.icon)}<span>${numText(f.text)}</span></li>`
+      : html`<li>${numText(f.text)}</li>`))}</ul>`
     : '';
   return html`<article class="plan${plan.highlight ? ' is-highlight' : ''}" aria-labelledby="${o.id}"><div><div class="plan-top">${h}</div>${tagline ? html`<p class="plan-sub">${numText(tagline)}</p>` : ''}</div>${
     prices(ctx, plan, o.periods, o.note ?? '')}${actions(ctx, plan, defaultPeriod, 'demo')}${trialLine(ctx, plan)}${includes}</article>`;
