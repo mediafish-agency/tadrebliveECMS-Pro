@@ -173,7 +173,10 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
     commits before the close (and is counted) or sees the shift closed (and goes to the mapped treasury, or is refused
     when shifts are required).
 - **«تتطلب التحصيل النقدي وردية مفتوحة»** (`acc_settings.require_shift`, default **off**): when on, recording a cash
-  receipt, refund or walk-in sale without an open shift is 409 `acc_shift_required` («افتح وردية الصندوق أولًا…»).
+  receipt, refund or walk-in sale / return without an open shift is 409 `acc_shift_required` («افتح وردية الصندوق
+  أولًا…»), whoever records it (`cashShiftFor`, called by collectPayment, refundCore and the walk-in sale before they
+  take a number); so is an expense / other income with no treasury chosen (the POS forms send none). A back-office
+  document that names its treasury is not refused; on a drawer with an open shift it counts in that shift.
 - «ملخص اليوم» becomes the **shift report** while the user has a shift today (open or closed today); otherwise it stays
   as it is.
 
@@ -234,7 +237,16 @@ price variance). So 2105 = what was received and not paid or billed yet.
 | the queue | rows waiting / oldest | 0 |
 
 A mismatch is reported per check (amounts and the students / items behind it) on «التقارير المالية» and in the
-backfill's result — never "fixed" by a guess. (ACC-2 adds AP — vendors, ACC-3 AP — teachers.)
+backfill's result — never "fixed" by a guess. (ACC-2 adds AP — vendors, ACC-3 AP — teachers.) The daily pass stores its
+result in `acc_settings.reconcile`; the report page runs the day's accrual first (idempotent), so a charge that fell due
+this morning is not reported as a difference.
+
+What a mismatch means: the posting follows the money services' own invariants (CONTRACTS «Refunds»: a posted payment's
+amount = Σ allocations + unallocated + refunded; a posted refund's amount = Σ its sources). Data written around those
+services breaks them, and the reconciliation shows it — e.g. on the regression suites' database (902 students, 525
+charges, 208 receipts, 36 refunds, 31 walk-ins, 157 stock moves), the backfill posted 755 entries and every check passed
+except 2103 by −51.00: two refund rows a POS spec inserts directly, with no `refund_sources` (the credit they claim was
+never drawn from a receipt).
 
 ## 10. The history backfill
 
@@ -258,6 +270,20 @@ before accounting existed, **dated on the real dates**, in resumable steps; each
 
 After the backfill the treasuries show every pound ever received (the owner's withdrawals were never recorded): the
 accountant posts the real cash on hand with a manual journal (Dr 3102 جاري المالك / Cr 1101), or ACC-2's opening wizard.
+
+The CLI (`apps/api/src/cli/acc-backfill.ts`):
+
+    node --env-file=.env dist/cli/acc-backfill.js --tenant <slug> | --all | --db <database> [--dry-run (default) | --apply] [--chunk 100]
+
+- `--dry-run` runs every step in ONE transaction that is rolled back, taking no row lock on students or stock (live
+  operations are never blocked), and prints the entries / lines it would write and the reconciliation it would end with.
+- `--apply` runs the resumable steps (the cursor and progress in `acc_settings.backfill_cursor` / `backfill`), prints the
+  progress, the counts and the reconciliation per center (each check with its ledger, subledger and the students / items
+  behind a difference); exit 1 when a center fails or does not reconcile. Run it once per center right after the deploy
+  that brings 0023; until then the center's operations queue (nothing is lost) and its reports say the history is not
+  posted yet.
+- Not replayed: a charge's intermediate states (a cancelled charge is not revenue-then-reversal), and documents dated
+  after today (a test fixture's future receipt posts on its own date).
 
 ## 11. Worked examples
 
@@ -326,3 +352,18 @@ existing centers' system roles; new centers get them from `SEEDED_ROLES`.
   balance sheet reads the same ledger; the opening wizard is a manual journal against 3104.
 - ACC-3: settlements post Dr 5201 / Cr 2102 with the teacher dimension; payouts Dr 2102 / Cr treasury through the shift
   logic; teacher statements are ledgers of 2102 filtered by `teacher_id`.
+
+## 15. Tests
+
+| Spec (apps/api/test/accounting/) | What it pins | Database |
+|---|---|---|
+| `posting.int.spec.ts` | each charge kind's revenue, receipts (applied / prepaid), the method map, voids, cancellations, refunds with a deduction, replays, append-only + balanced at commit | ECMS_DOMAIN_TEST_DB |
+| `stock.int.spec.ts` | goods receipts (on account / paid), a student's book, a free copy, walk-in sale + return, write-off, the average's rounding | ECMS_DOMAIN_TEST_DB |
+| `cash.int.spec.ts` | the shift fixture (expected = counted), handover, the expense limit, voids, the races (two cashiers / one drawer; a close vs a receipt, both orders), manual journals | ECMS_DOMAIN_TEST_DB |
+| `reports.int.spec.ts` | every report and its Excel file, the trial balance vs the accounts, revenue by group / teacher / subject, the chart's rules | ECMS_DOMAIN_TEST_DB |
+| `access-http.int.spec.ts` | every role over HTTP, teacher-limited never, the secretary's own documents | ECMS_DOMAIN_TEST_DB + PLATFORM_DB |
+| `isolated.int.spec.ts` | the seeded-center backfill (dry run, apply, real dates, reconciled, rerun = nothing), the lock date, require-shift | ECMS_ACC_ISOLATED_DB (`acc_iso`) |
+| `migration-0023.int.spec.ts` | 0023 on a center with history: tables, chart = ACC_CHART, not live, roles, triggers, reruns; a new center live | its own `ecms_t_acc_m0023_*` |
+
+The specs never change a center-wide setting on the shared domain DB (another suite may be collecting cash); those
+that do run on the isolated one. `e2e/accounting.spec.ts` drives the reception's shift and the reports in the browser.
