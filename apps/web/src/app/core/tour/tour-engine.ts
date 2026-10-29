@@ -14,7 +14,7 @@ import { TourRunner, type RunStep, type TourEndReason } from '@ecms/client/tour/
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
-import { platformUrl } from '../context/host-guards';
+import { tourHelpUrl } from './help-url';
 import { TENANT_MENU, matchMenuItem, navCan } from '../layout/menu';
 import { STAFF_TOURS } from './defs';
 import { TASK_TOURS } from './defs/tasks';
@@ -137,7 +137,7 @@ export class TourEngine {
 
   pageGuide(url: string): string | null {
     const help = this.pageDef(url, this.viewer())?.help;
-    return help ? platformUrl(this.ctx.platformHost(), help) : null;
+    return help ? tourHelpUrl(this.ctx.platformHost(), help, this.i18n.lang()) : null;
   }
 
   /* ---------------------------------------------------------------- automatic starts */
@@ -195,7 +195,7 @@ export class TourEngine {
     }));
     const auto = def.kind !== 'task';
     let runner!: TourRunner<Element>;
-    const host = this.host(def.help ? platformUrl(this.ctx.platformHost(), def.help) : null, auto, () => runner);
+    const host = this.host(def.help ? tourHelpUrl(this.ctx.platformHost(), def.help, this.i18n.lang()) : null, auto, () => runner);
     runner = new TourRunner(host, runSteps, {
       anchorWaitMs: TOUR_LIMITS.anchorWaitMs,
       taskWaitMs: TOUR_LIMITS.readyWaitMs,
