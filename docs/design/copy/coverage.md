@@ -9,7 +9,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 
 | # | Feature (UI name) | Site page | Help article(s) | Kit concept | Tour ch. | Status |
 |---|---|---|---|---|---|---|
-| 1 | Dashboard and onboarding («الرئيسية»، «ابدأ مركزك في خمس خطوات») | `/features/dashboard` **new** | 19, 01 have | `trial`, `allinone` | 1 | closed |
+| 1 | Dashboard and onboarding («الرئيسية»، «ابدأ مركزك خطوة بخطوة»: seven steps with «أرني كيف» since the guided tours, five before) | `/features/dashboard` **new** (the list's row reworded with the tours) | 19, 01 have (01 step 4 re-shot and 19 updated with the tours) | `trial`, `allinone` | 1 (its caption reworded in tour.md; the video still shows the five steps) | closed |
 | 2 | Notifications and announcements («الإشعارات»، «الإعلانات») | `dashboard` new, `reminders` have | 18 have | `allinone` | 8 | closed |
 | 3 | Groups, schedules, sessions («المجموعات»، «الحصص») | `/features/groups-schedules` **new** | 17 have | `groups` **new** | 2 | closed |
 | 4 | Master data («المدرسون»، «المواد»، «الصفوف»، «القاعات») | `groups-schedules` new | 26 `master-data` have (W2) | `groups` | 2 | closed |
@@ -45,6 +45,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 34 | The owner's «إعادة تهيئة بيانات المركز» (`centerReset.owner`) | `import-export` **expand** (FAQ) | 34 `center-reset` **new**, 20 **expand** (link) | — | — | closes with R6 (`site-help-r6`) |
 | 35 | «الكتب والمذكرات» (inventory, phase 1) | its page comes with that release | its help category comes with that release | — | — | pending (another branch; no copy in R6) |
 | 36 | «الشحن (بوسطة)» (inventory, phase 2) | with phase 2 | with phase 2 | — | — | pending (phase 2) |
+| 37 | «الجولة الإرشادية» (the welcome tour, each screen's tour the first time, «؟», «تشغيل الجولات تلقائيًا», the older accounts' invitation, «أرني كيف», the portal's tours) | `dashboard` **expand** (a row with a picture, an FAQ), `/pricing` (the dashboard group's last line) | 36 `guided-tours` **new**; 01, 19, 14, 33 **expand** | — (the kit is not re-rendered) | — (the tour video is not re-rendered) | closes with the tours release (`tour-int`) |
 
 ## K: the kit and tour columns (package K, 2026-10-24)
 
@@ -80,3 +81,9 @@ shipping (Bosta) comes in phase 2. Not covered on purpose (internal or behaviour
 the cookie choice asked before signup, the new-trial alert to the sales phone, the centers' activation tracking, the
 console's «حذف المركز», and Cloudflare in front of the platform.
 
+## The guided tours (tour-int, 2026-10-29)
+
+Row 37 and the rewording of row 1 close when the tours release is deployed (the seed, the manifest's new pictures —
+`help.guided-tours.*`, the re-shot `help.create-your-center.step4` and `og.help.getting-started` — and cms-sync). The
+product tour video and the campaign kit are not re-rendered: chapter 1 of the video still shows and says the five steps
+(tour.md carries the new caption for the next render).
