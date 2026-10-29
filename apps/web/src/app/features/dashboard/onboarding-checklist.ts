@@ -11,6 +11,7 @@ import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { TourService } from '../../core/tour/tour.service';
 
 /** Where a step's link goes, and the verbal noun on it (docs/ARABIC-STYLE.md rule 2). */
 export interface OnboardingLink {
@@ -28,6 +29,8 @@ export function onboardingLink(key: OnboardingStepKey, groupId: number | null): 
   switch (key) {
     case 'logo':
       return { path: '/settings/center/identity', query: null, action: 'logo' };
+    case 'teacher':
+      return { path: '/m/teacher/new', query: null, action: 'teacher' };
     case 'students':
       return { path: '/m/student/import', query: null, action: 'students' };
     case 'group':
@@ -36,16 +39,19 @@ export function onboardingLink(key: OnboardingStepKey, groupId: number | null): 
       return groupId ? { path: '/print/cards', query: { groupId: String(groupId) }, action: 'cards' } : { path: '/m/student', query: null, action: 'cards' };
     case 'attendance':
       return { path: '/attendance', query: null, action: 'attendance' };
+    case 'payment':
+      return { path: '/pos', query: null, action: 'payment' };
   }
 }
 
 /**
- * «ابدأ مركزك في خمس خطوات» (@ecms/shared onboarding.ts; the copy deck docs/design/copy/signup.md): the new center
+ * «ابدأ مركزك خطوة بخطوة» (@ecms/shared onboarding.ts; the copy deck docs/design/copy/signup.md): the new center
  * owner's checklist at the top of the home page, where the signup handoff lands (docs/SAAS-DESIGN.md §5.4). Imported
  * by the home page only when the API says it is visible, so neither the initial bundle nor an established center's
  * home page carries it. Every step is detected by the API from the center's data — a step is a link to the screen that
  * does it; the first one left is the current step (red, `aria-current="step"`). «إخفاء القائمة» asks first, hides it
- * for good (POST API.onboarding.dismiss) and hands the new state back (`changed`).
+ * for good (POST API.onboarding.dismiss) and hands the new state back (`changed`). «أرني كيف» beside a step left starts
+ * its task tour (core/tour: `task-<key>`), which opens the screen and walks the owner through the real task.
  */
 @Component({
   selector: 'ecms-onboarding-checklist',
@@ -87,6 +93,12 @@ export function onboardingLink(key: OnboardingStepKey, groupId: number | null): 
                 }
               </span>
             </a>
+            @if (!s.done) {
+              <button type="button" class="show-me" (click)="showMe(s.key)" [attr.data-testid]="TID.onboarding.showMe(s.key)"
+                      [attr.aria-label]="t('dashboard.onboarding.showMeLabel', { step: t('dashboard.onboarding.step.' + s.key) })">
+                <tui-icon icon="@tui.circle-play" aria-hidden="true" />{{ t('dashboard.onboarding.showMe') }}
+              </button>
+            }
           </li>
         }
       </ol>
@@ -116,7 +128,15 @@ export function onboardingLink(key: OnboardingStepKey, groupId: number | null): 
       list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ecms-space-2);
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
     }
-    .item { display: flex; min-inline-size: 0; }
+    .item { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+    .show-me {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding-inline: var(--ecms-space-2);
+      border: 0; border-radius: var(--ecms-radius-s); background: transparent; color: var(--ecms-link); font: var(--ecms-font-caption);
+      font-weight: 600; cursor: pointer;
+      tui-icon { font-size: 16px; }
+    }
+    .show-me:hover { background: var(--ecms-surface-2); }
+    .show-me:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .step {
       flex: 1; display: flex; align-items: flex-start; gap: var(--ecms-space-3); min-inline-size: 0; min-block-size: 44px;
       padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m); color: inherit; text-decoration: none;
@@ -155,6 +175,7 @@ export function onboardingLink(key: OnboardingStepKey, groupId: number | null): 
       .step { box-shadow: none; border-radius: var(--ecms-radius-s); padding-inline: var(--ecms-space-2); }
       .item + .item .step { border-block-start: 1px solid var(--ecms-border); border-radius: 0; }
       .current .step { box-shadow: none; background: var(--ecms-surface-2); border-radius: var(--ecms-radius-s); }
+      .show-me { min-block-size: 44px; margin-inline-start: calc(28px + var(--ecms-space-3)); }
       .foot { justify-content: stretch; }
       .foot button { inline-size: 100%; }
     }
@@ -166,6 +187,7 @@ export class OnboardingChecklist {
   private confirm = inject(ConfirmService);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
+  private tours = inject(TourService);
 
   readonly state = input.required<OnboardingState>();
   /**
@@ -180,6 +202,11 @@ export class OnboardingChecklist {
   /** the first step left: the current one */
   readonly current = computed<OnboardingStepKey | null>(() => this.state().steps.find((s) => !s.done)?.key ?? null);
   readonly links = computed(() => this.state().steps.map((s) => onboardingLink(s.key, this.state().groupId)));
+
+  /** «أرني كيف»: the step's task tour */
+  showMe(key: OnboardingStepKey): void {
+    void this.tours.startTask(key, { groupId: this.state().groupId });
+  }
 
   async dismiss(): Promise<void> {
     if (this.busy()) return;

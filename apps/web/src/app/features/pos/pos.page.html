@@ -31,6 +31,9 @@
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
                 (click)="openSummary()">{{ t('header.summary') }}</button>
       }
+      <!-- «؟»: this screen's guided tour (TourService; full screen: the overlay goes inside the full-screen element) -->
+      <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.circle-help" [tuiHint]="t('header.tour')"
+              [attr.data-testid]="TID.tour.posHelp" (click)="tour()">{{ t('header.tour') }}</button>
       <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.settings-2" [tuiHint]="t('header.settings')"
               [attr.data-testid]="TID.pos.settings" (click)="openTerminal()">{{ t('header.settings') }}</button>
       <button tuiIconButton type="button" size="l" appearance="flat" [iconStart]="fullscreen() ? '@tui.minimize' : '@tui.maximize'"

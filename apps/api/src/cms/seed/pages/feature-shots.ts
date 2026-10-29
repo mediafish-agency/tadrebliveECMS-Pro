@@ -808,8 +808,8 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
   },
   // Phase 11 (W1): the new pages' screens (e2e/showcase/shots/features-b.ts) and their help guides' tours (17, 19, 27)
   dashboard: {
-    subtitle: ['الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك في خمس خطوات»، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro.',
-      'The home page on a computer and a phone, the five-step start list, notifications and announcements, and what a teacher sees, as they look in ECMS Pro.'],
+    subtitle: ['الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك خطوة بخطوة» والجولة الإرشادية، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro.',
+      'The home page on a computer and a phone, the step-by-step start list and the guided tours, notifications and announcements, and what a teacher sees, as they look in ECMS Pro.'],
     rows: [
       {
         shot: 'feat.dashboard.home', device: 'desk', path: A(''), clip: 'clip.dashboard',
@@ -823,9 +823,16 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
       },
       {
         shot: 'help.create-your-center.step4', device: 'desk', path: A(''),
-        title: ['ابدأ مركزك في خمس خطوات', 'Start your center in five steps'],
-        text: ['على الصفحة الرئيسية لمركز جديد: الشعار، والطلاب، والمجموعة وحصصها، والبطاقات، وأول حضور. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها.',
-          'On a new center’s home page: the logo, the students, a group and its sessions, the cards and the first attendance. Each step ticks itself once the system finds its data.'],
+        title: ['ابدأ مركزك خطوة بخطوة', 'Set up your center step by step'],
+        text: ['على الصفحة الرئيسية لمركز جديد سبع خطوات: الشعار، وأول مدرس، والمجموعة وحصصها، والطلاب، والبطاقات، وأول حضور، وأول تحصيل. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها، وبجوار كل خطوة «أرني كيف».',
+          'Seven steps on a new center’s home page: the logo, the first teacher, a group and its sessions, the students, the cards, the first attendance and the first payment. Each step ticks itself once the system finds its data, with “Show me how” beside it.'],
+      },
+      // «الجولة الإرشادية» (tour-int): a screen's own tour, the first time it is opened (help 39's picture)
+      {
+        shot: 'help.guided-tours.step2', device: 'desk', path: A('/m/student'),
+        title: ['جولة في كل شاشة', 'A tour of every screen'],
+        text: ['أول مرة تفتح شاشة تشرحها جولة قصيرة خطوة بخطوة، وزر «؟» في أعلى الصفحة يعيدها متى شئت.',
+          'The first time you open a screen, a short tour explains it step by step, and the “?” button at the top replays it whenever you like.'],
       },
       {
         shot: 'feat.dashboard.bell', device: 'desk', path: A(''),

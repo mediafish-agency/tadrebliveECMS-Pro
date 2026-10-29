@@ -55,7 +55,7 @@ const STATUSES: (LrnCourseStatus | 'all')[] = ['all', 'draft', 'published', 'arc
         </tui-textfield>
         <div class="lrn-scroll">
           <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="statusIndex()" (activeItemIndexChange)="status.set(statuses[$event]!)" [attr.aria-label]="'learning.courses.status' | transloco">
-            @for (s of statuses; track s) { <button type="button" [attr.data-testid]="TID.courses.filterStatus + '-' + s">{{ 'learning.courses.statuses.' + s | transloco }}</button> }
+            @for (s of statuses; track s) { <button type="button" [attr.data-testid]="TID.courses.statusTab(s)">{{ 'learning.courses.statuses.' + s | transloco }}</button> }
           </tui-segmented>
         </div>
         <button tuiButton type="button" size="m" appearance="accent" iconStart="@tui.plus" (click)="create()" [attr.data-testid]="TID.courses.create">{{ 'learning.courses.new' | transloco }}</button>

@@ -378,9 +378,10 @@ describe('CMS seed: posts, categories, plan', () => {
     // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide); R6: the
     // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the 35th, «الكتب والمذكرات: الأصناف والمخزون والبيع في
     // الاستقبال» (docs/INVENTORY.md); 2026-10-29: the category «الكتب والمذكرات» with 35 rewritten and the 36th to 38th
-    // (receiving and counts, the reception, orders and returns)
-    expect(HELP_ARTICLES).toHaveLength(38);
-    expect(SEED_POSTS).toHaveLength(50);
+    // (receiving and counts, the reception, orders and returns); the guided tours (tour-int): the 39th, «الجولة الإرشادية
+    // وقائمة البدء»
+    expect(HELP_ARTICLES).toHaveLength(39);
+    expect(SEED_POSTS).toHaveLength(51);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

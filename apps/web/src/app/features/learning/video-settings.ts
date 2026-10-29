@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputNumber, TuiSwitch } from '@taiga-ui/kit';
-import { LRN_WATERMARK_FIELDS, type LrnSettingsDto, type LrnWatermarkField } from '@ecms/shared';
+import { LRN_TID, LRN_WATERMARK_FIELDS, type LrnSettingsDto, type LrnWatermarkField } from '@ecms/shared';
 import { videoSettingsForm, videoSettingsWrite, type VideoSettingsForm } from './video-model';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -27,7 +27,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
     form.card { gap: var(--ecms-space-5); }
   `],
   template: `
-    <form ngNoForm class="card stack" (submit.prevent)="save()" data-testid="lrn-video-settings">
+    <form ngNoForm class="card stack" (submit.prevent)="save()" [attr.data-testid]="TID.settings.video">
       <h2 class="lrn-title">{{ 'learning.video.settings.title' | transloco }}</h2>
       <div class="honest" role="note"><tui-icon icon="@tui.shield" /><p>{{ 'learning.video.settings.honest' | transloco }}</p></div>
       <div class="form-grid">
@@ -90,6 +90,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LrnVideoSettings {
+  protected readonly TID = LRN_TID;
   readonly dto = input.required<LrnSettingsDto>();
   readonly saved = output<LrnSettingsDto>();
   private readonly api = inject(LearningApi);

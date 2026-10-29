@@ -20,3 +20,4 @@ export * from './forbidden.js';
 export * from './dto.js';
 export * from './routes.js';
 export * from './testids.js';
+export * from './quiz2-testids.js';

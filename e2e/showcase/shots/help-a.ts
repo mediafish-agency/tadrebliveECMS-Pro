@@ -141,7 +141,8 @@ export const HELP_SHOTS_A: Shot[] = [
   {
     key: 'help.create-your-center.step4', role: 'trial-owner', path: '/', views: DESK, wait: tid('onboarding-card'),
     highlights: [{ target: tid('onboarding-card'), step: 4 }],
-    alt: { ar: '«ابدأ مركزك في خمس خطوات» على الصفحة الرئيسية لمركز جديد', en: '«Start your center in five steps» on a new center’s home page' },
+    // re-shot with the guided tours (tour-int): seven steps, «أرني كيف» beside each step left
+    alt: { ar: '«ابدأ مركزك خطوة بخطوة» على الصفحة الرئيسية لمركز جديد: سبع خطوات، و«أرني كيف» بجوار كل خطوة باقية', en: 'Set up your center step by step on a new center’s home page: seven steps, and Show me how beside each step left' },
   },
   {
     key: 'help.create-your-center.step5', role: 'owner', path: A('/settings/center/identity'), views: DESK, wait: tid('settings-save'),

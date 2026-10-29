@@ -166,11 +166,25 @@ export const PEOPLE_TID = {
   /** ecms-user-avatar: the photo or the initials */
   avatar: 'user-avatar',
   /** «إعداداتي»: the name, its pencil, the inline field, save / cancel */
-  me: { name: 'me-name', edit: 'me-name-edit', input: 'me-name-input', save: 'me-name-save', cancel: 'me-name-cancel' },
+  me: {
+    name: 'me-name', edit: 'me-name-edit', input: 'me-name-input', save: 'me-name-save', cancel: 'me-name-cancel',
+    /**
+     * the profile card (photo, name, «تغيير كلمة المرور»), that button, and the «اللغة والأرقام», «المظهر»,
+     * «القوائم والصفحة الرئيسية» and «الإشعارات» cards
+     */
+    profile: 'me-profile', password: 'change-password', language: 'me-language', appearance: 'me-appearance', lists: 'me-lists',
+    notif: 'me-notif',
+  },
   /** the avatar editor: «تغيير الصورة», «إزالة الصورة», the consent switch, its stamp */
   editor: { change: 'avatar-change', remove: 'avatar-remove', consent: 'avatar-consent', stamp: 'avatar-consent-stamp', disabledHint: 'avatar-upload-off' },
   /** the crop dialog: the file input, rotate, save */
   crop: { dialog: 'avatar-crop', file: 'avatar-crop-file', rotate: 'avatar-crop-rotate', save: 'avatar-crop-save' },
   /** the users list: «الملف الشخصي» of a row, the dialog and its name field */
-  users: { profile: (userId: number) => `user-profile-${userId}`, dialog: 'user-profile-dialog', name: 'user-profile-name', save: 'user-profile-save' },
+  users: {
+    profile: (userId: number) => `user-profile-${userId}`, dialog: 'user-profile-dialog', name: 'user-profile-name', save: 'user-profile-save',
+    /** «مستخدم جديد», the users table, and the ⋮ cell of the first row that has one (not the owner, not me) */
+    add: 'user-add', table: 'users-table', rowActions: 'users-row-actions',
+  },
+  /** «الأدوار والصلاحيات»: «دور جديد», the role chips, the permissions matrix, «صلاحيات خاصة» */
+  roles: { add: 'role-add', list: 'roles-list', matrix: 'perm-matrix', special: 'roles-special' },
 } as const;

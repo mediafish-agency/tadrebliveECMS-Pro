@@ -64,7 +64,7 @@ const coef = (n: number | null): string => (n === null ? '—' : n.toFixed(2));
         @if (d.approximate) {
           <div class="notice warn" role="note" [attr.data-testid]="Q2.analysis.approximate"><tui-icon icon="@tui.info" /><span>{{ 'learning.analysis.approximate' | transloco: { n: min } }}</span></div>
         }
-        <section class="card stack" [attr.aria-label]="'learning.analysis.quiz' | transloco">
+        <section class="card stack" [attr.aria-label]="'learning.analysis.quiz' | transloco" [attr.data-testid]="Q2.analysis.figures">
           <div class="figs">
             <div class="fig"><span class="v"><bdi dir="ltr">{{ d.attempts }}</bdi></span><span class="k">{{ 'learning.analysis.attempts' | transloco }}</span></div>
             <div class="fig"><span class="v"><bdi dir="ltr">{{ d.mean ?? '—' }}</bdi></span><span class="k">{{ 'learning.analysis.mean' | transloco }}</span></div>
@@ -103,7 +103,7 @@ const coef = (n: number | null): string => (n === null ? '—' : n.toFixed(2));
             </li>
           }
         </ol>
-        <section class="card stack">
+        <section class="card stack" [attr.data-testid]="Q2.analysis.legend">
           <h2 class="lrn-title">{{ 'learning.analysis.legendTitle' | transloco }}</h2>
           <ul class="legend">
             <li>{{ 'learning.analysis.legend.p' | transloco }}</li>

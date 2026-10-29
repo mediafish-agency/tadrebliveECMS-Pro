@@ -19,6 +19,7 @@ import { groupLabelOf, type RowOpenEvent } from './list-table';
  */
 @Component({
   selector: 'ecms-mobile-cards',
+  host: { 'data-testid': 'list-cards' },
   imports: [NgTemplateOutlet, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, LabelPipe, MoneyPipe, NumPipe, ListCell, StatusBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `

@@ -6,8 +6,11 @@
 export const LRN_TID = {
   /** «التعلّم» overview */
   overview: 'lrn-overview',
-  /** W2: the frame's tabs (`lrn-nav-<key>`) */
+  /** W2: the frame's tabs (`lrn-nav-<key>`); the tab strip itself carries `nav` («الجولة الإرشادية») */
   nav: 'lrn-nav',
+  navTab: (key: string) => `lrn-nav-${key}`,
+  /** «الجولة الإرشادية»: the overview's cards (what learners see now, the storage, «ابدأ من هنا») */
+  overviewState: 'lrn-overview-state', overviewStorage: 'lrn-overview-storage', overviewNext: 'lrn-overview-next',
   /** placeholder pages (step 0; W2 replaces them) */
   placeholder: 'lrn-placeholder',
   courses: {
@@ -15,6 +18,8 @@ export const LRN_TID = {
     /* W2 */
     search: 'lrn-courses-search', filterStatus: 'lrn-courses-status', createTitle: 'lrn-course-create-title', createTeacher: 'lrn-course-create-teacher',
     createSave: 'lrn-course-create-save',
+    /** a status filter (`lrn-courses-status-<all|draft|published|archived>`) */
+    statusTab: (status: string) => `lrn-courses-status-${status}`,
   },
   course: {
     page: 'lrn-course', publish: 'lrn-course-publish', tab: 'lrn-course-tab',
@@ -28,6 +33,8 @@ export const LRN_TID = {
     access: 'lrn-course-access', matching: 'lrn-course-matching', accessSave: 'lrn-course-access-save', accessRule: 'lrn-course-access-rule',
     accessKind: 'lrn-course-access-kind', accessAdd: 'lrn-course-access-add', accessGroup: 'lrn-course-access-group', accessGrade: 'lrn-course-access-grade',
     learners: 'lrn-course-learners',
+    /** a tab of the course (`lrn-course-tab-<content|settings|access|learners|analytics>`) */
+    tabOf: (tab: string) => `lrn-course-tab-${tab}`,
   },
   lesson: {
     page: 'lrn-lesson', save: 'lrn-lesson-save', publish: 'lrn-lesson-publish',
@@ -36,6 +43,8 @@ export const LRN_TID = {
     checks: 'lrn-lesson-checks', title: 'lrn-lesson-title', body: 'lrn-lesson-body', youtube: 'lrn-lesson-youtube', upload: 'lrn-lesson-upload',
     allowDownload: 'lrn-lesson-allow-download', quizOption: 'lrn-lesson-quiz-option', newQuiz: 'lrn-lesson-new-quiz', release: 'lrn-lesson-release',
     freePreview: 'lrn-lesson-free-preview',
+    /** the release choice (`lrn-lesson-release-<now|date|at>`); the link section of a lesson from another platform */
+    releaseOf: (key: string) => `lrn-lesson-release-${key}`, embed: 'lrn-lesson-embed',
   },
   bank: {
     page: 'lrn-bank', question: 'lrn-question', import: 'lrn-bank-import',
@@ -45,6 +54,8 @@ export const LRN_TID = {
     importCommit: 'lrn-bank-import-commit', questionSave: 'lrn-question-save', questionType: 'lrn-question-type', questionStem: 'lrn-question-stem',
     questionTf: 'lrn-question-tf', questionChoice: 'lrn-question-choice', questionCorrect: 'lrn-question-correct', questionAddChoice: 'lrn-question-add-choice',
     questionBank: 'lrn-question-bank', questionPoints: 'lrn-question-points',
+    /** «الجولة الإرشادية»: the question editor's answer card (by type) and «معاينة كما يراه الطالب» */
+    questionAnswer: 'lrn-question-answer', questionPreview: 'lrn-question-preview',
   },
   quiz: {
     page: 'lrn-quiz', publish: 'lrn-quiz-publish', print: 'lrn-quiz-print',
@@ -55,11 +66,20 @@ export const LRN_TID = {
     poolDialog: 'lrn-quiz-pool', poolCount: 'lrn-quiz-pool-count', poolAdd: 'lrn-quiz-pool-add',
     attempts: 'lrn-quiz-attempts', attempt: 'lrn-quiz-attempt', attemptDetail: 'lrn-quiz-attempt-detail', attemptVoid: 'lrn-quiz-attempt-void',
     attemptReason: 'lrn-quiz-attempt-reason', attemptVoidConfirm: 'lrn-quiz-attempt-void-confirm', attemptReopen: 'lrn-quiz-attempt-reopen',
+    /** «الجولة الإرشادية»: «المحاولات» (the list's rows and the builder) and the builder's «تسجيل الدرجة في الاختبارات» */
+    attemptsLink: 'lrn-quiz-attempts-link', exams: 'lrn-quiz-exams',
   },
   settings: {
     page: 'lrn-settings', enable: 'lrn-settings-enable', acceptNotice: 'lrn-settings-accept-notice',
     /* W2 */
     notice: 'lrn-settings-notice', signIn: 'lrn-settings-sign-in', save: 'lrn-settings-save',
+    /** «الجولة الإرشادية»: «دخول الطالب بنفسه» (the choices), «حالات الطلاب التي تبقى لها الإتاحة»; video-core's «الفيديو المحمي» */
+    signInModes: 'lrn-settings-sign-in-modes', statuses: 'lrn-settings-statuses', video: 'lrn-video-settings',
+  },
+  /** video-core: «تنبيهات الحماية» — the search by the session code, a session found, its «إيقاف الجلسة», the alerts */
+  security: {
+    search: 'lrn-security-search', code: 'lrn-security-code', session: 'lrn-security-session', revoke: 'lrn-security-revoke',
+    events: 'lrn-security-events', event: 'lrn-security-event',
   },
   /** W2: «ملفات التعلّم» */
   media: { page: 'lrn-media', row: 'lrn-media-row', delete: 'lrn-media-delete' },
@@ -76,7 +96,11 @@ export const LRN_TID = {
     slipsIssue: 'lrn-print-slips-issue', form: 'lrn-print-form', formBadge: 'lrn-print-form-badge', key: 'lrn-print-key', keyPage: 'lrn-print-key-page',
     item: 'lrn-print-item',
   },
-  editor: { root: 'lrn-editor', math: 'lrn-editor-math', image: 'lrn-editor-image' },
+  editor: {
+    root: 'lrn-editor', math: 'lrn-editor-math', image: 'lrn-editor-image',
+    /** a toolbar button (`lrn-editor-tool-<key>`: callout, math, diagram, molecule…) */
+    tool: (key: string) => `lrn-editor-tool-${key}`,
+  },
   /** C1: the console — a center's «الحدود», a plan's «حدود الباقة», Settings → «التعلّم» */
   console: {
     limits: {
@@ -103,16 +127,20 @@ export const LEARN_TID = {
   notice: { panel: 'learn-notice', accept: 'learn-notice-accept' },
   /** «مقرراتي» */
   courses: { page: 'learn-courses', resume: 'learn-resume', locked: 'learn-locked-course', upcoming: 'learn-upcoming-quiz', pin: 'learn-pin-open' },
-  course: { card: 'learn-course-card', page: 'learn-course', next: 'learn-next', unit: 'learn-unit' },
+  course: { card: 'learn-course-card', page: 'learn-course', next: 'learn-next', unit: 'learn-unit', hero: 'learn-course-hero' },
   lesson: {
     page: 'learn-lesson', done: 'learn-lesson-done', completed: 'learn-lesson-completed', youtube: 'learn-youtube', youtubePlay: 'learn-youtube-play',
     pdf: 'learn-pdf-open', quiz: 'learn-lesson-quiz', prev: 'learn-prev', next: 'learn-next-lesson',
+    /** «الجولة الإرشادية»: a text lesson's body; the frame of a video from another platform (LEARN_EMBED_TID.frame) */
+    body: 'learn-lesson-body', embed: 'learn-embed',
   },
   quiz: {
     intro: 'learn-quiz-intro', start: 'learn-quiz-start', submit: 'learn-quiz-submit', timer: 'learn-quiz-timer', blocked: 'learn-quiz-blocked',
     previous: 'learn-quiz-previous', taker: 'learn-attempt', item: 'learn-quiz-item', choice: 'learn-choice', save: 'learn-save-state',
     warning: 'learn-timer-warning', next: 'learn-quiz-next', prev: 'learn-quiz-prev', confirm: 'learn-submit-confirm', confirmYes: 'learn-submit-confirm-yes',
     result: 'learn-quiz-result', score: 'learn-quiz-score', openReview: 'learn-open-review',
+    /** «الجولة الإرشادية»: the quiz intro's rules (questions, time, attempts, what shows after submitting) */
+    rules: 'learn-quiz-rules',
   },
   review: { page: 'learn-review', item: 'learn-review-item', score: 'learn-review-score' },
   /** /portal/login «الدخول بكود الطالب» */

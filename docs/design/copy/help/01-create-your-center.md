@@ -42,11 +42,11 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 
 ![بيانات المركز: الاسم بالعربية والإنجليزية، و«رابط مركزك» مع «هذا الرابط متاح»، والمحافظة وعدد الطلاب وكلمة المرور](media:help.create-your-center.step3.desk.ar "الخطوة 3: رابط مركزك يظهر تحته كاملًا قبل إنشاء المركز")
 
-### 4. اتبع قائمة «ابدأ مركزك في خمس خطوات»
+### 4. اتبع قائمة «ابدأ مركزك خطوة بخطوة»
 
-تظهر على الصفحة الرئيسية لمركزك الجديد قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». لكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة. ويمكنك إخفاء القائمة بـ«إخفاء القائمة».
+عند أول دخول تعرّفك «الجولة الترحيبية» بالنظام، ثم تظهر على الصفحة الرئيسية لمركزك الجديد قائمة بسبع خطوات: «أضف شعار مركزك»، و«أضف أول مدرس»، و«أنشئ مجموعة وولّد حصصها»، و«أضف طلابك أو استوردهم من إكسل»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة»، و«حصّل أول دفعة». لكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة. وبجوار كل خطوة لم تكتمل «أرني كيف»: جولة ترشدك وأنت تنفذ الخطوة بنفسك (انظر [الجولة الإرشادية وقائمة البدء](/help/getting-started/guided-tours)). ويمكنك إخفاء القائمة بـ«إخفاء القائمة».
 
-![قائمة «ابدأ مركزك في خمس خطوات» على الصفحة الرئيسية لمركز جديد، وقد اكتملت منها خطوة الشعار](media:help.create-your-center.step4.desk.ar "browser: الخطوة 4: خمس خطوات تتابع تقدمك فيها")
+![قائمة «ابدأ مركزك خطوة بخطوة» على الصفحة الرئيسية لمركز جديد: اكتملت خطوة الشعار، وبجوار كل خطوة باقية «أرني كيف»](media:help.create-your-center.step4.desk.ar "browser: الخطوة 4: سبع خطوات تتابع تقدمك فيها")
 
 ### 5. أضف شعار المركز
 
@@ -106,11 +106,11 @@ Press “Create my center”. The setup runs in front of you, then “Go to your
 
 ![The center’s details: its name in Arabic and English, the center address with “This address is available”, governorate, students and password](media:help.create-your-center.step3.desk.en "Step 3: the full address shows under the field before the center is created")
 
-### 4. Follow “Get your center started in five steps”
+### 4. Follow “Set up your center step by step”
 
-Your new center’s home page shows a five-step list: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and your progress updates on its own as you complete each step. You can hide the list with “Hide this list”.
+At your first sign-in the “Welcome tour” introduces the system, then your new center’s home page shows a seven-step list: “Add your center’s logo”, “Add your first teacher”, “Create a group and generate its sessions”, “Add your students or import them from Excel”, “Print the student cards”, “Take your first session’s attendance” and “Collect your first payment”. Each step has a button that opens its screen, and your progress updates on its own as you complete each step. Beside each step left there is “Show me how”: a tour that guides you while you do the step yourself (see [Guided tours and the start checklist](/help/getting-started/guided-tours)). You can hide the list with “Hide this list”.
 
-![The “Get your center started in five steps” list on a new center’s home page, with the logo step done](media:help.create-your-center.step4.desk.en "browser: Step 4: five steps that track your progress")
+![The “Set up your center step by step” list on a new center’s home page: the logo step done, and Show me how beside each step left](media:help.create-your-center.step4.desk.en "browser: Step 4: seven steps that track your progress")
 
 ### 5. Add your center’s logo
 

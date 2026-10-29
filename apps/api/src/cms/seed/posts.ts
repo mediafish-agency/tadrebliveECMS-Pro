@@ -1,5 +1,5 @@
 /**
- * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 38 help articles in 12
+ * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 39 help articles in 12
  * categories (docs/design/copy/help/README.md) and the 12 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the

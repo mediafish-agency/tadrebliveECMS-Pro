@@ -21,7 +21,7 @@ import { ListStore } from '../list/list-store';
   template: `
     <ng-container *transloco="let t">
       <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.columns-3" [tuiHint]="open() ? null : t('engine.cp.columns')"
-        [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end">
+        [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end" data-testid="cp-columns">
         {{ t('engine.cp.columns') }}
       </button>
       <ng-template #menu>

@@ -37,14 +37,14 @@ type FinanceForm = ReturnType<typeof buildForm>;
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
         <div class="span-2 notice muted"><tui-icon icon="@tui.banknote" /><span>{{ 'settings.center.currency' | transloco }}</span></div>
 
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('receiptPrefix')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.receiptPrefix' | transloco }}</label>
             <input tuiInput formControlName="receiptPrefix" dir="ltr" class="ltr" maxlength="10" autocapitalize="characters" />
           </tui-textfield>
           <small class="field-hint">{{ 'settings.center.receiptPrefixHint' | transloco }}</small>
         </div>
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('receiptPaper')">
           <span class="field-label" id="paper-label">{{ 'settings.center.receiptPaper' | transloco }}</span>
           <tui-segmented class="segmented" aria-labelledby="paper-label" [attr.aria-describedby]="thermal() ? 'paper-hint' : null">
             <label><input type="radio" formControlName="receiptPaper" value="a5" />{{ 'settings.center.paperA5' | transloco }}</label>
@@ -55,7 +55,7 @@ type FinanceForm = ReturnType<typeof buildForm>;
             <small class="field-hint" id="paper-hint">{{ 'settings.center.paperThermalHint' | transloco }}</small>
           }
         </div>
-        <div class="field span-2">
+        <div class="field span-2" [attr.data-testid]="TID.settings.field('receiptFooter')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.receiptFooter' | transloco }}</label>
             <textarea tuiTextarea formControlName="receiptFooter" [min]="2" [max]="4" maxlength="300"></textarea>
@@ -63,7 +63,7 @@ type FinanceForm = ReturnType<typeof buildForm>;
           <small class="field-hint">{{ 'settings.center.receiptFooterHint' | transloco }}</small>
         </div>
 
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('graceDays')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.graceDays' | transloco }}</label>
             <input tuiInputNumber formControlName="graceDays" [min]="0" [max]="90" [postfix]="' ' + ('settings.center.days' | transloco)" />
@@ -82,7 +82,7 @@ type FinanceForm = ReturnType<typeof buildForm>;
           </tui-textfield>
         </div>
 
-        <div class="field span-2">
+        <div class="field span-2" [attr.data-testid]="TID.settings.field('paymentMethods')">
           <span class="field-label">{{ 'settings.center.paymentMethods' | transloco }}</span>
           <ecms-check-chips formControlName="paymentMethods" [options]="methodOptions()" [label]="'settings.center.paymentMethods' | transloco"
                             testIdPrefix="pay-method-" />

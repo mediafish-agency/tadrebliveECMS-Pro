@@ -19,6 +19,8 @@ import { PortalInstall } from './portal-install';
 import { takeHeldLinkToken, takeLinkToken } from '@ecms/client/portal/portal-link';
 import { PortalSession } from './portal-session';
 import { PortalConfig } from '@ecms/client/portal/portal-config';
+import { PortalTourHelp } from './tour/portal-tour-help';
+import { PortalTourService } from './tour/portal-tour.service';
 
 /** `/portal/login` (with a query or nothing after it) */
 const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(url);
@@ -40,7 +42,7 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
  */
 @Component({
   selector: 'ecms-portal-shell',
-  imports: [NgComponentOutlet, RouterOutlet, RouterLink, TuiButton, TuiIcon, TuiLoader, TranslocoDirective, PortalNotice, ...I18N_PIPES],
+  imports: [NgComponentOutlet, RouterOutlet, RouterLink, TuiButton, TuiIcon, TuiLoader, TranslocoDirective, PortalNotice, PortalTourHelp, ...I18N_PIPES],
   providers: [provideTranslocoScope('portal')],
   template: `
     <div class="portal" *transloco="let t" [attr.data-testid]="TID.portal.shell" [attr.data-header]="look()?.header" [attr.data-buttons]="look()?.buttons"
@@ -82,6 +84,8 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
                   <span class="tool-text" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
                 </button>
                 @if (signedIn()) {
+                  <!-- «الجولة الإرشادية»: «؟» replays the page's tour, the first-sign-in tour, opens the guide, switches automatic tours -->
+                  <ecms-portal-tour-help />
                   <a tuiButton appearance="flat" size="s" class="tool" iconStart="@tui.smartphone" routerLink="/portal/devices"
                      [attr.data-testid]="TID.portal.devicesLink">
                     <span class="tool-text">{{ t('portal.devices.title') }}</span>
@@ -230,6 +234,11 @@ export class PortalShell {
     if (link !== null) this.session.pendingLink.set(link);
     usePublicLinkMeta();
     inject(PortalInstall).start();
+    // «الجولة الإرشادية»: what only the shell may read (the tours themselves import no staff code)
+    inject(PortalTourService).attach({
+      platformHost: () => this.ctx.platformHost(),
+      features: () => new Set(this.ctx.learning()?.app ? (['portal', 'learning'] as const) : (['portal'] as const)),
+    });
     this.watchConnection();
     this.watchLinks();
     inject(DestroyRef).onDestroy(() => this.releaseTheme());

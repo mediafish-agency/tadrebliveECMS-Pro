@@ -234,4 +234,6 @@ export const CHAT_TID = {
   start: 'chat-start', startPhone: 'chat-start-phone', back: 'chat-back',
   /** the student page's «محادثة واتساب» (→ /chat?student=<id>) */
   fromStudent: 'chat-from-student',
+  /** the filter chips' row; the list's empty state (no conversation, no match); «اختر محادثة» beside the list (a wide screen) */
+  filters: 'chat-filters', empty: 'chat-empty', pick: 'chat-pick',
 } as const;

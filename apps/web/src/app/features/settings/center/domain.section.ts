@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild
 import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { ApiError, TenantDomainInfo } from '@ecms/shared';
+import { TID, type ApiError, type TenantDomainInfo } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -29,7 +29,7 @@ import { SettingsSection } from './settings-section';
         <span class="field-label">{{ 'settings.center.domain.primary' | transloco }}</span>
         <div class="link-box">
           <span class="link-ico" aria-hidden="true"><tui-icon icon="@tui.link" /></span>
-          <a class="host" [href]="primaryUrl()" target="_blank" rel="noopener" data-testid="center-primary-domain"><bdi dir="ltr">{{ primaryHost() }}</bdi></a>
+          <a class="host" [href]="primaryUrl()" target="_blank" rel="noopener" [attr.data-testid]="TID.settings.primaryDomain"><bdi dir="ltr">{{ primaryHost() }}</bdi></a>
           <ecms-copy-button [value]="primaryUrl()" />
         </div>
         <p class="field-hint">{{ 'settings.center.domain.primaryHint' | transloco }}</p>
@@ -69,6 +69,7 @@ import { SettingsSection } from './settings-section';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DomainSection {
+  protected readonly TID = TID;
   protected readonly ctx = inject(AppContext);
   private api = inject(SettingsApi);
   private toast = inject(Toast);

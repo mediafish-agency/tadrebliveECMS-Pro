@@ -31,12 +31,12 @@ export const ATTENDANCE_TONE: Readonly<Record<PortalAttendanceStatus, string>> =
         }
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
-          <div class="panel-head">
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead">
             <h2>{{ t('portal.tabs.attendance') }}</h2>
             <span class="count">{{ t('portal.attendance.total', { n: (total() | num) }) }}</span>
           </div>
           @if (rows().length) {
-            <ul class="box rows" role="list">
+            <ul class="box rows" role="list" [attr.data-testid]="TID.portal.rows">
               @for (r of rows(); track $index) {
                 <li class="row">
                   <div class="row-main">
@@ -49,7 +49,7 @@ export const ATTENDANCE_TONE: Readonly<Record<PortalAttendanceStatus, string>> =
                     </span>
                   </div>
                   <div class="row-end">
-                    <span class="chip" [class]="'tone-' + tone(r.status)" [attr.data-status]="r.status">{{ t('portal.status.' + r.status) }}</span>
+                    <span class="chip" [class]="'tone-' + tone(r.status)" [attr.data-status]="r.status" [attr.data-testid]="TID.portal.chip">{{ t('portal.status.' + r.status) }}</span>
                     @if (r.otherGroup) { <span class="tag">{{ t('portal.attendance.otherGroup') }}</span> }
                   </div>
                 </li>
@@ -57,7 +57,7 @@ export const ATTENDANCE_TONE: Readonly<Record<PortalAttendanceStatus, string>> =
             </ul>
             @if (rows().length < total()) {
               <div class="more">
-                <button tuiButton type="button" appearance="secondary" size="m" [loading]="moreBusy()" (click)="more()">{{ t('portal.more') }}</button>
+                <button tuiButton type="button" appearance="secondary" size="m" [loading]="moreBusy()" (click)="more()" [attr.data-testid]="TID.portal.more">{{ t('portal.more') }}</button>
               </div>
             }
             @if (moreFailed()) { <p class="count" role="alert">{{ t('portal.errors.generic') }}</p> }

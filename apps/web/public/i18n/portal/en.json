@@ -475,6 +475,14 @@
       "submitted": "Submitted"
     }
   },
+  "tour": {
+    "help": "Help and tours",
+    "helpShort": "Help",
+    "page": "Tour of this page",
+    "welcome": "Welcome tour",
+    "guide": "This page’s guide",
+    "auto": "Run tours automatically"
+  },
   "books": {
     "empty": "No books or handouts yet",
     "orders": "Orders",

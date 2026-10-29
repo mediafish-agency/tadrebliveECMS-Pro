@@ -52,14 +52,16 @@ Screens: the title card (the brand, the promise, the tour's line).
 
 ## 1. The dashboard (12 s)
 
-Screens: `feat.dashboard.home`; then `help.create-your-center.step4` (the five steps).
+Screens: `feat.dashboard.home`; then `help.create-your-center.step4` (the start checklist: seven steps and «أرني كيف» since
+the guided tours, re-shot 2026-10-29). **Not re-rendered yet:** the published video still shows the five-step list and its
+old caption; the line below is the next render's.
 
 | # | AR | EN |
 |---|---|---|
 | title | لوحة المتابعة | The dashboard |
 | 1 | صورة مركزك اليوم في نظرة واحدة | Your center today at a glance |
 | 2 | الحضور والتحصيل والمتأخرات وحصص اليوم | Attendance, collections, overdue fees and today’s sessions |
-| 3 | و«ابدأ مركزك في خمس خطوات» للبداية | And “Get your center started in five steps” |
+| 3 | و«ابدأ مركزك خطوة بخطوة» للبداية | And “Set up your center step by step” to begin |
 
 ## 2. Groups and schedules (12 s)
 

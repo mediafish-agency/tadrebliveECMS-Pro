@@ -59,6 +59,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 36 | `36-books-receiving-and-counts.md` | books | استلام البضاعة والجرد وتقارير الكتب والمذكرات | Receiving goods, stock counts and book reports |
 | 37 | `37-books-at-the-reception.md` | books | بيع الكتب والمذكرات وتسليمها في شاشة الاستقبال | Books at the reception: sales and free copies |
 | 38 | `38-books-orders-and-returns.md` | books | طلبات الكتب والمرتجعات و«كتبي» في البوابة | Book orders, returns and “My books” in the portal |
+| 39 | `39-guided-tours.md` | getting-started | الجولة الإرشادية وقائمة البدء | Guided tours and the start checklist |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -121,3 +122,11 @@ new 36 (receiving goods, the item's stock, «تسوية», «الجرد», «ا�
 («طلبك جاهز للاستلام» is an app push, and the app is not offered: the guardian sees «جاهز للاستلام من المركز» in «كتبي»,
 and «إبلاغ بجاهزية الطلب» opens a WhatsApp message from the staff member's device). Articles 39 and up belong to the guided
 tours' branch.
+
+**The guided tours (tour-int, 2026-10-29): article 39** «الجولة الإرشادية وقائمة البدء» (`getting-started`,
+`help.guided-tours.step1`–`step6`; `e2e/showcase/shots/help-e.ts`): the welcome tour, each screen's tour the first time,
+the card's buttons, «؟» and its menu, the one-time invitation of the accounts older than the tours, «ابدأ مركزك خطوة
+بخطوة» with its seven steps and «أرني كيف», and the portal's «؟» — the facts of `docs/TOURS.md` and the app's labels
+(`public/i18n/tour`, `portal-tour`, the shell's `shell.tour.*`). Numbered after the books articles 35–38. 01 step 4 is
+the new checklist (its picture re-shot), and 19, 14 and 33 say a line each on the start list, the page's tour and the
+portal's «؟». The welcome tour's «اقرأ الدليل الكامل» opens 39.

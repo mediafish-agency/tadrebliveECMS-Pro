@@ -84,7 +84,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
       </form>
 
       <h3 class="hist-title">{{ 'settings.center.announce.history' | transloco }}</h3>
-      <div class="history" role="list" data-testid="announce-history" [attr.aria-busy]="loading()">
+      <div class="history" role="list" [attr.data-testid]="TID.notif.announceHistory" [attr.aria-busy]="loading()">
         @if (loading() && !history().length) {
           @for (i of skeleton; track i) {
             <div class="hist" role="listitem">

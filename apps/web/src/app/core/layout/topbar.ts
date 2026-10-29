@@ -9,13 +9,14 @@ import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
 import { BrandMark } from '../ui/brand-mark';
+import { TourHelpMenu } from '../tour/tour-help-menu';
 import { NotificationBell } from './notification-bell';
 import { UserMenu } from './user-menu';
 
-/** OWNER: F1. White 60px app bar: sidebar/drawer toggle, center logo + name, ع/EN, theme, notifications bell (centers only), user menu. */
+/** OWNER: F1. White 60px app bar: sidebar/drawer toggle, center logo + name, ع/EN, theme, «؟» tours and notifications bell (centers only), user menu. */
 @Component({
   selector: 'ecms-topbar',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, NotificationBell, UserMenu],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, NotificationBell, TourHelpMenu, UserMenu],
   host: { class: 'ecms-topbar', '[class.platform]': 'ctx.isPlatform()' },
   template: `
     <!-- desktop: collapse/expand the sidebar panel (the panel glyph mirrors with the sidebar in RTL); phones: the drawer -->
@@ -46,6 +47,8 @@ import { UserMenu } from './user-menu';
               [tuiHint]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
         {{ (theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco }}
       </button>
+      <!-- «؟»: the guided tours and this page's guide (center staff only; never the console) -->
+      @if (!ctx.isPlatform()) { <ecms-tour-help-menu /> }
       @if (!ctx.isPlatform()) { <ecms-notification-bell /> }
       <span class="sep" aria-hidden="true"></span>
       <ecms-user-menu />

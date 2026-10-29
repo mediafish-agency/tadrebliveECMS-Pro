@@ -63,7 +63,7 @@ export const PRICING_PAGE: SeedPage = {
             ['مؤشرات المركز اليوم في صفحة واحدة', 'Today’s figures on one page'],
             ['حصص اليوم بحالاتها', 'Today’s sessions and their status'],
             ['أكثر الطلاب تأخرًا في السداد', 'The students most behind on fees'],
-            ['قائمة «ابدأ مركزك في خمس خطوات»', 'The five-step start list'],
+            ['بداية خطوة بخطوة وجولة في كل شاشة', 'A step-by-step start and a tour of every screen'],
           ]),
           group('calendar-days', 'المجموعات والمواعيد', 'Groups and schedules', [
             ['مواعيد أسبوعية لكل مجموعة', 'A weekly schedule for every group'],
