@@ -26,7 +26,9 @@
  *     robots / sitemap per host, and a renamed course's old address answers 301;
  * 10. the XSS corpus over the center editor's input (the center's name, page sections, Markdown, FAQ JSON-LD, teacher
  *     and course texts, footer, 404 / 503 texts): unsafe links refused at save; on the published pages and in the
- *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link).
+ *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link);
+ * 11. SEO-B in the browser: opening the builder makes the logo's icons (128 / 180 / 256 PNG) and the older images' 320 px
+ *     thumbnails; the publish carries the icons (favicon, apple-touch-icon) and the srcsets gain the thumbnails.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,8 +37,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import {
   API, CMS_IF_MATCH_HEADER, SITE_RENDERER_HEADER, TID, cmsRevTag, newCenterSection,
-  type CenterSection, type CenterSitePageDto, type CmsPreviewTokenResponse, type TenantDomainInfo,
+  type CenterMediaDto, type CenterSection, type CenterSitePageDto, type CenterSiteStatus, type CmsPreviewTokenResponse, type TenantDomainInfo,
 } from '@ecms/shared';
+import { logoPng } from './helpers/png.js';
 import { Api, DOOR, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile, type DoorCenter, type Watch } from './helpers/door.js';
 import { CENTER_SITE_DOOR_HINT, SITE_PHONES, THEMES, buildCenterSite, centerSiteDoor, putSettings, savePublishPage, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
 
@@ -705,4 +708,41 @@ test('the XSS corpus over the center editor\'s input: unsafe links refused, noth
   expect(w.thirdParty, 'third party').toEqual([]);
   await ctx.close();
   await x.api.dispose();
+});
+
+/* ================================================================ 11. SEO-B: the builder's images in the browser */
+
+test('SEO-B: the builder makes the logo\'s icons and the older images\' 320 px thumbnails; the site uses them', async ({ browser, request }) => {
+  test.setTimeout(4 * 60_000);
+  const y = await buildCenterSite(owner, { theme: 'signal', nameAr: 'مركز الأيقونات التعليمي', nameEn: 'Icons Learning Center' });
+  const up = await y.api.ctx.fetch(API.settings.centerLogo, {
+    method: 'PUT', multipart: { file: { name: 'logo.png', mimeType: 'image/png', buffer: logoPng(256) } }, headers: { Authorization: `Bearer ${y.api.auth.accessToken}` },
+  });
+  expect(up.status(), await up.text()).toBe(200);
+  expect((await y.api.get<CenterSiteStatus>(API.website.status)).logoIcons).toBe('missing');
+  const lacking = async () => (await y.api.get<CenterMediaDto[]>(API.website.media)).filter((m) => m.width > 320 && !m.variants.some((v) => v.w <= 320)).length;
+  expect(await lacking()).toBeGreaterThan(0);
+
+  const { page, ctx, w } = await freshPage(browser, { platform: y.center.url });
+  watches.push(w);
+  await signInUi(page, `${y.center.url}/admin`, y.center.ownerPhone, y.center.ownerPassword);
+  await page.goto(`${y.center.url}/admin/settings/website`);
+  await expect(page.getByTestId('website-seo-card')).toBeVisible();
+  await expect.poll(async () => (await y.api.get<CenterSiteStatus>(API.website.status)).logoIcons, { timeout: 30_000 }).toBe('ok');
+  await expect.poll(lacking, { timeout: 60_000 }).toBe(0);
+  const thumbs = (await y.api.get<CenterMediaDto[]>(API.website.media)).flatMap((m) => m.variants.filter((v) => v.w === 320));
+  expect(thumbs.length).toBeGreaterThan(0);
+  expect(thumbs.every((v) => v.mime === 'image/webp' && /-320\.webp$/.test(v.path))).toBe(true);
+
+  await y.api.post(API.website.publish, {});
+  await expect.poll(async () => (await (await request.get(`${y.center.url}/`)).text()).includes('rel="apple-touch-icon" sizes="180x180"'), { timeout: 20_000 }).toBe(true);
+  const home = await (await request.get(`${y.center.url}/`)).text();
+  expect(home).toMatch(/<link rel="icon" type="image\/png" sizes="128x128" href="[^"]+-128\.png"><link rel="icon" type="image\/png" sizes="256x256" href="[^"]+-256\.png">/);
+  const icon = /rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/.exec(home)![1]!;
+  const png = await request.get(`${y.center.url}${icon}`);
+  expect(png.status()).toBe(200);
+  expect(png.headers()['content-type']).toBe('image/png');
+  await expect.poll(async () => (await (await request.get(`${y.center.url}/gallery`)).text()).includes(' 320w'), { timeout: 90_000 }).toBe(true);
+  await ctx.close();
+  await y.api.dispose();
 });
