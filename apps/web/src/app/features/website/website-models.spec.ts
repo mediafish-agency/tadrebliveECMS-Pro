@@ -60,7 +60,10 @@ describe('teachers and groups on the site', () => {
   const group: GroupPublicDto = { groupId: 9, visible: false, slug: 'math-sec3', title: L('رياضيات'), description: L(''), coverMediaId: null, showFee: null, sort: 0, updatedAt: null };
   it('fees hidden by default, per group override; auto-publish covers active groups; seats only as a bucket', () => {
     expect(groupProblems(group)).toEqual([]);
-    expect(groupWrite(group)).toEqual({ visible: false, slug: 'math-sec3', title: L('رياضيات'), description: L(''), coverMediaId: null, showFee: null, sort: 0 });
+    // SEO-B: the course page's own SEO goes with it (empty: none)
+    expect(groupWrite(group)).toEqual({
+      visible: false, slug: 'math-sec3', title: L('رياضيات'), description: L(''), coverMediaId: null, showFee: null, sort: 0, seo: { title: L(''), description: L(''), noindex: false },
+    });
     expect(feeShown(group, SETTINGS)).toBe(false);
     expect(feeShown({ showFee: true }, SETTINGS)).toBe(true);
     expect(feeShown({ showFee: false }, { showFees: true })).toBe(false);

@@ -12,7 +12,7 @@ import { AppDatePipe } from '../../core/i18n/pipes';
 import { ModelApi } from '../../core/api/model-api.service';
 import { apiCode, httpStatus } from '../../shared/site-editor/draft-saver';
 import {
-  SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG, type MediaQuotaView, type SiteEditorAccess, type SiteEditorApi, type SiteEditorTexts,
+  SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG, SITE_EDITOR_ORIGIN, type MediaQuotaView, type SiteEditorAccess, type SiteEditorApi, type SiteEditorTexts,
 } from '../../shared/site-editor/editor-api';
 import { adoptCenterDraft, centerConsentIssues } from './consent';
 import { WebsiteApi } from './website-api';
@@ -150,7 +150,7 @@ export class StampNames {
  */
 export function websiteElementProviders(): Provider[] {
   const again = <T>(token: ProviderToken<T>): Provider => ({ provide: token, useFactory: () => inject(token, { skipSelf: true }) });
-  return [again(WebsiteApi), again(WebsiteStore), again(SITE_EDITOR_API), again(SITE_EDITOR_CATALOG), again(SITE_EDITOR_ACCESS)];
+  return [again(WebsiteApi), again(WebsiteStore), again(SITE_EDITOR_API), again(SITE_EDITOR_CATALOG), again(SITE_EDITOR_ACCESS), again(SITE_EDITOR_ORIGIN)];
 }
 
 /** The editor's providers for every /settings/website screen (website.routes.ts). */
@@ -194,5 +194,16 @@ export function centerEditorProviders(): Provider[] {
       },
     },
     { provide: SITE_EDITOR_ACCESS, useFactory: () => { const auth = inject(AuthService); return () => centerEditorAccess(auth); } },
+    // SEO-B: the SEO previews show the site's canonical address (the status: custom domain or subdomain), not this host
+    { provide: SITE_EDITOR_ORIGIN, useFactory: () => { const store = inject(WebsiteStore); return () => centerSiteOrigin(store.status()?.url); } },
   ];
+}
+
+/** The site's public origin from the status URL (`https://alnour.example/` → `https://alnour.example`); '' = unknown. */
+export function centerSiteOrigin(url: string | null | undefined): string {
+  try {
+    return url ? new URL(url).origin : '';
+  } catch {
+    return '';
+  }
 }

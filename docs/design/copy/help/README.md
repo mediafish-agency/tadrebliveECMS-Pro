@@ -60,6 +60,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 37 | `37-books-at-the-reception.md` | books | بيع الكتب والمذكرات وتسليمها في شاشة الاستقبال | Books at the reception: sales and free copies |
 | 38 | `38-books-orders-and-returns.md` | books | طلبات الكتب والمرتجعات و«كتبي» في البوابة | Book orders, returns and “My books” in the portal |
 | 39 | `39-guided-tours.md` | getting-started | الجولة الإرشادية وقائمة البدء | Guided tours and the start checklist |
+| 49 | `49-center-website-google.md` | website | ظهور موقع مركزك في جوجل | Get your center’s website on Google |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
@@ -130,3 +131,9 @@ the card's buttons, «؟» and its menu, the one-time invitation of the accounts
 (`public/i18n/tour`, `portal-tour`, the shell's `shell.tour.*`). Numbered after the books articles 35–38. 01 step 4 is
 the new checklist (its picture re-shot), and 19, 14 and 33 say a line each on the start list, the page's tour and the
 portal's «؟». The welcome tour's «اقرأ الدليل الكامل» opens 39.
+
+**SEO-B (2026-10-29): article 49 «ظهور موقع مركزك في جوجل»** (`website`, no pictures yet; numbers 40–48 are reserved —
+accounting takes 40–45). The builder's «جاهزية محركات البحث» card, the contact details' «المدينة أو الحي» and
+«مواعيد العمل بالتفصيل», the description and share image, the verification codes, the courses' and teachers' «محركات البحث»
+section, then Google Search Console, the sitemap, Bing, Google Business Profile and Facebook's domain check; the main
+domain's permanent redirect, slug-change redirects, no tracking. Article 13 points to it from its step 6.

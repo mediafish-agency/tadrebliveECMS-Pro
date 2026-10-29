@@ -66,6 +66,8 @@ excerpt_en: From the starter site to “Publish the site”: the design, pages, 
 
 ![«الإعدادات»: «ما يظهر في الموقع» من النسخة الإنجليزية وحالة الأماكن والرسوم وزر «دخول المركز»، وزر الدعوة في رأس الصفحة، ثم «بيانات التواصل»](media:help.center-website.step6.desk.ar "browser: الخطوة 6: ما يظهر في الموقع وبيانات التواصل")
 
+> **محركات البحث:** تعرض «نظرة عامة» بطاقة «جاهزية محركات البحث» بما ينقص موقعك ليظهر جيدًا في نتائج البحث، ولكل مجموعة ومدرس قسم «محركات البحث» في نافذته: عنوان الصفحة ووصفها في نتائج البحث، وإخفاؤها منها. الخطوات كاملة، ومعها Google Search Console وخرائط Google، في [ظهور موقع مركزك في جوجل](/help/website/center-website-google).
+
 ### 7. فعّل الموقع وانشره
 
 1. انشر الصفحة الرئيسية من «الصفحات» أولًا.
@@ -151,6 +153,8 @@ Under “Settings”:
 - **Social media pages**, each page’s description for search engines, and the footer text.
 
 ![Settings: what shows on the site (the English version, the seat status, the fees, the Staff sign-in button), the header’s call-to-action button, then the contact details](media:help.center-website.step6.desk.en "browser: Step 6: what the site shows, and the contact details")
+
+> **Search engines:** “Overview” shows a “Search engine readiness” card with what your site still needs to show well in search results, and every course and teacher has a “Search engines” section in its window: the page’s title and description in search results, and hiding the page from them. The full steps, with Google Search Console and Google Maps, are in [Get your center’s website on Google](/help/website/center-website-google).
 
 ### 7. Turn the website on and publish it
 

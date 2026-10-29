@@ -268,7 +268,28 @@
     "domainManage": "Domain settings",
     "afterSave": "Visitors see the changes after «Publish the site».",
     "saved": "Website settings saved",
-    "needsPublish": "Showing fees, the seat status and publishing groups automatically need the «Publish the website» permission."
+    "needsPublish": "Showing fees, the seat status and publishing groups automatically need the «Publish the website» permission.",
+    "city": "City or district",
+    "cityHint": "For example: Dokki or Nasr City. Search results show it with the governorate from the center settings.",
+    "ogImageHint": "Shown when the site’s link is shared on WhatsApp and Facebook. Without one, the site uses the center’s logo.",
+    "hoursDetail": "Detailed opening hours",
+    "hoursDetailHint": "Shown in Google Search and Maps. If “Opening hours” is empty, the site shows these hours to visitors.",
+    "hoursDays": "Days of this time slot",
+    "hoursFrom": "From",
+    "hoursTo": "To",
+    "hoursRemove": "Remove the time slot",
+    "hoursAdd": "Add a time slot",
+    "hoursInvalid": "Choose at least one day for each time slot, and start before it ends.",
+    "verifyTitle": "Site ownership verification",
+    "verifyHint": "Paste the verification code the tool gives you, or the whole tag. It is added to the site’s pages after “Publish the site”.",
+    "verifyHow": "How do I get the code?",
+    "verify": {
+      "google": "Google Search Console code",
+      "bing": "Bing Webmaster Tools code",
+      "facebook": "Facebook domain verification code"
+    },
+    "verifyInvalid": "The code is not valid. Copy the code alone, without spaces.",
+    "seoDescription": "Site description"
   },
   "editor": {
     "issue": {
@@ -304,5 +325,74 @@
   "availability": {
     "suspended": "Visitors cannot reach the center’s website now because the center’s account is suspended: they see the «site unavailable» page.",
     "locked": "Visitors cannot reach the center’s website now because the center’s subscription has stopped: they see the «site unavailable» page. Renew the subscription to bring it back."
+  },
+  "seo": {
+    "title": "Search engine readiness",
+    "hint": "What search engines find on your site now, and what would make it show better.",
+    "fix": "Fix",
+    "loading": "Checking…",
+    "note": "Changes reach search results after search engines visit the site again, which can take days.",
+    "checks": {
+      "published": {
+        "title": "The site is published",
+        "fix": "Publish the site with “Publish the site” above so search engines can reach it."
+      },
+      "description": {
+        "title": "Site description",
+        "fix": "Write a short description of your center in Arabic (and in English if it is on)."
+      },
+      "starterDescription": {
+        "title": "A description in your own words",
+        "fix": "The description is still the starter text. Rewrite it in your own words: what sets your center apart, the subjects and the area."
+      },
+      "shareImage": {
+        "title": "Share image",
+        "fix": "Choose a picture shown when the site’s link is shared."
+      },
+      "logo": {
+        "title": "Center logo",
+        "fix": "Upload the center’s logo in the center settings."
+      },
+      "address": {
+        "title": "Address and governorate",
+        "fix": "Complete the address in “Contact details” and the governorate in the center settings."
+      },
+      "map": {
+        "title": "Location on the map",
+        "fix": "Add the center’s Google Maps link."
+      },
+      "hours": {
+        "title": "Detailed opening hours",
+        "fix": "Add the opening days and hours so they show in Google."
+      },
+      "phone": {
+        "title": "A contact number",
+        "fix": "Add at least one number in “Contact details”."
+      },
+      "pageDescriptions": {
+        "title": "A description for every page",
+        "fix": "Pages without a description: {{names}}. Open the page and write one under “Search engines”."
+      },
+      "imageAlt": {
+        "title": "Alt text for images",
+        "fix": "{{count}} of the site’s images have no alt text. Add it in the media library."
+      },
+      "english": {
+        "title": "The English version is complete",
+        "fix": "{{count}} courses, teachers and pages have no English text, so their English pages are not shown."
+      },
+      "domain": {
+        "title": "Your own domain (optional)",
+        "fix": "You can connect your own domain and make it the site’s main address."
+      }
+    }
+  },
+  "itemSeo": {
+    "title": "Search engines",
+    "hint": "Leave them empty to show the page’s own title and text in search results.",
+    "seoTitle": "Title in search results",
+    "description": "Description in search results",
+    "noindex": "Hide the page from search engines",
+    "noindexHint": "The page stays on the site for visitors, but leaves search results and the sitemap."
   }
 }

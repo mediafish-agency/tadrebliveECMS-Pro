@@ -12,9 +12,11 @@ describe('image-prepare geometry', () => {
 
   it('variantWidths: the widths strictly narrower than the image (the API refuses one as wide as the original)', () => {
     expect(variantWidths(2560)).toEqual([...MEDIA_LIMITS.variantWidths]);
-    expect(variantWidths(1500)).toEqual([640, 1280]);
-    expect(variantWidths(1280)).toEqual([640]);
-    expect(variantWidths(640)).toEqual([]);
+    // SEO-B: the 320 px thumbnail first (avatars and thumbnails shown at ≤ 160 px)
+    expect(variantWidths(1500)).toEqual([320, 640, 1280]);
+    expect(variantWidths(1280)).toEqual([320, 640]);
+    expect(variantWidths(640)).toEqual([320]);
+    expect(variantWidths(320)).toEqual([]);
     expect(variantWidths(300)).toEqual([]);
   });
 

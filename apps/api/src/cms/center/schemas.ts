@@ -8,9 +8,9 @@
  */
 import { z } from 'zod';
 import {
-  CENTER_BLOCK_CATALOG, CENTER_PAGE_KINDS, CENTER_SITE_LIMITS, CENTER_SLUG_RE, SITE_INQUIRY_KINDS, SITE_INQUIRY_LIMITS, SITE_THEME_KEYS,
-  VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, emptySeo, isSafeHref, jsonBytes, lText, normalizeEgMobile, siteLinkSchema, siteThemeChoiceSchema,
-  type CenterPageDoc, type CenterSection, type CenterSitePublishRequest,
+  CENTER_BLOCK_CATALOG, CENTER_PAGE_KINDS, CENTER_SEO_LIMITS, CENTER_SITE_LIMITS, CENTER_SLUG_RE, SITE_INQUIRY_KINDS, SITE_INQUIRY_LIMITS, SITE_THEME_KEYS,
+  VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, emptySeo, isSafeHref, jsonBytes, lText, mapCoords, normalizeEgMobile, realCoords, siteLinkSchema,
+  siteThemeChoiceSchema, type CenterPageDoc, type CenterSection, type CenterSitePublishRequest,
 } from '@ecms/shared';
 import { EgMobileSchema, LangSchema, SourcePathSchema, UtmSchema } from '../../commerce/common/schemas.js';
 import { cmsError } from '../errors.js';
@@ -65,6 +65,27 @@ const phoneTextSchema = z.string().trim().max(24).regex(/^\+?[0-9][0-9 -]{4,22}$
 
 const fixedKinds = CENTER_PAGE_KINDS.filter((k) => k !== 'custom') as [string, ...string[]];
 
+/**
+ * SEO-B: the map link and its coordinates — the link's own when it carries them (it wins over what the browser sent),
+ * else real ones sent, else none (null): never 0,0. A map needs a link or coordinates.
+ */
+const mapSchema = z.object({
+  lat: z.number().min(-90).max(90).nullable(),
+  lng: z.number().min(-180).max(180).nullable(),
+  url: httpsOn(MAP_HOSTS).nullable(),
+}).transform((m) => {
+  const c = mapCoords(m.url) ?? (realCoords(m.lat, m.lng) ? { lat: m.lat!, lng: m.lng! } : null);
+  return { lat: c?.lat ?? null, lng: c?.lng ?? null, url: m.url };
+}).refine((m) => m.url !== null || m.lat !== null, { message: 'map_invalid' });
+
+const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+/** SEO-B: one row of the structured opening hours (days 0–6, from < to). */
+const openingRowSchema = z.object({
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7).transform((d) => [...new Set(d)]),
+  opens: z.string().regex(HHMM),
+  closes: z.string().regex(HHMM),
+}).refine((r) => r.opens < r.closes, { message: 'hours_order' });
+
 const navEntrySchema = z.union([
   z.object({ kind: z.enum(fixedKinds) }).strict(),
   z.object({ pageId: z.number().int().positive() }).strict(),
@@ -87,8 +108,11 @@ export const settingsWriteSchema = z.object({
     phones: z.array(phoneTextSchema).max(5),
     whatsapp: whatsappSchema.nullable(),
     email: z.email().max(200).nullable(),
-    map: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), url: httpsOn(MAP_HOSTS).nullable() }).nullable(),
+    map: mapSchema.nullable(),
     hours: lText(300),
+    /** SEO-B: «المدينة أو الحي» (JSON-LD addressLocality) and the structured hours (openingHoursSpecification) */
+    city: lText(CENTER_SEO_LIMITS.cityMax).optional(),
+    openingHours: z.array(openingRowSchema).max(CENTER_SEO_LIMITS.openingHoursRows).optional(),
   }),
   social: z.object({
     facebook: httpsOn(SOCIAL_HOSTS.facebook).nullable(),
@@ -98,7 +122,8 @@ export const settingsWriteSchema = z.object({
     x: httpsOn(SOCIAL_HOSTS.x).nullable(),
   }),
   seoDefaults: z.object({
-    description: lText(400),
+    /** SEO-B: one description limit — 160 in the builder, here and in the rendered meta tag */
+    description: lText(CENTER_SEO_LIMITS.descriptionMax),
     ogImageMediaId: z.number().int().positive().nullable(),
     verification: z.array(z.object({ name: z.enum(VERIFICATION_META_NAMES), value: z.string().regex(VERIFICATION_VALUE_RE) })).max(VERIFICATION_META_NAMES.length),
   }),
@@ -188,6 +213,13 @@ export function storedCenterDoc(raw: unknown): { doc: CenterPageDoc; valid: bool
 
 /* ------------------------------------------------------------------ teachers and groups */
 
+/** SEO-B: a course / teacher page's own SEO (title ≤ 60, description ≤ 160 per language, noindex). */
+export const itemSeoSchema = z.object({
+  title: lText(CENTER_SEO_LIMITS.titleMax),
+  description: lText(CENTER_SEO_LIMITS.descriptionMax),
+  noindex: z.boolean(),
+});
+
 export const teacherProfileWriteSchema = z.object({
   visible: z.boolean(),
   slug: centerSlugSchema,
@@ -199,6 +231,7 @@ export const teacherProfileWriteSchema = z.object({
   qualifications: z.array(lText(120)).max(12),
   yearsExperience: z.number().int().min(0).max(80).nullable(),
   sort: z.number().int().min(0).max(10_000),
+  seo: itemSeoSchema,
 }).partial();
 export type TeacherProfileInput = z.infer<typeof teacherProfileWriteSchema>;
 
@@ -210,6 +243,7 @@ export const groupPublicWriteSchema = z.object({
   coverMediaId: z.number().int().positive().nullable(),
   showFee: z.boolean().nullable(),
   sort: z.number().int().min(0).max(10_000),
+  seo: itemSeoSchema,
 }).partial();
 export type GroupPublicInput = z.infer<typeof groupPublicWriteSchema>;
 

@@ -407,17 +407,18 @@ describe('SEO', () => {
     const custom = demoPayload({ canonicalDomain: 'www.alnour-center.example' });
     const r = renderCenterPage({ lang: 'ar', path: '/', origin: 'https://www.alnour-center.example', site: custom, page: custom.pages[0]!, preview: false, csp: 'site' });
     expect(r.html).toContain('<link rel="canonical" href="https://www.alnour-center.example/">');
-    expect(ld(r.html).find((x) => x['@type'] === 'EducationalOrganization')!['url']).toBe('https://www.alnour-center.example/');
+    expect(ld(r.html).find((x) => [x['@type']].flat().includes('EducationalOrganization'))!['url']).toBe('https://www.alnour-center.example/');
   });
 
   it('JSON-LD: EducationalOrganization (+ WebSite, FAQPage) on home, Course on a course page, Person on a teacher page', () => {
     const graph = ld(live(site, home).html);
-    expect(graph.map((x) => x['@type'])).toEqual(['EducationalOrganization', 'WebSite', 'FAQPage']);
+    // SEO-B: the center is a school AND a local business
+    expect(graph.map((x) => x['@type'])).toEqual([['EducationalOrganization', 'LocalBusiness'], 'WebSite', 'FAQPage']);
     const org = graph[0]!;
     expect(org).toMatchObject({ name: 'مركز النور التعليمي', telephone: '+201012345678', email: 'info@alnour.example', address: { streetAddress: '15 شارع التحرير، الدقي، الجيزة', addressCountry: 'EG' } });
     const course = ld(view(site, { kind: 'course', slug: 'math-sec3' }).html);
     expect(course.map((x) => x['@type'])).toEqual(['Course', 'BreadcrumbList']);
-    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@type': 'EducationalOrganization', '@id': 'https://nour.ecms.tadreb.live/#org', name: 'مركز النور التعليمي' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
+    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@type': ['EducationalOrganization', 'LocalBusiness'], '@id': 'https://nour.ecms.tadreb.live/#org', name: 'مركز النور التعليمي' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
     expect((course[0]!['hasCourseInstance'] as { courseSchedule: { byDay: string[] } }).courseSchedule.byDay).toEqual(['https://schema.org/Saturday', 'https://schema.org/Tuesday']);
     const person = ld(view(site, { kind: 'teacher', slug: 'ahmed-abdelrahman' }).html)[0]!;
     expect(person).toMatchObject({ '@type': 'Person', name: 'أ. أحمد عبد الرحمن', jobTitle: 'مدرس أول الرياضيات للمرحلة الثانوية', knowsAbout: ['الرياضيات'] });

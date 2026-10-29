@@ -4,7 +4,10 @@
  * and the renderer (layout) share it. English lives under `/en` only when the center turned it on AND the page is
  * offered and complete in English.
  */
-import { CENTER_PAGE_PATHS, CENTER_PAGE_TITLES, SITE_PATHS, centerPagePath, isCenterSlug, matchesAnyPath, type CenterPageKind, type Lang } from '@ecms/shared';
+import {
+  CENTER_PAGE_PATHS, CENTER_PAGE_TITLES, SITE_PATHS, centerPagePath, isCenterSlug, isEnglishText, matchesAnyPath, type CenterPageKind, type Lang, type PublicCourse,
+  type PublicTeacher,
+} from '@ecms/shared';
 import type { SitemapEntry } from '../../sitemap.js';
 import { CT } from './i18n.js';
 import type { CenterModel, CenterPageModel } from './model.js';
@@ -30,6 +33,21 @@ export function pageOf(m: CenterModel, kind: CenterPageKind, slug = ''): CenterP
 /** Is `page` shown in `lang` (offered by the site and the page, complete in that language)? */
 export const pageOffered = (m: CenterModel, page: CenterPageModel, lang: Lang): boolean => centerPageComplete(m, page, lang);
 
+/**
+ * SEO-B: a course / teacher page exists in English only when the item has English text (its English title — the
+ * public catalog copies the Arabic where there is none, and that is not English), so `/en` never serves an Arabic page
+ * dressed in English chrome: otherwise the English path is the 404, without hreflang or a sitemap entry.
+ */
+export function courseOffered(m: Pick<CenterModel, 'langs'>, c: Pick<PublicCourse, 'title' | 'subject' | 'grade'>, lang: Lang): boolean {
+  if (lang === 'ar') return true;
+  // the English title the page shows: its own, else the subject and grade (the course card's rule, catalog.ts courseTitle)
+  const title = c.title.en.trim() || [c.subject.name.en.trim(), c.grade.name.en.trim()].filter(Boolean).join(' – ');
+  return m.langs.includes('en') && isEnglishText(title);
+}
+export function teacherOffered(m: Pick<CenterModel, 'langs'>, t: Pick<PublicTeacher, 'displayName'>, lang: Lang): boolean {
+  return lang === 'ar' || (m.langs.includes('en') && isEnglishText(t.displayName.en));
+}
+
 /** What a (normalized, no trailing slash) path of a published center shows; null = not a site path. */
 export function resolveCenterRoute(m: CenterModel, path: string): CenterRoute | null {
   if (path === '/robots.txt') return { kind: 'robots' };
@@ -46,8 +64,12 @@ export function resolveCenterRoute(m: CenterModel, path: string): CenterRoute | 
   if (detail) {
     const slug = detail[2]!;
     if (!isCenterSlug(slug)) return { kind: 'not-found', lang };
-    if (detail[1] === 'courses') return m.courses.some((c) => c.slug === slug) ? { kind: 'course', lang, slug } : { kind: 'not-found', lang };
-    return m.teachers.some((t) => t.slug === slug) ? { kind: 'teacher', lang, slug } : { kind: 'not-found', lang };
+    if (detail[1] === 'courses') {
+      const c = m.courses.find((x) => x.slug === slug);
+      return c && courseOffered(m, c, lang) ? { kind: 'course', lang, slug } : { kind: 'not-found', lang };
+    }
+    const t = m.teachers.find((x) => x.slug === slug);
+    return t && teacherOffered(m, t, lang) ? { kind: 'teacher', lang, slug } : { kind: 'not-found', lang };
   }
   const custom = /^\/p\/([^/]+)$/.exec(rest);
   let page: CenterPageModel | null = null;
@@ -58,6 +80,29 @@ export function resolveCenterRoute(m: CenterModel, path: string): CenterRoute | 
   }
   if (!page || !pageOffered(m, page, lang)) return { kind: 'not-found', lang };
   return { kind: 'page', lang, page };
+}
+
+/**
+ * SEO-B: where an old address of a renamed page / course / teacher (`site_redirects`, in the snapshot) moved — the
+ * Arabic or English path of the new one — only while the old path resolves to nothing and the new one to a real page
+ * (else the 404 stays). The writer collapses chains; a snapshot is never trusted blindly: at most 5 steps, never a loop.
+ */
+export function redirectFor(m: CenterModel, path: string): string | null {
+  if (!m.redirects.size) return null;
+  const en = path.startsWith('/en/');
+  let at = en ? path.slice(3) : path;
+  const seen = new Set<string>([at]);
+  for (let i = 0; i < 5; i++) {
+    const next = m.redirects.get(at);
+    if (!next || seen.has(next)) return null;
+    seen.add(next);
+    const target = en ? `/en${next}` : next;
+    const r = resolveCenterRoute(m, target);
+    // the first live page on the way is the answer (a stale step past it is never followed)
+    if (r && (r.kind === 'page' || r.kind === 'course' || r.kind === 'teacher')) return target;
+    at = next;
+  }
+  return null;
 }
 
 /** A page's title in `lang`: its own, else the kind's default («المجموعات الدراسية»). */
@@ -136,9 +181,10 @@ export function centerSitemapEntries(m: CenterModel): SitemapEntry[] {
     if (paths.ar || paths.en) out.push({ paths, lastmod: p.publishedAt });
   }
   const lastmod = m.dataRefreshedAt ?? m.publishedAt;
-  for (const c of m.courses) out.push({ paths: langPaths(m, `/courses/${c.slug}`), lastmod });
-  for (const t of m.teachers) out.push({ paths: langPaths(m, `/teachers/${t.slug}`), lastmod });
+  // SEO-B: a course / teacher marked «noindex» stays out; its English page only with English text
+  for (const c of m.courses) if (!c.seo?.noindex) out.push({ paths: langPaths(`/courses/${c.slug}`, courseOffered(m, c, 'en')), lastmod });
+  for (const t of m.teachers) if (!t.seo?.noindex) out.push({ paths: langPaths(`/teachers/${t.slug}`, teacherOffered(m, t, 'en')), lastmod });
   return out;
 }
 
-const langPaths = (m: CenterModel, path: string): Partial<Record<Lang, string>> => (m.langs.includes('en') ? { ar: path, en: `/en${path}` } : { ar: path });
+const langPaths = (path: string, english: boolean): Partial<Record<Lang, string>> => (english ? { ar: path, en: `/en${path}` } : { ar: path });

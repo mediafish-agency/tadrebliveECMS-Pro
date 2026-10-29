@@ -14,8 +14,8 @@
  * theme. A course's texts are often Arabic only: on the English site they fall back to the Arabic, marked `lang="ar"`.
  */
 import {
-  LRN_EMBED_AUDIO_HEIGHT, LRN_EMBED_PROVIDER_INFO, PORTAL_PATHS, LEARNING_WEB_PATHS, centerPagePath, checkLrnDoc, docPreview, lrnEmbedFrameSrc, lrnEmbedHost,
-  lrnEmbedSandbox, type L, type Lang, type LrnDoc, type LrnEmbed,
+  LRN_EMBED_AUDIO_HEIGHT, LRN_EMBED_PROVIDER_INFO, PORTAL_PATHS, LEARNING_WEB_PATHS, centerPagePath, checkLrnDoc, clipDescription, docPreview, isEnglishText,
+  lrnEmbedFrameSrc, lrnEmbedHost, lrnEmbedSandbox, type L, type Lang, type LrnDoc, type LrnEmbed,
 } from '@ecms/shared';
 import { EMPTY, attrs, html, join, type SafeHtml } from '../html.js';
 import { tl } from '../i18n.js';
@@ -28,6 +28,7 @@ import { waHref } from '../blocks/center/conversion.js';
 import { CT } from '../blocks/center/i18n.js';
 import { pageHead } from '../blocks/center/index.js';
 import { pageOf, pageOffered } from '../blocks/center/routes.js';
+import { CENTER_ORG_TYPES } from '../blocks/center/seo.js';
 import type { CenterCtx } from '../blocks/center/types.js';
 import { centerLangPath, keepDash } from '../blocks/center/ui.js';
 import { LRN_SITE_DOC_NODES, renderLrnDoc } from '../learning-render.js';
@@ -45,7 +46,20 @@ export interface LearnViewResult {
   alternates: Partial<Record<Lang, string>>;
   /** the page shows a formula: it links KaTeX's stylesheet */
   math: boolean;
+  /** SEO-B: the course's cover as the page's share image (its widest variant up to 1280 px), else none */
+  ogImage?: { path: string; width: number; height: null; mime: string } | null;
 }
+
+/**
+ * SEO-B: a course's English page exists only when its title is written in English (the catalog's texts are often
+ * Arabic only: an `/en` page would be Arabic in English chrome) — else `/en/learn/<slug>` is the 404, without hreflang
+ * or a sitemap entry, and the English catalog's card links to the Arabic page.
+ */
+export const learnOffered = (m: Pick<CenterCtx['m'], 'langs'>, c: Pick<LearnCourseModel, 'title'>, lang: Lang): boolean =>
+  lang === 'ar' || (m.langs.includes('en') && isEnglishText(c.title.en));
+
+/** The page of a course in the page's language — the Arabic one when it has no English page. */
+const courseHref = (ctx: CenterCtx, c: LearnCourseModel): string => learnPath(learnOffered(ctx.m, c, ctx.lang) ? ctx.lang : 'ar', c.slug);
 
 /** `/learn` and `/learn/<slug>` in the page's language. */
 export const learnPath = (lang: Lang, slug?: string): string => centerLangPath(slug ? `/learn/${slug}` : '/learn', lang);
@@ -88,7 +102,19 @@ function cover(ctx: CenterCtx, learn: LearnModel, c: LearnCourseModel, o: { cls:
   if (!variants.length) return EMPTY;
   const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
   const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
+  // SEO-B: the page's LCP image is preloaded from the head (layout.ts)
+  if (o.priority && !ctx.lcp) ctx.lcp = { src, srcset, sizes: o.sizes };
   return html`<img${attrs({ class: o.cls, src, srcset, sizes: o.sizes, alt: '', loading: o.priority ? null : 'lazy', fetchpriority: o.priority ? 'high' : null, decoding: 'async' })}>`;
+}
+
+const IMAGE_MIME: Readonly<Record<string, string>> = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+
+/** SEO-B: the cover's widest variant up to 1280 px (else its narrowest) as an OG image. */
+function coverShare(learn: LearnModel, c: LearnCourseModel): LearnViewResult['ogImage'] {
+  const variants = c.coverMediaId ? [...(learn.docMedia[c.coverMediaId] ?? [])].sort((a, b) => a.w - b.w) : [];
+  const v = [...variants].reverse().find((x) => x.w <= 1280) ?? variants[0];
+  const mime = v ? IMAGE_MIME[v.path.split('.').pop()?.toLowerCase() ?? ''] : undefined;
+  return v && mime ? { path: v.path, width: v.w, height: null, mime } : null;
 }
 
 /** The course's facts as a description list (the card's and the course page's aside). */
@@ -113,7 +139,7 @@ function card(ctx: CenterCtx, learn: LearnModel, c: LearnCourseModel): SafeHtml 
   const img = cover(ctx, learn, c, { cls: 'card-img', sizes: '(max-width: 720px) 100vw, 380px' });
   const chips = [c.subject?.name, c.grade?.name].filter((x): x is L => !!x && !!plain(ctx, x));
   return html`<li class="card course lrn-card">${img.html ? html`<div class="card-media">${img}</div>` : ''}<div class="card-body">${
-    chips.length ? html`<div class="card-top"><p class="chips">${chips.map((x, i) => html`<span class="chip${i === 0 ? ' chip-accent' : ''}">${txt(ctx, x)}</span>`)}</p></div>` : ''}<h2 class="card-title"><a class="card-link-main" href="${learnPath(ctx.lang, c.slug)}">${
+    chips.length ? html`<div class="card-top"><p class="chips">${chips.map((x, i) => html`<span class="chip${i === 0 ? ' chip-accent' : ''}">${txt(ctx, x)}</span>`)}</p></div>` : ''}<h2 class="card-title"><a class="card-link-main" href="${courseHref(ctx, c)}">${
     numText(keepDash(plain(ctx, c.title)))}</a></h2>${plain(ctx, c.summary) ? html`<p class="card-text">${txt(ctx, c.summary)}</p>` : ''}${facts(ctx, c, false)}<p class="card-more" aria-hidden="true"><span>${
     LT.details[ctx.lang]}</span>${icon('chevron-left')}</p></div></li>`;
 }
@@ -133,14 +159,14 @@ const startButton = (lang: Lang): SafeHtml => html`<a class="btn btn-primary btn
 /** «الرئيسية» › «التعلّم الإلكتروني» as the course page's breadcrumb step. */
 const catalogCrumb = (lang: Lang) => ({ label: LT.catalogTitle[lang], href: learnPath(lang) });
 
-/** The views exist in both languages when the site offers English. */
-function langPair(ctx: CenterCtx, arPath: string): { other: string | null; alternates: Partial<Record<Lang, string>> } {
-  if (!ctx.m.langs.includes('en')) return { other: null, alternates: {} };
+/** The views exist in both languages when the site offers English (SEO-B: a course page, when it has English text). */
+function langPair(ctx: CenterCtx, arPath: string, english = true): { other: string | null; alternates: Partial<Record<Lang, string>> } {
+  if (!ctx.m.langs.includes('en') || !english) return { other: null, alternates: {} };
   const en = `/en${arPath}`;
   return { other: ctx.lang === 'ar' ? en : arPath, alternates: { ar: arPath, en } };
 }
 
-const orgRef = (ctx: CenterCtx): Json => ({ '@type': 'EducationalOrganization', '@id': `${ctx.origin}/#org`, name: ctx.name, url: `${ctx.origin}/` });
+const orgRef = (ctx: CenterCtx): Json => ({ '@type': [...CENTER_ORG_TYPES], '@id': `${ctx.origin}/#org`, name: ctx.name, url: `${ctx.origin}/` });
 const homeCrumb = (ctx: CenterCtx) => ({ name: CT.home[ctx.lang], url: `${ctx.origin}${centerLangPath('/', ctx.lang)}` });
 
 /* ------------------------------------------------------------------ /learn */
@@ -274,9 +300,9 @@ export function courseView(ctx: CenterCtx, learn: LearnModel, c: LearnCourseMode
   const main = html`${pageHead(ctx, title, plain(ctx, c.summary) || lead, [catalogCrumb(lang)])}<section class="band band-surface c-detail c-learn" aria-label="${
     lt2('courseDetails', lang, { title })}"><div class="wrap detail-grid">${body}${aside}</div></section>`;
   const url = ctx.origin + path;
-  const { other, alternates } = langPair(ctx, `/learn/${c.slug}`);
+  const { other, alternates } = langPair(ctx, `/learn/${c.slug}`, learnOffered(ctx.m, c, 'en'));
   const teacher = c.teacher ? plain(ctx, c.teacher.displayName) : '';
-  const summary = describe(ctx, c);
+  const summary = clipDescription(describe(ctx, c));
   const course: Json = {
     '@type': 'Course', name: title, ...(summary ? { description: summary } : {}), url, inLanguage: lang === 'ar' ? 'ar' : 'en', provider: orgRef(ctx),
     ...(plain(ctx, c.subject?.name) ? { about: plain(ctx, c.subject?.name) } : {}),
@@ -285,7 +311,7 @@ export function courseView(ctx: CenterCtx, learn: LearnModel, c: LearnCourseMode
   };
   return {
     // KaTeX's markup is on the page (a text can never write `class="katex`: its quotes are escaped)
-    main, title, description: summary, otherLangPath: other, alternates, math: main.html.includes('class="katex'),
+    main, title, description: summary, otherLangPath: other, alternates, math: main.html.includes('class="katex'), ogImage: coverShare(learn, c),
     jsonLd: [course, breadcrumbList([homeCrumb(ctx), { name: LT.catalogTitle[lang], url: ctx.origin + learnPath(lang) }, { name: title, url }])],
   };
 }

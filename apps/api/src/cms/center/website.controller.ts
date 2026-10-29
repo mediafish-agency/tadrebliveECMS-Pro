@@ -34,10 +34,15 @@
  *   GET    groups                         site:edit     (GroupPublicDto & {name})[]
  *   GET    groups/:id, PUT groups/:id     site:edit + group:update     GroupPublicWrite → GroupPublicDto
  *   GET    inquiries/:id/prefill          site-inquiry:read            SiteInquiryStudentPrefill («تسجيل طالب جديد بهذه البيانات»)
+ *   SEO-B (seo.service.ts):
+ *   GET    seo                            site:edit     CenterSeoReadiness («جاهزية محركات البحث»)
+ *   PUT    logo-icons                     site:edit     multipart i128 / i180 / i256 + logoSha → 204 (409 site_logo_changed)
+ *   GET    media/:id/thumb                site:edit     the item's narrowest variant ≥ 320 px (bytes, same-origin for the builder's canvas)
+ *   POST   media/:id/thumb                site:edit     multipart w320 → CenterMediaDto (the 320 px WebP of an older item)
  */
 import {
   type ArgumentsHost, BadRequestException, Body, Catch, Controller, Delete, type ExceptionFilter, ForbiddenException, Get, Headers, HttpCode, Param,
-  ParseIntPipe, Patch, PayloadTooLargeException, Post, Put, Query, UploadedFiles, UseFilters, UseInterceptors,
+  ParseIntPipe, Patch, PayloadTooLargeException, Post, Put, Query, Res, UploadedFiles, UseFilters, UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -46,7 +51,7 @@ import type { Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import {
-  MEDIA_LIMITS, YOUTUBE_ID_RE, canPublishSite, isTeacherLimited, parseCmsRevTag, previewPath, siteScopeForTenant,
+  CENTER_LOGO_ICON_SIZES, CENTER_THUMB_WIDTH, MEDIA_LIMITS, YOUTUBE_ID_RE, canPublishSite, centerLogoIconField, type CenterSeoReadiness, isTeacherLimited, parseCmsRevTag, previewPath, siteScopeForTenant,
   type CenterMediaDto, type CenterPublishResponse, type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterStarterResponse,
   type CmsPreviewTokenResponse, type CmsSaveDraftResponse, type CmsVersionDto, type CmsYoutubePosterRequest, type CenterPageDoc, type GroupPublicDto,
   type CenterSiteStatus, type SiteInquiryStudentPrefill, type TeacherProfileDto,
@@ -69,6 +74,7 @@ import {
   type CreatePageInput, type GroupPublicInput, type PublishPageInput, type PublishSiteInput, type SavePageDraftInput, type SettingsWriteInput, type StarterInput,
   type TeacherProfileInput,
 } from './schemas.js';
+import { CenterSeoService } from './seo.service.js';
 import { CenterSettingsService } from './settings.service.js';
 import { buildStarterSite } from './starter.js';
 import { CenterStatusService } from './status.js';
@@ -109,6 +115,7 @@ export class WebsiteController {
     private readonly profilesSvc?: CenterProfilesService,
     private readonly statusSvc?: CenterStatusService,
     private readonly inquiriesSvc?: SiteInquiriesService,
+    private readonly seoSvc?: CenterSeoService,
   ) {}
 
   /** The service, or 501 (synchronously) when the controller was built without the module. */
@@ -286,6 +293,49 @@ export class WebsiteController {
     const svc = this.need(this.mediaSvc);
     assertSiteEditor();
     return svc.remove(id);
+  }
+
+  /* ---------------------------------------------------------------- SEO-B: search engines */
+
+  @Get('seo') @Can('site:edit')
+  seo(): Promise<CenterSeoReadiness> {
+    const svc = this.need(this.seoSvc);
+    assertSiteEditor();
+    return svc.readiness();
+  }
+
+  @Put('logo-icons') @HttpCode(204) @Can('site:edit')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseFilters(UploadLimitFilter)
+  @UseInterceptors(FileFieldsInterceptor(CENTER_LOGO_ICON_SIZES.map((size) => ({ name: centerLogoIconField(size), maxCount: 1 })), {
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 512 * 1024, files: CENTER_LOGO_ICON_SIZES.length, fields: 1, fieldSize: 128, parts: CENTER_LOGO_ICON_SIZES.length + 1 },
+  }))
+  logoIcons(@UploadedFiles() files?: UploadedParts, @Body() body?: Record<string, unknown>): Promise<void> {
+    const svc = this.need(this.seoSvc);
+    assertSiteEditor();
+    return svc.saveLogoIcons(files ?? {}, body?.['logoSha']);
+  }
+
+  @Get('media/:id/thumb') @Can('site:edit')
+  async mediaThumbSource(@Param('id', ParseIntPipe) id: number, @Res() res: Response): Promise<void> {
+    const svc = this.need(this.seoSvc);
+    assertSiteEditor();
+    const { bytes, mime } = await svc.thumbSource(id);
+    res.status(200).set({ 'Content-Type': mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
+  }
+
+  @Post('media/:id/thumb') @Can('site:edit')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseFilters(UploadLimitFilter)
+  @UseInterceptors(FileFieldsInterceptor([{ name: MEDIA_UPLOAD_FIELDS.variant(CENTER_THUMB_WIDTH), maxCount: 1 }], {
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MEDIA_LIMITS.maxVariantBytes, files: 1, fields: 0, parts: 1 },
+  }))
+  mediaThumb(@Param('id', ParseIntPipe) id: number, @UploadedFiles() files?: UploadedParts): Promise<CenterMediaDto> {
+    const svc = this.need(this.seoSvc);
+    assertSiteEditor();
+    return svc.addThumb(id, files ?? {});
   }
 
   /* ---------------------------------------------------------------- teachers and groups */

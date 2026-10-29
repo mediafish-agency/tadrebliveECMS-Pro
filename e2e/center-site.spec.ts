@@ -21,10 +21,15 @@
  *  7. a locked (access billing_only) and a suspended center → the 503 page (Retry-After, noindex, the center's text);
  *  8. `/__site/*` is a 404 on center hosts and a custom domain; robots / sitemap per host;
  *  9. a custom domain serves the site; «تعيينه نطاقًا أساسيًا للموقع» in the builder + «نشر الموقع» moves the
- *     canonical to it, and the center's own subdomain still cannot be removed;
+ *     canonical to it, and the center's own subdomain still cannot be removed; SEO-B: the subdomain then 301s its site
+ *     paths (robots.txt and sitemap.xml too) to the main domain while the staff, portal, POS and results paths stay,
+ *     robots / sitemap per host, a renamed course's old address answers 301, and every SPA answer (soft-404 paths
+ *     included, an unpublished center's `/`) says `X-Robots-Tag: noindex, nofollow` while the site's pages do not;
  * 10. the XSS corpus over the center editor's input (the center's name, page sections, Markdown, FAQ JSON-LD, teacher
  *     and course texts, footer, 404 / 503 texts): unsafe links refused at save; on the published pages and in the
- *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link).
+ *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link);
+ * 11. SEO-B in the browser: opening the builder makes the logo's icons (128 / 180 / 256 PNG) and the older images' 320 px
+ *     thumbnails; the publish carries the icons (favicon, apple-touch-icon) and the srcsets gain the thumbnails.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,8 +38,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import {
   API, CMS_IF_MATCH_HEADER, SITE_RENDERER_HEADER, TID, cmsRevTag, newCenterSection,
-  type CenterSection, type CenterSitePageDto, type CmsPreviewTokenResponse, type TenantDomainInfo,
+  type CenterMediaDto, type CenterSection, type CenterSitePageDto, type CenterSiteStatus, type CmsPreviewTokenResponse, type TenantDomainInfo,
 } from '@ecms/shared';
+import { logoPng } from './helpers/png.js';
 import { Api, DOOR, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile, type DoorCenter, type Watch } from './helpers/door.js';
 import { CENTER_SITE_DOOR_HINT, SITE_PHONES, THEMES, buildCenterSite, centerSiteDoor, putSettings, savePublishPage, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
 
@@ -309,6 +315,13 @@ const SITE_SAMPLE = ['/', '/en', '/about', '/courses', '/courses/x', '/teachers'
 async function expectSpaEverywhere(request: APIRequestContext, c: DoorCenter, viaSite: boolean): Promise<void> {
   for (const path of SITE_SAMPLE) {
     const res = await request.get(`${c.url}${path}`, { maxRedirects: 0 });
+    // SEO-A: ecms-site answers an unpublished center's sitemap with a plain 404 (noindex), never the SPA under that name;
+    // with ecms-site down, Caddy's fail-open still serves the SPA there
+    if (path === '/sitemap.xml' && viaSite) {
+      expect(res.status(), `${c.slug} ${path}`).toBe(404);
+      expect(res.headers()['x-robots-tag'], `${c.slug} ${path}`).toBe('noindex');
+      continue;
+    }
     expect(res.status(), `${c.slug} ${path}`).toBe(200);
     await sameBytes(res, `${c.slug} ${path}`);
     expect(res.headers()['cache-control'], `${path} no-cache`).toMatch(/no-cache/);
@@ -519,10 +532,14 @@ test('a custom domain serves the site; «تعيينه نطاقًا أساسيً�
   await page.getByTestId(TID.website.publishSite).click();
   await page.getByTestId('website-publish-confirm').click();
   await expect.poll(() => canonicalOf(customOrigin, '/courses'), { timeout: 20_000 }).toBe(`https://${customHost}/courses`);
-  expect(await canonicalOf(site.center.url, '/en/contact')).toBe(`https://${customHost}/en/contact`);
+  expect(await canonicalOf(customOrigin, '/en/contact')).toBe(`https://${customHost}/en/contact`);
+  // SEO-B: the subdomain now sends the site's visitors to the main domain (one address per page)
+  const moved = await request.get(`${site.center.url}/en/contact`, { maxRedirects: 0 });
+  expect(moved.status()).toBe(301);
+  expect(moved.headers()['location']).toBe(`https://${customHost}/en/contact`);
   const robots = await (await request.get(`${customOrigin}/robots.txt`)).text();
   expect(robots).toContain(`Sitemap: https://${customHost}/sitemap.xml`);
-  const locs = [...(await (await request.get(`${site.center.url}/sitemap.xml`)).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+  const locs = [...(await (await request.get(`${customOrigin}/sitemap.xml`)).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
   expect(locs.every((u) => u.startsWith(`https://${customHost}/`)), locs.join('\n')).toBe(true);
 
   // the removal protection holds: the center's own subdomain is still the primary one and cannot be removed
@@ -532,8 +549,65 @@ test('a custom domain serves the site; «تعيينه نطاقًا أساسيً�
   const refused = await site.api.raw('DELETE', `${API.settings.domains}/${primary.id}`);
   expect(refused.status()).toBe(409);
   expect(((await refused.json()) as { code: string }).code).toBe('domain_primary');
-  expect((await request.get(`${site.center.url}/`)).headers()[RENDERER]).toBe('site');
+  const home = await request.get(`${site.center.url}/`, { maxRedirects: 0 });
+  expect(home.status()).toBe(301);
+  expect(home.headers()[RENDERER]).toBe('site');
+  expect((await request.get(`${customOrigin}/`)).headers()[RENDERER]).toBe('site');
   await ctx.close();
+});
+
+test('SEO-B: the subdomain 301s every site path to the main domain; staff, portal, POS, results and API paths stay; a renamed course 301s', async ({ request }) => {
+  test.setTimeout(2 * 60_000);
+  const get = (url: string) => request.get(url, { maxRedirects: 0 });
+  // the site's paths (robots.txt and sitemap.xml too): the same path and query on the main domain
+  for (const path of ['/', '/courses', `/courses/${site.courses[0]}`, `/teachers/${site.teachers[0]}`, '/en', '/en/contact', '/robots.txt', '/sitemap.xml', '/courses?grade=1&utm_source=wa']) {
+    const r = await get(`${site.center.url}${path}`);
+    expect(r.status(), path).toBe(301);
+    expect(r.headers()['location'], path).toBe(`https://${customHost}${path}`);
+  }
+  // a trailing slash: one hop, without it
+  expect((await get(`${site.center.url}/courses/${site.courses[1]}/`)).headers()['location']).toBe(`https://${customHost}/courses/${site.courses[1]}`);
+  // never the staff app, the portal, the reception, the public links or the API: what they were (the SPA, the API) —
+  // and, with SEO-A's Caddy rule (spa.caddy (spa_noindex)), every SPA answer says noindex, soft-404 paths included
+  for (const path of ['/admin', '/admin/login', '/login', '/pos', '/kiosk', '/portal/login', `/r/${site.receiptToken}`, `/s/${site.resultsToken}`, '/no-such-page', '/settings/website']) {
+    const r = await get(`${site.center.url}${path}`);
+    expect(r.status(), path).toBe(200);
+    expect(r.headers()[RENDERER], path).toBeUndefined();
+    expect(await r.text(), path).toContain('<ecms-root');
+    expect(r.headers()['x-robots-tag'], path).toBe('noindex, nofollow');
+  }
+  // the same soft-404 SPA on the main domain; a center without a published site: ecms-site's fallback (spaIndexResponse)
+  expect((await get(`${customOrigin}/no-such-page`)).headers()['x-robots-tag']).toBe('noindex, nofollow');
+  for (const c of [fresh, switchedOn]) {
+    const r = await get(`${c.url}/`);
+    expect(r.status()).toBe(200);
+    expect(r.headers()['x-robots-tag'], c.url).toBe('noindex, nofollow');
+  }
+  // the site's own pages are indexable (no such header)
+  for (const path of ['/', '/courses', `/courses/${site.courses[0]}`]) expect((await get(`${customOrigin}${path}`)).headers()['x-robots-tag'], path).toBeUndefined();
+  expect((await get(`${site.center.url}${API.publicSite.formToken}`)).status()).not.toBe(301);
+  // robots.txt and sitemap.xml per host: the main domain answers them itself, naming itself
+  const robots = await get(`${customOrigin}/robots.txt`);
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toContain(`Sitemap: https://${customHost}/sitemap.xml`);
+  expect((await get(`${customOrigin}/sitemap.xml`)).status()).toBe(200);
+
+  // a renamed course keeps its old address: 301 to the new one (on the main domain), the query kept
+  const old = site.courses[0]!;
+  const renamed = `${old}-new`;
+  const groups = await site.api.get<{ groupId: number; slug: string }[]>(API.website.groups);
+  const g = groups.find((x) => x.slug === old)!;
+  await site.api.put(API.website.group(g.groupId), { slug: renamed });
+  await site.api.post(API.website.publish, {});
+  await expect.poll(async () => (await get(`${customOrigin}/courses/${old}?ref=wa`)).headers()['location'], { timeout: 20_000 }).toBe(`/courses/${renamed}?ref=wa`);
+  expect((await get(`${customOrigin}/courses/${old}`)).status()).toBe(301);
+  expect((await get(`${customOrigin}/courses/${renamed}`)).status()).toBe(200);
+  expect((await get(`${customOrigin}/courses/never-was-${old}`)).status()).toBe(404);
+  // back again: the old address is live, the redirect gone (never a loop)
+  await site.api.put(API.website.group(g.groupId), { slug: old });
+  await site.api.post(API.website.publish, {});
+  await expect.poll(async () => (await get(`${customOrigin}/courses/${old}`)).status(), { timeout: 20_000 }).toBe(200);
+  expect((await get(`${customOrigin}/courses/${renamed}`)).headers()['location']).toBe(`/courses/${old}`);
 });
 
 /* ================================================================ 10. the XSS corpus over the editor's input */
@@ -653,4 +727,41 @@ test('the XSS corpus over the center editor\'s input: unsafe links refused, noth
   expect(w.thirdParty, 'third party').toEqual([]);
   await ctx.close();
   await x.api.dispose();
+});
+
+/* ================================================================ 11. SEO-B: the builder's images in the browser */
+
+test('SEO-B: the builder makes the logo\'s icons and the older images\' 320 px thumbnails; the site uses them', async ({ browser, request }) => {
+  test.setTimeout(4 * 60_000);
+  const y = await buildCenterSite(owner, { theme: 'signal', nameAr: 'مركز الأيقونات التعليمي', nameEn: 'Icons Learning Center' });
+  const up = await y.api.ctx.fetch(API.settings.centerLogo, {
+    method: 'PUT', multipart: { file: { name: 'logo.png', mimeType: 'image/png', buffer: logoPng(256) } }, headers: { Authorization: `Bearer ${y.api.auth.accessToken}` },
+  });
+  expect(up.status(), await up.text()).toBe(200);
+  expect((await y.api.get<CenterSiteStatus>(API.website.status)).logoIcons).toBe('missing');
+  const lacking = async () => (await y.api.get<CenterMediaDto[]>(API.website.media)).filter((m) => m.width > 320 && !m.variants.some((v) => v.w <= 320)).length;
+  expect(await lacking()).toBeGreaterThan(0);
+
+  const { page, ctx, w } = await freshPage(browser, { platform: y.center.url });
+  watches.push(w);
+  await signInUi(page, `${y.center.url}/admin`, y.center.ownerPhone, y.center.ownerPassword);
+  await page.goto(`${y.center.url}/admin/settings/website`);
+  await expect(page.getByTestId('website-seo-card')).toBeVisible();
+  await expect.poll(async () => (await y.api.get<CenterSiteStatus>(API.website.status)).logoIcons, { timeout: 30_000 }).toBe('ok');
+  await expect.poll(lacking, { timeout: 60_000 }).toBe(0);
+  const thumbs = (await y.api.get<CenterMediaDto[]>(API.website.media)).flatMap((m) => m.variants.filter((v) => v.w === 320));
+  expect(thumbs.length).toBeGreaterThan(0);
+  expect(thumbs.every((v) => v.mime === 'image/webp' && /-320\.webp$/.test(v.path))).toBe(true);
+
+  await y.api.post(API.website.publish, {});
+  await expect.poll(async () => (await (await request.get(`${y.center.url}/`)).text()).includes('rel="apple-touch-icon" sizes="180x180"'), { timeout: 20_000 }).toBe(true);
+  const home = await (await request.get(`${y.center.url}/`)).text();
+  expect(home).toMatch(/<link rel="icon" type="image\/png" sizes="128x128" href="[^"]+-128\.png"><link rel="icon" type="image\/png" sizes="256x256" href="[^"]+-256\.png">/);
+  const icon = /rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/.exec(home)![1]!;
+  const png = await request.get(`${y.center.url}${icon}`);
+  expect(png.status()).toBe(200);
+  expect(png.headers()['content-type']).toBe('image/png');
+  await expect.poll(async () => (await (await request.get(`${y.center.url}/gallery`)).text()).includes(' 320w'), { timeout: 90_000 }).toBe(true);
+  await ctx.close();
+  await y.api.dispose();
 });
