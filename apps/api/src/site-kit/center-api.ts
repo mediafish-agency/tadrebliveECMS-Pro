@@ -25,8 +25,12 @@ import type { RenderResult } from './api.js';
 import { composeCenterSections, pageHead } from './blocks/center/index.js';
 import { renderCenterDocument } from './blocks/center/layout.js';
 import { centerModel, centerPageModel, type CenterModel, type CenterPageModel } from './blocks/center/model.js';
-import { pageOffered, pageTitleOf } from './blocks/center/routes.js';
-import { centerWebsite, educationalOrganization, tlOr } from './blocks/center/seo.js';
+import { coursePath, courseTitle, teacherPath } from './blocks/center/catalog.js';
+import { CT } from './blocks/center/i18n.js';
+import { courseOffered, pageOffered, pageTitleOf, teacherOffered } from './blocks/center/routes.js';
+import { centerWebsite, educationalOrganization, itemListJsonLd, tlOr } from './blocks/center/seo.js';
+import { centerLangPath, lt as ltc } from './blocks/center/ui.js';
+import { breadcrumbList } from './jsonld.js';
 import type { CenterCtx } from './blocks/center/types.js';
 import { courseView, notFoundView, teacherView, unavailableView, type CenterViewResult } from './blocks/center/views.js';
 import { buildCsp, type CspNeeds } from './csp.js';
@@ -131,7 +135,7 @@ export function renderCenterView(input: CenterViewRenderInput): RenderResult {
   else if (v.status === 503) pageType = 'error';
   const html = renderCenterDocument({
     ctx, main: v.main, pageType, assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd, minimal: v.status === 503,
-    seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: v.ogType, ogImageMediaId: v.ogImageMediaId, noindex: v.noindex },
+    seo: { title: v.headTitle ?? v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: v.ogType, ogImageMediaId: v.ogImageMediaId, noindex: v.noindex },
   });
   const headers = liveHeaders(ctx, v.noindex);
   if (v.status !== 200) headers['Cache-Control'] = 'no-store';
@@ -163,7 +167,7 @@ function contextOf(input: CenterRenderBase & { preview: boolean }, m: CenterMode
   return {
     lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: input.tracking ?? {},
     m, page, name: tlOr(m.name, input.lang) || m.slug, platformOrigin: input.platformOrigin ?? 'https://ecms.tadreb.live',
-    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null,
+    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null, lcp: null,
   };
 }
 
@@ -192,6 +196,13 @@ function renderPage(input: CenterPageRenderInput | CenterPreviewRenderInput): Re
   const otherLangPath = offered(other) ? centerPagePath(page, other) : null;
   const noindex = page.seo.noindex;
   const jsonLd = page.kind === 'home' ? [educationalOrganization(ctx), centerWebsite(ctx)] : page.kind === 'about' || page.kind === 'contact' ? [educationalOrganization(ctx)] : [];
+  // SEO-B: every page but the home page has its breadcrumb; the courses / teachers pages list their detail pages
+  if (page.kind !== 'home') {
+    jsonLd.push(breadcrumbList([{ name: CT.home[lang], url: ctx.origin + centerLangPath('/', lang) }, { name: title, url: ctx.origin + input.path }]));
+  }
+  const list = page.kind === 'courses' ? pageItems(ctx, 'courses') : page.kind === 'teachers' ? pageItems(ctx, 'teachers') : null;
+  const itemList = list ? itemListJsonLd(ctx, list) : null;
+  if (itemList) jsonLd.push(itemList);
   const html = renderCenterDocument({
     ctx, main: composed.html, pageType: PAGE_TYPES[page.kind], assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath, jsonLd,
     seo: {
@@ -205,6 +216,15 @@ function renderPage(input: CenterPageRenderInput | CenterPreviewRenderInput): Re
 }
 
 const lt = (v: { ar: string; en: string } | null | undefined, lang: Lang): string => (v ? (v[lang] || '').trim() : '');
+
+/** SEO-B: the courses / teachers a list page links to and a search engine may index (offered in this language, not «noindex»). */
+function pageItems(ctx: CenterCtx, kind: 'courses' | 'teachers'): { name: string; url: string }[] {
+  const { m, lang } = ctx;
+  if (kind === 'courses') {
+    return m.courses.filter((c) => !c.seo?.noindex && courseOffered(m, c, lang)).map((c) => ({ name: courseTitle(ctx, c), url: ctx.origin + coursePath(ctx, c.slug) }));
+  }
+  return m.teachers.filter((t) => !t.seo?.noindex && teacherOffered(m, t, lang)).map((t) => ({ name: ltc(ctx, t.displayName), url: ctx.origin + teacherPath(ctx, t.slug) }));
+}
 
 /** A page the model could not read (a preview of a half-made draft): rendered with what is there. */
 function fallbackPage(raw: CenterSitePageView): CenterPageModel {

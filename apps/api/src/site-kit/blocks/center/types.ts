@@ -34,6 +34,11 @@ export interface CenterCtx {
   forms: boolean;
   /** the media CDN origin stored `/files/…` paths are linked through (Phase 5); null = same-origin, as before */
   mediaBase: string | null;
+  /**
+   * SEO-B: the page's LCP image (the first image rendered with `priority`: the hero's, a course cover, a teacher's
+   * photo) — the head preloads it with its srcset; null / absent = none
+   */
+  lcp?: { src: string; srcset: string; sizes: string } | null;
 }
 
 export interface CenterBlockArgs<T extends CenterBlockType> {

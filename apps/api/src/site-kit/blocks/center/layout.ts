@@ -61,9 +61,12 @@ function langSwitch(ctx: CenterCtx, other: string | null, cls: string | null): S
   return html`<a${attrs({ class: cls, href: other, lang: to, hreflang: to, dir: to === 'ar' ? 'rtl' : 'ltr' })}>${CT.langName[to]}</a>`;
 }
 
-/** The center's logo (an uploaded file) or a monogram, and its name. */
+/** The center's logo (an uploaded file; SEO-B: its 128 / 256 px icons when stored, never the full upload for 40 px) or a monogram, and its name. */
 function brand(ctx: CenterCtx): SafeHtml {
-  const logo = ctx.m.logoUrl
+  const icons = ctx.m.logoIcons;
+  const logo = icons
+    ? html`<img class="brand-logo" src="${mediaSrc(ctx, icons['128'])}" srcset="${`${mediaSrc(ctx, icons['128'])} 128w, ${mediaSrc(ctx, icons['256'])} 256w`}" sizes="40px" alt="" width="40" height="40" decoding="async">`
+    : ctx.m.logoUrl
     ? html`<img class="brand-logo" src="${mediaSrc(ctx, ctx.m.logoUrl)}" alt="" width="40" height="40" decoding="async">`
     // the monogram is drawn (center.css `content: attr(data-mono)`), never a text node: the link's visible text stays
     // the name its aria-label starts with (WCAG 2.5.3 label in name — axe label-content-name-mismatch)
@@ -136,13 +139,43 @@ export const CENTER_CLIENT_API = {
   leads: API.publicSite.leads, collect: API.publicSite.collect, rum: API.publicSite.rum, formToken: API.publicSite.formToken, inquiries: API.publicSite.inquiries,
 } as const;
 
-/** The favicon: the center's logo, else its monogram drawn in the theme's primary colour (a data: SVG, CSP img-src). */
+/**
+ * The favicon: SEO-B — the logo's PNG icons with their sizes (128 / 256) and the apple-touch-icon (180, opaque) when
+ * stored; else the center's logo as uploaded; else its monogram drawn in the theme's primary colour (a data: SVG, CSP
+ * img-src).
+ */
 function favicon(ctx: CenterCtx): SafeHtml {
+  const icons = ctx.m.logoIcons;
+  if (icons) {
+    return html`<link rel="icon" type="image/png" sizes="128x128" href="${mediaSrc(ctx, icons['128'])}"><link rel="icon" type="image/png" sizes="256x256" href="${
+      mediaSrc(ctx, icons['256'])}"><link rel="apple-touch-icon" sizes="180x180" href="${mediaSrc(ctx, icons['180'])}">`;
+  }
   if (ctx.m.logoUrl) return html`<link rel="icon" href="${mediaSrc(ctx, ctx.m.logoUrl)}">`;
   const t = ctx.m.theme.tokens;
   const letter = initials(ctx.name).slice(0, 2);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${t.primary}"/><text x="32" y="43" font-size="30" font-family="system-ui,sans-serif" font-weight="700" text-anchor="middle" fill="${t.onPrimary}">${letter.replace(/[<>&"']/g, '')}</text></svg>`;
   return html`<link rel="icon" href="${`data:image/svg+xml,${encodeURIComponent(svg)}`}">`;
+}
+
+/**
+ * SEO-B: the media CDN's connection opened early (its origin only; nothing while the files are same-origin). The seam
+ * SEO-A's shared helper replaces at integration (the platform's layout uses the same rule).
+ */
+export function mediaPreconnect(mediaBase: string | null): SafeHtml {
+  if (!mediaBase) return html``;
+  let origin: string;
+  try {
+    origin = new URL(mediaBase).origin;
+  } catch {
+    return html``;
+  }
+  return /^https?:\/\//.test(origin) ? html`<link rel="preconnect" href="${origin}"><link rel="dns-prefetch" href="${origin}">` : html``;
+}
+
+/** SEO-B: the page's LCP image preloaded with its srcset (the browser picks the same candidate as the `<img>`). */
+function lcpPreload(ctx: CenterCtx): SafeHtml {
+  const l = ctx.lcp;
+  return l ? html`<link rel="preload" as="image" href="${l.src}" imagesrcset="${l.srcset}" imagesizes="${l.sizes}" fetchpriority="high">` : html``;
 }
 
 export function renderCenterDocument(d: CenterDocumentInput, now: Date = new Date()): string {
@@ -162,8 +195,9 @@ export function renderCenterDocument(d: CenterDocumentInput, now: Date = new Dat
   const assets = d.assets ?? { css: '/center.css', js: '/site.js' };
   const fonts = d.fontPreloads?.[lang] ?? (assets.fonts?.[lang] ? [assets.fonts[lang]!] : []);
   const themeAttrs = m.theme.attrs;
-  const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${centerHeadSeo(ctx, d.seo)}<meta name="theme-color" content="${themeColor(m.theme.tokens)}">${favicon(ctx)}${
-    fonts.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`)}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
+  const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${mediaPreconnect(ctx.mediaBase)}${
+    centerHeadSeo(ctx, d.seo)}<meta name="theme-color" content="${themeColor(m.theme.tokens)}">${favicon(ctx)}${
+    fonts.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`)}${lcpPreload(ctx)}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
     jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
   const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
     scriptJson(centerClientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CENTER_CLIENT_API)}</script>`);

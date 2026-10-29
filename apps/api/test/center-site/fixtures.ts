@@ -4,7 +4,8 @@
  * and one or more center databases `ecms_t_a5<run><n>`, migrated with the real migrations — a registered center
  * (tenants + tenant_domains rows), the seeded roles, users of each role, master data (grades, subjects, plans),
  * request contexts and a fake ecms-site that records the purges. Everything is dropped by end().
- * Import `../cms/cms-test-env.js` FIRST in the spec, then this module.
+ * Import `../cms/cms-test-env.js` FIRST in the spec, then this module. ECMS_SITE_TEST_DB_TAG (e.g. `seob`) names the throw-away
+ * databases `ecms_platform_<tag>_<run>` / `ecms_t_<tag>_<run><n>` instead (a parallel worktree's own names).
  */
 import '../cms/cms-test-env.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -21,7 +22,8 @@ import { pgArray } from '../../src/modules/billing/sql.js';
 
 const ADMIN_DB = process.env.PLATFORM_DB ?? 'ecms_platform';
 export const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
-export const PLATFORM_TEST_DB = `ecms_platform_a5_${RUN}`;
+const TAG = /^[a-z0-9]{1,12}$/.test(process.env['ECMS_SITE_TEST_DB_TAG'] ?? '') ? process.env['ECMS_SITE_TEST_DB_TAG']! : null;
+export const PLATFORM_TEST_DB = `ecms_platform_${TAG ?? 'a5'}_${RUN}`;
 process.env.PLATFORM_DB = PLATFORM_TEST_DB;
 
 const conn = (database: string) => ({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database });
@@ -92,7 +94,7 @@ async function mkUser(db: TenantDb, roles: string[], teacherId: number | null = 
 }
 
 async function mkCenter(platform: PlatformDb, n: number): Promise<Center> {
-  const dbName = `ecms_t_a5${RUN}${n}`;
+  const dbName = TAG ? `ecms_t_${TAG}_${RUN}${n}` : `ecms_t_a5${RUN}${n}`;
   await admin((c) => c.query(`CREATE DATABASE ${c.escapeIdentifier(dbName)}`));
   await migrateDb(dbName, 'tenant');
   const pool = new pg.Pool({ ...conn(dbName), max: 4 });

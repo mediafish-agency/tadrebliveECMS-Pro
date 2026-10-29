@@ -27,6 +27,7 @@ import {
   INV_BARCODE_TYPES, INV_CASH_SALE_KINDS, INV_COUNT_STATES, INV_GRANT_STATES, INV_ITEM_KINDS, INV_MOVE_KINDS, INV_ORDER_CHANNELS, INV_ORDER_STATUSES,
   INV_PAY_MODES, type InvBarcodeType, type InvCashSaleKind, type InvCountState, type InvGrantState, type InvItemKind, type InvMoveKind,
   type InvOrderChannel, type InvOrderStatus, type InvPayMode,
+  type CenterItemSeo,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -1046,6 +1047,8 @@ export const teacherProfiles = pgTable('teacher_profiles', {
   qualifications: jsonb().$type<L[]>().notNull().default(sql`'[]'::jsonb`),
   yearsExperience: smallint(),
   sort: integer().notNull().default(0),
+  /** SEO-B (0023): the teacher page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
+  seo: jsonb().$type<CenterItemSeo>(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
 }, (t) => [
@@ -1064,9 +1067,29 @@ export const groupPublic = pgTable('group_public', {
   /** null = inherit site_settings.show_fees */
   showFee: boolean(),
   sort: integer().notNull().default(0),
+  /** SEO-B (0023): the course page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
+  seo: jsonb().$type<CenterItemSeo>(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
 }, (t) => [check('group_public_slug_chk', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 60`)]);
+
+/**
+ * SEO-B (0023) «تحويل الروابط القديمة»: a page, course or teacher whose public slug changed keeps its old address — the
+ * API writes `from → to` (Arabic-site paths, `/p/<slug>`, `/courses/<slug>`, `/teachers/<slug>`) on the change,
+ * collapsing chains (every `x → from` becomes `x → to`) and dropping a row whose old path is live again; the snapshot
+ * publishes the newest CENTER_SEO_LIMITS.redirectsMax and ecms-site answers them with a 301 before its 404.
+ */
+export const siteRedirects = pgTable('site_redirects', {
+  id: id(),
+  fromPath: text().notNull().unique(),
+  toPath: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  check('site_redirects_path_chk', sql`${t.fromPath} ~ '^/(p|courses|teachers)/[a-z0-9]+(-[a-z0-9]+)*$' and ${t.toPath} ~ '^/(p|courses|teachers)/[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.fromPath}) <= 80 and length(${t.toPath}) <= 80`),
+  check('site_redirects_kind_chk', sql`split_part(${t.fromPath}, '/', 2) = split_part(${t.toPath}, '/', 2)`),
+  check('site_redirects_loop_chk', sql`${t.fromPath} <> ${t.toPath}`),
+]);
 
 /**
  * «طلبات الالتحاق»: the website's inquiry / registration requests (engine model `site-inquiry`). grade / subject /

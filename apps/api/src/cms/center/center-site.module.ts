@@ -8,6 +8,7 @@ import { CenterPagesService } from './pages.service.js';
 import { CenterPreviewService } from './preview.js';
 import { CenterProfilesService } from './profiles.service.js';
 import { SiteDataRefresher } from './refresher.js';
+import { CenterSeoService } from './seo.service.js';
 import { CenterSettingsService } from './settings.service.js';
 import { CenterStatusService } from './status.js';
 import { WebsiteController } from './website.controller.js';
@@ -28,7 +29,7 @@ const inquiryRetention = async (db: Parameters<typeof purgeOldInquiries>[0]): Pr
 @Module({
   controllers: [WebsiteController, SiteInquiryController],
   providers: [
-    CenterSettingsService, CenterPagesService, CenterMediaService, CenterProfilesService, CenterStatusService, SiteInquiriesService, SiteDataRefresher,
+    CenterSettingsService, CenterPagesService, CenterMediaService, CenterProfilesService, CenterStatusService, SiteInquiriesService, SiteDataRefresher, CenterSeoService,
     { provide: CENTER_PREVIEW_RENDERER, useClass: CenterPreviewService },
   ],
   exports: [CENTER_PREVIEW_RENDERER],

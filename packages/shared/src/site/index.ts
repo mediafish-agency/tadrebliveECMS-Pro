@@ -2,6 +2,7 @@
 export * from './blocks.js';
 export * from './center-blocks.js';
 export * from './center-dto.js';
+export * from './center-seo.js';
 export * from './dto.js';
 export * from './paths.js';
 export * from './preview-protocol.js';

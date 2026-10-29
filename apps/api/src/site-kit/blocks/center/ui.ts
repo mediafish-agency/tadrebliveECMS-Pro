@@ -119,6 +119,8 @@ export function image(ctx: CenterCtx, ref: SiteMediaRef | { mediaId: number; alt
   const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
   const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang) || o.alt || '';
   const focal = m.focal ? `object-position:${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null;
+  // SEO-B: the page's LCP image is preloaded from the head (layout.ts)
+  if (o.priority && !ctx.lcp) ctx.lcp = { src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px' };
   return html`<img${attrs({
     class: o.cls ?? null, src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px', width: m.width, height: m.height, alt,
     loading: o.priority ? null : 'lazy', fetchpriority: o.priority ? 'high' : null, decoding: 'async', style: focal,

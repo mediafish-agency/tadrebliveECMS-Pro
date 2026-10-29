@@ -149,7 +149,7 @@ describe('a center site with a media CDN', () => {
     expect(r.html).toContain(`<img class="brand-logo" src="${CDN}${s.center.logoUrl}"`);
     expect(r.html).toContain(`<link rel="icon" href="${CDN}${s.center.logoUrl}">`);
     expect(r.html).toContain(`<meta property="og:image" content="${CDN}/files/t7/site/hero-og.jpg">`);
-    const org = jsonLd(r.html).find((x) => x['@type'] === 'EducationalOrganization')!;
+    const org = jsonLd(r.html).find((x) => [x['@type']].flat().includes('EducationalOrganization'))!;
     expect(org['logo']).toBe(`${CDN}${s.center.logoUrl}`);
     expect(imgSrc(r.headers)).toBe(`img-src 'self' data: ${CDN}`);
   });

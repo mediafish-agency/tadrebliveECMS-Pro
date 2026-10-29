@@ -19,7 +19,7 @@ import type { SitemapEntry } from '../sitemap.js';
 import { learnModel, type LearnModel } from './model.js';
 import { LEARN_CSS } from './styles.js';
 import { LRN_DOC_DEPTH_CSS } from '../learning-render.js';
-import { catalogView, courseView, learnPath, type LearnViewResult } from './views.js';
+import { catalogView, courseView, learnOffered, learnPath, type LearnViewResult } from './views.js';
 
 export type LearnView = { kind: 'catalog' } | { kind: 'course'; slug: string };
 
@@ -64,15 +64,17 @@ export function resolveLearnRoute(m: Pick<CenterModel, 'langs'>, learn: LearnMod
   if (!learn) return { lang, view: null };
   if (rest === '/learn') return { lang, view: { kind: 'catalog' } };
   const slug = /^\/learn\/([^/]+)$/.exec(rest)?.[1];
-  return slug && isCenterSlug(slug) && learn.courses.some((c) => c.slug === slug) ? { lang, view: { kind: 'course', slug } } : { lang, view: null };
+  const course = slug && isCenterSlug(slug) ? learn.courses.find((c) => c.slug === slug) : undefined;
+  // SEO-B: a course's English page only with an English title (learnOffered)
+  return course && learnOffered(m, course, lang) ? { lang, view: { kind: 'course', slug: course.slug } } : { lang, view: null };
 }
 
 /** The sitemap entries of the catalog and its courses (per language the site offers). */
 export function learnSitemapEntries(m: Pick<CenterModel, 'langs' | 'dataRefreshedAt' | 'publishedAt'>, learn: LearnModel | null): SitemapEntry[] {
   if (!learn) return [];
   const lastmod = m.dataRefreshedAt ?? m.publishedAt;
-  const paths = (slug?: string): Partial<Record<Lang, string>> => (m.langs.includes('en') ? { ar: learnPath('ar', slug), en: learnPath('en', slug) } : { ar: learnPath('ar', slug) });
-  return [{ paths: paths(), lastmod }, ...learn.courses.map((c) => ({ paths: paths(c.slug), lastmod }))];
+  const paths = (slug?: string, english = true): Partial<Record<Lang, string>> => (m.langs.includes('en') && english ? { ar: learnPath('ar', slug), en: learnPath('en', slug) } : { ar: learnPath('ar', slug) });
+  return [{ paths: paths(), lastmod }, ...learn.courses.map((c) => ({ paths: paths(c.slug, learnOffered(m, c, 'en')), lastmod }))];
 }
 
 const BASE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
@@ -90,7 +92,7 @@ function contextOf(input: LearnRenderInput, m: CenterModel): CenterCtx {
   return {
     lang: input.lang, preview: false, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: {},
     m, page: null, name: tlOr(m.name, input.lang) || m.slug, platformOrigin: input.platformOrigin ?? 'https://ecms.tadreb.live',
-    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null,
+    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null, lcp: null,
   };
 }
 
@@ -116,7 +118,7 @@ export function renderLearnView(input: LearnRenderInput): RenderResult {
   const v: LearnViewResult = course ? courseView(ctx, learn, course) : catalogView(ctx, learn);
   const doc = renderCenterDocument({
     ctx, main: v.main, pageType: 'page', assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd,
-    seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: 'website', ogImageMediaId: null, noindex: false },
+    seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: 'website', ogImageMediaId: null, noindex: false, ogImage: v.ogImage ?? null },
   });
   return { status: 200, headers: liveHeaders(ctx), html: withLearnHead(doc, v.math, /\sclass="[^"]*\blrn-(?:callout|diagram|molecule)\b/.test(v.main.html)) };
 }

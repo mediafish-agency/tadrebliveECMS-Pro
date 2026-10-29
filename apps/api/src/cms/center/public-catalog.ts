@@ -21,8 +21,8 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  cairoToday, seatBucket,
-  type L, type PublicCatalog, type PublicCourse, type PublicCourseFee, type PublicScheduleSlot, type PublicTeacher,
+  CENTER_SEO_LIMITS, cairoToday, hasItemSeo, seatBucket,
+  type CenterItemSeo, type L, type PublicCatalog, type PublicCourse, type PublicCourseFee, type PublicScheduleSlot, type PublicTeacher,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { rows } from '../../modules/billing/sql.js';
@@ -64,6 +64,7 @@ interface GroupRow {
   gpCover: number | null;
   gpShowFee: boolean | null;
   gpSort: number | null;
+  gpSeo: unknown;
 }
 
 interface ProfileRow {
@@ -76,6 +77,7 @@ interface ProfileRow {
   qualifications: unknown;
   yearsExperience: number | null;
   sort: number;
+  seo: unknown;
 }
 
 const TITLES: Record<string, { prefix: L; title: L }> = {
@@ -92,6 +94,13 @@ const asL = (v: unknown, max = 5000): L => {
   return { ar: str(o['ar'], max), en: str(o['en'], max) };
 };
 const filled = (l: L | null): boolean => !!l && (l.ar.trim() !== '' || l.en.trim() !== '');
+
+/** SEO-B: a stored item SEO as the public field — `{seo}` only when it says something (else nothing: the bytes of before). */
+function publicSeo(raw: unknown): { seo?: CenterItemSeo } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const seo: CenterItemSeo = { title: asL(o['title'], CENTER_SEO_LIMITS.titleMax), description: asL(o['description'], CENTER_SEO_LIMITS.descriptionMax), noindex: o['noindex'] === true };
+  return hasItemSeo(seo) ? { seo } : {};
+}
 const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 /** groups.schedule without its rooms: only valid {day, start, end}, by day and time. */
@@ -141,7 +150,7 @@ export async function buildPublicCatalog(conn: TenantConn, settings: CatalogSett
       case when tp.visible and t.active then tp.slug end as "profileSlug",
       pp.amount as "planAmount", pp.type as "planType", pp.installments_count as "planInstallments",
       gp.slug as "gpSlug", gp.title as "gpTitle", gp.description as "gpDescription", gp.cover_media_id as "gpCover",
-      gp.show_fee as "gpShowFee", gp.sort as "gpSort"
+      gp.show_fee as "gpShowFee", gp.sort as "gpSort", gp.seo as "gpSeo"
     from groups g
     join subjects s on s.id = g.subject_id
     join grades gr on gr.id = g.grade_id
@@ -156,7 +165,7 @@ export async function buildPublicCatalog(conn: TenantConn, settings: CatalogSett
   const profiles = await rows<ProfileRow>(conn, sql`
     select tp.teacher_id as "teacherId", tp.slug, tp.display_name as "displayName", tp.headline, tp.bio_md as bio,
       case when tp.photo_consent_at is not null then tp.photo_media_id end as photo,
-      tp.qualifications, tp.years_experience as "yearsExperience", tp.sort
+      tp.qualifications, tp.years_experience as "yearsExperience", tp.sort, tp.seo
     from teacher_profiles tp join teachers t on t.id = tp.teacher_id
     where tp.visible and t.active
     order by tp.sort, tp.teacher_id`);
@@ -194,6 +203,7 @@ export async function buildPublicCatalog(conn: TenantConn, settings: CatalogSett
       seats: settings.showSeats ? seatBucket(Number(g.enrolled), Number(g.capacity)) : null,
       coverMediaId: g.gpCover && media.has(Number(g.gpCover)) ? Number(g.gpCover) : null,
       sort: Number(g.gpSort ?? 0),
+      ...publicSeo(g.gpSeo),
     };
   });
 
@@ -213,6 +223,7 @@ export async function buildPublicCatalog(conn: TenantConn, settings: CatalogSett
     yearsExperience: p.yearsExperience === null || p.yearsExperience === undefined ? null : Number(p.yearsExperience),
     subjects: [...(subjectsOf.get(Number(p.teacherId))?.values() ?? [])],
     sort: Number(p.sort ?? 0),
+    ...publicSeo(p.seo),
   }));
 
   const grades = new Map<number, { id: number; name: L; sequence: number }>();

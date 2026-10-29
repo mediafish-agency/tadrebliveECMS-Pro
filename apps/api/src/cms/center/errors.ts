@@ -31,6 +31,7 @@ export const SITE_ERRORS: Readonly<Record<CenterSiteErrorCode, { status: number;
   inquiry_origin: { status: 403, message: { ar: 'تعذّر إرسال الطلب. أعد تحميل الصفحة ثم حاول مرة أخرى.', en: 'The request could not be sent. Reload the page and try again.' } },
   form_rejected: { status: 400, message: { ar: 'تعذّر إرسال الطلب. أعد تحميل الصفحة ثم حاول مرة أخرى.', en: 'The request could not be sent. Reload the page and try again.' } },
   site_page_fixed: { status: 409, message: { ar: 'لا يمكن حذف صفحات الموقع الأساسية', en: 'The website’s main pages cannot be deleted' } },
+  site_logo_changed: { status: 409, message: { ar: 'تغيّر شعار المركز أثناء تجهيز أيقوناته. أعد المحاولة.', en: 'The center’s logo changed while its icons were made. Try again.' } },
 };
 
 export const siteError = (code: CenterSiteErrorCode, details?: Record<string, unknown>) => tableError(SITE_ERRORS, code, details);

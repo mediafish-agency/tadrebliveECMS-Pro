@@ -28,6 +28,8 @@ import { currentTenant, currentUser, pconn, runInTx, tdb } from '../../core/tena
 import { sitePageVersions, sitePages, users } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { rows } from '../../modules/billing/sql.js';
+import { pingCenterAfterCommit } from './indexnow.js';
+import { dropRedirectFrom, recordSlugChange, withRedirects } from './redirects.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { cmsError } from '../errors.js';
 import { auditDraftSave, jsonChanges, nowIso, sameJson, siteAudit, uid } from './common.js';
@@ -37,7 +39,7 @@ import { centerPageIssues, centerSettingsIssues, type CenterLinkContext } from '
 import { storedCenterDoc, validateCenterDoc, type CreatePageInput, type PublishPageInput, type SavePageDraftInput } from './schemas.js';
 import { loadSettings, type SettingsRow } from './settings.service.js';
 import { buildSitePayload, liveHeader, rebuildSnapshotData, rollbackSnapshot, withPortalOpen, writeSnapshot, type SnapshotWrite } from './snapshot.js';
-import { liveCanonical } from './canonical.js';
+import { liveCanonical, siteUrl } from './canonical.js';
 import { learnTrimIssues } from './public-learn.js';
 
 export type PageRow = typeof sitePages.$inferSelect;
@@ -298,11 +300,21 @@ export class CenterPagesService {
       await tx.update(sitePages).set({
         slug: meta.slug, title: meta.title, nav: meta.nav, langs: meta.langs, draft: doc, publishedVersionId: version!.id, status: 'published', updatedAt: sql`now()`,
       }).where(eq(sitePages.id, page.id)).catch(mapWriteError);
+      // SEO-B: a live custom page published under a new slug keeps its old address alive (`/p/<old>` → `/p/<new>`)
+      if (page.kind === 'custom') {
+        if (page.publishedVersionId && page.slug !== meta.slug) await recordSlugChange(tx, 'p', page.slug, meta.slug, uid());
+        else await dropRedirectFrom(tx, 'p', meta.slug);
+      }
       await tx.execute(sql`
         delete from site_page_versions where page_id = ${page.id} and id not in (
           select id from site_page_versions where page_id = ${page.id} order by version_no desc limit ${CENTER_SITE_LIMITS.versionsKept})`);
       await siteAudit(tx, 'site-page', page.id, 'update', { publishedVersionNo: [page.publishedVersionId ? Number(next) - 1 : null, version!.versionNo] });
       const site = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
+      // SEO-B: the search engines that take IndexNow hear of the page at once (after the commit; indexnow.ts)
+      if (site.published) {
+        const paths = langs.map((l) => centerPagePath({ kind: page.kind, slug: meta.slug }, l)).filter((x): x is string => !!x);
+        pingCenterAfterCommit(t.id, siteUrl(t, await liveCanonical(pconn(), t.id, settings.canonicalDomain)), paths);
+      }
       return {
         versionNo: version!.versionNo, publishedAt: version!.publishedAt.toISOString(), siteVersion: site.version, payloadBytes: site.payloadBytes,
         ...(site.warnings.length ? { warnings: site.warnings } : {}),
@@ -329,12 +341,13 @@ export class CenterPagesService {
           await this.followSnapshot(tx, pages);
           const base: CenterSitePayload = { ...prev, pages, settings: { ...prev.settings, header: liveHeader(prev.settings.header, pages) } };
           const data = await rebuildSnapshotData(tx, base, settings, pconn());
-          return withPortalOpen({
+          return withRedirects(withPortalOpen({
             ...base, catalog: data.catalog, media: data.media, settings: { ...base.settings, showFees: data.showFees, showSeats: data.showSeats },
             canonicalDomain: await liveCanonical(pconn(), t.id, prev.canonicalDomain), dataRefreshedAt: new Date().toISOString(),
-          }, data.portalOpen); // Phase 4: today's portal state (the header link), never the older snapshot's
+          }, data.portalOpen), data.redirects); // Phase 4: today's portal state (the header link), never the older snapshot's; SEO-B: today's redirects
         });
       });
+      if (out.published) await this.pingHome(t, await loadSettings(tdb()));
       return { versionNo: out.version, publishedAt: out.publishedAt, siteVersion: out.version, payloadBytes: out.payloadBytes };
     }
     return runInTx(async (tx) => {
@@ -349,9 +362,16 @@ export class CenterPagesService {
       if (issues.length) throw siteError('site_publish_invalid', { issues });
       await siteAudit(tx, 'site-publication', null, 'update', { published: [null, settings.enabled] });
       const w = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
+      if (w.published) await this.pingHome(t, settings);
       // item 20: what the publish went ahead with (the learn catalog's trims) — the key only when there is one
       return { versionNo: w.version, publishedAt: w.publishedAt, siteVersion: w.version, payloadBytes: w.payloadBytes, ...(w.warnings.length ? { warnings: w.warnings } : {}) };
     });
+  }
+
+  /** SEO-B: «نشر الموقع» / a rollback changed every page: the home page(s) go to IndexNow (the rest follow the sitemap). */
+  private async pingHome(t: TenantRecord, settings: SettingsRow): Promise<void> {
+    const origin = siteUrl(t, await liveCanonical(pconn(), t.id, settings.canonicalDomain));
+    pingCenterAfterCommit(t.id, origin, (settings.langs as Lang[]).includes('en') ? ['/', '/en'] : ['/']);
   }
 
   /**
