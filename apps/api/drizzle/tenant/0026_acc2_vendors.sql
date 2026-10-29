@@ -12,7 +12,8 @@
 --   5104…5199 / 510401…510499 when an accountant already used it); the sequences acc_vendor_bill (VB-YYYY-NNNNNN) and
 --   acc_vendor_payment (VP-…); the system roles of existing centers get the defaults SEEDED_ROLES gives a new center (admin:
 --   every action of vendor-bill / vendor-payment; the accountant: read / create / delete (= void) / export of both, and
---   inv-supplier:create / update — the vendors are now the accountant's too). Nothing is posted: existing goods receipts
+--   inv-supplier:create / update — the vendors are now the accountant's too), only to a role that still holds `acc:read`
+--   (ACC-1's default: an owner who took accounting away from the role keeps it away). Nothing is posted: existing goods receipts
 --   keep their 2105 credit until a bill covers them (docs/ACCOUNTING.md §16.4).
 -- Safe to run again: IF NOT EXISTS everywhere, constraints checked first, data appended only when missing.
 -- Locks: the new column takes ACCESS EXCLUSIVE on inv_suppliers (a catalog change: nullable, no rewrite); the new foreign
@@ -241,14 +242,15 @@ INSERT INTO "sequences" ("code", "prefix", "padding", "next_value", "reset") VAL
 	('acc_vendor_payment', 'VP', 6, 1, 'yearly')
 ON CONFLICT ("code") DO NOTHING;--> statement-breakpoint
 -- data: the seeded system roles get ACC-2's defaults (the owner has '*'; the secretary, the teacher, the assistant, the kiosk
--- and custom roles are untouched). Appends only what a role is missing (in this order): a second run changes nothing.
+-- and custom roles are untouched) — only while the role still holds ACC-1's accounting default `acc:read`: a role the owner
+-- cut down keeps its cut (review fix 6). Appends only what a role is missing (in this order): a second run changes nothing.
 UPDATE "roles" SET "permissions" = "permissions" || ARRAY(
 	SELECT p FROM unnest(ARRAY[
 		'vendor-bill:read', 'vendor-bill:create', 'vendor-bill:update', 'vendor-bill:delete', 'vendor-bill:import', 'vendor-bill:export',
 		'vendor-payment:read', 'vendor-payment:create', 'vendor-payment:update', 'vendor-payment:delete', 'vendor-payment:import', 'vendor-payment:export'
 	]::text[]) WITH ORDINALITY AS u(p, n)
 	WHERE NOT (p = ANY ("roles"."permissions")) ORDER BY n)
-WHERE "key" = 'admin' AND "is_system" AND NOT (ARRAY[
+WHERE "key" = 'admin' AND "is_system" AND 'acc:read' = ANY ("permissions") AND NOT (ARRAY[
 		'vendor-bill:read', 'vendor-bill:create', 'vendor-bill:update', 'vendor-bill:delete', 'vendor-bill:import', 'vendor-bill:export',
 		'vendor-payment:read', 'vendor-payment:create', 'vendor-payment:update', 'vendor-payment:delete', 'vendor-payment:import', 'vendor-payment:export'
 	]::text[] <@ "permissions");--> statement-breakpoint
@@ -258,7 +260,7 @@ UPDATE "roles" SET "permissions" = "permissions" || ARRAY(
 		'vendor-payment:delete', 'vendor-payment:export', 'inv-supplier:create', 'inv-supplier:update'
 	]::text[]) WITH ORDINALITY AS u(p, n)
 	WHERE NOT (p = ANY ("roles"."permissions")) ORDER BY n)
-WHERE "key" = 'accountant' AND "is_system" AND NOT (ARRAY[
+WHERE "key" = 'accountant' AND "is_system" AND 'acc:read' = ANY ("permissions") AND NOT (ARRAY[
 		'vendor-bill:read', 'vendor-bill:create', 'vendor-bill:delete', 'vendor-bill:export', 'vendor-payment:read', 'vendor-payment:create',
 		'vendor-payment:delete', 'vendor-payment:export', 'inv-supplier:create', 'inv-supplier:update'
 	]::text[] <@ "permissions");

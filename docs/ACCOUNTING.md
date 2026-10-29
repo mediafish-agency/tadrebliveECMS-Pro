@@ -544,6 +544,9 @@ reconciliation. The dashboard shows `acc:read` users this month's net profit and
 | `acc:close` (the period lock forward, ACC-2; moving it back is the owner's only, §18) | admin (and the owner) |
 | models `vendor-bill`, `vendor-payment` (ACC-2: `create` = record, `delete` = «إلغاء»; `read`, `export`) | admin all; accountant read / create / delete / export |
 | `inv-supplier:create` / `update` (ACC-2: the vendors) | admin; accountant (added by 0026) |
+
+Migration 0026 grants ACC-2's defaults only to the system admin / accountant roles that still hold `acc:read` (ACC-1's
+default): a center whose owner took accounting away from a role keeps it away (review fix 6).
 | `cash:shift` (own shift, POS cash in/out) | admin, accountant, secretary |
 | `cash:transfer` (back-office transfers) | admin, accountant |
 | `expense:create` (up to the limit without approval) | admin, accountant, secretary |

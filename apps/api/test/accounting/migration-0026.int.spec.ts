@@ -5,7 +5,8 @@
  * they were before ACC-2 and a custom role. Then 0026: the tables and the vendors' tax id; `price_variance` takes the
  * first free code (5105) under «المصروفات»; the VB / VP sequences = SEED_SEQUENCES; the roles' ACC-2 defaults (admin,
  * accountant; nobody else) = what SEEDED_ROLES gives a new center; the existing ledger untouched and the receipt billable;
- * nothing queued. Run again — twice — it changes nothing; a later `migrate` is a no-op. A new center gets 5104.
+ * nothing queued. Run again — twice — it changes nothing; a later `migrate` is a no-op. A center whose owner took
+ * accounting (`acc:read`) away from its admin / accountant roles keeps them cut (review fix 6), and gets 5104.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -181,10 +182,15 @@ describe.skipIf(!up)('tenant migration 0026_acc2_vendors (integration)', () => {
     await expect(q(`insert into acc_vendor_bills (bill_no, vendor_id, kind, date, due_date, amount) values ('VB-T-3', $1, 'expense', current_date, current_date - 1, 5)`, [v])).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('a new center gets 5104', async () => {
-    await migrateDb(EMPTY_DB, 'tenant');
+  it('roles the owner cut down (no acc:read) get nothing; the center gets 5104', async () => {
     const c = await client(EMPTY_DB);
     try {
+      await migrateBefore(c, 'tenant', '0026');
+      const cut = ['payment:read', 'payment:collect', 'inv-supplier:read'];
+      await c.query(`insert into roles (key, name_ar, permissions, is_system) values ('admin', 'مدير المركز', $1, true), ('accountant', 'المحاسب', $1, true)`, [cut]);
+      await migrateDb(EMPTY_DB, 'tenant');
+      const after = Object.fromEntries((await c.query<{ key: string; permissions: string[] }>('select key, permissions from roles')).rows.map((r) => [r.key, r.permissions]));
+      expect(after).toEqual({ admin: cut, accountant: cut });
       expect((await c.query(`select code from acc_accounts where system_key = 'price_variance'`)).rows).toEqual([{ code: '5104' }]);
     } finally {
       await c.end();
