@@ -5,10 +5,24 @@
 # older release falls through to index.html, which must never be cached a year under the chunk's name. Every
 # path_regexp of these snippets is this one pattern (scripts/test/caddy.spec.ts).
 
+# SEO-A: every HTML answer of the SPA — its index.html under any path (/signup, /download, /admin, /login, /pos, /kiosk,
+# /m/*, /print/*, /subscription, /app, a center host's soft-404 routes) — is never indexed, nor are its links followed:
+# the app's pages are not content. A response matcher (Caddy >= 2.8): only HTML (the build's only HTML file is
+# index.html), never a script, a style, a font or an image of the build.
+(spa_noindex) {
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		match {
+			header Content-Type text/html*
+		}
+	}
+}
+
 # The SPA answers every path the host's earlier rules left: a file of the build, else index.html (Angular routes it).
 # Center hosts, and the platform host before the M1.0 switch. boot/*.js, index.html and the rest are revalidated.
 (spa) {
 	handle {
+		import spa_noindex
 		root * {args[0]}
 		@hashed {
 			path_regexp hashed `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
@@ -30,6 +44,7 @@
 (spa_paths) {
 	@spaRoot path /admin /admin/* /signup /signup/* /subscription /download /downloads
 	handle @spaRoot {
+		import spa_noindex
 		root * {args[0]}
 		header Cache-Control "no-cache"
 		rewrite * /index.html

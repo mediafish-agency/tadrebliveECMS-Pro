@@ -41,7 +41,7 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  APP_LINKS_MARKER, CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  APP_LINKS_MARKER, INDEXNOW_KEY_MARKER, withoutSpaNoindex, CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
@@ -262,6 +262,8 @@ async function realSite(fx: Fixture, port = 0): Promise<Site> {
     store, html: new HtmlCache(1024 * 1024), payloads: new PayloadCache(), assets: loadWebAssets(fx.web), siteKey: null, platformHost: 'ecms.localhost',
     tenantBaseDomain: 'ecms.localhost', production: true, devWebPort: 0, devStatic: null,
     limits: { signin: new WindowLimiter(50, 60_000), search: new WindowLimiter(50, 60_000) }, log: () => undefined, center: centerHandler,
+    // SEO-A: the IndexNow key file on every host
+    indexNowKey: INDEXNOW_TEST_KEY,
   });
   const s: Site = { server: undefined as unknown as Server, port: 0, seen: [] };
   s.server = createServer((req, res) => {
@@ -332,6 +334,8 @@ function expectSpa(r: Reply, fx: Fixture, what: string): void {
 
 /** The unpublished center (uidemo), a published one, its custom domain. */
 const UNPUBLISHED = 'uidemo.ecms.localhost';
+/** SEO-A: the IndexNow key the spec's ecms-site serves (`/<key>.txt` on every host) */
+const INDEXNOW_TEST_KEY = '0123456789abcdef0123456789abcdef';
 const PUBLISHED = 'pub.ecms.localhost';
 const CUSTOM = 'school.example.com';
 /** One concrete path per SITE_PATHS pattern (robots.txt apart: not the SPA's). */
@@ -423,7 +427,7 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
 
   it('the switch on, a center without a published site answers byte for byte as before — also when its renderer throws', async () => {
     for (const host of [UNPUBLISHED, 'throws.ecms.localhost']) {
-      for (const path of [...SITE_SAMPLES.filter((p) => p !== '/robots.txt'), ...SPA_SAMPLES, '/main-44L3RM36.js', '/site.js', '/boot/prefs.js', '/files/t7/ab/missing.webp']) {
+      for (const path of [...SITE_SAMPLES.filter((p) => p !== '/robots.txt' && p !== '/sitemap.xml'), ...SPA_SAMPLES, '/main-44L3RM36.js', '/site.js', '/boot/prefs.js', '/files/t7/ab/missing.webp']) {
         const [before, after] = [await get(caddy.off, host, path), await get(caddy.on, host, path)];
         expect(after.status, `${host}${path}`).toBe(before.status);
         expect(after.raw.equals(before.raw), `${host}${path}: identical bytes`).toBe(true);
@@ -443,7 +447,27 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
       expect(ra.body.trimEnd()).toBe(rb.body);
       expect(ra.headers['content-type']).toBe(rb.headers['content-type']);
       expectSpa(await get(caddy.on, host, '/'), fx, `${host}/`);
+      // SEO-A: and no sitemap (the switch off answered the SPA's index.html under that name: never one now)
+      const sm = await get(caddy.on, host, '/sitemap.xml');
+      expect([sm.status, sm.headers['cache-control'], sm.headers['x-robots-tag']], `${host}/sitemap.xml`).toEqual([404, 'no-store', 'noindex']);
     }
+  });
+
+  it('SEO-A: the IndexNow key file reaches ecms-site on every center host with the switch on; any other such path is the SPA as before', async () => {
+    for (const host of [UNPUBLISHED, PUBLISHED, 'school.example.com']) {
+      const r = await get(caddy.on, host, `/${INDEXNOW_TEST_KEY}.txt`);
+      expect([r.status, r.body, r.headers['content-type']], host).toEqual([200, INDEXNOW_TEST_KEY, 'text/plain; charset=utf-8']);
+      // the switch off: the SPA (Release 0 had no key file)
+      expect((await get(caddy.off, host, `/${INDEXNOW_TEST_KEY}.txt`)).headers['content-type'], host).toMatch(/^text\/html/);
+      // another such path: the SPA's index.html, byte for byte the switch-off answer
+      const [before, after] = [await get(caddy.off, host, '/abcdefgh-ijkl.txt'), await get(caddy.on, host, '/abcdefgh-ijkl.txt')];
+      expect([after.status, after.raw.equals(before.raw)], host).toEqual([before.status, true]);
+    }
+    // a short or nested name never leaves the SPA's rules (the pattern is @ecms/shared INDEXNOW_KEY_RE's, at the root)
+    const re = new RegExp(/@indexNowKey path_regexp indexNowKey (\S+)$/m.exec(CENTER_SNIPPET)![1]!);
+    for (const p of ['/robots.txt', '/abc.txt', '/learn/0123456789abcdef.txt', '/0123456789abcdef.txt/x']) expect(re.test(p), p).toBe(false);
+    for (const p of [`/${INDEXNOW_TEST_KEY}.txt`, '/a-b-c-d-e.txt', `/${'k'.repeat(128)}.txt`]) expect(re.test(p), p).toBe(true);
+    expect(re.test(`/${'k'.repeat(129)}.txt`)).toBe(false);
   });
 
   it('the switch on, a center without a published site: odd paths and long links answer as before too', async () => {
@@ -695,11 +719,13 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
       ...SPA_HEADER_MARKERS,
       // Phase 8: the app's well-known files — never matching while ECMS_APP_LINKS_DIR is unset (caddy.spec.ts checks them)
       APP_LINKS_MARKER];
-    const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
+    // SEO-A: the IndexNow key file's route (to ecms-site, before the site's)
+    const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"', INDEXNOW_KEY_MARKER];
     // Phase 9: the learning CSP's routes never match while its origins are unset (here), and (spa) sits in the center's
     // own handle: compared as before Phase 9 (caddy-learning.spec.ts checks them)
     expect(hostRoutes(on, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(12);
-    const center = withApiBodyAsBefore(withoutCenterLearnCsp(hostRoutes(on, null)));
+    // SEO-A: and the SPA's noindex (a header handler with a response matcher in its root route; caddy.spec.ts checks it)
+    const center = withoutSpaNoindex(withApiBodyAsBefore(withoutCenterLearnCsp(hostRoutes(on, null))));
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)

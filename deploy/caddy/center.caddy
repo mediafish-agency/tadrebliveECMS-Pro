@@ -44,6 +44,22 @@
 	import downloads {args[4]}
 	import site_bundles {args[2]}
 
+	# SEO-A: the IndexNow key file `/<INDEXNOW_KEY>.txt` (docs/SITE.md §12): ecms-site answers it on every host — the
+	# key is in its env, not here — and any other such path with the SPA's index.html bytes, as the SPA did. The pattern is
+	# @ecms/shared INDEXNOW_KEY_RE's (no SITE_PATHS entry matches it: robots.txt is too short); marked like the site's
+	# paths, so it fails open like them.
+	@indexNowKey path_regexp indexNowKey ^/[A-Za-z0-9-]{8,128}\.txt$
+	handle @indexNowKey {
+		vars ecms_upstream center
+		reverse_proxy {args[1]} {
+			header_up X-Forwarded-For {client_ip}
+			lb_try_duration 2s
+			transport http {
+				response_header_timeout 5s
+			}
+		}
+	}
+
 	# The site's pages (SITE_PATHS: never a route of the SPA, an API or a file path), robots.txt and sitemap.xml included:
 	# ecms-site, which sends its own CSP (script-src 'self', a frame-src only on a page with a map or video facade),
 	# Referrer-Policy, Cache-Control and weak ETag (common.caddy's `?` defaults never replace them). Its fallback answers
@@ -112,6 +128,7 @@
 			header @spaErrCspLearnMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https:; frame-ancestors 'none'"
 			import robots_disallow
 			handle {
+				import spa_noindex
 				root * {args[2]}
 				header Cache-Control "no-cache"
 				rewrite * /index.html
