@@ -177,7 +177,7 @@ export const LEARN_PRICE = {
   },
 } satisfies Record<string, Bi>;
 
-export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn' | 'marks' | 'groups' | 'team' | 'chat' | 'allinone';
+export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn' | 'marks' | 'groups' | 'team' | 'chat' | 'allinone' | 'books';
 
 export interface Concept {
   id: ConceptId;
@@ -291,6 +291,18 @@ export const CONCEPTS: Concept[] = [
     chip: COMMON.price,
     main: { src: 'feat.dashboard.bell', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 900, z: 1.05 } },
     second: { src: 'feat.portal.home-phone', view: 'phone', device: 'phone' },
+  },
+  /*
+   * 2026-10-29: «الكتب والمذكرات» (phase 1, docs/INVENTORY.md) → /p/books. Every claim is /features/books' own (the CMS
+   * seed) and help 35–38's: nothing about shipping, the camera or a guardian notification. The pictures are the
+   * showcase's feat.books.* (e2e/showcase/shots/books.ts): the reception screen's «الكتب» tab, the portal's «كتبي».
+   */
+  {
+    id: 'books', name: 'books', title: 'Books and handouts: stock, sales and free copies at the reception', landing: '/p/books', theme: 'paper',
+    headline: { ar: 'الكتب والمذكرات من شاشة الاستقبال', en: 'Books and handouts at your front desk' },
+    benefit: { ar: 'بِع الكتب وسلّم النسخ المجانية بمسح بطاقة الطالب، والمخزون محسوب لكل صنف.', en: 'Sell books and hand over free copies with a card scan, with the stock kept for every item.' },
+    main: { src: 'feat.books.pos', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 960, z: 1.06 } },
+    second: { src: 'feat.books.portal', view: 'phone', device: 'phone' },
   },
 ];
 
@@ -1356,6 +1368,57 @@ export const CUTS: Cut[] = [
         caps: [{ at: 0, text: { ar: 'الأدوار والصلاحيات', en: 'Roles and permissions' } }],
       },
       { kind: 'end', dur: 5.1, price: true },
+    ],
+  },
+  /* -------------------------------- «الكتب والمذكرات» (2026-10-29): the showcase's feat.books.* in both languages */
+  {
+    concept: 'books', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'الكتب والمذكرات من شاشة الاستقبال', en: 'Books and handouts at your front desk' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.books.pos', 'desk'),
+        cam: [{ cx: 1440, cy: 960, z: 1.1 }, { cx: 1440, cy: 1050, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: 'امسح بطاقة الطالب فتظهر نسخه المجانية', en: 'Scan the card: their free copies show' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.books.items', 'desk'),
+        cam: [{ cx: 1300, cy: 700, z: 1.15 }, { cx: 1300, cy: 650, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'والمخزون محسوب لكل صنف', en: 'And the stock is kept for every item' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'books', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'الكتب والمذكرات من شاشة الاستقبال', en: 'Books and handouts at your front desk' }, sub: { ar: 'من المخزن إلى يد الطالب', en: 'From the shelf to the student’s hands' } },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.books.items', 'desk'),
+        cam: [{ cx: 1300, cy: 700, z: 1.15 }, { cx: 1300, cy: 650, z: 1.45 }],
+        caps: [{ at: 0, text: { ar: 'أصناف برموزها الشريطية', en: 'Items with their barcodes' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.books.labels', 'desk'),
+        cam: [{ cx: 1440, cy: 1000, z: 1.15 }, { cx: 1440, cy: 1100, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'وملصقات تطبعها بنفسك', en: 'And labels you print yourself' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.books.receive', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.15 }, { cx: 1300, cy: 750, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'استلام البضاعة بتكلفتها', en: 'Receive goods with their cost' } }],
+      },
+      {
+        kind: 'pic', dur: 5.5, pic: shot('feat.books.pos', 'desk'),
+        cam: [{ cx: 1440, cy: 960, z: 1.1 }, { cx: 1440, cy: 1050, z: 1.35 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: 'النسخ المجانية والبيع من شاشة الاستقبال', en: 'Free copies and sales at the front desk' } },
+          { at: 3, text: { ar: 'ثم «تحصيل وطباعة»', en: 'Then “Collect and print”' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.books.reports', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.15 }, { cx: 1300, cy: 750, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'وتقارير المخزون والمبيعات', en: 'And stock and sales reports' } }],
+      },
+      { kind: 'end', dur: 4.5 },
     ],
   },
 ];

@@ -115,7 +115,8 @@ const tile = (t: Tile) => ({
  * for them; the showcase rows below draw the four). The desktop app («قريبًا»), the center address and the tadreb.live
  * connection stay on /features. Phase 11: the last row is the dashboard (its «kpis» mock screen) and the groups with
  * their schedules; the roles and the import tiles gave them their places (both stay on /features, the roles tile's text
- * on its overview card, the import tile's on the import card).
+ * on its overview card, the import tile's on the import card). 2026-10-29: «الكتب والمذكرات» («جديد») took the reminders
+ * tile's place (its text moved to the reminders card on /features).
  */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
@@ -169,10 +170,13 @@ const bento = section('homebento', 'feature-bento', 'default', {
       title: ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
       text: ['الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر.', 'Attendance, marks, results and the schedule on the parent’s phone.'],
     }),
+    // 2026-10-29: «الكتب والمذكرات» takes the reminders tile (twelve is the limit; WhatsApp's tile and the pairs above carry
+    // the messages); /features/reminders stays on /features, its card carrying this tile's former text
     tile({
-      icon: 'bell', size: 's', visual: 'notifications', href: '/features/reminders',
-      title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
-      text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.'],
+      icon: 'book', size: 's', visual: null, isNew: true, href: '/features/books',
+      title: ['الكتب والمذكرات', 'Books and handouts'],
+      text: ['بيع الكتب والمذكرات وتسليم النسخ المجانية من شاشة الاستقبال، والمخزون محسوب لكل صنف.',
+        'Sell books and handouts and hand over free copies at the reception screen, with the stock kept for every item.'],
     }),
     // Phase 10: the built-in «التعلّم» of «باقة التعلّم» takes the tadreb.live connection's tile (twelve is the limit, and
     // two learning tiles side by side would read as one feature); /features/lms stays on /features and in the footer

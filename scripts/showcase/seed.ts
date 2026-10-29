@@ -18,8 +18,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { request as pwRequest } from '@playwright/test';
 import {
-  API, CHAT_PATHS, PORTAL_PROCESSOR_NOTICE, SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_STORAGE_ADDON, WA_PATHS, WHATSAPP_PROCESSOR_NOTICE, addDays, and, cairoToday, newCenterSection, weekdayOf,
-  type CenterSection, type CenterSitePageListItem, type CreateExamsResponse, type CreateTenantResponse, type L, type ProvisionStatus,
+  API, CHAT_PATHS, PORTAL_PROCESSOR_NOTICE, SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_STORAGE_ADDON, WA_PATHS, WHATSAPP_PROCESSOR_NOTICE, addDays, and, cairoToday, eanCheckDigit,
+  newCenterSection, weekdayOf,
+  type CenterSection, type CheckoutLine, type CheckoutResponse, type GoodsReceiptResponse, type InvCountDto, type InvOrderDto, type CenterSitePageListItem, type CreateExamsResponse, type CreateTenantResponse, type L, type ProvisionStatus,
   type ResultsLinkResponse, type ScheduleSlot,
 } from '@ecms/shared';
 import { Api, setPlatformSetting } from '../../e2e/helpers/door.js';
@@ -750,6 +751,10 @@ async function main(): Promise<void> {
     await me.dispose();
   }
 
+  /* ---------------- «الكتب والمذكرات» (2026-10-29): items, a goods receipt, today's desk, pre-orders, a return, a count */
+  step('«الكتب والمذكرات»: a supplier, seven items (ISBN / EAN / internal codes; two free for enrolled students), a goods receipt, today\'s desk sales and free copies, a «بيع سريع», two pre-orders, a return, a write-off, an open count');
+  facts.books = await seedBooks(api, desk, kids, groupIds, subjects, facts.grades!);
+
   facts.clock = { start: seedStart, end: new Date().toISOString(), steps: stepTimes };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(resolve(OUT, 'seed.json'), JSON.stringify(facts, null, 2));
@@ -758,6 +763,114 @@ async function main(): Promise<void> {
   await api.dispose();
   await platform.dispose();
   console.log(`\nseeded ${CENTER_URL} — facts in .tmp/showcase/seed.json`);
+}
+
+/**
+ * «الكتب والمذكرات» (docs/INVENTORY.md), through the real API as the center would: the owner creates the supplier and
+ * the items (the hooks check each ISBN / EAN and give the handouts an internal `29…` code), receives the stock with its
+ * costs; the reception desk sells and hands over free copies today (the cashier's «ملخص اليوم»), makes a «بيع سريع» to a
+ * walk-in buyer and two pre-orders (one reserved at once, one waiting for stock that has not come); the owner takes one
+ * sold book back (restocked: its money becomes the student's credit), writes off a damaged handout and opens a stock
+ * count with three lines counted. Every name, number and phone is fictitious (0100000xxxx). The third-secondary student
+ * n = 12 (math 12-A and physics 12) is left due BOTH free handouts, with the ready pre-order: the reception shots' student.
+ */
+async function seedBooks(api: Api, desk: Api, kids: Kid[], groupIds: Record<string, number>, subjects: Record<string, number>, grades: Record<string, number>): Promise<NonNullable<SeedFacts['books']>> {
+  const create = async (model: string, values: Record<string, unknown>) => (await api.post<{ id: number }>(API.m(model), values)).id;
+  const ean = (body: string) => `${body}${eanCheckDigit(body)}`;
+  const supplierId = await create('inv-supplier', { name: 'مكتبة الأمل للتوزيع', contactName: 'حسام عبد الله', phone: '01000003001', notes: 'توريد الكتب الخارجية والمذكرات المطبوعة' });
+  type ItemDef = { key: string; values: Record<string, unknown>; price: number };
+  const defs: ItemDef[] = [
+    { key: 'physBook', price: 140, values: { nameAr: 'كتاب الفيزياء — الصف الثالث الثانوي', nameEn: 'Physics — Secondary 3', kind: 'book', barcode: ean('978977900011'), subjectId: subjects['physics'], gradeId: grades['sec3'], reorderLevel: 5 } },
+    { key: 'physHandout', price: 40, values: { nameAr: 'مذكرة المراجعة النهائية — فيزياء الثالث الثانوي', nameEn: 'Final revision handout — Physics, Secondary 3', kind: 'handout', freeForEnrolled: true, groupId: groupIds['phys12'] } },
+    { key: 'mathBook', price: 130, values: { nameAr: 'كتاب الرياضيات البحتة — الصف الثالث الثانوي', nameEn: 'Pure mathematics — Secondary 3', kind: 'book', barcode: ean('978977900028'), subjectId: subjects['math'], gradeId: grades['sec3'], reorderLevel: 5 } },
+    { key: 'mathHandout', price: 35, values: { nameAr: 'مذكرة التفاضل والتكامل — الوحدة الأولى', nameEn: 'Calculus handout — Unit 1', kind: 'handout', freeForEnrolled: true, subjectId: subjects['math'], gradeId: grades['sec3'] } },
+    { key: 'engBook', price: 90, values: { nameAr: 'كتاب قواعد اللغة الإنجليزية — الثالث الإعدادي', nameEn: 'English grammar — Preparatory 3', kind: 'book', barcode: ean('622100000451'), subjectId: subjects['english'], gradeId: grades['prep3'] } },
+    { key: 'workbook', price: 25, values: { nameAr: 'كراسة تدريبات النحو — الأول الثانوي', nameEn: 'Arabic grammar workbook — Secondary 1', kind: 'other', subjectId: subjects['arabic'], gradeId: grades['sec1'], reorderLevel: 10 } },
+    { key: 'phys11Handout', price: 45, values: { nameAr: 'مذكرة الفيزياء — الثاني الثانوي، الفصل الأول', nameEn: 'Physics handout — Secondary 2, term 1', kind: 'handout', groupId: groupIds['phys11'] } },
+  ];
+  const items: Record<string, number> = {};
+  const price: Record<string, number> = {};
+  for (const d of defs) {
+    items[d.key] = await create('inv-item', { ...d.values, price: d.price });
+    price[d.key] = d.price;
+  }
+  // the goods receipt (with the supplier's invoice and the unit costs); the Secondary 2 handout has not arrived yet
+  const receipt = await api.post<GoodsReceiptResponse>(API.inventory.receipts, {
+    supplierId, reference: 'INV-2026-0418', receiptDate: addDays(ANCHOR, -6), note: 'توريد بداية الشهر',
+    lines: [
+      { itemId: items['physBook'], qty: 40, unitCost: 95 }, { itemId: items['physHandout'], qty: 30, unitCost: 12 },
+      { itemId: items['mathBook'], qty: 35, unitCost: 90 }, { itemId: items['mathHandout'], qty: 40, unitCost: 10 },
+      { itemId: items['engBook'], qty: 20, unitCost: 60 }, { itemId: items['workbook'], qty: 12, unitCost: 15 },
+    ],
+  });
+
+  const sec3 = kids.filter((k) => k.grade === 'sec3');
+  const sec2 = kids.filter((k) => k.grade === 'sec2');
+  const prep3 = kids.filter((k) => k.grade === 'prep3');
+  const methods = ['cash', 'cash', 'vodafone_cash', 'cash', 'instapay'];
+  let n = 0;
+  /** one checkout at the reception desk (today): paid lines at their price, free lines one copy each */
+  const checkout = async (body: { studentId?: number; walkIn?: { name: string; phone: string } }, lines: CheckoutLine[]) => {
+    const total = lines.filter((x) => !x.free).reduce((a, x) => a + price[Object.keys(items).find((k) => items[k] === x.itemId)!]! * x.qty, 0);
+    const r = await desk.json<CheckoutResponse>('POST', API.inventory.checkout, {
+      ...body, lines, ...(total > 0 ? { method: methods[n % methods.length] } : {}), expectedTotal: total,
+    }, { 'Idempotency-Key': `showcase-books-${++n}` });
+    return r;
+  };
+  const free = (key: string): CheckoutLine => ({ itemId: items[key]!, qty: 1, free: true });
+  const paid = (key: string, qty = 1): CheckoutLine => ({ itemId: items[key]!, qty, free: false });
+  const orders: Partial<Record<'handover' | 'sale' | 'ready' | 'awaiting' | 'returned' | 'walkIn', number>> = {};
+  // physics 12 (the third-secondary students n < 17): the free revision handout for most, the book for some; math 12:
+  // the free calculus handout, the math book for some. Students 12 (the reception shots') and 14–16 are still due theirs.
+  const bookBuyers = [0, 4, 7, 8, 10];
+  const orderOf: Record<number, number> = {};
+  for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]) {
+    const k = sec3[i]!;
+    const lines = [free('physHandout'), free('mathHandout')];
+    if (bookBuyers.includes(i)) lines.push(paid('physBook'));
+    if ([1, 4, 9].includes(i)) lines.push(paid('mathBook'));
+    orderOf[i] = (await checkout({ studentId: k.id! }, lines)).orderId;
+  }
+  orders.handover = orderOf[5]!;
+  orders.sale = orderOf[0]!;
+  // the return's student: a physics-book buyer with nothing open, so the returned money stays credit for «استرداد»
+  let returner = 4;
+  for (const i of bookBuyers.slice(1)) {
+    const open = await api.search('installment', { domain: and(['studentId', '=', sec3[i]!.id!], ['residual', '>', 0]), fields: ['id'], limit: 1 });
+    if (!open.total) { returner = i; break; }
+  }
+  orders.returned = orderOf[returner]!;
+  for (const i of [17, 19]) await checkout({ studentId: sec3[i]!.id! }, [paid('mathBook'), free('mathHandout')]);
+  for (const i of [0, 1, 4]) await checkout({ studentId: prep3[i]!.id! }, [paid('engBook')]);
+  // «بيع سريع»: a buyer from outside the center (name and mobile optional)
+  orders.walkIn = (await checkout({ walkIn: { name: 'مصطفى عادل', phone: '01000003002' } }, [paid('workbook', 2), paid('engBook')])).orderId;
+  // pre-orders: the math book for the reception shots' student (reserved at once: ready), the Secondary 2 handout (waits)
+  const pos = sec3[12]!;
+  orders.ready = (await desk.post<InvOrderDto>(API.inventory.orders, { studentId: pos.id, lines: [paid('mathBook')], note: 'يستلمه مع مذكرة المراجعة' })).id;
+  const waiting = sec2[2]!;
+  orders.awaiting = (await desk.post<InvOrderDto>(API.inventory.orders, { studentId: waiting.id, lines: [paid('phys11Handout')] })).id;
+  // a return: the student already had the physics book — the copy back on the shelf, its money the student's credit
+  const sold = await api.get<InvOrderDto>(API.inventory.order(orders.returned!));
+  const line = sold.lines.find((x) => x.itemId === items['physBook'] && !x.free)!;
+  await api.json('POST', API.inventory.returnOrder(orders.returned!), { lines: [{ lineId: line.id, qty: 1 }], restock: true, reason: 'لدى الطالب نسخة من الكتاب' },
+    { 'Idempotency-Key': 'showcase-books-return-1' });
+  // a damaged handout, then this week's stock count, open, with three items counted
+  await api.post(API.inventory.adjust, { itemId: items['mathHandout'], qty: -1, kind: 'write_off', reason: 'نسخة تالفة أثناء النقل' });
+  const count = await api.post<InvCountDto>(API.inventory.counts, { note: 'جرد نهاية الأسبوع' });
+  const lineOf = (key: string) => count.lines.find((x) => x.itemId === items[key])!;
+  await api.json('PUT', API.inventory.count(count.id), {
+    lines: [
+      { lineId: lineOf('physBook').id, counted: lineOf('physBook').expected },
+      { lineId: lineOf('mathBook').id, counted: lineOf('mathBook').expected },
+      { lineId: lineOf('workbook').id, counted: lineOf('workbook').expected - 1 },
+    ],
+  });
+  console.log(`  ${defs.length} items, receipt ${receipt.receiptNo}, ${n} sales at the desk, pre-orders ready + waiting, a return, count #${count.id}`);
+  return {
+    items, supplierId, receiptId: receipt.receiptId, countId: count.id,
+    orders: orders as NonNullable<SeedFacts['books']>['orders'],
+    students: { pos: pos.id!, sale: sec3[0]!.id!, awaiting: waiting.id! },
+  };
 }
 
 function monthName(month: string): string {

@@ -66,11 +66,13 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
             nav('لوحة المتابعة', 'Dashboard', '/features/dashboard', 'features/dashboard'),
             nav('المجموعات والمواعيد', 'Groups and schedules', '/features/groups-schedules', 'features/groups-schedules'),
             nav('الطلاب', 'Students', '/features/students', 'features/students'),
+            // 2026-10-29: «الكتب والمذكرات» takes «الحضور الذاتي»'s place (twelve links: the column's limit, the globals
+            // schema's); /features/attendance keeps its home bento tile and its /features card, the tadreb.live connection its link
+            nav('الكتب والمذكرات', 'Books and handouts', '/features/books', 'features/books'),
             nav('واتساب للأعمال', 'WhatsApp Business', '/features/whatsapp-business', 'features/whatsapp-business'),
             nav('موقع المركز', 'Center website', '/features/center-website', 'features/center-website'),
             nav('بوابة أولياء الأمور', 'Parent portal', '/features/portal', 'features/portal'),
             nav('شاشة الاستقبال', 'Reception screen', '/features/reception', 'features/reception'),
-            nav('الحضور الذاتي', 'Self check-in', '/features/attendance', 'features/attendance'),
             nav('المنصة التعليمية', 'Learning platform', '/features/lms', 'features/lms'),
           ],
         },
