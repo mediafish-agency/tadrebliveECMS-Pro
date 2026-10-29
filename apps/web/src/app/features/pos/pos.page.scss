@@ -37,7 +37,7 @@
   tui-icon { font-size: 20px; flex: none; }
 }
 .clock { font: var(--ecms-font-heading); font-size: 20px; min-inline-size: 5.5ch; text-align: center; }
-.actions { display: flex; align-items: center; gap: var(--ecms-space-1); flex: none; }
+.actions { display: flex; align-items: center; gap: var(--ecms-space-1); flex-flow: wrap; }
 
 /* ---------------------------------------------------------------- scan bar */
 .scanbar {

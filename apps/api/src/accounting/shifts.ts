@@ -182,7 +182,7 @@ export async function closeShift(
   if (variance !== 0) {
     await postEntry(tx, pc, {
       date: pc.today, kind: 'auto', source: { type: 'cash_session', id, purpose: 'close', ref: s.shiftNo }, createdBy: actor.userId, dating: 'clamp',
-      memo: `${variance > 0 ? 'زيادة' : 'عجز'} الصندوق عند إقفال الوردية ${s.shiftNo}: ${reason}`,
+      memo: `${variance > 0 ? 'زيادة' : 'عجز'} الصندوق عند إغلاق الوردية ${s.shiftNo}: ${reason}`,
       lines: [dr(s.drawerId, variance, { sessionId: id }), cr(acct(pc, 'cash_over_short'), variance, { party: { type: 'user', id: s.userId } })],
     });
   }

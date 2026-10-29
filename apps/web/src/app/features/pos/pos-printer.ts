@@ -1,9 +1,10 @@
 import { DOCUMENT, Injectable, Injector, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { BookSlipData, CashierSummary, ReceiptData, ReceiptPaper } from '@ecms/shared';
+import type { BookSlipData, CashDocKind, CashVoucherData, CashierSummary, ReceiptData, ReceiptPaper, ShiftReport } from '@ecms/shared';
 import { BillingApi } from '../payments/billing-api';
 import { InventoryApi } from '../inventory/inventory-api';
+import { CashApi } from './cash-api';
 import { printWhenReady, removePageStyle, syncPageStyle } from '../payments/receipt-print';
 
 /** What the page's print-only slot holds while one job prints. */
@@ -11,7 +12,11 @@ export type PosPrintJob =
   | { kind: 'receipt'; paper: ReceiptPaper; data: ReceiptData }
   | { kind: 'slip'; paper: ReceiptPaper; data: CashierSummary; centerName: string }
   /** «الكتب والمذكرات»: the hand-over slip, the walk-in sale or its return (BookSlipDocument) */
-  | { kind: 'book-slip'; paper: ReceiptPaper; data: BookSlipData };
+  | { kind: 'book-slip'; paper: ReceiptPaper; data: BookSlipData }
+  /** «الحسابات»: a cash document's voucher «إذن صرف / قبض / إيداع / سحب» (CashVoucherDocument) */
+  | { kind: 'voucher'; paper: ReceiptPaper; data: CashVoucherData }
+  /** «وردية الصندوق»: the shift report (ShiftSlip) */
+  | { kind: 'shift'; paper: ReceiptPaper; data: ShiftReport; centerName: string };
 
 /** One print's wait for `afterprint`: `arm()` once print() returned, `cancel()` stops listening. */
 interface PrintWait {
@@ -37,6 +42,7 @@ export class PosPrinter {
   private readonly injector = inject(Injector);
   private readonly billing = inject(BillingApi);
   private readonly inventory = inject(InventoryApi);
+  private readonly cash = inject(CashApi);
   private readonly transloco = inject(TranslocoService);
 
   /** the job on paper now (the slot renders it), null between jobs */
@@ -102,6 +108,25 @@ export class PosPrinter {
     this.enqueue(async () => {
       await this.ensureScope('pos');
       return { kind: 'slip', paper: this.paperOverride() ?? this.lastPaper ?? centerPaper ?? '80mm', data, centerName };
+    });
+  }
+
+  /** A cash document's voucher (GET API.acc.voucher), on this desk's paper or the center's. */
+  voucher(kind: CashDocKind, id: number): void {
+    this.enqueue(async () => {
+      await this.ensureScope('pos');
+      const data = await firstValueFrom(this.cash.voucher(kind, id));
+      const paper = this.paperOverride() ?? (data.center.receiptPaper as ReceiptPaper | null) ?? '80mm';
+      this.lastPaper = paper;
+      return { kind: 'voucher', paper, data };
+    });
+  }
+
+  /** The shift report «تقرير وردية الصندوق», on this desk's paper (else the last receipt's, else the center's, else 80 mm). */
+  shift(data: ShiftReport, centerName: string, centerPaper: ReceiptPaper | null): void {
+    this.enqueue(async () => {
+      await this.ensureScope('pos');
+      return { kind: 'shift', paper: this.paperOverride() ?? this.lastPaper ?? centerPaper ?? '80mm', data, centerName };
     });
   }
 

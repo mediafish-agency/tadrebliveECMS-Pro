@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TuiButton, TuiCalendar, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiInputDate } from '@taiga-ui/kit';
-import { INV_LIMITS, TID, cairoToday, canManageStock, classifyScan, type GoodsReceiptResponse, type PosBookItem } from '@ecms/shared';
+import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiSelect } from '@taiga-ui/kit';
+import { INV_LIMITS, TID, cairoToday, canManageStock, canReadAccounts, canTransferCash, classifyScan, type GoodsReceiptResponse, type PosBookItem } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -15,6 +16,7 @@ import { isoToDay } from '../../../core/ui/taiga.providers';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { M2oAutocomplete } from '../../../shared/ui/m2o-autocomplete';
 import { InventoryApi } from '../inventory-api';
+import { AccountingApi } from '../../accounting/accounting-api';
 import { addItem, lineValid, receiptLines, receiveTotals, type ReceiveLine } from './receive-lines';
 
 /**
@@ -27,10 +29,10 @@ import { addItem, lineValid, receiptLines, receiveTotals, type ReceiveLine } fro
 @Component({
   selector: 'ecms-inv-receive-page',
   imports: [
-    ReactiveFormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiIcon, TuiInput, TuiInputDate,
-    TuiLabel, TuiNotification, TuiTextfield, PageHeader, EmptyState, M2oAutocomplete, ...I18N_PIPES,
+    ReactiveFormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInput,
+    TuiInputDate, TuiLabel, TuiNotification, TuiSelect, TuiTextfield, PageHeader, EmptyState, M2oAutocomplete, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('inventory')],
+  providers: [provideTranslocoScope('inventory', 'accounting')],
   host: { class: 'ecms-canvas' },
   template: `
     <section class="page enter" *transloco="let t" [attr.data-testid]="TID.inv.receive">
@@ -130,6 +132,17 @@ import { addItem, lineValid, receiptLines, receiveTotals, type ReceiveLine } fro
             <input tuiInputDate formControlName="receiptDate" [max]="today" [attr.data-testid]="TID.inv.receiveDate" />
             <tui-calendar *tuiDropdown />
           </tui-textfield>
+          @if (canPay()) {
+            <!-- «الحسابات» (docs/ACCOUNTING.md §7): paid at once from a treasury, else on account (the vendor's bill) -->
+            <tui-textfield tuiChevron [stringify]="paidLabel">
+              <label tuiLabel>{{ t('accounting.receive.paidFrom') }}</label>
+              <input tuiSelect formControlName="paidFromId" [attr.data-testid]="TID.acc.receivePaidFrom" />
+              <tui-data-list *tuiDropdown>
+                <button tuiOption type="button" [value]="0">{{ t('accounting.receive.onAccount') }}</button>
+                @for (tr of treasuries(); track tr.id) { <button tuiOption type="button" [value]="tr.id">{{ tr.name | l }}</button> }
+              </tui-data-list>
+            </tui-textfield>
+          }
           <tui-textfield class="wide">
             <label tuiLabel>{{ t('inventory.receive.note') }}</label>
             <input tuiInput formControlName="note" autocomplete="off" [maxlength]="noteMax" [attr.data-testid]="TID.inv.receiveNote" />
@@ -197,7 +210,19 @@ export class ReceivePage {
   readonly saving = signal(false);
   readonly done = signal<GoodsReceiptResponse | null>(null);
 
+  /** «الحسابات»: who may say the receipt was paid from a treasury (acc:read or cash:transfer) and the treasuries */
+  readonly canPay = computed(() => canReadAccounts(this.auth.user()) || canTransferCash(this.auth.user()));
+  private readonly accApi = inject(AccountingApi);
+  protected readonly optsRes = rxResource({ params: () => (this.canPay() ? true : undefined), stream: () => this.accApi.options() });
+  readonly treasuries = computed(() => (this.optsRes.hasValue() ? this.optsRes.value().treasuries : []));
+  protected readonly paidLabel = (id: number | null): string => {
+    if (!id) return this.i18n.t('accounting.receive.onAccount');
+    const tr = this.treasuries().find((x) => x.id === id);
+    return tr ? this.i18n.l(tr.name) : '';
+  };
+
   protected readonly form = new FormGroup({
+    paidFromId: new FormControl<number>(0, { nonNullable: true }),
     supplierId: new FormControl<number | null>(null),
     reference: new FormControl('', { nonNullable: true }),
     receiptDate: new FormControl<string | null>(cairoToday()),
@@ -254,7 +279,7 @@ export class ReceivePage {
     try {
       const r = await firstValueFrom(this.api.receive({
         lines, supplierId: v.supplierId ?? null, reference: v.reference.trim() || null, receiptDate: v.receiptDate ?? undefined,
-        note: v.note.trim() || null,
+        note: v.note.trim() || null, ...(v.paidFromId ? { paidFromId: v.paidFromId } : {}),
       }));
       this.done.set(r);
       this.toast.success(this.i18n.t('inventory.receive.done'));
@@ -268,6 +293,6 @@ export class ReceivePage {
   reset() {
     this.done.set(null);
     this.lines.set([]);
-    this.form.reset({ supplierId: null, reference: '', receiptDate: cairoToday(), note: '' });
+    this.form.reset({ paidFromId: 0, supplierId: null, reference: '', receiptDate: cairoToday(), note: '' });
   }
 }

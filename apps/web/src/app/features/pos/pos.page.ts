@@ -9,10 +9,10 @@ import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfiel
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, STAFF_PAYMENT_METHODS, TID, canCollectAtPos, canSellBooks, canSellPaidBooks, classifyScan, formatScore,
-  isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
-  type CheckoutResponse, type MarkField, type PosBookItem, type PosExam, type PosSession, type PosStudentCard, type SelectionOption, type SessionCard,
-  type StudentSessionMarksRequest,
+  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, STAFF_PAYMENT_METHODS, TID, canApproveExpense, canCollectAtPos, canCreateExpense, canCreateIncome, canSellBooks,
+  canSellPaidBooks, canUseCashPanel, canUseShift, classifyScan, formatScore, isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
+  type CashDocKind, type CheckoutResponse, type CurrentShift, type MarkField, type PosBookItem, type PosExam, type PosSession, type PosStudentCard,
+  type SelectionOption, type SessionCard, type ShiftDto, type ShiftReport, type StudentSessionMarksRequest,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
@@ -31,6 +31,13 @@ import { ReceiptDocument } from '../payments/receipt-document';
 import { InventoryApi } from '../inventory/inventory-api';
 import { BookSlipDocument } from '../inventory/slip/book-slip-document';
 import { BooksState, type BooksMessage } from '@ecms/client/pos/books.state';
+import { CashApi } from './cash-api';
+import { CashPanelDialog, type CashPanelData } from './cash-panel.dialog';
+import { CashVoucherDocument } from './cash-voucher';
+import { ShiftCloseDialog, type ShiftCloseData } from './shift-close.dialog';
+import { ShiftOpenDialog, type ShiftOpenData } from './shift-open.dialog';
+import { ShiftSlip } from './shift-report';
+import { PosShiftChip } from './shift-chip';
 import { Beeper } from '@ecms/client/pos/beep';
 import { CashierSlip } from './cashier-slip';
 import { PosBooks } from './pos-books';
@@ -78,7 +85,7 @@ interface ExamDraft {
   selector: 'ecms-pos',
   imports: [
     TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiKeypad, TuiLabel, TuiLoader, TuiTextfield, TranslocoDirective,
-    ReceiptDocument, CashierSlip, BookSlipDocument, PosStudent, PosCandidates, PosBooks, ...I18N_PIPES,
+    ReceiptDocument, CashierSlip, BookSlipDocument, CashVoucherDocument, ShiftSlip, PosShiftChip, PosStudent, PosCandidates, PosBooks, ...I18N_PIPES,
   ],
   // the receipt needs the payments texts before a silent print (the book slip the inventory ones); the guest dialog's
   // title is an attendance text
@@ -105,6 +112,7 @@ export class PosPage {
   private readonly attendanceApi = inject(AttendanceApi);
   private readonly examsApi = inject(ExamsApi);
   private readonly inventory = inject(InventoryApi);
+  private readonly cashApi = inject(CashApi);
   protected readonly printer = inject(PosPrinter);
   private readonly money = new MoneyPipe();
   protected readonly TID = TID;
@@ -154,6 +162,22 @@ export class PosPage {
   /** «الكتب»: book:sell (never teacher-limited); paid lines and «بيع سريع» also payment:collect */
   readonly canBooks = computed(() => canSellBooks(this.user()));
   readonly canQuickSale = computed(() => canSellPaidBooks(this.user()));
+  /** «وردية الصندوق» (cash:shift) and «إيرادات ومصروفات أخرى» (any of its documents); never teacher-limited */
+  readonly canShift = computed(() => canUseShift(this.user()));
+  readonly canCash = computed(() => canUseCashPanel(this.user()));
+
+  /* ---------- «وردية الصندوق» (docs/ACCOUNTING.md §5) ---------- */
+  /** the user's open shift (or today's last one) and the drawers; null until loaded / without cash:shift */
+  readonly shiftNow = signal<CurrentShift | null>(null);
+  /** the open shift, if any */
+  readonly openShift = computed<ShiftDto | null>(() => {
+    const s = this.shiftNow()?.shift;
+    return s && s.state === 'open' ? s : null;
+  });
+  /** the center requires a shift for cash and the user has none open: the banner */
+  readonly shiftRequired = computed(() => !!this.shiftNow()?.requireShift && !this.openShift() && (this.canCollect() || this.canQuickSale()));
+  /** «ملخص اليوم» is the shift report while the user has a shift today */
+  readonly shiftToday = computed(() => this.shiftNow()?.shift ?? null);
 
   /* ---------- header ---------- */
   readonly operator = computed(() => this.user()?.name ?? '');
@@ -280,6 +304,12 @@ export class PosPage {
         this.books.openStudent(id);
         if (id) this.itemHint.set(null);
       });
+    });
+
+    // the shift's cash follows every collection (and the first load)
+    effect(() => {
+      this.state.collected();
+      untracked(() => this.refreshShift());
     });
 
     const clock = setInterval(() => this.now.set(new Date()), 15_000);
@@ -465,13 +495,87 @@ export class PosPage {
   /* ------------------------------------------------------------------ header actions */
 
   async openSummary() {
-    if (!this.canSummary()) return;
+    const shift = this.shiftToday();
+    if (!this.canSummary() && !shift) return;
     const data: SummaryDialogData = {
       load: () => this.posApi.summary(),
       print: (s) => this.printer.slip(s, this.centerName(), this.center()?.receiptPaper ?? null),
+      shift: shift ? { load: () => this.cashApi.shiftReport(shift.id), print: (r) => this.printShift(r) } : null,
     };
     await this.withDialog(() => this.dialogs.open<void, SummaryDialogData>(SummaryDialog, {
-      data, label: this.i18n.t('pos.summary.title'), size: 'l', injector: this.injector, destroyRef: this.destroyRef,
+      data, label: this.i18n.t(shift ? 'pos.shiftReport.title' : 'pos.summary.title'), size: 'l', injector: this.injector, destroyRef: this.destroyRef,
+    }));
+  }
+
+  /* ------------------------------------------------------------------ «وردية الصندوق» / «إيرادات ومصروفات أخرى» */
+
+  /** The user's shift now (after every money operation); quiet when it fails (the header keeps the last state). */
+  refreshShift(): void {
+    if (!this.canShift()) return;
+    this.cashApi.currentShift().subscribe({ next: (s) => this.shiftNow.set(s), error: () => undefined });
+  }
+
+  /** The header chip: «فتح وردية» without an open shift, else «إغلاق الوردية». */
+  async shiftAction() {
+    if (!this.canShift()) return;
+    if (this.openShift()) await this.closeShift();
+    else await this.startShift();
+  }
+
+  async startShift() {
+    let current = this.shiftNow();
+    try {
+      current = await firstValueFrom(this.cashApi.currentShift());
+      this.shiftNow.set(current);
+    } catch (e) {
+      if (!current) {
+        this.toast.error(e);
+        return;
+      }
+    }
+    if (!current || current.shift?.state === 'open') return;
+    const data: ShiftOpenData = { current };
+    const shift = await this.withDialog(() => this.dialogs.open<ShiftDto, ShiftOpenData>(ShiftOpenDialog, {
+      data, label: this.i18n.t('pos.shift.openTitle'), size: 'm', injector: this.injector, destroyRef: this.destroyRef,
+    }));
+    if (shift) this.refreshShift();
+  }
+
+  async closeShift() {
+    const shift = this.openShift();
+    if (!shift) return;
+    const report = await this.withDialog(() => this.dialogs.open<ShiftReport, ShiftCloseData>(ShiftCloseDialog, {
+      data: { shift }, label: this.i18n.t('pos.shift.closeTitle'), size: 'm', injector: this.injector, destroyRef: this.destroyRef,
+    }));
+    if (!report) return;
+    this.printShift(report);
+    this.refreshShift();
+  }
+
+  private printShift(r: ShiftReport) {
+    this.printer.shift(r, this.centerName(), this.center()?.receiptPaper ?? null);
+  }
+
+  /** «إيرادات ومصروفات أخرى»: the panel (its categories and treasuries first). */
+  async openCash() {
+    if (!this.canCash()) return;
+    let options;
+    try {
+      options = await firstValueFrom(this.cashApi.options());
+    } catch (e) {
+      this.toast.error(e);
+      return;
+    }
+    const u = this.user();
+    const data: CashPanelData = {
+      options, shift: this.openShift(),
+      can: { income: canCreateIncome(u), expense: canCreateExpense(u), shift: this.canShift(), approve: canApproveExpense(u) },
+      print: (kind: CashDocKind, id: number) => this.printer.voucher(kind, id),
+      autoPrint: this.terminal().autoPrint,
+      onRecorded: () => this.refreshShift(),
+    };
+    await this.withDialog(() => this.dialogs.open<void, CashPanelData>(CashPanelDialog, {
+      data, label: this.i18n.t('pos.cash.title'), size: 'l', injector: this.injector, destroyRef: this.destroyRef,
     }));
   }
 
@@ -540,7 +644,11 @@ export class PosPage {
       },
       newKey: newIdempotencyKey,
       canCollect: () => this.canQuickSale(),
-      print: (r, reprint) => this.printSale(r, reprint),
+      print: (r, reprint) => {
+        // a sale took cash (a walk-in, or a student's paid lines): the shift's cash changed
+        if (!reprint) this.refreshShift();
+        this.printSale(r, reprint);
+      },
       // a paid sale changed the student's dues and last receipt
       onSold: () => void this.state.reloadCard(),
       beep: (kind) => this.beeper.play(kind),

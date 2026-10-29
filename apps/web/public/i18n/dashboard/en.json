@@ -24,7 +24,12 @@
     "collectedMonthNet": "Net collected this month",
     "refundedMonth": "Refunded this month: {{amount}}",
     "overdue": "Overdue",
-    "overdueStudents": "{{n}} students"
+    "overdueStudents": "{{n}} students",
+    "netProfitMonth": "Net profit this month",
+    "netLossMonth": "Net loss this month",
+    "revenueExpenses": "Revenue {{revenue}} · expenses {{expenses}}",
+    "cashPosition": "Cash in the treasuries",
+    "pendingExpenses": "Expenses awaiting approval: {{amount}}"
   },
   "sessions": {
     "title": "Today's sessions",

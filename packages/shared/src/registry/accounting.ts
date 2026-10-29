@@ -22,7 +22,7 @@ export const CASH_TRANSFER_KIND_OPTIONS = [
 
 export const SHIFT_STATE_OPTIONS = [
   opt('open', 'مفتوحة', 'Open', 'warn'),
-  opt('closed', 'مقفلة', 'Closed', 'ok'),
+  opt('closed', 'مغلقة', 'Closed', 'ok'),
 ];
 
 export const ACC_ENTRY_KIND_OPTIONS = [
@@ -76,12 +76,16 @@ export const expenseModel: ModelDef = {
     note: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, search: true, exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: CASH_DOC_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     sessionId: { type: 'many2one', label: { ar: 'الوردية', en: 'Shift' }, readonly: true, relation: { model: 'cash-session', display: 'shiftNo', importKeys: [] }, filter: true, list: 'optional', exp: true },
+    /** the photo or receipt (API.acc.attachment; the record page's panel shows it) */
+    attachmentId: { type: 'int', label: { ar: 'المرفق', en: 'Attachment' }, readonly: true },
     createdBy: USER({ ar: 'سجّله', en: 'Recorded by' }, true),
     approvedBy: USER({ ar: 'اعتمده', en: 'Approved by' }),
     approvedAt: { type: 'datetime', label: { ar: 'وقت الاعتماد', en: 'Approved at' }, readonly: true, list: 'optional', exp: true },
     voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
     createdAt: CREATED_AT,
   },
+  // the photo is the record page's panel (features/accounting), not a form field
+  form: [{ fields: ['expenseNo', 'date', 'categoryId', 'amount', 'treasuryId', 'payee', 'note', 'state', 'sessionId', 'createdBy', 'approvedBy', 'approvedAt', 'voidReason', 'createdAt'] }],
   filters: [
     { key: 'pending', group: 'state', label: { ar: 'في انتظار الاعتماد', en: 'Awaiting approval' }, domain: ['state', '=', 'pending'] },
     { key: 'posted', group: 'state', label: { ar: 'مُرحّلة', en: 'Posted' }, domain: ['state', '=', 'posted'] },
@@ -156,7 +160,7 @@ export const cashSessionModel: ModelDef = {
     state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: SHIFT_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     openedAt: { type: 'datetime', label: { ar: 'فُتحت', en: 'Opened' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'month'], list: true, exp: true },
     openingFloat: { type: 'money', label: { ar: 'رصيد البداية', en: 'Opening float' }, readonly: true, list: 'optional', exp: true },
-    closedAt: { type: 'datetime', label: { ar: 'أُقفلت', en: 'Closed' }, readonly: true, sort: true, list: true, exp: true },
+    closedAt: { type: 'datetime', label: { ar: 'أُغلقت', en: 'Closed' }, readonly: true, sort: true, list: true, exp: true },
     expected: { type: 'money', label: { ar: 'النقدية المتوقعة', en: 'Expected cash' }, readonly: true, list: true, exp: true },
     counted: { type: 'money', label: { ar: 'النقدية المعدودة', en: 'Counted cash' }, readonly: true, list: true, exp: true },
     variance: { type: 'money', label: { ar: 'الفرق', en: 'Over / short' }, readonly: true, agg: 'sum', list: true, exp: true },

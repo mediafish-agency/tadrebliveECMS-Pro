@@ -155,6 +155,17 @@ describe('money for a teacher-limited user', () => {
     expect(items(user(secretary.permissions, ['secretary']))).toEqual(expect.arrayContaining(['payment', 'installment']));
   });
 
+  it('«الحسابات» never shows for a teacher, whatever their roles grant; each default role sees its share', () => {
+    const ACC = ['expense', 'income', 'acc-treasuries', 'acc-journal', 'acc-chart', 'acc-reports', 'acc-settings'];
+    const everything = ['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve', 'expense:read', 'income:read', 'settings:center'];
+    expect(items(user(everything, ['teacher'])).filter((k) => ACC.includes(k))).toEqual([]);
+    expect(items(user(['*'], ['teacher', 'accountant'])).filter((k) => ACC.includes(k))).toEqual([]);
+    const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
+    expect(items(user(role('accountant'), ['accountant'])).filter((k) => ACC.includes(k))).toEqual(ACC);
+    expect(items(user(role('secretary'), ['secretary'])).filter((k) => ACC.includes(k))).toEqual(['expense', 'income']);
+    for (const r of ['teacher', 'assistant', 'kiosk']) expect(items(user(role(r), [r])).filter((k) => ACC.includes(k)), r).toEqual([]);
+  });
+
   it('MONEY_MODELS is the registry\'s money models', () => {
     expect([...MONEY_MODELS].sort()).toEqual(Object.values(MODELS).filter((m) => m.money).map((m) => m.name).sort());
   });

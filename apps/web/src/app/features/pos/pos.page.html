@@ -22,14 +22,23 @@
     </div>
 
     <nav class="actions">
+      @if (canShift()) {
+        <!-- «وردية الصندوق»: open one, or the open one (its number and the cash expected now) → «إغلاق الوردية» -->
+        <ecms-pos-shift-chip [now]="shiftNow()" [open]="openShift()" (pressed)="shiftAction()" />
+      }
+      @if (canCash()) {
+        <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer -->
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [attr.data-testid]="TID.pos.cash.button"
+                (click)="openCash()">{{ t('header.cash') }}</button>
+      }
       @if (canQuickSale()) {
         <!-- «بيع سريع»: a walk-in buyer (no student; inventory.ts) -->
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.shopping-bag" [attr.data-testid]="TID.pos.books.quickSale"
                 [disabled]="state.paymentPending()" (click)="openQuick()">{{ t('header.quickSale') }}</button>
       }
-      @if (canSummary()) {
+      @if (canSummary() || shiftToday()) {
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
-                (click)="openSummary()">{{ t('header.summary') }}</button>
+                (click)="openSummary()">{{ shiftToday() ? t('header.shiftReport') : t('header.summary') }}</button>
       }
       <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.settings-2" [tuiHint]="t('header.settings')"
               [attr.data-testid]="TID.pos.settings" (click)="openTerminal()">{{ t('header.settings') }}</button>
@@ -65,6 +74,17 @@
   </section>
 
   <div class="msg-row" aria-live="polite">
+    @if (shiftRequired()) {
+      <!-- the center requires an open shift to take cash (acc_settings.require_shift) -->
+      <p class="msg" data-kind="warn" role="alert" [attr.data-testid]="TID.pos.shift.banner">
+        <tui-icon icon="@tui.lock" />
+        <span>{{ t('shift.required') }}</span>
+        @if (canShift()) {
+          <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.lock-open" [attr.data-testid]="TID.pos.shift.bannerOpen"
+                  (click)="startShift()">{{ t('shift.openAction') }}</button>
+        }
+      </p>
+    }
     @if (state.unconfirmed(); as u) {
       <!-- a payment sent without an answer: it may be recorded; its key is reused for that student until we know -->
       <p class="msg" data-kind="warn" role="alert" data-testid="pos-unconfirmed">
@@ -425,6 +445,10 @@
       <ecms-receipt-document [data]="j.data" [paper]="j.paper" />
     } @else if (j.kind === 'book-slip') {
       <ecms-book-slip-document [data]="j.data" [paper]="j.paper" />
+    } @else if (j.kind === 'voucher') {
+      <ecms-pos-cash-voucher [data]="j.data" [paper]="j.paper" />
+    } @else if (j.kind === 'shift') {
+      <ecms-pos-shift-slip [report]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
     } @else {
       <ecms-cashier-slip [data]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
     }

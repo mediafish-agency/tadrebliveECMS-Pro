@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { canManagePortalAccess, canSeeInventory, canSeeLearning, canSellBooks, isTeacherLimited, userCan } from '@ecms/shared';
+import { canManagePortalAccess, canSeeAccounting, canSeeInventory, canSeeLearning, canSellBooks, canUseCashPanel, isTeacherLimited, userCan } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import type { FormExtension } from '../engine/form/form-extensions';
@@ -67,5 +67,46 @@ export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
     testId: 'form-tab-stock', // = TID.form.tab('stock')
     visible: () => canSeeInventory(inject(AuthService).user()),
     load: () => import('./inventory/item/item-stock-panel').then((m) => m.ItemStockPanel),
+  },
+  /**
+   * «الإجراءات» on a cash document's page (accounting.ts): «اعتماد» (a pending expense), «إلغاء», «طباعة الإذن», the expense's
+   * photo. Any accounting or cash permission; never a teacher-limited user (the models are money models).
+   */
+  {
+    key: 'acc-actions',
+    model: 'expense',
+    title: { ar: 'الإجراءات', en: 'Actions' },
+    icon: 'receipt',
+    testId: 'form-tab-acc-actions', // = TID.form.tab('acc-actions')
+    visible: () => canSeeAccounting(inject(AuthService).user()) || canUseCashPanel(inject(AuthService).user()),
+    load: () => import('./accounting/docs/cash-doc-panel').then((m) => m.ExpensePanel),
+  },
+  {
+    key: 'acc-actions',
+    model: 'income',
+    title: { ar: 'الإجراءات', en: 'Actions' },
+    icon: 'hand-coins',
+    testId: 'form-tab-acc-actions', // = TID.form.tab('acc-actions')
+    visible: () => canSeeAccounting(inject(AuthService).user()) || canUseCashPanel(inject(AuthService).user()),
+    load: () => import('./accounting/docs/cash-doc-panel').then((m) => m.IncomePanel),
+  },
+  {
+    key: 'acc-actions',
+    model: 'cash-transfer',
+    title: { ar: 'الإجراءات', en: 'Actions' },
+    icon: 'arrow-left-right',
+    testId: 'form-tab-acc-actions', // = TID.form.tab('acc-actions')
+    visible: () => canSeeAccounting(inject(AuthService).user()) || canUseCashPanel(inject(AuthService).user()),
+    load: () => import('./accounting/docs/cash-doc-panel').then((m) => m.TransferPanel),
+  },
+  /** «تقرير الوردية» on a shift's page (accounting.ts): its report and the close at /accounting/shifts/:id */
+  {
+    key: 'acc-shift',
+    model: 'cash-session',
+    title: { ar: 'تقرير الوردية', en: 'Shift report' },
+    icon: 'vault',
+    testId: 'form-tab-acc-shift', // = TID.form.tab('acc-shift')
+    visible: () => canSeeAccounting(inject(AuthService).user()) || canUseCashPanel(inject(AuthService).user()),
+    load: () => import('./accounting/docs/cash-doc-panel').then((m) => m.ShiftPanel),
   },
 ];

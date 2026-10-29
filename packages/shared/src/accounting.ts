@@ -189,7 +189,7 @@ export const ACC_ERRORS = {
   acc_amount_positive: { status: 422, message: { ar: 'أدخل مبلغًا أكبر من صفر.', en: 'Enter an amount greater than zero.' } },
   acc_date_future: { status: 422, message: { ar: 'لا يمكن أن يكون التاريخ بعد اليوم.', en: 'The date cannot be in the future.' } },
   /** details {lockDate} */
-  acc_period_locked: { status: 422, message: { ar: 'هذه الفترة مقفلة. اختر تاريخًا بعد تاريخ الإقفال.', en: 'This period is locked; choose a date after the lock date.' } },
+  acc_period_locked: { status: 422, message: { ar: 'هذه الفترة مغلقة. اختر تاريخًا بعد تاريخ الإغلاق.', en: 'This period is locked; choose a date after the lock date.' } },
   acc_journal_unbalanced: { status: 422, message: { ar: 'القيد غير متوازن: مجموع المدين لا يساوي مجموع الدائن.', en: 'The entry does not balance: debits must equal credits.' } },
   acc_journal_lines: { status: 422, message: { ar: 'القيد يحتاج سطرين على الأقل، وكل سطر مدين أو دائن فقط.', en: 'An entry needs at least two lines, each a debit or a credit.' } },
   acc_entry_not_found: { status: 404, message: { ar: 'هذا القيد غير موجود.', en: 'Entry not found.' } },
@@ -205,7 +205,7 @@ export const ACC_ERRORS = {
   acc_shift_open: { status: 409, message: { ar: 'لديك وردية مفتوحة بالفعل.', en: 'You already have an open shift.' } },
   acc_drawer_busy: { status: 409, message: { ar: 'هذا الصندوق عليه وردية مفتوحة لمستخدم آخر. اختر صندوقًا آخر.', en: 'Another user has an open shift on this drawer; choose another drawer.' } },
   acc_shift_not_found: { status: 404, message: { ar: 'هذه الوردية غير موجودة.', en: 'Shift not found.' } },
-  acc_shift_closed: { status: 409, message: { ar: 'هذه الوردية مقفلة.', en: 'This shift is closed.' } },
+  acc_shift_closed: { status: 409, message: { ar: 'هذه الوردية مغلقة.', en: 'This shift is closed.' } },
   acc_shift_not_yours: { status: 403, message: { ar: 'لا يقفل الوردية إلا صاحبها أو المحاسب.', en: 'Only its cashier or an accountant can close this shift.' } },
   acc_no_shift: { status: 409, message: { ar: 'افتح وردية الصندوق أولًا.', en: 'Open a cash shift first.' } },
   acc_variance_reason: { status: 422, message: { ar: 'اكتب سبب الفرق بين المعدود والمتوقع.', en: 'Give the reason for the difference.' } },

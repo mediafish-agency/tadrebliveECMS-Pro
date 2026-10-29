@@ -24,7 +24,12 @@
     "collectedMonthNet": "صافي المحصَّل هذا الشهر",
     "refundedMonth": "الاسترداد هذا الشهر: {{amount}}",
     "overdue": "المتأخرات",
-    "overdueStudents": "عدد الطلاب: {{n}}"
+    "overdueStudents": "عدد الطلاب: {{n}}",
+    "netProfitMonth": "صافي ربح الشهر",
+    "netLossMonth": "صافي خسارة الشهر",
+    "revenueExpenses": "الإيرادات {{revenue}} · المصروفات {{expenses}}",
+    "cashPosition": "النقدية في الخزائن",
+    "pendingExpenses": "مصروفات في انتظار الاعتماد: {{amount}}"
   },
   "sessions": {
     "title": "حصص اليوم",
