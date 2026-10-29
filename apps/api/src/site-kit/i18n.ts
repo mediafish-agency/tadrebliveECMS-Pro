@@ -204,6 +204,10 @@ export const CHROME = {
   findLocked: l('تجاوزت عدد المحاولات المسموح به. حاول مرة أخرى بعد قليل.', 'Too many attempts. Try again shortly.'),
   findUnavailable: l('استعادة رابط المركز غير متاحة الآن. حاول مرة أخرى لاحقًا، أو تواصل معنا.', 'Recovering a center’s address is not available right now. Try again later, or contact us.'),
   backToSignin: l('العودة إلى الدخول', 'Back to sign-in'),
+  /** SEO-A: the views' own <title> part and description (docs/design/copy/seo.md rows /signin, /signin?find=1; pinned by test/site/seo-chrome.spec.ts) */
+  signinSeoTitle: l('الدخول إلى مركزك', 'Sign in to your center'),
+  signinSeoDescription: l('أدخل رابط مركزك لننقلك إلى صفحة الدخول، أو استعِد رابط مركزك برقم المحمول.', 'Enter your center’s address to reach its sign-in page, or recover the address with your mobile number.'),
+  findSeoDescription: l('أدخل رقم المحمول الذي سجّلت به مركزك، وبعد التحقق منه تظهر لك روابط مراكزك.', 'Enter the mobile number you registered with; once it is verified, your centers’ addresses are shown.'),
 
   /* system pages (docs/design/copy/system-pages.md) */
   notFoundTitle: l('الصفحة غير موجودة', 'Page not found'),
@@ -217,6 +221,11 @@ export const CHROME = {
 
   /* blog and help (docs/design/copy/blog-help-chrome.md) */
   blogH1: l('المدونة', 'Blog'),
+  /** SEO-A: /blog's own <title> part and description (docs/design/copy/seo.md row /blog) */
+  blogSeoTitle: l('مدونة إدارة المراكز التعليمية', 'Education center management blog'),
+  blogSeoDescription: l('أخبار ECMS Pro وأدلة عملية لإدارة المراكز التعليمية: الاستقبال والحضور والتحصيل والتواصل مع أولياء الأمور.', 'ECMS Pro news and practical guides to running an education center: front desk, attendance, payments and parents.'),
+  /** SEO-A: a later page of a listing keeps its own canonical and gets a numbered title */
+  pageTitleN: l('{{title}} (الصفحة {{n}})', '{{title}} (page {{n}})'),
   blogLead: l('أخبار ECMS Pro وأدلة عملية لإدارة المركز التعليمي: الاستقبال والحضور والتحصيل والتواصل مع أولياء الأمور.', 'ECMS Pro news and practical guides to running an education center: the front desk, attendance, payments and parents.'),
   featured: l('مقال مميز', 'Featured'),
   latest: l('أحدث المقالات', 'Latest posts'),
@@ -242,6 +251,9 @@ export const CHROME = {
   postCtaText: l('كل المزايا لمدة 14 يومًا، دون بيانات دفع.', 'Every feature for 14 days, no payment details.'),
   backToBlog: l('العودة إلى المدونة', 'Back to the blog'),
   helpH1: l('كيف يمكننا مساعدتك؟', 'How can we help?'),
+  /** SEO-A: /help's own <title> part and description (docs/design/copy/seo.md row /help) */
+  helpSeoTitle: l('مركز المساعدة: أدلة الاستخدام خطوة بخطوة', 'Help center: step-by-step guides'),
+  helpSeoDescription: l('أدلة خطوة بخطوة لاستخدام ECMS Pro: إنشاء مركزك، واستيراد الطلاب، والحضور، وشاشة الاستقبال، والدرجات، والرسائل.', 'Step-by-step guides to ECMS Pro: creating your center, importing students, attendance, the reception screen, marks and messages.'),
   helpLead: l('أدلة خطوة بخطوة لكل ما يعمل عليه فريق مركزك، بأسماء الأزرار كما تظهر في النظام.', 'Step-by-step guides to everything your center’s team works with, using the button names you see in the system.'),
   helpSearchLabel: l('البحث في مركز المساعدة', 'Search the help center'),
   helpSearchHint: l('اكتب سؤالك، مثل: طباعة الإيصال', 'Type your question, e.g. printing a receipt'),

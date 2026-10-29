@@ -22,12 +22,16 @@ export const renderHero: BlockRenderer<'hero'> = ({ s, ctx, variant }) => {
   const isH1 = !ctx.h1;
   ctx.h1 = true;
   const id = titleId(s.id);
-  const h = title ? (isH1 ? html`<h1 id="${id}">${numText(title)}</h1>` : html`<h2 id="${id}" class="hero-h">${numText(title)}</h2>`) : '';
+  // SEO-A: the page's one h1 even when the hero has no headline in this language — the page's title, for screen readers
+  // and crawlers only (`.sr-only`), never a second visible heading
+  const pageTitle = tl(ctx.page?.title, lang) || ctx.product;
+  const h = title ? (isH1 ? html`<h1 id="${id}">${numText(title)}</h1>` : html`<h2 id="${id}" class="hero-h">${numText(title)}</h2>`)
+    : isH1 ? html`<h1 id="${id}" class="sr-only">${numText(pageTitle)}</h1>` : '';
   const [primary, secondary] = buttonPair(ctx, d.primary, d.secondary);
   const cta = primary.html || secondary!.html ? html`<div class="hero-cta">${primary}${secondary}</div>` : '';
   const badges = d.badges.map((b) => tl(b.text, lang)).filter(Boolean);
   const assure = badges.length ? html`<ul class="hero-assure" role="list">${badges.map((b) => html`<li><span>${numText(b)}</span></li>`)}</ul>` : '';
-  const open = sectionOpen(s.id, s.anchor, { cls: variant === 'centered' ? 'page-hero' : 'hero', labelledBy: title ? id : null, label: title ? null : ctx.product });
+  const open = sectionOpen(s.id, s.anchor, { cls: variant === 'centered' ? 'page-hero' : 'hero', labelledBy: title || isH1 ? id : null, label: title || isH1 ? null : ctx.product });
 
   if (variant === 'centered') {
     const media = image(ctx, d.media, { priority: true, sizes: '(max-width: 1200px) 100vw, 1200px', cls: 'page-hero-img' });

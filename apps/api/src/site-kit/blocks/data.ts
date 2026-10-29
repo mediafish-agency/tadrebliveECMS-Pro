@@ -14,6 +14,7 @@ import { faqJsonLd } from '../jsonld.js';
 import { mediaSizeOf } from './media.js';
 import type { BlockRenderer } from './types.js';
 import type { SitePostView } from '../types.js';
+import type { Lang } from '@ecms/shared';
 
 export const renderFaq: BlockRenderer<'faq'> = ({ s, ctx, band, variant }) => {
   const d = s.data;
@@ -28,10 +29,18 @@ export const renderFaq: BlockRenderer<'faq'> = ({ s, ctx, band, variant }) => {
   return html`${open}<div class="wrap${variant === 'two-columns' ? ' faq-grid' : ' faq-stack'}">${head}<div class="faq">${list}</div></div></section>`;
 };
 
-/** Published posts of `kind` offered in `lang` (newest first), optionally with a tag. */
-export function postsFor(ctx: RenderCtx, kind: 'blog' | 'help', tag: string | null = null): SitePostView[] {
+/**
+ * Whether a post has a page in `lang`: it lists the language and has its title and body there — exactly what ecms-site
+ * answers 200 for (server.ts), what the sitemap lists and what hreflang may name (SEO-A).
+ */
+export function postOffered(p: Pick<SitePostView, 'langs' | 'title' | 'body'>, lang: Lang): boolean {
+  return p.langs.includes(lang) && !!p.title[lang]?.trim() && !!p.body[lang]?.trim();
+}
+
+/** Published posts of `kind` with a page in `lang` (ctx.lang by default; newest first), optionally with a tag. */
+export function postsFor(ctx: Pick<RenderCtx, 'lang' | 'posts'>, kind: 'blog' | 'help', tag: string | null = null, lang: Lang = ctx.lang): SitePostView[] {
   const list = kind === 'blog' ? ctx.posts.blog : ctx.posts.help;
-  return list.filter((p) => p.langs.includes(ctx.lang) && tl(p.title, ctx.lang) && (!tag || p.tags.includes(tag)));
+  return list.filter((p) => postOffered(p, lang) && (!tag || p.tags.includes(tag)));
 }
 
 /** A post's public path (`/blog/<slug>`, `/help/<category>/<slug>`) in `lang`; null for a help article without a category. */
