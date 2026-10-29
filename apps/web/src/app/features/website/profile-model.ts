@@ -4,18 +4,29 @@
  * room, roster or exact counts never leave the API; the builder only edits the public text.
  */
 import {
-  SEAT_BUCKET_LABELS, isCenterSlug, seatBucket,
-  type CenterSiteSettingsDto, type GroupPublicDto, type GroupPublicWrite, type L, type SeatBucket, type TeacherProfileDto, type TeacherProfileWrite,
+  CENTER_SEO_LIMITS, SEAT_BUCKET_LABELS, emptyItemSeo, isCenterSlug, seatBucket,
+  type CenterItemSeo, type CenterSiteSettingsDto, type GroupPublicDto, type GroupPublicWrite, type L, type SeatBucket, type TeacherProfileDto, type TeacherProfileWrite,
 } from '@ecms/shared';
 
 export const emptyL = (): L => ({ ar: '', en: '' });
 const trimL = (v: L): L => ({ ar: v.ar.trim(), en: v.en.trim() });
 
+/** SEO-B: an item's SEO as sent (trimmed; a DTO from an older API without it: none). */
+export const seoWrite = (s: CenterItemSeo | undefined): CenterItemSeo => {
+  const v = s ?? emptyItemSeo();
+  return { title: trimL(v.title), description: trimL(v.description), noindex: v.noindex };
+};
+
+/** SEO-B: an SEO text past its limit (the API refuses it). */
+export const seoTooLong = (s: CenterItemSeo | undefined): boolean =>
+  !!s && (['ar', 'en'] as const).some((l) => [...s.title[l].trim()].length > CENTER_SEO_LIMITS.titleMax || [...s.description[l].trim()].length > CENTER_SEO_LIMITS.descriptionMax);
+
 /** What a teacher profile may be published with: an address and a public name in Arabic. */
-export function teacherProblems(p: Pick<TeacherProfileDto, 'slug' | 'displayName'>): ('slug' | 'displayName')[] {
-  const out: ('slug' | 'displayName')[] = [];
+export function teacherProblems(p: Pick<TeacherProfileDto, 'slug' | 'displayName'> & Partial<Pick<TeacherProfileDto, 'seo'>>): ('slug' | 'displayName' | 'seo')[] {
+  const out: ('slug' | 'displayName' | 'seo')[] = [];
   if (!isCenterSlug(p.slug)) out.push('slug');
   if (!p.displayName.ar.trim()) out.push('displayName');
+  if (seoTooLong(p.seo)) out.push('seo');
   return out;
 }
 
@@ -25,7 +36,7 @@ export function teacherWrite(p: TeacherProfileDto): TeacherProfileWrite {
   return {
     visible: p.visible, slug: p.slug.trim(), displayName: trimL(p.displayName), headline: trimL(p.headline), bio: { ar: p.bio.ar, en: p.bio.en },
     photoMediaId: p.photoMediaId, photoConsent: !!p.photoMediaId && p.photoConsent,
-    qualifications: p.qualifications.map(trimL).filter((q) => q.ar || q.en), yearsExperience: years, sort: p.sort,
+    qualifications: p.qualifications.map(trimL).filter((q) => q.ar || q.en), yearsExperience: years, sort: p.sort, seo: seoWrite(p.seo),
   };
 }
 
@@ -36,14 +47,15 @@ export const teacherPhotoShown = (p: Pick<TeacherProfileDto, 'photoMediaId' | 'p
 export function groupWrite(g: GroupPublicDto): GroupPublicWrite {
   return {
     visible: g.visible, slug: g.slug.trim(), title: trimL(g.title), description: { ar: g.description.ar, en: g.description.en },
-    coverMediaId: g.coverMediaId, showFee: g.showFee, sort: g.sort,
+    coverMediaId: g.coverMediaId, showFee: g.showFee, sort: g.sort, seo: seoWrite(g.seo),
   };
 }
 
-export function groupProblems(g: Pick<GroupPublicDto, 'slug' | 'title'>): ('slug' | 'title')[] {
-  const out: ('slug' | 'title')[] = [];
+export function groupProblems(g: Pick<GroupPublicDto, 'slug' | 'title'> & Partial<Pick<GroupPublicDto, 'seo'>>): ('slug' | 'title' | 'seo')[] {
+  const out: ('slug' | 'title' | 'seo')[] = [];
   if (!isCenterSlug(g.slug)) out.push('slug');
   if (!g.title.ar.trim()) out.push('title');
+  if (seoTooLong(g.seo)) out.push('seo');
   return out;
 }
 

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSwitch } from '@taiga-ui/kit';
-import { DEFAULT_CENTER_SITE_TEXTS, POWERED_BY_TEXT, TID, type CenterSiteSocial, type SiteLink } from '@ecms/shared';
+import { CENTER_SEO_LIMITS, DEFAULT_CENTER_SITE_TEXTS, POWERED_BY_TEXT, TID, type CenterSiteSocial, type SiteLink, type VerificationMetaName } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
@@ -14,12 +14,18 @@ import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { LinkField } from '../../shared/site-editor/link-picker';
 import { MediaField } from '../../shared/site-editor/media-field';
 import { MediaStore } from '../../shared/site-editor/media-store';
-import { langsWith, mapFrom, orNull, parsePhones, settingsForm, settingsPatch, settingsProblems, type SettingsForm } from './settings-model';
+import { platformUrl } from '../../core/context/host-guards';
+import { HoursEditor } from './hours-editor';
+import {
+  VERIFICATION_FIELDS, langsWith, mapFrom, orNull, parsePhones, settingsForm, settingsPatch, settingsProblems, withVerification, type SettingsForm,
+} from './settings-model';
 import { websiteAccess } from './website-access';
 import { StaleNotice } from './website-ui';
 import { WebsiteStore } from './website.store';
 
 const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram', 'youtube', 'tiktok', 'x'];
+/** SEO-B: help article 49 «ظهور موقع مركزك في جوجل» (the platform's help center) */
+export const SEO_HELP_PATH = '/help/website/center-website-google';
 
 /**
  * «الإعدادات» of the website (docs/SAAS-DESIGN.md §6): English on / off, fees (hidden by default) and seats on the
@@ -29,7 +35,10 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
  */
 @Component({
   selector: 'ecms-website-settings',
-  imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSwitch, TuiTextfield, BilingualText, LinkField, MediaField, StaleNotice],
+  imports: [
+    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSwitch, TuiTextfield, BilingualText, LinkField, MediaField,
+    StaleNotice, HoursEditor,
+  ],
   providers: [MediaStore],
   template: `
     <ecms-website-stale />
@@ -79,6 +88,10 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
         <div class="fields">
           <ecms-bilingual-text class="wide" kind="textarea" [label]="'website.settings.address' | transloco" [value]="f.contact.address" [max]="300" [readonly]="ro()"
                                path="settings.address" [testId]="TID.website.settingsField('address')" (valueChange)="contact({ address: $event })" />
+          <!-- SEO-B: the city / district (JSON-LD addressLocality; the governorate comes from the center's settings) -->
+          <ecms-bilingual-text class="wide" [label]="'website.settings.city' | transloco" [value]="f.contact.city ?? emptyL" [max]="cityMax" [readonly]="ro()"
+                               path="settings.city" [hint]="'website.settings.cityHint' | transloco" [testId]="TID.website.settingsField('city')"
+                               (valueChange)="contact({ city: $event })" />
           <div class="field">
             <tui-textfield [invalid]="has('phones')">
               <label tuiLabel>{{ 'website.settings.phones' | transloco }}</label>
@@ -113,6 +126,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
           </div>
           <ecms-bilingual-text class="wide" [label]="'website.settings.hours' | transloco" [value]="f.contact.hours" [max]="200" [readonly]="ro()" path="settings.hours"
                                [hint]="'website.settings.hoursHint' | transloco" [testId]="TID.website.settingsField('hours')" (valueChange)="contact({ hours: $event })" />
+          <ecms-hours-editor class="wide" [value]="f.contact.openingHours ?? []" [readonly]="ro()" [invalid]="has('hours')" (valueChange)="contact({ openingHours: $event })" />
         </div>
       </section>
 
@@ -145,8 +159,26 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
                                path="settings.seoDescription" [testId]="TID.website.settingsField('seoDescription')"
                                (valueChange)="set({ seoDefaults: { ...f.seoDefaults, description: $event } })" />
           <ecms-media-field [label]="'cms.seo.ogImage' | transloco" [value]="f.seoDefaults.ogImageMediaId ? { mediaId: f.seoDefaults.ogImageMediaId } : null" [readonly]="ro()"
-                            path="settings.ogImage" [hint]="'cms.seo.ogImageHint' | transloco"
+                            path="settings.ogImage" [hint]="'website.settings.ogImageHint' | transloco"
                             (valueChange)="set({ seoDefaults: { ...f.seoDefaults, ogImageMediaId: $event?.mediaId ?? null } })" />
+          <!-- SEO-B: «التحقق من ملكية الموقع» (seoDefaults.verification: the allowlisted meta tags of every page) -->
+          <fieldset class="verify" data-testid="website-verification">
+            <legend>{{ 'website.settings.verifyTitle' | transloco }}</legend>
+            <p class="verify-hint">{{ 'website.settings.verifyHint' | transloco }}
+              <a class="how" [href]="guideUrl()" target="_blank" rel="noopener" data-testid="website-verification-help">{{ 'website.settings.verifyHow' | transloco }}</a></p>
+            <div class="fields">
+              @for (v of verificationFields; track v.name) {
+                <div class="field">
+                  <tui-textfield [invalid]="has('verification.' + v.name)">
+                    <label tuiLabel>{{ ('website.settings.verify.' + v.key) | transloco }}</label>
+                    <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="ro()" [ngModel]="code(f, v.name)"
+                           (ngModelChange)="setVerification(v.name, $event)" [attr.data-testid]="TID.website.settingsField('verify-' + v.key)" />
+                  </tui-textfield>
+                  @if (has('verification.' + v.name)) { <tui-error [error]="'website.settings.verifyInvalid' | transloco" /> }
+                </div>
+              }
+            </div>
+          </fieldset>
           <ecms-bilingual-text kind="textarea" [label]="'website.settings.footer' | transloco" [value]="f.footer.text" [max]="300" [readonly]="ro()" path="settings.footer"
                                [testId]="TID.website.settingsField('footer')" (valueChange)="set({ footer: { ...f.footer, text: $event } })" />
         </div>
@@ -212,6 +244,10 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
     .field-hint { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .stack { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
     .reset { align-self: flex-start; margin-block-start: -8px; }
+    .verify { display: flex; flex-direction: column; gap: var(--ecms-space-3); margin: 0; padding: var(--ecms-space-3) 0 0; border: 0; border-block-start: 1px solid var(--ecms-border); }
+    .verify legend { padding: 0; font-weight: 600; }
+    .verify-hint { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+    .how { color: var(--ecms-link); margin-inline-start: 4px; }
     .domain { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--ecms-space-3); }
     .domain .ok { color: var(--ecms-ok); }
     .host { font-weight: 600; }
@@ -236,9 +272,14 @@ export class WebsiteSettingsPage {
   protected readonly langsWith = langsWith;
   protected readonly orNull = orNull;
   protected readonly mapFrom = mapFrom;
+  protected readonly emptyL = { ar: '', en: '' };
+  protected readonly cityMax = CENTER_SEO_LIMITS.cityMax;
+  protected readonly verificationFields = VERIFICATION_FIELDS;
 
   protected readonly ro = computed(() => !websiteAccess(this.auth.user()).edit);
   private readonly app = inject(AppContext);
+  /** SEO-B: the help article «ظهور موقع مركزك في جوجل» (where each code comes from) on the platform's site */
+  protected readonly guideUrl = computed(() => platformUrl(this.app.platformHost(), SEO_HELP_PATH));
   /** Phase 4: the header's portal link is offered once the platform made the portal available to the center */
   protected readonly portalAvailable = computed(() => this.app.portal().available);
   protected readonly portalEnabled = computed(() => this.app.portal().enabled);
@@ -273,6 +314,15 @@ export class WebsiteSettingsPage {
   protected setPhones(text: string): void {
     this.phonesText.set(text);
     this.contact({ phones: parsePhones(text) });
+  }
+
+  /** the stored code of a verification tag ('' = none) */
+  protected code(f: SettingsForm, name: string): string {
+    return f.seoDefaults.verification.find((v) => v.name === name)?.value ?? '';
+  }
+
+  protected setVerification(name: VerificationMetaName, pasted: string): void {
+    this.f.update((f) => (f ? { ...f, seoDefaults: { ...f.seoDefaults, verification: withVerification(f.seoDefaults.verification, name, pasted) } } : f));
   }
 
   protected social(k: keyof CenterSiteSocial, v: string): void {

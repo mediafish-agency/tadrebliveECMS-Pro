@@ -20,6 +20,7 @@ import { StarterDialog, type StarterDialogResult } from './starter.dialog';
 import { INQUIRIES_LINK, websiteAccess } from './website-access';
 import { formatBytes } from './website-format';
 import { WEBSITE_BASE } from './website-layout';
+import { SeoReadinessCard } from './seo-readiness';
 import { SiteStateChip, StaleNotice, siteState } from './website-ui';
 import { WebsiteStore } from './website.store';
 
@@ -28,13 +29,14 @@ import { WebsiteStore } from './website.store';
  * (`/` becomes the site, staff use /admin; the desktop app must be updated first), «نشر الموقع», the starter site when
  * there is no page yet, and shortcuts (pages, inquiries, the media quota). Phase 9 (item 20): a publish that went ahead
  * with the public learn catalog trimmed shows what was left out, and why, under the publish button (a warning, until the
- * next publish).
+ * next publish). SEO-B: the «جاهزية محركات البحث» card; for an editor, the logo's icons and the older images' 320 px
+ * thumbnails are made in the background (website.store.ts).
  */
 @Component({
   selector: 'ecms-website-overview',
   imports: [
     FormsModule, RouterLink, TranslocoPipe, TuiBadgeNotification, TuiButton, TuiButtonLoading, TuiIcon, TuiProgress, TuiSwitch, AppDatePipe, NumPipe,
-    CopyButton, SiteStateChip, StaleNotice,
+    CopyButton, SiteStateChip, StaleNotice, SeoReadinessCard,
   ],
   template: `
     <ecms-website-stale />
@@ -93,6 +95,9 @@ import { WebsiteStore } from './website.store';
         </div>
       }
     </section>
+
+    <!-- SEO-B: «جاهزية محركات البحث» -->
+    <ecms-seo-readiness [readiness]="store.seo()" />
 
     <section class="card">
       <header class="section-header">
@@ -221,6 +226,15 @@ export class WebsiteOverviewPage {
     return learnTrimLines(this.learnTrims(), lang, (key, params) => this.i18n.t(key, params), (n) => (lang === 'ar' ? ltrNumber(fmt.format(n)) : fmt.format(n)));
   });
 
+  constructor() {
+    void this.store.ensure().then(() => {
+      void this.store.loadSeo();
+      if (!this.access().edit) return;
+      void this.store.ensureLogoIcons();
+      void this.store.backfillThumbs().then((made) => (made ? this.store.loadSeo() : undefined));
+    });
+  }
+
   /** «تفعيل الموقع»: on — `/` becomes the site once published, staff use /admin; off — `/` is the staff app again. */
   protected async toggle(on: boolean): Promise<void> {
     if (on === this.enabled()) return;
@@ -262,6 +276,7 @@ export class WebsiteOverviewPage {
       const r = await this.store.publishSite();
       this.learnTrims.set(learnTrimsOf(r));
       this.toast.success(this.i18n.t('website.overview.published'));
+      void this.store.loadSeo();
     } catch (e) {
       // 422 site_publish_invalid: the home page is not published yet, or a link of the settings points nowhere
       const issues = publishIssuesOf(e);
@@ -285,6 +300,7 @@ export class WebsiteOverviewPage {
     try {
       await this.store.publishSite(true);
       this.toast.success(this.i18n.t('website.overview.rolledBack'));
+      void this.store.loadSeo();
     } catch (e) {
       this.toast.error(e, 'website.overview.publishFailed');
     } finally {

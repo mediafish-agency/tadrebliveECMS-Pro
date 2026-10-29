@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { CENTER_SITE_LIMITS, TID, type L, type TeacherProfileDto } from '@ecms/shared';
+import { CENTER_SITE_LIMITS, TID, emptyItemSeo, type L, type TeacherProfileDto } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
@@ -14,6 +14,7 @@ import { apiCode } from '../../shared/site-editor/draft-saver';
 import { MediaField } from '../../shared/site-editor/media-field';
 import { MediaStore } from '../../shared/site-editor/media-store';
 import { centerSlugify } from './new-page.dialog';
+import { ItemSeo } from './item-seo';
 import { emptyL, teacherProblems, teacherWrite } from './profile-model';
 import { WebsiteApi } from './website-api';
 
@@ -30,7 +31,7 @@ export interface TeacherDialogData {
  */
 @Component({
   selector: 'ecms-website-teacher-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSwitch, TuiTextfield, AppDatePipe, BilingualText, MediaField],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSwitch, TuiTextfield, AppDatePipe, BilingualText, MediaField, ItemSeo],
   providers: [MediaStore],
   template: `
     <div class="dialog-form">
@@ -90,6 +91,8 @@ export interface TeacherDialogData {
           <input tuiInput dir="ltr" inputmode="numeric" autocomplete="off" [ngModel]="p().sort" (ngModelChange)="patch({ sort: toInt($event) })" />
         </tui-textfield>
       </div>
+      <!-- SEO-B: the teacher page in search results -->
+      <ecms-item-seo [value]="seo()" testId="teacher-seo" (valueChange)="patch({ seo: $event })" />
 
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" [disabled]="busy()" (click)="ctx.dismiss()">{{ 'common.cancel' | transloco }}</button>
@@ -130,6 +133,7 @@ export class TeacherDialog {
     return this.p().slug && this.problems().includes('slug') ? this.i18n.t('website.pages.slugInvalid') : null;
   });
   protected readonly photoRef = computed(() => (this.p().photoMediaId ? { mediaId: this.p().photoMediaId! } : null));
+  protected readonly seo = computed(() => this.p().seo ?? emptyItemSeo());
 
   /** a profile never saved starts with the teacher's own name and an address from it */
   private start(): TeacherProfileDto {

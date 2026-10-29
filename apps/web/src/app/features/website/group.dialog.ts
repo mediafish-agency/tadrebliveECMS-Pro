@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { CENTER_SITE_LIMITS, TID, type GroupPublicDto, type L } from '@ecms/shared';
+import { CENTER_SITE_LIMITS, TID, emptyItemSeo, type GroupPublicDto, type L } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
@@ -12,6 +12,7 @@ import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { apiCode } from '../../shared/site-editor/draft-saver';
 import { MediaField } from '../../shared/site-editor/media-field';
 import { MediaStore } from '../../shared/site-editor/media-store';
+import { ItemSeo } from './item-seo';
 import { centerSlugify } from './new-page.dialog';
 import { groupProblems, groupWrite } from './profile-model';
 import { WebsiteApi } from './website-api';
@@ -36,7 +37,7 @@ const feeValue = (c: FeeChoice): boolean | null => (c === 'inherit' ? null : c =
  */
 @Component({
   selector: 'ecms-website-group-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiLabel, TuiSegmented, TuiSwitch, TuiTextfield, BilingualText, MediaField],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiLabel, TuiSegmented, TuiSwitch, TuiTextfield, BilingualText, MediaField, ItemSeo],
   providers: [MediaStore],
   template: `
     <div class="dialog-form">
@@ -69,6 +70,8 @@ const feeValue = (c: FeeChoice): boolean | null => (c === 'inherit' ? null : c =
         <label tuiLabel>{{ 'website.sort' | transloco }}</label>
         <input tuiInput dir="ltr" inputmode="numeric" autocomplete="off" [ngModel]="g().sort" (ngModelChange)="patch({ sort: toInt($event) })" />
       </tui-textfield>
+      <!-- SEO-B: the course page in search results -->
+      <ecms-item-seo [value]="seo()" testId="group-seo" (valueChange)="patch({ seo: $event })" />
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" [disabled]="busy()" (click)="ctx.dismiss()">{{ 'common.cancel' | transloco }}</button>
         <button tuiButton type="button" appearance="accent" iconStart="@tui.check" [loading]="busy()" [disabled]="problems().length > 0"
@@ -105,6 +108,7 @@ export class GroupDialog {
     return this.g().slug && this.problems().includes('slug') ? this.i18n.t('website.pages.slugInvalid') : null;
   });
   protected readonly coverRef = computed(() => (this.g().coverMediaId ? { mediaId: this.g().coverMediaId! } : null));
+  protected readonly seo = computed(() => this.g().seo ?? emptyItemSeo());
 
   private start(): GroupPublicDto {
     const g = structuredClone(this.ctx.data.group);
