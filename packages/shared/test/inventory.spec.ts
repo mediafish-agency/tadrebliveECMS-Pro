@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INTERNAL_EAN_PREFIX, barcodeTypeOf, canManageStock, canReturnBooks, canSellBooks, canSellPaidBooks, classifyScan, eanCheckDigit, eanValid,
-  internalEan, isbn10Valid, isbn10to13, normalizeBarcode,
+  INTERNAL_EAN_PREFIX, INV_ERRORS, barcodeTypeOf, canManageStock, canReturnBooks, canSeeBookSales, canSeeCosts, canSellBooks, canSellPaidBooks,
+  classifyScan, eanCheckDigit, eanValid, freeItemLinkMessage, internalEan, isbn10Valid, isbn10to13, maskBuyerPhone, normalizeBarcode,
 } from '../src/inventory.js';
 import { SEEDED_ROLES, type PermUser } from '../src/perms.js';
 import { POS_PERMS, canUsePos } from '../src/pos.js';
@@ -104,6 +104,40 @@ describe('permissions (book:sell, book:return, stock:manage)', () => {
   it('book:sell opens the reception screen (POS_PERMS)', () => {
     expect(POS_PERMS).toContain('book:sell');
     expect(canUsePos({ isOwner: false, roles: ['x'], perms: new Set(['book:sell']) })).toBe(true);
+  });
+});
+
+describe('who sees the money of the books (costs, the sales report, a walk-in buyer\'s phone)', () => {
+  it('costs: report:finance only (the accountant, the admin, the owner), never a teacher-limited user', () => {
+    expect(['owner', 'admin', 'accountant', 'secretary', 'assistant', 'teacher'].map((k) => canSeeCosts(role(k)))).toEqual([true, true, true, false, false, false]);
+    expect(canSeeCosts(role('teacher', ['report:finance']))).toBe(false);
+  });
+
+  it('the sales report: report:finance, or inv-order:read with the balances — not the assistant', () => {
+    expect(['owner', 'admin', 'accountant', 'secretary', 'assistant', 'teacher'].map((k) => canSeeBookSales(role(k)))).toEqual([true, true, true, true, false, false]);
+    // inv-order:read without a money-reading right: no
+    expect(canSeeBookSales(role('assistant', ['inv-order:read']))).toBe(false);
+    expect(canSeeBookSales(role('assistant', ['inv-order:read', 'payment:read']))).toBe(true);
+    expect(canSeeBookSales(role('teacher', ['inv-order:read', 'payment:read', 'report:finance']))).toBe(false);
+  });
+
+  it('a walk-in buyer\'s phone, masked', () => {
+    expect(maskBuyerPhone('01012345678')).toBe('010****5678');
+    expect(maskBuyerPhone(' 010 1234 5678 ')).toBe('010****5678');
+    expect(maskBuyerPhone('1234567')).toBe('****');
+    expect(maskBuyerPhone(null)).toBeNull();
+    expect(maskBuyerPhone('')).toBeNull();
+  });
+
+  it('the free-link refusal names the items (one / several), in both languages', () => {
+    expect(INV_ERRORS.inv_free_item_link.status).toBe(409);
+    expect(INV_ERRORS.inv_stock_reserved.status).toBe(409);
+    const one = freeItemLinkMessage(['مذكرة الجبر']);
+    expect(one.ar).toContain('الصنف المجاني «مذكرة الجبر» مرتبط');
+    expect(one.en).toContain('the free item “مذكرة الجبر” is linked');
+    const many = freeItemLinkMessage(['أ', 'ب']);
+    expect(many.ar).toContain('الأصناف المجانية «أ»، «ب» مرتبطة');
+    expect(many.en).toContain('the free items “أ”, “ب” are linked');
   });
 });
 

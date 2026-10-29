@@ -190,7 +190,8 @@ export const invReceiptModel: ModelDef = {
     supplierId: { type: 'many2one', label: { ar: 'المورد', en: 'Supplier' }, readonly: true, relation: { model: 'inv-supplier', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
     reference: { type: 'char', label: { ar: 'رقم فاتورة المورد', en: 'Supplier invoice #' }, readonly: true, search: true, list: 'optional', exp: true },
     totalQty: { type: 'int', label: { ar: 'عدد النسخ', en: 'Copies' }, readonly: true, agg: 'sum', list: true, exp: true },
-    totalCost: { type: 'money', label: { ar: 'إجمالي التكلفة', en: 'Total cost' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    // what the center paid: report:finance only (FieldDef.finance)
+    totalCost: { type: 'money', label: { ar: 'إجمالي التكلفة', en: 'Total cost' }, readonly: true, agg: 'sum', list: 'optional', exp: true, finance: true },
     note: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, exp: true },
     createdBy: { type: 'many2one', label: { ar: 'بواسطة', en: 'By' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, list: 'optional', exp: true },
     createdAt: CREATED_AT,

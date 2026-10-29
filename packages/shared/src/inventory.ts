@@ -17,6 +17,7 @@ import type { L } from './i18n.js';
 import type { StudentBalance } from './api.js';
 import type { ReceiptPaper } from './receipt.js';
 import { isTeacherLimited, userCan, type PermUser } from './perms.js';
+import { canSeeBalances } from './reminders.js';
 
 /* ------------------------------------------------------------------ kinds and states */
 
@@ -118,6 +119,27 @@ export function canManageStock(u: PermUser | null | undefined): boolean {
 export function canSellPaidBooks(u: PermUser | null | undefined): boolean {
   return canSellBooks(u) && userCan(u, 'payment:collect');
 }
+/**
+ * Costs (the moving average, a goods receipt's total cost, the stock value): report:finance, never a teacher-limited
+ * user. The registry side is FieldDef.finance (registry/query/field-access.ts).
+ */
+export function canSeeCosts(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'report:finance');
+}
+/** The «المبيعات» report (revenue per item): report:finance, or inv-order:read with the right to see balances. */
+export function canSeeBookSales(u: PermUser | null | undefined): boolean {
+  return canSeeCosts(u) || (!!u && userCan(u, 'inv-order:read') && canSeeBalances(u));
+}
+/**
+ * A walk-in buyer's phone as the order page and lists show it (`01012345678` → `010****5678`); whole only on the slip
+ * printed for that buyer.
+ */
+export function maskBuyerPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const p = phone.replace(/\s+/g, '');
+  return p.length >= 8 ? `${p.slice(0, 3)}****${p.slice(-4)}` : '****';
+}
+
 /** The «الكتب والمذكرات» screens and reports: any inventory permission or a read of its records. Never a teacher-limited user. */
 export function canSeeInventory(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && (['book:sell', 'book:return', 'stock:manage', 'inv-item:read', 'inv-order:read'].some((p) => userCan(u, p)));
@@ -462,6 +484,11 @@ export interface InvCountDto {
   createdBy: string | null;
   postedAt: string | null;
   lines: InvCountLineDto[];
+  /**
+   * Only in the answer of «ترحيل الجرد»: the ready orders (order numbers) a count below their reservations sent back to
+   * «في انتظار المخزون», newest first (they are filled again by the next receipt).
+   */
+  requeuedOrders?: string[];
 }
 export interface InvCountLineDto {
   id: number;
@@ -672,8 +699,22 @@ export const INV_ERRORS = {
   /** an engine delete of an item that has moves, orders or grants; details {itemIds} */
   inv_item_in_use: { status: 409, message: { ar: 'لا يمكن حذف صنف له حركات مخزون أو طلبات. يمكنك أرشفته بدلًا من حذفه.', en: 'An item with stock moves or orders cannot be deleted. Archive it instead.' } },
   inv_free_needs_link: { status: 422, message: { ar: 'الصنف المجاني يجب أن يرتبط بمجموعة أو مادة أو صف دراسي.', en: 'A free item must be linked to a group, a subject or a grade.' } },
+  inv_free_item_link: {
+    status: 409,
+    message: {
+      ar: 'لا يمكن الحذف: يوجد صنف مجاني مرتبط بهذا السجل وحده. اربط الصنف بسجل آخر أو ألغِ اختيار «نسخة مجانية للمشتركين» ثم احذف.',
+      en: 'Cannot delete: a free item is linked to this record only. Link the item to another record or clear “Free copy for enrolled students”, then delete.',
+    },
+  },
   /** an adjustment or a count that would leave less than zero (the item does not allow negative stock); details {itemId, onHand} */
   inv_negative_stock: { status: 409, message: { ar: 'لا يمكن أن يصبح الرصيد أقل من صفر لهذا الصنف.', en: 'The stock of this item cannot go below zero.' } },
+  inv_stock_reserved: {
+    status: 409,
+    message: {
+      ar: 'لا يمكن أن يقل الرصيد عن الكمية المحجوزة لطلبات جاهزة للاستلام. ألغِ الطلب أو سلّمه أولًا، أو سجّل جردًا.',
+      en: 'The stock cannot go below what ready orders hold. Cancel or deliver the order first, or post a stock count.',
+    },
+  },
   inv_count_not_found: { status: 404, message: { ar: 'هذا الجرد غير موجود.', en: 'Stock count not found.' } },
   inv_count_closed: { status: 409, message: { ar: 'تم ترحيل هذا الجرد أو إلغاؤه من قبل.', en: 'This stock count was already posted or cancelled.' } },
   inv_supplier_not_found: { status: 404, message: { ar: 'هذا المورد غير موجود.', en: 'Supplier not found.' } },
@@ -689,3 +730,18 @@ export const INV_ERRORS = {
   },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type InvErrorCode = keyof typeof INV_ERRORS;
+
+/** The message of 409 inv_free_item_link naming the free items that would be left without a link. */
+export function freeItemLinkMessage(names: readonly string[]): L {
+  const ar = names.map((n) => `«${n}»`).join('، ');
+  const en = names.map((n) => `“${n}”`).join(', ');
+  return names.length === 1
+    ? {
+      ar: `لا يمكن الحذف: الصنف المجاني ${ar} مرتبط بهذا السجل وحده. اربطه بسجل آخر أو ألغِ اختيار «نسخة مجانية للمشتركين» فيه ثم احذف.`,
+      en: `Cannot delete: the free item ${en} is linked to this record only. Link it to another record or clear “Free copy for enrolled students” on it, then delete.`,
+    }
+    : {
+      ar: `لا يمكن الحذف: الأصناف المجانية ${ar} مرتبطة بهذا السجل وحده. اربطها بسجل آخر أو ألغِ اختيار «نسخة مجانية للمشتركين» فيها ثم احذف.`,
+      en: `Cannot delete: the free items ${en} are linked to this record only. Link them to another record or clear “Free copy for enrolled students” on them, then delete.`,
+    };
+}

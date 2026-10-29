@@ -562,7 +562,7 @@ export const TID = {
     countSave: 'inv-count-save', countPost: 'inv-count-post', countCancel: 'inv-count-cancel',
     /** «جرد جديد»'s dialog: its note and «فتح الجرد»; a count's state; a line (by line id) */
     countNewDialog: 'inv-count-new-dialog', countNewNote: 'inv-count-new-note', countNewSave: 'inv-count-new-save',
-    countState: 'inv-count-state', countLine: (lineId: number) => `inv-count-line-${lineId}`,
+    countState: 'inv-count-state', countRequeued: 'inv-count-requeued', countLine: (lineId: number) => `inv-count-line-${lineId}`,
     /** the order page: status, «تسليم», «إلغاء الطلب», «إرجاع», reprint, «إبلاغ بجاهزية الطلب» (wa.me), the return dialog */
     order: 'inv-order', orderStatus: 'inv-order-status', orderDeliver: 'inv-order-deliver', orderCancel: 'inv-order-cancel',
     orderReturn: 'inv-order-return', orderReprint: 'inv-order-reprint', orderNotify: 'inv-order-notify', orderLine: (lineId: number) => `inv-order-line-${lineId}`,

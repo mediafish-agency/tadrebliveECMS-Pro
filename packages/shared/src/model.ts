@@ -85,6 +85,11 @@ export interface FieldDef {
    */
   balances?: true;
   /**
+   * A cost (what the center paid: a goods receipt's total cost): only for users who may see costs (canSeeCosts in
+   * inventory.ts — report:finance, never a teacher-limited user). Hidden exactly like `balances` for the others.
+   */
+  finance?: true;
+  /**
    * Offered by the list's «تعديل جماعي» (mass edit) and accepted by the generic engine's bulk `update` (POST
    * /api/m/:model/bulk {action:'update'}). Opt-in per field: a bulk update of a field without it is refused with 422
    * `bulk_field_not_allowed`, so a mass edit can never touch arbitrary fields. Only on writable fields whose hooks make
