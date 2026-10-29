@@ -288,7 +288,8 @@
       "bing": "Bing Webmaster Tools code",
       "facebook": "Facebook domain verification code"
     },
-    "verifyInvalid": "The code is not valid. Copy the code alone, without spaces."
+    "verifyInvalid": "The code is not valid. Copy the code alone, without spaces.",
+    "seoDescription": "Site description"
   },
   "editor": {
     "issue": {

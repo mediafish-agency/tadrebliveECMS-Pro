@@ -16,17 +16,21 @@
  *    deleted (409 site_page_fixed); consent-only problems → 422 site_consent_missing; POST publish `{rollback: true}`;
  *  - status carries `availability` and `canonicalDomain`; the teacher rows their `name` (L), the group rows theirs (a
  *    string); the inquiry prefill;
- *  - `/__preview/<token>` answers a small document with every section's `data-section-id`.
+ *  - `/__preview/<token>` answers a small document with every section's `data-section-id`;
+ *  - SEO-B: `GET seo` («جاهزية محركات البحث»: a center that still has everything to do), the 320 px thumbnail backfill
+ *    (`GET media/:id/thumb` a small PNG, `POST` the row with its 320 variant).
  */
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import {
-  CENTER_PAGE_KINDS, CENTER_PAGE_TITLES, CENTER_SITE_LIMITS, DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, centerMissingRequired, checkCenterTheme, consentIssues,
+  CENTER_PAGE_KINDS, CENTER_PAGE_TITLES, CENTER_SEO_CHECKS, CENTER_SITE_LIMITS, DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, centerMissingRequired, checkCenterTheme, consentIssues,
   isCenterSlug, newCenterSection, parseCenterPageDoc, stampGuardianConsents,
   type CenterMediaDto, type CenterPageDoc, type CenterPageKind, type CenterPublishIssue, type CenterSection, type CenterSitePageDto,
   type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterSiteStatus, type CmsVersionDto, type GroupPublicDto, type L, type TeacherProfileDto,
 } from '@ecms/shared';
 
 const l = (ar: string, en = ''): L => ({ ar, en });
+/** a 1×1 PNG (the thumbnail backfill's source in the mock) */
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const now = () => new Date().toISOString();
 const emptySeo = () => ({ title: l(''), description: l(''), ogImageMediaId: null, noindex: false });
 
@@ -346,6 +350,19 @@ async function handle(route: Route, site: MockSite): Promise<void> {
       const row = mediaRow(id, meta.alt ?? l(''), meta.focal ?? null);
       site.media.unshift(row);
       return json(201, row);
+    }
+  }
+  if (p === '/seo' && method === 'GET') {
+    const checks = CENTER_SEO_CHECKS.map((key) => ({ key, ok: key === 'published' ? site.status.published : false, ...(key === 'domain' || key === 'english' ? { advice: true } : {}) }));
+    return json(200, { checks, score: 0 });
+  }
+  if ((m = /^\/media\/(\d+)\/thumb$/.exec(p))) {
+    const row = site.media.find((x) => x.id === Number(m![1]));
+    if (!row) return refuse(404, 'cms_not_found');
+    if (method === 'GET') return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(TINY_PNG, 'base64') });
+    if (method === 'POST') {
+      row.variants = [{ ...row.variants[0]!, w: 320, h: 320 }, ...row.variants.filter((v) => v.w !== 320)];
+      return json(200, row);
     }
   }
   if (p === '/media/youtube-poster' && method === 'POST') {

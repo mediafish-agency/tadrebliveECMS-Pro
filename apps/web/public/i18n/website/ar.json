@@ -288,7 +288,8 @@
       "bing": "رمز Bing Webmaster Tools",
       "facebook": "رمز التحقق من نطاق فيسبوك"
     },
-    "verifyInvalid": "الرمز غير صحيح. انسخ الرمز وحده دون مسافات."
+    "verifyInvalid": "الرمز غير صحيح. انسخ الرمز وحده دون مسافات.",
+    "seoDescription": "وصف الموقع"
   },
   "editor": {
     "issue": {

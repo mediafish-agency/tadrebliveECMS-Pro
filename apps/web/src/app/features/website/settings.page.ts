@@ -155,7 +155,7 @@ export const SEO_HELP_PATH = '/help/website/center-website-google';
           <div class="heads"><h2>{{ 'website.settings.seoTitle' | transloco }}</h2><div class="hint">{{ 'website.settings.seoHint' | transloco }}</div></div>
         </header>
         <div class="stack">
-          <ecms-bilingual-text kind="textarea" [label]="'cms.seo.description' | transloco" [value]="f.seoDefaults.description" [max]="160" [readonly]="ro()"
+          <ecms-bilingual-text kind="textarea" [label]="'website.settings.seoDescription' | transloco" [value]="f.seoDefaults.description" [max]="160" [readonly]="ro()"
                                path="settings.seoDescription" [testId]="TID.website.settingsField('seoDescription')"
                                (valueChange)="set({ seoDefaults: { ...f.seoDefaults, description: $event } })" />
           <ecms-media-field [label]="'cms.seo.ogImage' | transloco" [value]="f.seoDefaults.ogImageMediaId ? { mediaId: f.seoDefaults.ogImageMediaId } : null" [readonly]="ro()"
