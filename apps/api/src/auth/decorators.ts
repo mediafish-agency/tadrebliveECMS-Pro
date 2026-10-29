@@ -16,6 +16,11 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Require permission `${model}:${action}` (or any string like 'payment:collect'). Enforced by the global PermissionsGuard. */
 export const Can = (modelOrPerm: string, action?: string) => SetMetadata(PERMISSION, action ? `${modelOrPerm}:${action}` : modelOrPerm);
 /**
+ * Any one of these permissions (the global PermissionsGuard, before the handler's interceptors — e.g. an upload is
+ * refused before its body is read). Stored as `a|b` (the route inventory prints it so).
+ */
+export const CanAny = (...perms: string[]) => SetMetadata(PERMISSION, perms.join('|'));
+/**
  * Only on the platform CONSOLE: CONSOLE_HOST once the console has its own host (Phase 7), the platform host before (and
  * during the transition). Default for controllers is tenant hosts only. The matrix: core/tenancy/host.ts routeAnswers().
  */

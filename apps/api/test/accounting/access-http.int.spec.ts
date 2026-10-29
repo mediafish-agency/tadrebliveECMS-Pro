@@ -205,6 +205,14 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     } finally {
       await db.execute(sql`delete from acc_attachments where id = ${mineFull}`);
     }
+    // a user with neither expense:create nor vendor-bill:create is refused BEFORE the upload is read: a 4 MB file is 403
+    // (the guard), never 413 (the FileInterceptor buffering it first) — review fix 3
+    const big = new FormData();
+    big.append('file', new Blob([Buffer.alloc(4 * 1024 * 1024, 1)], { type: 'image/png' }), 'big.png');
+    for (const who of ['assistant', 'teacher', 'kiosk'] as const) {
+      expect((await call('POST', API.acc.attachments, { token: tok[who], form: big })).status, who).toBe(403);
+    }
+    expect((await call('POST', API.acc.attachments, { token: tok['accountant'], form: big })).status).toBe(413);
     // the voucher: the secretary her own only
     expect((await call('GET', API.acc.voucher('expense', mine.id), { token: tok['secretary'] })).status).toBe(200);
     expect((await call('GET', API.acc.voucher('expense', theirs.id), { token: tok['secretary'] })).status).toBe(403);

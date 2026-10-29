@@ -7,7 +7,7 @@ POST    /api/acc/accounts  tenant  can=acc:journal  AccountingController.createA
 DELETE  /api/acc/accounts/:id  tenant  can=acc:journal  AccountingController.deleteAccount
 PATCH   /api/acc/accounts/:id  tenant  can=acc:journal  AccountingController.updateAccount
 POST    /api/acc/accounts/:id/archive  tenant  can=acc:journal  AccountingController.archiveAccount
-POST    /api/acc/attachments  tenant  AccountingController.attach
+POST    /api/acc/attachments  tenant  can=expense:create|vendor-bill:create  AccountingController.attach
 GET     /api/acc/attachments/:id  tenant  AccountingController.attachment
 GET     /api/acc/dashboard  tenant  can=acc:read  AccountingController.dashboard
 GET     /api/acc/entries/:id  tenant  can=acc:read  AccountingController.entry

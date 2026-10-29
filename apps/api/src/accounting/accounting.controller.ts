@@ -38,7 +38,7 @@ import {
   type AccAccountDto, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccSettings, type CashDocKind, type CashDocResponse,
   type AccGoLiveState, type AccReconciliation, type CashVoucherData, type CurrentShift, type ShiftDto, type ShiftReport,
 } from '@ecms/shared';
-import { Can } from '../auth/decorators.js';
+import { Can, CanAny } from '../auth/decorators.js';
 import { tableError } from '../core/http/errors.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import { ctx, currentUser, runInTx, tdb } from '../core/tenancy/tenant-context.js';
@@ -393,8 +393,12 @@ export class AccountingController {
     return cashVoucher(tdb(), kind, id, ctx().lang);
   }
 
-  /** an expense's photo or receipt, or (ACC-2) a vendor bill's invoice: expense:create | vendor-bill:create (checked here) */
+  /**
+   * an expense's photo or receipt, or (ACC-2) a vendor bill's invoice: expense:create | vendor-bill:create — @CanAny is the
+   * global guard's, so a user without either is refused before the FileInterceptor reads the body
+   */
   @Post('attachments')
+  @CanAny('expense:create', 'vendor-bill:create')
   @UseFilters(AttachmentTooLargeFilter)
   @UseInterceptors(FileInterceptor('file', { storage: multer.memoryStorage(), limits: { fileSize: ATTACHMENT_MAX, files: 1, fields: 2 } }))
   async attach(@UploadedFile() file: { buffer: Buffer; size: number } | undefined): Promise<{ id: number }> {
