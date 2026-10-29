@@ -57,11 +57,12 @@ Arabic at `/…`, English at `/en/…`. GET and HEAD only (405 with `Allow: GET,
 | `/blog`, `/blog?page=n`, `/blog/<slug>`, `/blog/tag/<tag>` | Posts (12 per page; a page past the last one is 404, a later page is its own canonical `?page=n`), the post with its table of contents, related posts; a tag with no post is 404, and a tag is one cache entry however its name is percent-encoded. |
 | `/help`, `/help/<cat>`, `/help/<cat>/<slug>` | The help center (a category without a name in a language is 404 there). `/help?q=` searches `search_text` with `ecms_norm()` on the server: rate-limited, never cached, noindex. |
 | `/signin` | «أدخل رابط مركزك». `?center=<input>` → **302 to `https://<slug>.<TENANT_BASE_DOMAIN>/admin/login` only** when the input is a slug (`SLUG_RE`; a full address or URL is reduced to its slug) of an existing, non-archived center; otherwise the page with an inline error (never an open redirect: the location is built from the slug, never from the input; a lookup the DB does not answer says «تعذّر البحث عن مركزك الآن», never «لا يوجد مركز»). `?find=1` = «نسيت رابط مركزك؟» (noindex, canonical `/signin`), driven by site.js against `API.saas.findCenter.{start,verify}`. |
-| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | Platform robots (disallow `/admin`, `/signup`, `/api`, `/__preview`), the sitemap with `lastmod` and `xhtml:link` alternates, RFC 9116 with a rolling `Expires`. |
+| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | Platform robots (disallow `/admin`, `/signup`, `/download`, `/downloads`, `/app`, `/api`, `/__preview`), the sitemap with `lastmod`, `xhtml:link` alternates and image entries (SEO-A), RFC 9116 with a rolling `Expires`. |
+| `/llms.txt`, `/site.webmanifest`, `/<INDEXNOW_KEY>.txt` | SEO-A (§12): the map for AI assistants generated from the published content, the web manifest, the IndexNow key file (on every host, centers too). |
 | A `cms_redirects` source | 301 / 302 to its target (rows `isSafeRedirectTo()` rejects are ignored). |
 | `…/` | 301 to the path without the trailing slash (query kept). |
 | Anything else | 404 with the published `system_404` page (else the built-in one); a render failure is 500 with the `system_500` page. Neither is ever cached. |
-| Any other host | The SPA `index.html` bytes as they are (`no-cache`, no CSP header): the Phase 3 fallback. `robots.txt` there is `Disallow: /`. |
+| Any other host | The SPA `index.html` bytes as they are (`no-cache`, no CSP header, `X-Robots-Tag: noindex, nofollow`): the Phase 3 fallback. `robots.txt` there is `Disallow: /`, `sitemap.xml` a 404. |
 
 ecms-site opens its port only after the first snapshot loads: while the DB is unreachable at boot, Caddy gets no answer, retries, then shows its fallback page (`site-fallback.html`, 503), and `deploy/site-check.mjs` waits for the port. A snapshot that is somehow missing still answers 503 with `Retry-After: 10`.
 
@@ -100,7 +101,11 @@ it throws), so content can never take a page down. Markdown renders in linear ti
   stored; every other status (404, 500, a tag without posts, a blog page past the last) is `no-store` without an ETag. In production the host part is the normalized platform host (a port or a trailing
   dot is the same entry).
 - **Headers:** `Cache-Control: public, max-age=0, must-revalidate` and a weak `ETag` on HTML; a matching
-  `If-None-Match` gets 304.
+  `If-None-Match` gets 304. SEO-A: a stored, indexable HTML 200 (no `X-Robots-Tag`) says
+  `public, max-age=0, s-maxage=60, stale-while-revalidate=600` instead (the edge cache, §12).
+- **Purges per scope (SEO-A):** a center's purge (`t:<id>`) evicts only that center's entries (production keys start
+  `c|t<id>|`: `cache.ts centerKeyPrefix()`), a platform epoch only the platform's (`isPlatformKey()`); development keys
+  name the Host header, so there a center's purge drops every center's entries (never the platform's).
 - **Assets:** `?v=` assets, `/media/*` and `/files/*` are immutable for a year (Caddy). The pages and the site's own
   assets are served from the box; uploaded images move to the media CDN once `MEDIA_STORAGE=spaces` (§5.1).
 
@@ -394,3 +399,114 @@ not change it), so a section of large framed pictures costs ≈ 75 ms of TBT; ab
 English page's noisier runs. HTML 23.6 KB (home) / 8.7 KB gzipped; site.css 22.4 KB (+0.45 KB), site.js 8.4 KB
 (+0.4 KB) gzipped. axe 4.14: 0 violations of any impact on the 48 runs of `qa:axe --spa` and
 on the feature page with the shots, a page with a loop clip and a page with a click video (AR / EN, 390 / 1440).
+
+## 12. SEO-A: technical SEO and the shared infrastructure (2026-10-29)
+
+The owner-approved SEO plan's package A (platform technical SEO). What the renderer does now, and the helpers the
+centers' renderer (SEO-B) calls.
+
+**Indexing rules (one rule for the sitemap, hreflang, the robots line and the server's 200s):**
+- A page is offered in a language when it lists it AND it is complete (`pageComplete`); a listed but incomplete language
+  renders 200 as `noindex` (meta and `X-Robots-Tag`) without hreflang, and is not in the sitemap.
+- A post has a page in a language when it lists it and has its title and body there (`blocks/data.ts postOffered()`):
+  the route (server.ts), the listings (`postsFor`), hreflang (both sides checked) and the sitemap use it.
+- Listings: the blog index and the help hub are indexed in a language with posts there (else `noindex, follow`); a
+  later blog page keeps its own canonical, a numbered title («… (الصفحة 2)») and hreflang only when the other
+  language has that page; a help category is indexed (and listed) where it has a name and articles; a tag page is
+  always `noindex, follow` and never in the sitemap.
+- Indexable pages ask for `max-image-preview:large`; the share image carries `og:image:alt` / `twitter:image:alt` (the
+  media's alt text); an English page uses its own share image when its SEO has `ogImageMediaIdEn` (@ecms/shared
+  `siteSeoSchema`, optional; `seo.ts ogImageIdFor()`) — the showcase's `og.<name>.en` renders are a follow-up (the
+  showcase captures `og.*` shots in `ar-desk` only; the seed would bind `og.<name>.en` when the manifest has it).
+- One h1: a hero without a headline in a language still renders the page's title as a `.sr-only` h1.
+- The chrome views have SEO titles of their own (`i18n.ts blogSeo*`, `helpSeo*`, `signinSeo*`, `findSeoDescription`),
+  equal to `docs/design/copy/seo.md`'s rows (`test/site/seo-chrome.spec.ts`; `/signup`'s row is the app's own
+  `docTitle` / `docDescription`).
+- The publish check counts the `<title>` as it renders: the SEO title (else the page's / post's own title) plus
+  « | <product>» (platform_settings.brand) ≤ 60 (`publish-check.ts seoIssues`).
+- A post's `updated_at` (its `dateModified`, its sitemap `lastmod`) moves only when its LIVE content changes: a first
+  publish, a new body published, a live field the site shows saved — never a draft body, a save that changes nothing,
+  a re-publish of the same text or a schedule (`posts.service.ts`).
+
+**Structured data** (`jsonld.ts`; shapes pinned by `test/site/jsonld-shape.spec.ts` over the real seed): Organization,
+WebSite and SoftwareApplication (now with `@id`) on the home page; SoftwareApplication + BreadcrumbList on pricing;
+BreadcrumbList on feature pages, which also SHOW the trail (`.crumbs-bar` above the hero); CollectionPage + ItemList on
+the features hub (its `/features/<slug>` links), the blog index (its posts), the help hub (its categories) and a help
+category (its articles, plus a BreadcrumbList); AboutPage / ContactPage; BlogPosting / Article with their
+BreadcrumbList. `Organization.sameAs` is the published `social` global's https URLs (the owner adds the Meta page and
+any profile there; it also shows in the footer).
+
+**New channels:**
+- **`/llms.txt`** (`site-kit/llms.ts`): the home page's SEO title and description per language, then «Features ·
+  المزايا» (the features hub and every indexable feature page: title, SEO description, both URLs), «Pricing · الأسعار»
+  (the pricing page and the public plans with their active prices, VAT included), «Help center · مركز المساعدة» (each
+  category and its articles), «Optional» (blog posts, contact, demo, about). Generated from the snapshot, never
+  hand-written; cached per epoch like the sitemap.
+- **Image sitemap:** `image:image` for each URL's pictures (≤ 20): a page's section images (never a video's file or
+  clip), a post's cover and its Markdown figures; the namespace only when there is one.
+- **`/site.webmanifest`**: the product name, `theme_color` #F5F4F1, the 192 / 512 marks (versioned), `display: browser`.
+- **IndexNow** (`apps/api/src/cms/indexnow.ts`): the key file `/<INDEXNOW_KEY>.txt` is answered by ecms-site on every
+  host it answers (`sitemap.ts indexNowKeyFile()`, before the host dispatch); Caddy sends a center host's
+  `^/[A-Za-z0-9-]{8,128}\.txt$` to ecms-site (center.caddy `@indexNowKey`, marked so it fails open). The API queues the
+  changed URLs after the commit — a CMS page's publish (console, schedule, cms-sync) with its old URLs when it moved, a
+  post's — and sends one POST per host after 10 s (≤ 10 000 URLs), retrying a 429 / 5xx / network error after 30 s,
+  2 min and 10 min, dropping a 400 / 403 / 422; nothing ever waits for it or fails because of it. cms-sync waits for
+  the pings (≤ 20 s) and prints `indexnow: N URL(s) announced`. Off without the key; outside production without
+  `INDEXNOW_ENDPOINT`; under the test runner unless a spec points it at a fake (`test/site/indexnow.spec.ts`).
+
+**For the centers' renderer (SEO-B) — call, do not copy:**
+
+| Helper | Where | Use |
+|---|---|---|
+| `queueIndexNow(urls)` | `apps/api/src/cms/indexnow.ts` | After a center's publish commits: the changed pages' absolute URLs on the center's canonical origin (it groups by host; the key file already answers on every center host). |
+| `mediaPreconnect(mediaBase)` | `apps/api/src/site-kit/head.ts` | `preconnect` + `dns-prefetch` to the media CDN in the head. |
+| `imagePreload({ src, srcset, sizes })` | `site-kit/head.ts` | The LCP picture's `<link rel=preload as=image imagesrcset imagesizes fetchpriority=high>`. |
+| `centerKeyPrefix(tenantId)`, `isPlatformKey(key)` | `apps/api/src/site/cache.ts` | A center's HTML-cache keys must start with `centerKeyPrefix(id)` (production) so its purge evicts only them. |
+| `robotsTxt('center', origin)` | `site-kit/sitemap.ts` | `ROBOTS_DISALLOW.center` now also disallows `/download`, `/downloads`, `/app`. |
+| `sitemapXml(origin, entries)` | `site-kit/sitemap.ts` | An entry may carry `images` per language (stored `/files/…` paths, ≤ 20 used). |
+| `SPA_ROBOTS`, `spaIndexResponse()` | `apps/api/src/site/assets.ts` | The SPA fallback answers `X-Robots-Tag: noindex, nofollow` (as Caddy's SPA answers). |
+
+**Speed:**
+- `site.css` is split: the mock screens' rules (the mock UI kit, `_mock-screens`, `_mock-p6`) are `site-mocks.css`
+  (`apps/web/src/site/site-mocks.scss`, its own Angular entry), linked right after `site.css` only on a page whose body
+  holds a mock screen (`head.ts usesMockScreens()`; the preview links `/site-mocks.css` when it needs it). site.css
+  116 → 72 KB raw (22.3 → 14.3 KB gzipped); the same HTML rendered with the old stylesheet and with the pair was compared
+  screen by screen (12 pages × 390 / 1440 px): identical but for the feature pages' new breadcrumb bar.
+- Both Rubik subsets are preloaded on an Arabic page (its spaces and digits are in the Latin file: without it they
+  reflowed when it landed — the 0.127 CLS of `/pricing` at desktop width).
+- The brand icons are versioned (`/favicon.ico?v=<sha8>`, `/brand/*.png?v=…`; Caddy serves `?v=` immutable).
+- A click-to-play video's still is the lazy, responsive `<img class="vid-still">` under the player (no `poster`).
+- site.js runs only the consent banner, the menu, the forms and the CTA bar's observer before the first frames; the
+  vitals sample, the reveal and the video loops wait for an idle moment. (Profiled: the long task Lighthouse lists is
+  the document's first style and layout, not script — ≈ 30 ms of script evaluation at 4× CPU.)
+- `content-visibility: auto` also on what follows a post or an article and on the footer.
+
+**The edge cache** (the owner's decision; Cloudflare's Cache Rule, docs/OPS.md §4.9): a stored, indexable platform
+HTML 200 says `public, max-age=0, s-maxage=60, stale-while-revalidate=600` (`server.ts edgeCacheable()`); every other
+answer keeps `public, max-age=0, must-revalidate` (noindex pages, robots / sitemap / llms) or `no-store` (anything that
+depends on the query: a lead form's page with campaign keys, `?sent=`, `/help?q=`, `/signin?center=`; 404 / 500; the
+preview). The proof that platform HTML never varies by a cookie or a request header is `test/site/edge-cache.spec.ts`:
+site-kit reads no request at all; server.ts reads only Host (the origin is fixed in production), If-None-Match,
+X-Forwarded-For (the limits of two never-stored answers) and the purge's key; every page of the real seed is byte for
+byte the same for two very different visitors (cookies, language, agent, address, referrer). Consent lives in the
+browser (site.js), the lead forms' time trap is fetched by site.js, the find view is driven by site.js. The pages'
+only other input is the clock: the copyright year and the announcement's start / end show up to ~11 minutes late
+(the HTML cache's 10-minute TTL plus the edge's minute) — as they already did with the HTML cache alone. A center
+host is not behind Cloudflare and keeps its headers.
+
+**Measured** (2026-10-29, the local front door with the e2e CMS seed and the showcase media; Lighthouse 13.5.0, median of
+3, the same machine before and after; `scripts/test/lighthouse.mjs` gained `--desktop`, Lighthouse's desktop preset).
+Performance, LCP, CLS, before → after (accessibility, best practices and SEO 100 everywhere, before and after):
+
+| Page | Mobile perf | Mobile LCP ms | Mobile CLS | Desktop perf | Desktop LCP ms | Desktop CLS |
+|---|---|---|---|---|---|---|
+| `/` | 99 → 100 | 1955 → 1803 | 0.001 → 0 | 100 → 100 | 482 → 431 | 0.001 → 0.001 |
+| `/pricing` | 99 → 99 | 1877 → 1802 | 0 → 0 | **96 → 100** | 423 → 403 | **0.127 → 0** |
+| `/features/attendance` | 99 → 100 | 1728 → 1652 | 0 → 0 | 100 → 100 | 429 → 402 | 0 → 0 |
+| `/blog/attendance-with-qr-cards` | 99 → 100 | **2028 → 1802** | 0.004 → 0 | 100 → 100 | 403 → 382 | 0 → 0 |
+| `/help/attendance/take-attendance` | 99 → 100 | **2178 → 1803** | 0 → 0 | 100 → 100 | 464 → 422 | 0 → 0 |
+
+The budgets (§8) failed three times before (two mobile LCPs over 2.0 s, the desktop CLS) and pass everywhere after.
+site.css 22.3 → 14.3 KB gzipped (site-mocks.css ≈ 8 KB, only on pages with a mock screen); site.js 10.3 KB; TBT ≤ 22 ms.
+A phone's LCP on a first visit is the consent banner's text (shown by site.js), so it follows how soon the stylesheet
+and the script arrive.
