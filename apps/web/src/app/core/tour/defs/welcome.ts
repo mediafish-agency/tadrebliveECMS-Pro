@@ -14,7 +14,8 @@ export const WELCOME_TOUR = defineTour({
   surface: 'staff',
   kind: 'welcome',
   route: '/',
-  help: '/help/getting-started/create-your-center',
+  // «اقرأ الدليل الكامل»: the guided tours' own guide (help 36)
+  help: '/help/getting-started/guided-tours',
   ready: TID.tour.help,
   steps: [
     centerStep('hello'),

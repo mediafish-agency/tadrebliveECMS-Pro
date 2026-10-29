@@ -120,7 +120,7 @@ export const API = {
   },
   /** GET ?ids=1,2,3 | ?groupId= (StudentCardsResponse): «طباعة بطاقة الطالب» / «طباعة بطاقات الطلاب»; student:read */
   cards: '/api/students/cards',
-  /** «ابدأ مركزك في خمس خطوات» (onboarding.ts; center host) */
+  /** «ابدأ مركزك خطوة بخطوة» (onboarding.ts; center host) */
   onboarding: {
     /** GET (OnboardingState): the owner only (403 owner_only) */
     state: '/api/onboarding',
