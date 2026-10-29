@@ -1,9 +1,10 @@
 # SEO keyword map: ecms.tadreb.live
 
-**Status: SEO-D phase 1 (research and proposals), 2026-10-29.** Nothing here is live. The proposed titles,
-descriptions and H1s (§6) go into `seo.py` / `seo.md` and the CMS seed in phase 2, after the release in flight that
-touches the same seed files; the ten article drafts (§7) are in `blog/drafts/seo-*.md`, not seeded. Plan:
-«ECMS Pro: professional SEO», section SEO-D.
+**Status: SEO-D phase 2 built (branch `seo-content-2`, 2026-10-29), waiting for its release.** §6's titles,
+descriptions and H1s are in `seo.py` / `seo.md` and the CMS seed, with the deviations listed under §6; the ten drafts are
+the blog posts 15–24 (`blog/15-…24-*.md`, the pillar featured), their claims re-verified against the product and the help
+center; owner decisions O1–O4 (§10) applied. Phase 1 (research and proposals) was 2026-10-29. Plan: «ECMS Pro:
+professional SEO», section SEO-D.
 
 The map gives every indexable page of ecms.tadreb.live **one primary search term**, and no two pages share one. Center
 websites (`*.ecms.tadreb.live` and custom domains) are SEO-B, not this file. The `/p/*` ad landings stay `noindex`:
@@ -98,54 +99,56 @@ exam results, jobs, free-forever, piracy) apply to SEO targeting too.
 
 | # | Primary (AR) | Primary (EN) | Secondary variants (searched forms included) | Intent | Pri. | Target URL | Status |
 |---|---|---|---|---|---|---|---|
-| K01 | برنامج إدارة المراكز التعليمية | education center management software | نظام إدارة المراكز التعليمية، برنامج إدارة مركز تعليمي، برنامج سَنتر، برنامج إدارة سَنتر، برنامج سَنتر تعليمي، برنامج سناتر، سيستم سناتر، سيستم سَنتر، تطبيق إدارة سَنتر · learning center management system, center management system egypt; brand: ecms pro, ecms tadreb | C | P1 | `/` | retitle |
-| K02 | برنامج إدارة الدروس الخصوصية | tuition center management system | برنامج سَنتر دروس خصوصية، برنامج مجموعات دروس خصوصية، برنامج للمدرسين الخصوصيين، برنامج إدارة مجموعات المدرس · tuition centre management system, coaching center management software | C | P1 | `/features` | retitle |
-| K03 | برنامج حضور وغياب الطلاب | student attendance system QR code | برنامج حضور وغياب، برنامج حضور وغياب بالبارْكود، حضور وغياب بالبارْكود، حضور وغياب بالكارنيه، برنامج حضور وغياب لسَنتر، برنامج غياب الطلاب، حضور الطلاب بالكارت · student attendance app | C | P1 | `/features/attendance` | retitle |
-| K04 | برنامج طباعة إيصالات الطلاب | receipt printing for tuition centers | برنامج إيصالات سَنتر، برنامج طباعة إيصالات، شاشة استقبال المركز التعليمي | C | P2 | `/features/reception` | retitle |
-| K05 | برنامج حسابات الدروس الخصوصية | tuition fee management software | برنامج حسابات سَنتر، برنامج حسابات سَنتر تعليمي، برنامج حسابات المراكز التعليمية، برنامج تحصيل مصاريف الطلاب، برنامج مصاريف السَّنتر، برنامج أقساط الطلاب، برنامج اشتراكات الطلاب | C | P1 | `/features/payments` | retitle |
-| K06 | برنامج رصد درجات الطلاب | student marks and results software | برنامج درجات الطلاب، برنامج رصد الدرجات، برنامج نتائج الطلاب، برنامج متابعة درجات الطلاب، إرسال نتائج الطلاب واتساب | C | P2 | `/features/marks` | retitle |
-| K07 | رسائل الغياب لأولياء الأمور | absence messages to parents | إرسال الغياب واتساب، رسالة غياب الطالب لولي الأمر، رسائل تذكير بالمستحقات | C | P2 | `/features/reminders` | retitle |
+| K01 | برنامج إدارة المراكز التعليمية | education center management software | نظام إدارة المراكز التعليمية، برنامج إدارة مركز تعليمي، برنامج سَنتر، برنامج إدارة سَنتر، برنامج سَنتر تعليمي، برنامج سناتر، سيستم سناتر، سيستم سَنتر، تطبيق إدارة سَنتر · learning center management system, center management system egypt; brand: ecms pro, ecms tadreb | C | P1 | `/` | live (retitled in phase 2) |
+| K02 | برنامج إدارة الدروس الخصوصية | tuition center management system | برنامج سَنتر دروس خصوصية، برنامج مجموعات دروس خصوصية، برنامج للمدرسين الخصوصيين، برنامج إدارة مجموعات المدرس · tuition centre management system, coaching center management software | C | P1 | `/features` | live (retitled in phase 2) |
+| K03 | برنامج حضور وغياب الطلاب | student attendance system QR code | برنامج حضور وغياب، برنامج حضور وغياب بالبارْكود، حضور وغياب بالبارْكود، حضور وغياب بالكارنيه، برنامج حضور وغياب لسَنتر، برنامج غياب الطلاب، حضور الطلاب بالكارت · student attendance app | C | P1 | `/features/attendance` | live (retitled in phase 2) |
+| K04 | برنامج طباعة إيصالات الطلاب | receipt printing for tuition centers | برنامج إيصالات سَنتر، برنامج طباعة إيصالات، شاشة استقبال المركز التعليمي | C | P2 | `/features/reception` | live (retitled in phase 2) |
+| K05 | برنامج تحصيل رسوم الطلاب | tuition fee management software | برنامج تحصيل مصاريف الطلاب، برنامج مصاريف السَّنتر، برنامج أقساط الطلاب، برنامج اشتراكات الطلاب (phase 2: the «برنامج حسابات …» family moved to K49) | C | P1 | `/features/payments` | live |
+| K06 | برنامج رصد درجات الطلاب | student marks and results software | برنامج درجات الطلاب، برنامج رصد الدرجات، برنامج نتائج الطلاب، برنامج متابعة درجات الطلاب، إرسال نتائج الطلاب واتساب | C | P2 | `/features/marks` | live (retitled in phase 2) |
+| K07 | رسائل الغياب لأولياء الأمور | absence messages to parents | إرسال الغياب واتساب، رسالة غياب الطالب لولي الأمر، رسائل تذكير بالمستحقات | C | P2 | `/features/reminders` | live (retitled in phase 2) |
 | K08 | رسائل واتساب لأولياء الأمور | WhatsApp messages to parents | رسايل واتساب لاولياء الامور، برنامج رسائل واتساب لسَنتر، واتساب بيزنس لسَنتر، رسائل ولي الامر سَنتر، إرسال الدرجات لولي الامر | C | P1 | `/features/whatsapp-business` | live |
-| K09 | واتساب للأعمال لأكثر من موظف | multi-user WhatsApp Business inbox | واتساب لأكثر من مستخدم، واتساب بيزنس متعدد المستخدمين، صندوق وارد واتساب | C | P3 | `/features/whatsapp-chat` | retitle |
-| K10 | موقع إلكتروني لمركز تعليمي | website for an education center | عمل موقع لسَنتر، موقع لسَنتر دروس، تصميم موقع سَنتر تعليمي، موقع مركز تعليمي، عمل موقع لمدرس | C | P2 | `/features/center-website` | retitle |
-| K11 | بوابة أولياء الأمور | parent portal for tuition centers | بوابة ولي الأمر، متابعة ولي الأمر لدرجات ابنه، متابعة الطالب أونلاين | C | P2 | `/features/portal` | retitle |
-| K12 | منصة تعليمية للمراكز | online learning platform for teachers | منصة تعليمية للمدرسين، منصة تعليمية لأصحاب السناتر، اختبارات إلكترونية بتصحيح تلقائي، فيديو محمي للطلاب | C | P2 | `/features/learning` | retitle |
-| K13 | اشتراك تلقائي في tadreb.live | tadreb.live automatic enrollment | ربط المركز بموقعه التعليمي على tadreb.live | N | P3 | `/features/lms` | retitle |
-| K14 | صلاحيات المستخدمين في المركز | staff roles and permissions | أدوار الموظفين في برنامج المركز، إخفاء الحسابات عن المدرس | C | P3 | `/features/roles` | retitle |
-| K15 | استيراد بيانات الطلاب من إكسل | import students from Excel | نقل بيانات الطلاب من إكسل، تصدير قوائم الطلاب إلى إكسل | C | P3 | `/features/import-export` | retitle |
-| K16 | قاعدة بيانات مستقلة لكل مركز | separate database per center | نطاق خاص لموقع المركز، نسخ احتياطي يومي لبيانات المركز | C | P3 | `/features/center-address` | retitle |
+| K09 | واتساب للأعمال لأكثر من موظف | multi-user WhatsApp Business inbox | واتساب لأكثر من مستخدم، واتساب بيزنس متعدد المستخدمين، صندوق وارد واتساب | C | P3 | `/features/whatsapp-chat` | live (retitled in phase 2) |
+| K10 | موقع إلكتروني لمركز تعليمي | website for an education center | عمل موقع لسَنتر، موقع لسَنتر دروس، تصميم موقع سَنتر تعليمي، موقع مركز تعليمي، عمل موقع لمدرس | C | P2 | `/features/center-website` | live (retitled in phase 2) |
+| K11 | بوابة أولياء الأمور | parent portal for tuition centers | بوابة ولي الأمر، متابعة ولي الأمر لدرجات ابنه، متابعة الطالب أونلاين | C | P2 | `/features/portal` | live (retitled in phase 2) |
+| K12 | منصة تعليمية للمراكز | online learning platform for teachers | منصة تعليمية للمدرسين، منصة تعليمية لأصحاب السناتر، اختبارات إلكترونية بتصحيح تلقائي، فيديو محمي للطلاب | C | P2 | `/features/learning` | live (retitled in phase 2) |
+| K13 | اشتراك تلقائي في tadreb.live | tadreb.live automatic enrollment | ربط المركز بموقعه التعليمي على tadreb.live | N | P3 | `/features/lms` | live (retitled in phase 2) |
+| K14 | صلاحيات المستخدمين في المركز | staff roles and permissions | أدوار الموظفين في برنامج المركز، إخفاء الحسابات عن المدرس | C | P3 | `/features/roles` | live (retitled in phase 2) |
+| K15 | استيراد بيانات الطلاب من إكسل | import students from Excel | نقل بيانات الطلاب من إكسل، تصدير قوائم الطلاب إلى إكسل | C | P3 | `/features/import-export` | live (retitled in phase 2) |
+| K16 | قاعدة بيانات مستقلة لكل مركز | separate database per center | نطاق خاص لموقع المركز، نسخ احتياطي يومي لبيانات المركز | C | P3 | `/features/center-address` | live (retitled in phase 2) |
 | K17 | لوحة متابعة المركز التعليمي | education center dashboard | مؤشرات أداء المركز، ملخص المركز اليومي | C | P3 | `/features/dashboard` | live |
-| K18 | برنامج مواعيد المجموعات والحصص | class schedule software for tutors | برنامج جدول الحصص، برنامج مواعيد المجموعات، برنامج مواعيد الدروس الخصوصية، برنامج جدول مواعيد الحصص | C | P2 | `/features/groups-schedules` | retitle |
-| K19 | برنامج إدارة بيانات الطلاب | student records software | برنامج شئون الطلاب للمراكز، ملف الطالب وولي الأمر | C | P3 | `/features/students` | retitle |
-| K20 | أسعار برنامج إدارة المراكز التعليمية | tuition center software pricing | سعر برنامج سَنتر، أسعار برامج إدارة السناتر، برنامج سَنتر اشتراك شهري، سعر سيستم سَنتر | C | P1 | `/pricing` | retitle |
-| K21 | شرح استخدام النظام | ECMS Pro help | شرح برنامج ECMS Pro، دليل استخدام ECMS Pro | N | P3 | `/help` | retitle |
-| K22 | نصائح إدارة المراكز التعليمية | how to run an education center | مقالات إدارة المراكز التعليمية | I | P3 | `/blog` | retitle |
-| K23 | إدارة مركز الدروس الخصوصية | how to run a tutoring center | كيف تدير مركز دروس خصوصية، إدارة سَنتر دروس خصوصية، تنظيم مركز تعليمي | I | P1 | `/blog/private-tutoring-center-guide` | draft seo-01 |
-| K24 | كشف حضور وغياب الطلاب | student attendance register | سجل حضور وغياب الطلاب، شيت حضور وغياب، متابعة غياب الطلاب، تقليل غياب الطلاب | I | P2 | `/blog/attendance-register-and-absences` | draft seo-02 |
-| K25 | متابعة مستحقات الطلاب | tracking student fees and arrears | تحصيل متأخرات الطلاب، دفتر حسابات المدرس الخصوصي، تذكير ولي الأمر بالمصاريف | I | P2 | `/blog/student-dues-and-arrears` | draft seo-03 |
-| K26 | متابعة أولياء الأمور | parent communication for tutoring centers | التواصل مع أولياء الأمور، إشراك أولياء الأمور في متابعة الطالب، تقرير ولي الأمر | I | P2 | `/blog/following-up-with-parents` | draft seo-04 |
-| K27 | إدارة المركز التعليمي بالإكسل | running a tutoring center on Excel | شيت إكسل لإدارة سَنتر، شيت حسابات سَنتر، برنامج إكسل لإدارة السناتر | I | P2 | `/blog/from-excel-to-a-center-system` | draft seo-05 |
-| K28 | تنظيم مجموعات الدروس الخصوصية | organizing tutoring groups | توزيع الطلاب على المجموعات، سعة المجموعة وقائمة الانتظار، الحصة التعويضية | I | P2 | `/blog/organizing-tutoring-groups` | draft seo-06 |
-| K29 | توزيع الكتب والمذكرات على الطلاب | distributing books and handouts | برنامج كتب ومذكرات، مخزن المذكرات، بيع المذكرات في المركز | I | P2 | `/blog/books-and-handouts-distribution` | draft seo-07 |
-| K30 | ظهور موقع المركز التعليمي في جوجل | tuition center website on Google | تسويق مركز تعليمي على جوجل، إضافة السَّنتر على خرائط جوجل، تحسين ظهور موقع المركز في محركات البحث | I | P3 | `/blog/center-website-on-google` | draft seo-08 |
-| K31 | عمل منصة تعليمية للمدرس | building an online learning platform for teachers | إنشاء منصة تعليمية خاصة، منصة تعليمية بفيديو محمي، حماية فيديوهات الدروس من التسريب | I | P2 | `/blog/online-learning-platform-for-teachers` | draft seo-09 |
-| K32 | إدارة فريق عمل المركز التعليمي | managing tuition center staff | مهام سكرتير السَّنتر، توزيع المهام على موظفي المركز، تسليم الخزينة آخر اليوم | I | P3 | `/blog/running-the-center-team` | draft seo-10 |
+| K18 | برنامج مواعيد المجموعات والحصص | class schedule software for tutors | برنامج جدول الحصص، برنامج مواعيد المجموعات، برنامج مواعيد الدروس الخصوصية، برنامج جدول مواعيد الحصص | C | P2 | `/features/groups-schedules` | live (retitled in phase 2) |
+| K19 | برنامج إدارة بيانات الطلاب | student records software | برنامج شئون الطلاب للمراكز، ملف الطالب وولي الأمر | C | P3 | `/features/students` | live (retitled in phase 2) |
+| K20 | أسعار برنامج إدارة المراكز التعليمية | tuition center software pricing | سعر برنامج سَنتر، أسعار برامج إدارة السناتر، برنامج سَنتر اشتراك شهري، سعر سيستم سَنتر | C | P1 | `/pricing` | live (retitled in phase 2) |
+| K21 | شرح استخدام النظام | ECMS Pro help | شرح برنامج ECMS Pro، دليل استخدام ECMS Pro | N | P3 | `/help` | live (retitled in phase 2) |
+| K22 | نصائح إدارة المراكز التعليمية | how to run an education center | مقالات إدارة المراكز التعليمية | I | P3 | `/blog` | live (retitled in phase 2) |
+| K23 | إدارة مركز الدروس الخصوصية | how to run a tutoring center | كيف تدير مركز دروس خصوصية، إدارة سَنتر دروس خصوصية، تنظيم مركز تعليمي | I | P1 | `/blog/private-tutoring-center-guide` | live (post 15) |
+| K24 | كشف حضور وغياب الطلاب | student attendance register | سجل حضور وغياب الطلاب، شيت حضور وغياب، متابعة غياب الطلاب، تقليل غياب الطلاب | I | P2 | `/blog/attendance-register-and-absences` | live (post 16) |
+| K25 | متابعة مستحقات الطلاب | tracking student fees and arrears | تحصيل متأخرات الطلاب، دفتر حسابات المدرس الخصوصي، تذكير ولي الأمر بالمصاريف | I | P2 | `/blog/student-dues-and-arrears` | live (post 17) |
+| K26 | متابعة أولياء الأمور | parent communication for tutoring centers | التواصل مع أولياء الأمور، إشراك أولياء الأمور في متابعة الطالب، تقرير ولي الأمر | I | P2 | `/blog/following-up-with-parents` | live (post 18) |
+| K27 | إدارة المركز التعليمي بالإكسل | running a tutoring center on Excel | شيت إكسل لإدارة سَنتر، شيت حسابات سَنتر، برنامج إكسل لإدارة السناتر | I | P2 | `/blog/from-excel-to-a-center-system` | live (post 19) |
+| K28 | تنظيم مجموعات الدروس الخصوصية | organizing tutoring groups | توزيع الطلاب على المجموعات، سعة المجموعة وقائمة الانتظار، الحصة التعويضية | I | P2 | `/blog/organizing-tutoring-groups` | live (post 20) |
+| K29 | توزيع الكتب والمذكرات على الطلاب | distributing books and handouts | برنامج كتب ومذكرات، مخزن المذكرات، بيع المذكرات في المركز | I | P2 | `/blog/books-and-handouts-distribution` | live (post 21) |
+| K30 | ظهور موقع المركز التعليمي في جوجل | tuition center website on Google | تسويق مركز تعليمي على جوجل، إضافة السَّنتر على خرائط جوجل، تحسين ظهور موقع المركز في محركات البحث | I | P3 | `/blog/center-website-on-google` | live (post 22) |
+| K31 | عمل منصة تعليمية للمدرس | building an online learning platform for teachers | إنشاء منصة تعليمية خاصة، منصة تعليمية بفيديو محمي، حماية فيديوهات الدروس من التسريب | I | P2 | `/blog/online-learning-platform-for-teachers` | live (post 23) |
+| K32 | إدارة فريق عمل المركز التعليمي | managing tuition center staff | مهام سكرتير السَّنتر، توزيع المهام على موظفي المركز، تسليم الخزينة آخر اليوم | I | P3 | `/blog/running-the-center-team` | live (post 24) |
 | K33 | تنظيم الاستقبال في المركز التعليمي | front desk setup for a tutoring center | طابعة إيصالات حرارية للمركز، قارئ رموز للمركز | I | P3 | `/blog/front-desk-without-queues` | live |
 | K34 | رسالة لولي الأمر بعد الحصة | a message to parents after every session | رسالة الدرجات لولي الأمر | I | P3 | `/blog/a-message-after-every-session` | live |
 | K35 | واتساب للأعمال للمراكز التعليمية | WhatsApp Business for education centers | واتساب بيزنس للمراكز التعليمية، واتساب API للمراكز | I | P2 | `/blog/whatsapp-business-for-centers` | live |
-| K36 | إنشاء موقع لمركز تعليمي دون مبرمج | build a center website without a developer | عمل موقع لمركز تعليمي بنفسك | I | P3 | `/blog/a-website-for-your-center` | retitle |
-| K37 | متابعة الطالب من هاتف ولي الأمر | following a student from a parent’s phone | متابعة درجات الطالب أونلاين | I | P3 | `/blog/the-guardian-portal` | retitle |
+| K36 | إنشاء موقع لمركز تعليمي دون مبرمج | build a center website without a developer | عمل موقع لمركز تعليمي بنفسك | I | P3 | `/blog/a-website-for-your-center` | live (retitled in phase 2) |
+| K37 | متابعة الطالب من هاتف ولي الأمر | following a student from a parent’s phone | متابعة درجات الطالب أونلاين | I | P3 | `/blog/the-guardian-portal` | live (retitled in phase 2) |
 | K38 | حضور الطلاب ببطاقة QR | student attendance with QR cards | حضور الطلاب qr، كارنيه طلاب qr | I | P2 | `/blog/attendance-with-qr-cards` | live |
 | K39 | تحصيل رسوم المركز وطباعة الإيصال | collecting fees and printing receipts | تحصيل مصاريف الطلاب | I | P3 | `/blog/collecting-fees-and-receipts` | live |
 | K40 | رسائل واتساب تلقائية لأولياء الأمور | automatic WhatsApp messages to parents | إرسال الغياب تلقائيًا | I | P3 | `/blog/automatic-whatsapp-messages-to-parents` | live |
 | K41 | رابط نتائج الطالب لولي الأمر | a results link for parents | إرسال النتيجة لولي الأمر | I | P3 | `/blog/results-link-for-parents` | live |
 | K42 | كيف تختار برنامج إدارة مركز تعليمي | choosing education center management software | أفضل برنامج لإدارة المراكز التعليمية، مقارنة برامج إدارة السناتر | I | P2 | `/blog/choosing-a-center-management-system` | live (§5 C9) |
 | K43 | باقة التعلّم | the Learning plan | — | N | P3 | `/blog/learning-plan` | live |
-| K44 | خطوات استيراد الطلاب من ملف إكسل | steps to import students from Excel | — | T | P3 | `/help/getting-started/import-students` | retitle |
+| K44 | خطوات استيراد الطلاب من ملف إكسل | steps to import students from Excel | — | T | P3 | `/help/getting-started/import-students` | live (retitled in phase 2) |
 | K45 | ربط واتساب للأعمال برقم المركز | connect WhatsApp Business API | ربط واتساب API، واتساب كلاود API | T | P2 | `/help/messages/whatsapp-business` | live |
 | K46 | طباعة بطاقات الطلاب بالرمز الشريطي وQR | print student ID cards with a barcode | طباعة كارنيهات الطلاب، كارنيه طلاب بالبارْكود | T | P2 | `/help/attendance/self-check-in-and-cards` | live |
 | K47 | ربط نطاق خاص بموقع المركز | connect a custom domain | ربط دومين بموقع | T | P3 | `/help/website/center-domain` | live |
 | K48 | بيع الكتب والمذكرات من شاشة الاستقبال | selling books at the front desk | — | T | P3 | `/help/reception/books-and-handouts` | live; K29’s «برنامج كتب ومذكرات» moves to `/features/books` when the books release adds that page |
+| K49 | برنامج حسابات المراكز التعليمية | accounting for education centers | برنامج حسابات الدروس الخصوصية، برنامج حسابات سَنتر، برنامج حسابات سَنتر تعليمي، برنامج إيرادات ومصروفات المركز | C | P1 | `/features/accounting` | live (2026-10-29, phase 2's addition) |
+| K50 | مخزون الكتب والمذكرات وبيعها | books and handouts: stock and sales | برنامج كتب ومذكرات، مخزن المذكرات، بيع الكتب في المركز | C | P2 | `/features/books` | live (2026-10-29, phase 2's addition; K29 keeps the «توزيع …» guide) |
 
 The launch post `/blog/ecms-pro-launch` is news and targets no keyword beyond the brand. Every other help article keeps its own task title as its primary (the product’s screen and step names). `/demo`,
 `/contact`, `/about`, `/signin`, the legal pages and the system pages are unchanged and target no keyword.
@@ -175,6 +178,16 @@ is its hero title (`FEATURES[].title` in `features.ts`); the home H1 is `homeher
 `pricinghero`’s, the help hub H1 the CMS field `help-search.title`, the blog H1 `blog-help-chrome.md` «h1». Changing the
 home and pricing H1s needs a recorded deliberate difference in `mock-fidelity.spec.ts` (O3). Every claim in a
 description is already on the page it describes; no description states a price.
+
+**Phase 2 (applied, 2026-10-29), where it differs from the tables below:** `/features/payments` is «برنامج تحصيل رسوم الطلاب
+والأقساط» with the h1 «تحصيل رسوم الطلاب: المدفوعات والأقساط والاسترداد» (/features/accounting shipped and owns «برنامج
+حسابات …», K49); `/features/groups-schedules`' title is its primary term itself, «برنامج مواعيد المجموعات والحصص» / "Group
+schedules and sessions software" (no timetable view to promise); `/features/dashboard` keeps «ابدأ مركزك خطوة بخطوة» / "a
+guided start" (the start list since the guided tours); `/features/reception`'s description names the camera («بقارئ الرموز
+أو بالكاميرا»); `/features/learning`'s English description is the approved watermark line ("…and a moving watermark that
+reveals who leaked the video"); a feature page's h1 is a field of its own (`FeatureCopy.h1`), its title staying the
+breadcrumb's; the help hub's h1 is site-kit's `helpH1`, the blog's `blogH1` (a post's breadcrumb keeps «المدونة»).
+`/features/books` and `/features/accounting` keep their titles (K50, K49).
 
 **Arabic**
 
@@ -302,6 +315,9 @@ have clear demand (CAMPAIGNS ad groups «groups» and the template searches) and
 - **O4:** retitling posts 05 and 06 and help 02 and 09 (titles only; slugs and URLs unchanged, no redirects).
 
 ## 11. Phase 2 checklist
+
+Done on `seo-content-2` (2026-10-29): items 1–5 (the help → features links of §8 too; the `blog-latest` blocks use
+one-word tags, which the site keeps). Item 6 waits for SEO-E.
 
 1. `seo.py` rows → `seo.md`; the seed’s `seo` of home, the hub, every feature page, pricing, help and blog; the hero
    titles (H1s); `seoTitle` of posts 05/06 and help 02/09.
