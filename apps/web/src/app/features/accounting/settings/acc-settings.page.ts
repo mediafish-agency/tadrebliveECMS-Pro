@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiSelect, TuiSkeleton, TuiSwitch } from '@taiga-ui/kit';
 import {
   STAFF_PAYMENT_METHODS, TID, canPostJournal, isTeacherLimited, parseMoney, round2, userCan, type AccGoLiveState, type AccSettings, type L, type TreasuryKind,
@@ -24,15 +24,17 @@ import { AccountingApi } from '../accounting-api';
 /**
  * /accounting/settings «إعدادات الحسابات» (acc:journal or settings:center; never a teacher-limited user): where each payment
  * method's money goes (a treasury per method the center takes; cash taken during a shift always goes to its drawer),
- * «يشترط فتح وردية لتحصيل النقدية» (off by default), the reception's expense limit (above it a cashier's expense waits for
- * approval), the categories (accounts of the chart marked as expense / income categories: «شجرة الحسابات»), and — while
- * the center is not live — «لم تبدأ الحسابات بعد»: the backfill's state, then the go-live step «بدء الحسابات» (acc:journal):
- * the real balance of every treasury; each difference from the books posts against «جاري المالك», then the center is live.
+ * «يشترط فتح وردية لتحصيل النقدية» (off by default), «حد المصروفات اليومي لكل كاشير» (a running total per user per Cairo
+ * day; the expense that takes it over waits for approval), the categories (accounts of the chart marked as expense / income
+ * categories: «شجرة الحسابات»), and — while the center is not live — «لم تبدأ الحسابات بعد»: the backfill's state, then
+ * the go-live step «بدء الحسابات» (acc:journal): the last reconciliation, the real balance of every active treasury as of
+ * the moment of confirming, «أوقفت التحصيل النقدي أثناء العد» (required) and, after a failed reconciliation, «أبدأ رغم
+ * الفروق»; each difference from the books posts against «جاري المالك», then the center is live.
  */
 @Component({
   selector: 'ecms-acc-settings-page',
   imports: [
-    FormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel,
+    FormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCheckbox, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel,
     TuiNotification, TuiSelect, TuiSkeleton, TuiSwitch, TuiTextfield, PageHeader, EmptyState, AccNotLive, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('accounting')],
@@ -69,6 +71,30 @@ import { AccountingApi } from '../accounting-api';
               } @else if (goLiveRes.error() && !goLiveState()) {
                 <div tuiNotification appearance="negative" size="s" icon="@tui.cloud-off">{{ t('accounting.common.loadFailed') }}</div>
               } @else if (goLiveState(); as g) {
+                <div class="recon" [attr.data-testid]="TID.acc.goLiveRecon">
+                  @if (g.lastReconcile; as r) {
+                    <p class="state" [class.ok]="r.ok" [class.bad]="!r.ok">
+                      {{ r.ok ? t('accounting.reports.reconciled') : t('accounting.reports.notReconciled') }}
+                      <small class="muted">· {{ t('accounting.goLive.reconcileAt', { date: ((g.reconcileAt ?? r.asOf) | appDate:'datetime') }) }}</small></p>
+                    <ul class="checks">
+                      @for (c of r.checks; track c.key) {
+                        <li [attr.data-testid]="TID.acc.goLiveCheck(c.key)">
+                          <span [class.ok]="c.ok" [class.bad]="!c.ok">{{ c.ok ? '✓' : '✗' }}</span> {{ t('accounting.reports.checks.' + c.key) }}
+                          @if (!c.ok) {
+                            : {{ t('accounting.reports.diff') }} <span class="bad">{{ c.diff | money }}</span>
+                            @if (c.details.length) {
+                              <ul class="details">
+                                @for (d of c.details; track d.id) { <li><bdi>{{ d.name }}</bdi>: {{ d.ledger | money }} / {{ d.subledger | money }}</li> }
+                              </ul>
+                            }
+                          }
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="muted">{{ t('accounting.goLive.reconcileNever') }}</p>
+                  }
+                </div>
                 <div class="table-wrap">
                   <table class="rep go-live">
                     <thead><tr>
@@ -100,7 +126,19 @@ import { AccountingApi } from '../accounting-api';
                   <label tuiLabel>{{ t('accounting.goLive.note') }}</label>
                   <input tuiInput name="goLiveNote" dir="auto" autocomplete="off" maxlength="500" [(ngModel)]="goLiveNote" [attr.data-testid]="TID.acc.goLiveNote" />
                 </tui-textfield>
-                <tui-error [error]="goLiveTried() && !goLiveValid() ? t('accounting.goLive.invalid') : null" />
+                <label class="check">
+                  <input tuiCheckbox type="checkbox" name="cashStopped" [ngModel]="cashStopped()" (ngModelChange)="cashStopped.set(!!$event)"
+                         [attr.data-testid]="TID.acc.goLiveCashStopped" />
+                  {{ t('accounting.goLive.cashStopped') }}
+                </label>
+                @if (mismatch()) {
+                  <label class="check">
+                    <input tuiCheckbox type="checkbox" name="acknowledgeMismatch" [ngModel]="acknowledge()" (ngModelChange)="acknowledge.set(!!$event)"
+                           [attr.data-testid]="TID.acc.goLiveAcknowledge" />
+                    {{ t('accounting.goLive.acknowledge') }}
+                  </label>
+                }
+                <tui-error [error]="goLiveTried() ? goLiveError() : null" />
                 <div class="actions">
                   <button tuiButton type="submit" appearance="accent" size="m" iconStart="@tui.play" [loading]="goingLive()" [attr.data-testid]="TID.acc.goLiveSubmit">
                     {{ t('accounting.goLive.submit') }}</button>
@@ -155,6 +193,10 @@ import { AccountingApi } from '../accounting-api';
   styles: [ACC_STYLES, `
     .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
     .limit { max-inline-size: 16rem; }
+    .check { display: flex; align-items: center; gap: 8px; margin-block: 8px; cursor: pointer; }
+    .recon .state { margin: 0; font-weight: 700; }
+    .recon .checks { margin: 4px 0 12px; padding-inline-start: 18px; }
+    .recon .details { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; color: var(--ecms-text-2); }
     .go-live .real { inline-size: 9rem; max-inline-size: 100%; padding: 6px 8px; border: 1px solid var(--ecms-border-strong); border-radius: var(--ecms-radius-s);
       background: var(--ecms-surface); color: var(--ecms-text); font: inherit; text-align: end; }
   `],
@@ -216,10 +258,19 @@ export class AccSettingsPage {
     return tr && v !== null ? round2(v - tr.ledger) : null;
   }
   readonly totalDiff = computed(() => round2((this.goLiveState()?.treasuries ?? []).reduce((s, tr) => s + (this.diffOf(tr.id) ?? 0), 0)));
-  readonly goLiveValid = computed(() => (this.goLiveState()?.treasuries ?? []).every((tr) => {
-    const v = parseMoney(this.realText()[tr.id] ?? '');
-    return v !== null;
-  }));
+  /** «أوقفت التحصيل النقدي أثناء العد»: the counts hold only while no cash moves (required) */
+  readonly cashStopped = signal(false);
+  /** the last stored reconciliation failed: starting anyway needs «أبدأ رغم الفروق» */
+  readonly mismatch = computed(() => this.goLiveState()?.lastReconcile?.ok === false);
+  readonly acknowledge = signal(false);
+  /** why the step cannot be sent yet: a balance not a number, the cash not stopped, the differences not acknowledged */
+  readonly goLiveError = computed<string | null>(() => {
+    const all = (this.goLiveState()?.treasuries ?? []).every((tr) => parseMoney(this.realText()[tr.id] ?? '') !== null);
+    if (!all) return this.i18n.t('accounting.goLive.invalid');
+    if (!this.cashStopped()) return this.i18n.t('accounting.goLive.cashStoppedRequired');
+    if (this.mismatch() && !this.acknowledge()) return this.i18n.t('accounting.goLive.acknowledgeRequired');
+    return null;
+  });
 
   setReal(id: number, text: string) {
     this.realText.update((m) => ({ ...m, [id]: text }));
@@ -228,7 +279,7 @@ export class AccSettingsPage {
   async goLive() {
     this.goLiveTried.set(true);
     const g = this.goLiveState();
-    if (!g || !this.goLiveValid() || this.goingLive()) return;
+    if (!g || this.goLiveError() || this.goingLive()) return;
     const ok = await this.confirm.ask({
       title: this.i18n.t('accounting.goLive.confirmTitle'),
       message: this.i18n.t('accounting.goLive.confirmBody', { amount: this.money(this.totalDiff()) }),
@@ -239,6 +290,8 @@ export class AccSettingsPage {
     try {
       const s = await firstValueFrom(this.api.goLive({
         balances: g.treasuries.map((tr) => ({ accountId: tr.id, amount: parseMoney(this.realText()[tr.id] ?? '')! })),
+        cashStopped: this.cashStopped(),
+        ...(this.mismatch() ? { acknowledgeMismatch: this.acknowledge() } : {}),
         note: this.goLiveNote.trim() || null,
       }));
       this.settings.set(s);
@@ -259,7 +312,8 @@ export class AccSettingsPage {
     effect(() => {
       const g = this.goLiveState();
       if (!g) return;
-      this.realText.set(Object.fromEntries(g.treasuries.map((tr) => [tr.id, String(tr.ledger)])));
+      // a reload (after a refusal) keeps what was typed and prefills a treasury the step now lists
+      this.realText.update((typed) => ({ ...Object.fromEntries(g.treasuries.map((tr) => [tr.id, String(tr.ledger)])), ...typed }));
     });
     effect(() => {
       if (!this.res.hasValue()) return;

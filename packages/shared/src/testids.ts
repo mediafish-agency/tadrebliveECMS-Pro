@@ -247,8 +247,8 @@ export const TID = {
     due: 'pos-due', credit: 'pos-credit',
     /** a tab: 'collect' | 'attendance' | 'marks' | 'exams' */
     tab: (key: string) => `pos-tab-${key}`,
-    /** «تحصيل»: the amount, the keypad, a quick-amount chip (by position), a method button (by value), the reference */
-    amount: 'pos-amount', keypad: 'pos-keypad', quick: (i: number) => `pos-quick-${i}`, method: (method: string) => `pos-method-${method}`,
+    /** «تحصيل»: the whole area (amount to «تحصيل وطباعة»), the amount, the keypad, a quick-amount chip (by position), a method button (by value), the reference */
+    collectArea: 'pos-collect-area', amount: 'pos-amount', keypad: 'pos-keypad', quick: (i: number) => `pos-quick-${i}`, method: (method: string) => `pos-method-${method}`,
     reference: 'pos-reference',
     /** «تحصيل وطباعة» (the red button), the result line (receipt number) and «إعادة طباعة الإيصال» */
     collect: 'pos-collect', collected: 'pos-collected', reprint: 'pos-reprint',
@@ -791,10 +791,14 @@ export const TID = {
     settings: 'acc-settings', settingsMethod: (method: string) => `acc-settings-method-${method}`, settingsRequireShift: 'acc-settings-require-shift',
     settingsLimit: 'acc-settings-limit', settingsSave: 'acc-settings-save', settingsBackfill: 'acc-settings-backfill',
     receivePaidFrom: 'acc-receive-paid-from',
-    /** the go-live step «بدء الحسابات» (/accounting/settings): a treasury's real balance, its difference, the total, the note, confirm */
+    /**
+     * the go-live step «بدء الحسابات» (/accounting/settings): a treasury's real balance, its difference, the total, the note,
+     * confirm; the last reconciliation and its checks, «أوقفت التحصيل النقدي أثناء العد», «أبدأ رغم الفروق»
+     */
     goLive: 'acc-go-live', goLiveStage: 'acc-go-live-stage', goLiveBalance: (accountId: number) => `acc-go-live-balance-${accountId}`,
     goLiveDiff: (accountId: number) => `acc-go-live-diff-${accountId}`, goLiveTotal: 'acc-go-live-total', goLiveNote: 'acc-go-live-note',
-    goLiveSubmit: 'acc-go-live-submit', goLiveConfirm: 'acc-go-live-confirm',
+    goLiveSubmit: 'acc-go-live-submit', goLiveConfirm: 'acc-go-live-confirm', goLiveRecon: 'acc-go-live-recon',
+    goLiveCheck: (key: string) => `acc-go-live-check-${key}`, goLiveCashStopped: 'acc-go-live-cash-stopped', goLiveAcknowledge: 'acc-go-live-acknowledge',
     /** a cashier's form: the drawer of their open shift, today (no pickers), or the hint without a shift */
     docOwnShift: 'acc-doc-own-shift', docNoShift: 'acc-doc-no-shift',
     /** the reconciliation tab: when it last ran, «تشغيل المطابقة الآن» */

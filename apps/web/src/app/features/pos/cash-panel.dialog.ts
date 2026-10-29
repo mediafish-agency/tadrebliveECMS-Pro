@@ -20,11 +20,6 @@ export interface CashPanelData {
   /** the user's open shift (cash in / out need it; the other documents go to its drawer when there is one) */
   shift: ShiftDto | null;
   can: { income: boolean; expense: boolean; shift: boolean; approve: boolean; transfer: boolean };
-  /**
-   * The shift's expenses posted so far: the limit is per shift (the total auto-approved; above it an expense waits for
-   * approval), so the notice counts them in.
-   */
-  spent: number;
   /** print a recorded document's voucher on the page's printer */
   print: (kind: CashDocKind, id: number) => void;
   autoPrint: boolean;
@@ -40,10 +35,10 @@ interface Done {
 /**
  * «إيرادات ومصروفات أخرى» at the reception (docs/ACCOUNTING.md §6): «إيراد متنوع» (an income category of the POS, the
  * amount, from whom, a note), «مصروف» (an expense category, the amount, the payee, a note, a photo of the receipt), «إيداع
- * نقدية» / «سحب نقدية» (into / out of the drawer of the open shift; the other side the main treasury or «جاري المالك»).
- * Each sending carries an Idempotency-Key, kept for a retry of the same request and renewed when anything changes. An
- * expense over the center's limit by a user who may not approve is announced before it is sent and recorded «في انتظار
- * الاعتماد». The voucher prints at once with «طباعة تلقائية», else on «طباعة الإذن». The dialog stays open for the next one.
+ * نقدية» / «سحب نقدية» (into / out of the drawer of the open shift; the other side the main treasury or «جاري المالك», a
+ * cash out to it for the owner or an approver only). Each sending carries an Idempotency-Key, kept for a retry of the same
+ * request and renewed when anything changes. An expense that takes the user's total for the day over the center's daily
+ * limit (a user who may not approve) is announced before it is sent and recorded «في انتظار الاعتماد». The voucher prints at once with «طباعة تلقائية», else on «طباعة الإذن». The dialog stays open for the next one.
  */
 @Component({
   selector: 'ecms-pos-cash-panel',
@@ -89,7 +84,7 @@ interface Done {
             <legend>{{ t(action() === 'in' ? 'from' : 'to') }}</legend>
             <button tuiButton type="button" size="m" [appearance]="side() === 'main' ? 'primary' : 'secondary'" [attr.aria-pressed]="side() === 'main'"
                     [attr.data-testid]="TID.pos.cash.side('main')" (click)="setSide('main')">{{ t('sideMain') }}</button>
-            @if (ctx.data.options.ownerAccountId) {
+            @if (ownerSide()) {
               <button tuiButton type="button" size="m" [appearance]="side() === 'owner' ? 'primary' : 'secondary'" [attr.aria-pressed]="side() === 'owner'"
                       [attr.data-testid]="TID.pos.cash.side('owner')" (click)="setSide('owner')">{{ t('sideOwner') }}</button>
             }
@@ -134,7 +129,7 @@ interface Done {
 
         <p class="where">{{ whereText() }}</p>
         @if (approval()) {
-          <p class="warn" role="alert" [attr.data-testid]="TID.pos.cash.approval"><tui-icon icon="@tui.hourglass" />{{ t('approval', { limit: (ctx.data.options.expenseLimit | money) }) }}</p>
+          <p class="warn" role="alert" [attr.data-testid]="TID.pos.cash.approval"><tui-icon icon="@tui.hourglass" />{{ t('approval', { spent: (spentToday() | money), limit: (ctx.data.options.expenseLimit | money) }) }}</p>
         }
         @if (blocked(); as b) { <p class="warn" role="alert"><tui-icon icon="@tui.triangle-alert" />{{ t(b) }}</p> }
         @if (error(); as e) { <p class="bad" role="alert"><tui-icon icon="@tui.circle-x" />{{ e }}</p> }
@@ -217,13 +212,20 @@ export class CashPanelDialog {
     const a = amountOf(this.amountText());
     return a !== null && a > 0 ? a : null;
   });
-  /** the expenses this panel posted at once since it opened (they count toward the shift's limit like the earlier ones) */
+  /**
+   * The expenses this panel recorded since it opened, posted or waiting: the limit is a running total per cashier per
+   * Cairo day of every expense whose cash is out (posted, pending, rejected with the cash kept), so they count with the
+   * day's earlier ones (options.spentToday).
+   */
   private readonly spentHere = signal(0);
+  readonly spentToday = computed(() => this.ctx.data.options.spentToday + this.spentHere());
   readonly approval = computed(() => {
     const a = this.amount();
-    const spent = (this.ctx.data.spent ?? 0) + this.spentHere();
-    return this.action() === 'expense' && needsApproval(a === null ? null : a + spent, this.ctx.data.options.expenseLimit, this.ctx.data.can.approve);
+    const o = this.ctx.data.options;
+    return this.action() === 'expense' && needsApproval(a === null ? null : a + this.spentToday(), o.expenseLimit, o.canApprove || this.ctx.data.can.approve);
   });
+  /** «جاري المالك» as the other side: cash in from it for anyone, cash out to it for the owner or an approver only */
+  readonly ownerSide = computed(() => !!this.ctx.data.options.ownerAccountId && (this.action() !== 'out' || this.ctx.data.options.canApprove));
   /** a cashier (neither expense:approve nor cash:transfer) records on their own open shift's drawer only */
   private readonly restricted = computed(() => !this.ctx.data.can.approve && !this.ctx.data.can.transfer);
   /** why this action cannot be sent at all (a cash in / out — and a cashier's document — needs an open shift) */
@@ -244,6 +246,7 @@ export class CashPanelDialog {
     if (a === this.action()) return;
     this.action.set(a);
     this.categoryId.set(null);
+    if (!this.ownerSide()) this.side.set('main');
     this.error.set(null);
     this.key = newIdempotencyKey();
   }
@@ -314,7 +317,7 @@ export class CashPanelDialog {
     this.error.set(null);
     try {
       const res = await firstValueFrom(req);
-      if (action === 'expense' && res.state === 'posted') this.spentHere.update((v) => v + res.amount);
+      if (action === 'expense') this.spentHere.update((v) => v + res.amount);
       this.done.set({ action, res });
       this.ctx.data.onRecorded();
       if (this.ctx.data.autoPrint) this.print({ action, res });

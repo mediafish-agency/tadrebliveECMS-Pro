@@ -27,9 +27,9 @@
         <ecms-pos-shift-chip [now]="shiftNow()" [open]="openShift()" (pressed)="shiftAction()" />
       }
       @if (showCash()) {
-        <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer -->
-        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [attr.data-testid]="TID.pos.cash.button"
-                (click)="openCash()">{{ t('header.cash') }}</button>
+        <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer (its icon only below 1600px) -->
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [tuiHint]="t('header.cash')"
+                [attr.aria-label]="t('header.cash')" [attr.data-testid]="TID.pos.cash.button" (click)="openCash()"><span class="lbl">{{ t('header.cash') }}</span></button>
       }
       @if (canQuickSale()) {
         <!-- «بيع سريع»: a walk-in buyer (no student; inventory.ts) -->
@@ -170,7 +170,7 @@
           @switch (activeTab()) {
             <!-- ================= «تحصيل» ================= -->
             @case ('collect') {
-              <div class="collect">
+              <div class="collect" [attr.data-testid]="TID.pos.collectArea">
                 <div class="pad-col">
                   <div class="amount" [class.done]="!!state.collected()" [attr.data-testid]="TID.pos.amount" role="status" [attr.aria-label]="t('collect.amount')">
                     <span class="amount-label">{{ t('collect.amount') }}</span>

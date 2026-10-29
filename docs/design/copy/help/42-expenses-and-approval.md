@@ -15,7 +15,7 @@ excerpt_en: Record expenses from any treasury with their categories and photos, 
 
 ### 1. حدد حد الاعتماد
 
-من إعدادات الحسابات اكتب «حد المصروف دون اعتماد» (1000 جنيه في البداية). الحد للوردية كلها: مصروفات الموظف الذي لا يملك صلاحية الاعتماد تُسجَّل فورًا ما دام مجموعها في ورديته على الحد أو أقل، والمصروف الذي يتجاوز به المجموع الحد يُحفظ «في انتظار الاعتماد».
+من إعدادات الحسابات اكتب «حد المصروفات اليومي لكل كاشير» (1000 جنيه في البداية). الحد لكل كاشير في اليوم (بتوقيت القاهرة) وليس لكل وردية: مصروفات الموظف الذي لا يملك صلاحية الاعتماد تُسجَّل فورًا ما دام مجموعها في يومه على الحد أو أقل، أيًّا كانت ورديته أو الشاشة التي سجّلها منها، والمصروف الذي يتجاوز به المجموع الحد يُحفظ «في انتظار الاعتماد». ويدخل في المجموع كل مصروف معتمد أو منتظر، وكذلك المرفوض الذي لم تُرجع نقديته إلى الخزينة.
 
 مصروف الانتظار تخرج نقديته من الصندوق عند تسجيله، وتُسجَّل في الدفاتر عهدةً «عُهد وسلف» باسم من سجّله، إلى أن يُعتمد أو يُرفض.
 
@@ -58,7 +58,7 @@ The center records its expenses at the reception screen or from “Finance” �
 
 ### 1. Set the approval limit
 
-In the accounting settings enter the “Expense limit without approval” (1,000 pounds at first). The limit is for the whole shift: the expenses of a user who cannot approve are recorded at once while their total in the shift is at or below it, and the expense that takes the total past it is saved “Awaiting approval”.
+In the accounting settings enter the “Daily expense limit per cashier” (1,000 pounds at first). The limit is per cashier per day (Cairo time), not per shift: the expenses of a user who cannot approve are recorded at once while their total for the day is at or below it, whatever their shift or the screen they used, and the expense that takes the total past it is saved “Awaiting approval”. Every approved or waiting expense counts, and so does a rejected one whose cash was not returned.
 
 The cash of a waiting expense leaves the drawer when it is recorded, and is recorded in the books as an advance (“Custody and advances”) on whoever recorded it, until it is approved or rejected.
 

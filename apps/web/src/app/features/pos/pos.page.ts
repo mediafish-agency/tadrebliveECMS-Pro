@@ -633,7 +633,6 @@ export class PosPage {
     const data: CashPanelData = {
       options, shift: this.openShift(),
       can: { income: canCreateIncome(u), expense: canCreateExpense(u), shift: this.canShift(), approve: canApproveExpense(u), transfer: canTransferCash(u) },
-      spent: this.shiftNow()?.cash?.expenses ?? 0,
       print: (kind: CashDocKind, id: number) => this.printer.voucher(kind, id),
       autoPrint: this.terminal().autoPrint,
       onRecorded: () => this.refreshShift(),

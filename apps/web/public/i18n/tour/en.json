@@ -1666,7 +1666,7 @@
     },
     "amount": {
       "title": "Amount",
-      "text": "Enter the amount. Over the limit without approval it waits for approval; the limit counts per shift."
+      "text": "Enter the amount. If it takes your expenses today past the daily limit, it waits for approval. The limit is per cashier per day, not per shift."
     },
     "treasury": {
       "title": "Paid from",
@@ -1804,7 +1804,7 @@
   "acc-settings": {
     "goLive": {
       "title": "Start accounting",
-      "text": "Enter each treasury's real balance: the difference goes to the owner's current account, then shifts and expenses start."
+      "text": "Stop taking cash and enter each treasury's real balance as of confirming: the difference goes to the owner's current account, then shifts start."
     },
     "methods": {
       "title": "Each method's treasury",
@@ -1812,11 +1812,11 @@
     },
     "requireShift": {
       "title": "Require a shift",
-      "text": "When on, cash at the reception screen needs an open shift. The back office is never refused."
+      "text": "When on, cash at the reception screen needs an open shift. On the other screens, cash goes to your shift when one is open."
     },
     "limit": {
-      "title": "Expense limit without approval",
-      "text": "What a cashier records per shift without approval. 1,000 EGP by default."
+      "title": "Daily expense limit per cashier",
+      "text": "A cashier's total expenses per day, not per shift. What goes past it waits for approval. 1,000 EGP by default."
     },
     "save": {
       "title": "Save",

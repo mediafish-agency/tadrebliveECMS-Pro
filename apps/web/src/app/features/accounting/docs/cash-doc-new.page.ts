@@ -30,8 +30,8 @@ const ATTACH_MAX = 3 * 1024 * 1024;
  * category (the accounts marked as categories), the amount, the date (today or earlier, in an open period), the treasury
  * (default: the user's open shift's drawer, else the main treasury), the payee / payer, a note and — an expense — its
  * photo or receipt. A cashier (neither cash:transfer nor expense:approve) records on their own open shift's drawer, today:
- * no date or treasury picker. Nothing while accounting has not started («لم تبدأ الحسابات بعد»). An expense over the center's limit recorded by a user who may not approve waits for «اعتماد» (said
- * before saving). One Idempotency-Key per document: a retry never records it twice.
+ * no date or treasury picker. Nothing while accounting has not started («لم تبدأ الحسابات بعد»). An expense that takes the
+ * user's total for the day over the center's daily limit (a user who may not approve) waits for «اعتماد» (said before saving). One Idempotency-Key per document: a retry never records it twice.
  */
 @Component({
   selector: 'ecms-acc-cash-doc-new',
@@ -125,7 +125,7 @@ const ATTACH_MAX = 3 * 1024 * 1024;
             </div>
             @if (willWait()) {
               <div tuiNotification appearance="warning" size="s" icon="@tui.hourglass" class="wide">
-                {{ t('accounting.doc.overLimit', { limit: (o.expenseLimit | money) }) }}</div>
+                {{ t('accounting.doc.overLimit', { spent: (spentToday() | money), limit: (o.expenseLimit | money) }) }}</div>
             }
           }
           <tui-error class="wide" [error]="tried() && !valid() ? t('accounting.doc.invalid') : null" />
@@ -209,9 +209,15 @@ export class CashDocNewPage {
   readonly shiftLoaded = computed(() => !canUseShift(this.auth.user()) || this.shiftRes.hasValue() || !!this.shiftRes.error());
 
   readonly amount = computed(() => parseMoney(this.amountText()) ?? 0);
+  /**
+   * The expenses saved on this page since it loaded, posted or waiting: the limit is a running total per user per Cairo day
+   * of every expense not void, so they count with the day's earlier ones (options.spentToday).
+   */
+  private readonly spentHere = signal(0);
+  readonly spentToday = computed(() => (this.opts()?.spentToday ?? 0) + this.spentHere());
   readonly willWait = computed(() => {
     const o = this.opts();
-    return this.kind() === 'expense' && !!o && !canApproveExpense(this.auth.user()) && this.amount() > o.expenseLimit;
+    return this.kind() === 'expense' && !!o && !o.canApprove && !canApproveExpense(this.auth.user()) && this.amount() + this.spentToday() > o.expenseLimit;
   });
   protected valid(): boolean {
     return !!this.categoryId && this.amount() > 0 && this.amount() <= ACC_LIMITS.amountMax;
@@ -251,6 +257,7 @@ export class CashDocNewPage {
         const f = this.file();
         const attachmentId = f ? (await firstValueFrom(this.api.attach(f))).id : null;
         r = await firstValueFrom(this.api.expense({ ...base, payee: this.party.trim() || null, attachmentId }, this.key));
+        this.spentHere.update((v) => v + r.amount);
       } else {
         r = await firstValueFrom(this.api.income({ ...base, payer: this.party.trim() || null }, this.key));
       }

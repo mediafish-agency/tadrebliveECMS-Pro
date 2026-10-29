@@ -179,6 +179,11 @@ test('accounting ACC-1: go-live, a shift at the reception, the limit and approva
     await expect.poll(async () => amountOf(await form.getByTestId(TID.acc.goLiveDiff(setup.mainId)).innerText())).toBe(-100);
     await expect.poll(async () => amountOf(await form.getByTestId(TID.acc.goLiveTotal).innerText())).toBe(-100);
     await form.getByTestId(TID.acc.goLiveNote).fill('سحب المالك قبل بدء الحسابات');
+    // every active treasury is listed; the last reconciliation is shown; cash collection stopped while counting
+    for (const t of state.treasuries) await expect(form.getByTestId(TID.acc.goLiveBalance(t.id))).toBeVisible();
+    await expect(form.getByTestId(TID.acc.goLiveRecon)).toBeVisible();
+    await form.getByTestId(TID.acc.goLiveCashStopped).check();
+    if (state.lastReconcile?.ok === false) await form.getByTestId(TID.acc.goLiveAcknowledge).check();
     await form.getByTestId(TID.acc.goLiveSubmit).click();
     const live = posted(page, API.acc.goLive);
     await page.getByTestId(TID.acc.goLiveConfirm).click();
@@ -191,7 +196,7 @@ test('accounting ACC-1: go-live, a shift at the reception, the limit and approva
     expect(after.treasuries.find((x) => x.id === setup.mainId)!.ledger).toBe(ledger - 100);
     const accounts = await owner.getJson<AccAccountDto[]>(API.acc.accounts);
     expect(accounts.find((a) => a.id === setup.owner)!.balance).toBe(-100); // Dr «جاري المالك» 100 (credit-normal)
-    expect((await owner.attempt(API.acc.goLive, { balances: [] })).status).toBe(409);
+    expect((await owner.attempt(API.acc.goLive, { balances: [], cashStopped: true })).status).toBe(409);
 
     await pos.reload();
     await expect(pos.getByTestId(TID.pos.shift.chip)).toHaveAttribute('data-shift', 'none');
@@ -327,7 +332,7 @@ test('accounting ACC-1: go-live, a shift at the reception, the limit and approva
     return doc;
   });
 
-  const big = await test.step('4. «مصروف» of 900 (150 + 900 over the shift\'s 1,000): told first, then «في انتظار الاعتماد», its cash out now', async () => {
+  const big = await test.step('4. «مصروف» of 900 (150 + 900 over her day\'s 1,000): told first, then «في انتظار الاعتماد», its cash out now', async () => {
     const doc = await cashDoc('expense', { category: setup.maintenance, amount: 900, party: 'فني التكييف', approval: true });
     expect(doc).toMatchObject({ state: 'pending', amount: 900 });
     expect(doc.entryId).toBeTruthy(); // Dr «عُهد وسلف» / Cr the drawer

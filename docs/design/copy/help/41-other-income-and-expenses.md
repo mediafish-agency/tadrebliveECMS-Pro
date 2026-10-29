@@ -27,14 +27,14 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 
 اختر بند المصروف (الإيجار، كهرباء ومياه وإنترنت، صيانة، أدوات ومستلزمات…)، واكتب المبلغ والمستفيد وملاحظة، والتقط صورة الفاتورة أو أرفقها (صورة أو PDF حتى 3 ميجابايت)، ثم احفظ. يُطبع «إذن صرف» برقم يبدأ بـ EX.
 
-- «حد المصروف دون اعتماد» (1000 جنيه في البداية، ويغيره المركز) حد للوردية كلها: تُسجَّل مصروفاتك فورًا ما دام مجموعها في الوردية لا يتجاوزه.
-- المصروف الذي يتجاوز به مجموعك الحد يُحفظ «في انتظار الاعتماد» حتى يعتمده صاحب المركز أو المحاسب. تخرج نقديته من الصندوق فورًا، وتبقى عهدة باسمك حتى يُعتمد، ويظهر في تقرير الوردية في سطر مستقل. التفاصيل في [المصروفات وحد الاعتماد](/help/accounting/expenses-and-approval).
+- «حد المصروفات اليومي لكل كاشير» (1000 جنيه في البداية، ويغيره المركز) حد لكل كاشير في اليوم وليس لكل وردية: تُسجَّل مصروفاتك فورًا ما دام مجموعها في اليوم لا يتجاوزه، ويدخل فيه كل مصروف سجّلته اليوم معتمدًا كان أو منتظرًا، وكذلك المرفوض الذي لم تُرجع نقديته إلى الخزينة.
+- المصروف الذي يتجاوز به مجموع يومك الحد يُحفظ «في انتظار الاعتماد» حتى يعتمده صاحب المركز أو المحاسب، وتنبهك اللوحة إلى ذلك قبل الحفظ. تخرج نقديته من الصندوق فورًا، وتبقى عهدة باسمك حتى يُعتمد، ويظهر في تقرير الوردية في سطر مستقل. التفاصيل في [المصروفات وحد الاعتماد](/help/accounting/expenses-and-approval).
 - من لديه صلاحية «اعتماد المصروفات» يُسجَّل مصروفه فورًا أيًّا كان مبلغه.
 
 ### 4. «إيداع نقدية» و«سحب نقدية»
 
 - **«إيداع نقدية»:** نقدية تُضاف إلى صندوقك، من «الخزينة الرئيسية» عادةً (لفكّة مثلًا)، أو من «جاري المالك» إن أضافها صاحب المركز من ماله.
-- **«سحب نقدية»:** نقدية تخرج من صندوقك إلى «الخزينة الرئيسية»، أو إلى «جاري المالك» إن أخذها صاحب المركز.
+- **«سحب نقدية»:** نقدية تخرج من صندوقك إلى «الخزينة الرئيسية»، أو إلى «جاري المالك» إن أخذها صاحب المركز. ولا يظهر «جاري المالك» في السحب إلا لصاحب المركز ولمن لديه صلاحية «اعتماد المصروفات».
 
 يحتاج الإيداع والسحب وردية مفتوحة، ويكونان من «الخزينة الرئيسية» أو «جاري المالك» وإليهما فقط، ويُطبع لكل منهما «إذن تحويل» برقم يبدأ بـ CT. وإذا أضفت فكّة من الخزينة الرئيسية عند بدء ورديتك، فافتح الوردية برصيدها المقترح ثم سجّل «إيداع نقدية».
 
@@ -66,14 +66,14 @@ Choose the category (such as “Miscellaneous income”, or one the center added
 
 Choose the expense category (rent, electricity, water and internet, maintenance, supplies…), enter the amount, the payee and a note, take a photo of the invoice or attach it (an image or a PDF up to 3 MB), then save. A “payment voucher” numbered from EX prints.
 
-- The “Expense limit without approval” (1,000 pounds at first; the center can change it) is for the whole shift: your expenses are recorded at once while their total in the shift stays within it.
-- An expense that takes your total past the limit is saved “Awaiting approval” until the center’s owner or the accountant approves it. Its cash leaves the drawer at once and stays an advance in your name until it is approved, and it shows on a line of its own in the shift report. Details are in [Expenses and the approval limit](/help/accounting/expenses-and-approval).
+- The “Daily expense limit per cashier” (1,000 pounds at first; the center can change it) is per cashier per day, not per shift: your expenses are recorded at once while their total for the day stays within it. Every expense you recorded today counts, approved or waiting, and so does a rejected one whose cash was not returned.
+- An expense that takes your total for the day past the limit is saved “Awaiting approval” until the center’s owner or the accountant approves it, and the panel tells you before you save. Its cash leaves the drawer at once and stays an advance in your name until it is approved, and it shows on a line of its own in the shift report. Details are in [Expenses and the approval limit](/help/accounting/expenses-and-approval).
 - A user with the “Approve expenses” permission records any amount at once.
 
 ### 4. “Cash in” and “Cash out”
 
 - **“Cash in”:** cash added to your drawer, usually from the “Main treasury” (change, say), or from the “Owner’s current account” when the owner adds their own money.
-- **“Cash out”:** cash leaving your drawer for the “Main treasury”, or for the “Owner’s current account” when the owner takes it.
+- **“Cash out”:** cash leaving your drawer for the “Main treasury”, or for the “Owner’s current account” when the owner takes it. Only the owner and users with the “Approve expenses” permission see the “Owner’s current account” for a cash out.
 
 Cash in and out need an open shift, are only from or to the “Main treasury” or the “Owner’s current account”, and each prints a “transfer voucher” numbered from CT. If you add change from the main treasury when you start your shift, open the shift with its suggested float, then record a “Cash in”.
 
