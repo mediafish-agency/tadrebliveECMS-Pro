@@ -15,13 +15,16 @@
  *      reads the framed canvas;
  *   6. no console errors.
  * Linux Chromium has no BarcodeDetector: steps 2–3 run the ZXing fallback on the real camera pictures.
- *   E2E_PLATFORM_URL=http://ecms.localhost:4484 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/pos-camera.spec.ts
+ * Runs on the dev server (chromium project) and at the front door (production build and CSP: the ZXing chunk must run
+ * without eval / WASM), playwright.config.ts BOTH:
+ *   E2E_PLATFORM_URL=http://ecms.localhost:4484 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test --project=chromium e2e/pos-camera.spec.ts
+ *   ECMS_DOOR_PORT=… npx playwright test --project=front-door e2e/pos-camera.spec.ts
  */
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { API, TID, cairoToday, eanCheckDigit, type GoodsReceiptResponse, type RecordData, type ScheduleSlot } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
-import { ENV } from './helpers/env.js';
+import { target } from './helpers/door.js';
 import { bookPicture, cameraBrowser, cardPicture, recordStreams, streamState, writeY4m } from './helpers/fake-camera.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
 
@@ -49,7 +52,8 @@ async function scan(page: Page, code: string): Promise<void> {
 }
 
 test('camera scanning at the reception: a card QR opens the student, a book EAN lands in «الكتب», cancel and errors', async ({ page }, testInfo) => {
-  test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
+  const t = target(testInfo);
+  test.skip(!t.ownerEmail || !t.ownerPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   watchErrors(page.context(), errors);
@@ -58,8 +62,8 @@ test('camera scanning at the reception: a card QR opens the student, a book EAN 
   const browsers: Browser[] = [];
 
   const center = await test.step('platform admin creates a center', async () => {
-    await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
-    return createCenter(page, ENV.platformUrl, uniqueCenter());
+    await loginAs(page, t.consoleUrl, t.ownerEmail!, t.ownerPassword!);
+    return createCenter(page, t.consoleUrl, uniqueCenter(), t.platformUrl);
   });
   const owner = await test.step('the owner signs in', async () =>
     ApiSession.fromLogin(page, center.url, await loginAs(page, center.url, center.ownerPhone, center.ownerPassword)));
