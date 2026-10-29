@@ -76,6 +76,12 @@ export const NOTIF_KINDS = {
    * Link: /m/site-inquiry/<inquiryId>.
    */
   'inquiry.new': { category: 'system', severity: 'info', icon: 'inbox' },
+  /**
+   * «الكتب والمذكرات» (inventory.ts StockLowParams): an item's available stock fell to its reorder level — once, until a
+   * receipt or a count lifts it above again; to stock:manage holders (never a teacher-limited user). Params: itemId,
+   * itemName, available, reorderLevel. Link: /m/inv-item/<itemId>.
+   */
+  'stock.low': { category: 'system', severity: 'warning', icon: 'package-minus' },
   /* «التعلّم» protected video (Phase 9b, V1). Params: mediaId + title (video_*), count (security_digest), pct (bandwidth).
      Links: /learning/media, /learning/security, /learning. Audiences built by V1: video_* → the uploader + learning:manage;
      the digest and bandwidth → learning:manage (never teacher-limited users). */

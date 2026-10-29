@@ -1,7 +1,7 @@
 # Ad landing pages (`/p/*`)
 
-The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F) and Phase 10's Meta campaign for «التعلّم»
-(`/p/learning-video`): five pages of kind `landing`, each focused on one benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
+The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F), Phase 10's Meta campaign for «التعلّم»
+(`/p/learning-video`) and the «الكتب والمذكرات» ads (`/p/books`, 2026-10-29): six pages of kind `landing`, each focused on one benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
 switch, the trial CTA) and minimal footer. **The seed is the source of truth** (`apps/api/src/cms/seed/pages/landing.ts`);
 this file is printed from it. Each page: `hero` (`mockup`, the benefit's HTML mock screen — the LCP stays text and CSS),
 `stats` (`facts`: four proof points), the inline demo form (`lead-form` `demo`, `split`, anchor `#demo`: its aside carries
@@ -386,3 +386,83 @@ screens (the showcase's, S6) follow the demo form like every landing page's, and
 | llrncta.secondary.href | `#demo` | |
 | llrncta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
 | llrncta.whatsapp.href | `https://wa.me/201125353363` | |
+
+## `/p/books` — الكتب والمذكرات / Books and handouts
+
+2026-10-29: the Meta ads of the kit's `books` concept (docs/CAMPAIGNS.md §13.5) land here. «الكتب والمذكرات» is new, so the
+hero carries the «جديد» badge (as `/p/center-website`); no mock screen shows the books, so the hero is `centered`, and the
+real screens (`e2e/showcase/shots/books.ts`) follow the demo form; the share image is `og.landing.books` (a quick sale at
+the reception). Claims: `/features/books` and help 35–38, phase 1 only (docs/INVENTORY.md): nothing about shipping, and no
+notification to guardians; no price (`/pricing`).
+
+| Key | AR | EN |
+|---|---|---|
+| title | الكتب والمذكرات | Books and handouts |
+| seo.title | بيع الكتب والمذكرات من شاشة الاستقبال | Sell books and handouts at the front desk |
+| seo.description | سجّل الكتب والمذكرات برموزها الشريطية، واستلمها في المخزن، وبِعها أو سلّم النسخ المجانية لطلاب المجموعات بمسح بطاقة الطالب. جرّبه 14 يومًا مجانًا. | Add books and handouts with their barcodes, receive them into stock, and sell them or hand free copies to your groups’ students with a card scan. 14 days free. |
+| lbookhero.eyebrow | جديد | New |
+| lbookhero.title | بِع كتب مركزك ومذكراته من شاشة الاستقبال | Sell your center’s books and handouts at the front desk |
+| lbookhero.subtitle | سجّل كتبك ومذكراتك برموزها الشريطية، واستلمها في المخزن، ثم بِعها أو سلّم النسخ المجانية لطلاب المجموعات بمسح بطاقة الطالب، وبِع لمن يشتري من خارج المركز بـ«بيع سريع». والمخزون والتقارير أمامك. | Add your books and handouts with their barcodes, receive them into stock, then sell them or hand free copies to your groups’ students with a card scan, and sell to buyers from outside with a quick sale. The stock and the reports stay in view. |
+| lbookhero.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| lbookhero.primary.href | `/signup` | |
+| lbookhero.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| lbookhero.secondary.href | `#demo` | |
+| lbookhero.badges.0.text | 14 يومًا مجانًا بكل المزايا | 14 days free, every feature |
+| lbookhero.badges.1.text | دون بيانات دفع | No payment details |
+| lbookhero.badges.2.text | بالعربية والإنجليزية | Arabic and English |
+| lbookfacts.title | الكتب والمذكرات | Books and handouts |
+| lbookfacts.facts.0.title | بمسح بطاقة الطالب | With a card scan |
+| lbookfacts.facts.0.text | تظهر نسخه المجانية المستحقة وأصناف مجموعاته، ثم «تحصيل وطباعة». | Their free copies due and their groups’ items show, then “Collect and print”. |
+| lbookfacts.facts.1.title | نسخة مجانية مرة واحدة | One free copy, once |
+| lbookfacts.facts.1.text | لكل طالب مشترك في المجموعة، ولا تُسلَّم له مرتين. | For every student enrolled in the group, never handed over twice. |
+| lbookfacts.facts.2.title | ثمن الكتب وحدها | The books’ money, on its own |
+| lbookfacts.facts.2.text | لا يُخصم من المبلغ شيء لمستحقات قديمة، ولا يُستخدم فيه رصيد الطالب. | None of it goes to old dues, and the student’s credit never pays for books. |
+| lbookfacts.facts.3.title | المخزون أمامك | Stock in view |
+| lbookfacts.facts.3.text | الرصيد والمحجوز والمتاح لكل صنف، والجرد وتقارير المبيعات. | On hand, reserved and available for every item, stock counts and sales reports. |
+| lbookdemo.title | شاهد الكتب والمذكرات على مركز تجريبي | See books and handouts on a sample center |
+| lbookdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الأصناف والملصقات وشاشة الاستقبال والتقارير، ونساعدك على تجهيز أصنافك. | Book a free 30-minute demo: we show you the items, the labels, the reception screen and the reports, and help you set up your items. |
+| lbookdemo.submitLabel | إرسال الطلب | Send request |
+| lbookdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
+| lbookshotsar.title | من المخزن إلى يد الطالب | From the shelf to the student’s hands |
+| lbookshotsar.items.0.title | تبويب «الكتب» في شاشة الاستقبال | The Books tab of the reception screen |
+| lbookshotsar.items.0.text | بعد مسح بطاقة الطالب: نسخه المجانية المستحقة، وطلباته الجاهزة بزر «تسليم»، وأصناف مجموعاته بأسعارها والمتاح منها، ثم «تحصيل وطباعة». | After the card scan: the student’s free copies due, their ready orders with a Hand over button, and their groups’ items with prices and stock, then “Collect and print”. |
+| lbookshotsar.items.0.media | `feat.books.pos.desk.ar` | |
+| lbookshotsar.items.1.title | استلام بضاعة | Receive goods |
+| lbookshotsar.items.1.text | امسح كل نسخة أو ابحث عن الصنف، واكتب الكمية وتكلفة الوحدة ورقم فاتورة المورد، ثم احفظ الإذن فيزيد الرصيد فورًا. | Scan each copy or search for the item, enter the quantity, the unit cost and the supplier invoice number, then save the receipt and the stock goes up at once. |
+| lbookshotsar.items.1.media | `feat.books.receive.desk.ar` | |
+| lbookshotsar.items.2.title | طلب جاهز للاستلام | An order ready for pickup |
+| lbookshotsar.items.2.text | طلب مسبق حُجز له الصنف، و«إبلاغ بجاهزية الطلب» برسالة واتساب جاهزة لولي الأمر، و«تسليم» يُحصَّل عنده الثمن. | A pre-order with its item reserved, “Notify: order ready” with a ready WhatsApp message to the guardian, and “Deliver”, where the price is collected. |
+| lbookshotsar.items.2.media | `feat.books.order.desk.ar` | |
+| lbookshotsar.items.3.title | «كتبي» على هاتف ولي الأمر | “My books” on a parent’s phone |
+| lbookshotsar.items.3.text | طلبات الطالب بحالاتها والنسخ المجانية المستلمة، والأسعار فقط إذا أظهر المركز المستحقات. | The student’s orders and their status and the free copies received, with prices only when the center shows dues. |
+| lbookshotsar.items.3.media | `feat.books.portal.phone.ar` | |
+| lbookshotsen.title | من المخزن إلى يد الطالب | From the shelf to the student’s hands |
+| lbookshotsen.items.0.title | تبويب «الكتب» في شاشة الاستقبال | The Books tab of the reception screen |
+| lbookshotsen.items.0.text | بعد مسح بطاقة الطالب: نسخه المجانية المستحقة، وطلباته الجاهزة بزر «تسليم»، وأصناف مجموعاته بأسعارها والمتاح منها، ثم «تحصيل وطباعة». | After the card scan: the student’s free copies due, their ready orders with a Hand over button, and their groups’ items with prices and stock, then “Collect and print”. |
+| lbookshotsen.items.0.media | `feat.books.pos.desk.en` | |
+| lbookshotsen.items.1.title | استلام بضاعة | Receive goods |
+| lbookshotsen.items.1.text | امسح كل نسخة أو ابحث عن الصنف، واكتب الكمية وتكلفة الوحدة ورقم فاتورة المورد، ثم احفظ الإذن فيزيد الرصيد فورًا. | Scan each copy or search for the item, enter the quantity, the unit cost and the supplier invoice number, then save the receipt and the stock goes up at once. |
+| lbookshotsen.items.1.media | `feat.books.receive.desk.en` | |
+| lbookshotsen.items.2.title | طلب جاهز للاستلام | An order ready for pickup |
+| lbookshotsen.items.2.text | طلب مسبق حُجز له الصنف، و«إبلاغ بجاهزية الطلب» برسالة واتساب جاهزة لولي الأمر، و«تسليم» يُحصَّل عنده الثمن. | A pre-order with its item reserved, “Notify: order ready” with a ready WhatsApp message to the guardian, and “Deliver”, where the price is collected. |
+| lbookshotsen.items.2.media | `feat.books.order.desk.en` | |
+| lbookshotsen.items.3.title | «كتبي» على هاتف ولي الأمر | “My books” on a parent’s phone |
+| lbookshotsen.items.3.text | طلبات الطالب بحالاتها والنسخ المجانية المستلمة، والأسعار فقط إذا أظهر المركز المستحقات. | The student’s orders and their status and the free copies received, with prices only when the center shows dues. |
+| lbookshotsen.items.3.media | `feat.books.portal.phone.en` | |
+| lbookfaq.title | الأسئلة الشائعة | Frequently asked questions |
+| lbookfaq.items.0.q | هل أستخدم الرمز الشريطي المطبوع على الكتاب؟ | Can I use the barcode printed on the book? |
+| lbookfaq.items.0.a | نعم: اكتب رقم ISBN أو EAN المطبوع على الصنف، أو امسحه بقارئ الرموز. وإن لم يكن للصنف رمز، مثل المذكرات التي يطبعها المركز، ينشئ النظام رمزًا داخليًا تطبعه على ملصقاته. | Yes: enter the ISBN or EAN printed on the item, or scan it. When an item has none, such as the handouts your center prints, the system creates an internal code that you print on its labels. |
+| lbookfaq.items.1.q | هل يختلط ثمن الكتب بمستحقات الطالب؟ | Does book money mix with the student’s dues? |
+| lbookfaq.items.1.a | لا. المبلغ الذي يُدفع في الكتب يسددها وحدها، فلا يُخصم منه شيء لمستحقات قديمة، ولا يُستخدم رصيد الطالب في سداد الكتب. ويُطبع في إيصال الطالب المعتاد «اسم الصنف × العدد». | No. What is paid for books pays the books only: none of it goes to old dues, and the student’s credit never pays for books. The student’s usual receipt prints “item name × quantity”. |
+| lbookfaq.items.2.q | هل الكتب والمذكرات في الباقتين؟ | Are books and handouts in both plans? |
+| lbookfaq.items.2.a | نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية. | Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee. |
+| lbookfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
+| lbookfaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lbookcta.title | ابدأ بيع كتبك من شاشة الاستقبال | Start selling your books at the front desk |
+| lbookcta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
+| lbookcta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| lbookcta.primary.href | `/signup` | |
+| lbookcta.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| lbookcta.secondary.href | `#demo` | |
+| lbookcta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
+| lbookcta.whatsapp.href | `https://wa.me/201125353363` | |

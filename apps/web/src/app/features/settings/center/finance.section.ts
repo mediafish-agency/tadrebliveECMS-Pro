@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiInputNumber, TuiSegmented, TuiSelect, TuiSwitch, TuiTextarea } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { PAYMENT_METHODS, type CenterSettings, type L, type ReceiptPaper } from '@ecms/shared';
+import { STAFF_PAYMENT_METHODS, type CenterSettings, type L, type ReceiptPaper } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { formState } from '../../../core/forms/form-state';
 import { CheckChips } from '../../../core/ui/check-chips';
@@ -107,7 +107,8 @@ export class FinanceSection extends CenterSectionBase<FinanceForm> {
   /** a roll: the printer must be set to the roll width with no margins */
   readonly thermal = computed(() => this.paper() !== 'a5');
   readonly plans = signal<{ id: number; label: L }[]>([]);
-  readonly methodOptions = computed(() => PAYMENT_METHODS.map((m) => ({ value: m.value as string, label: this.i18n.l(m.label) })));
+  // what staff record (D4: never a system method such as carrier_cod)
+  readonly methodOptions = computed(() => STAFF_PAYMENT_METHODS.map((m) => ({ value: m.value as string, label: this.i18n.l(m.label) })));
   readonly planName = (id: number | null) => {
     const p = this.plans().find((x) => x.id === id);
     return p ? this.i18n.l(p.label) : '';
@@ -146,7 +147,7 @@ export class FinanceSection extends CenterSectionBase<FinanceForm> {
       receiptFooter: v.receiptFooter.trim() || null,
       receiptPaper: v.receiptPaper,
       graceDays: Number(v.graceDays) || 0,
-      paymentMethods: PAYMENT_METHODS.map((m) => m.value).filter((m) => v.paymentMethods.includes(m)),
+      paymentMethods: STAFF_PAYMENT_METHODS.map((m) => m.value).filter((m) => v.paymentMethods.includes(m)),
       showPiasters: v.showPiasters,
       defaultPlanId: v.defaultPlanId,
     };

@@ -43,7 +43,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 32 | «تعديل جماعي» on enrollments (the start date «من» on the selection or every match, ≤ 500; an active enrollment's unpaid dues re-planned) | `students` **expand** (one line) | 28 **expand** (steps 7–8), 27 and 07 **expand** | — (R6: site and help only) | — | closes with R6 (`site-help-r6`) |
 | 33 | Staff name and profile photo («إعداداتي»، «الملف الشخصي»، avatars; the teacher's photo in the portal only with consent, never on `/s/<token>`) | `roles` **expand** (FAQ), `portal` **expand** (one line) | 32 **expand** (step 7; steps 8–9 re-shot), 10, 14, 33 **expand** | — | — | closes with R6 (`site-help-r6`) |
 | 34 | The owner's «إعادة تهيئة بيانات المركز» (`centerReset.owner`) | `import-export` **expand** (FAQ) | 34 `center-reset` **new**, 20 **expand** (link) | — | — | closes with R6 (`site-help-r6`) |
-| 35 | «الكتب والمذكرات» (inventory, phase 1) | its page comes with that release | its help category comes with that release | — | — | pending (another branch; no copy in R6) |
+| 35 | «الكتب والمذكرات» (inventory, phase 1: items and barcodes, labels, «استلام بضاعة»، «تسوية»، «الجرد»، the POS «الكتب» tab and «بيع سريع»، pre-orders, returns → «استرداد»، «التقارير»، the portal «كتبي») | `/features/books` **new** («جديد»: rows, real screens, help 35's tour), its «جديد» card on `/features`, the home bento tile (the reminders tile's place), the footer link, `/pricing`'s reception line, the Basic plan's line (fresh installs; production's in `/admin/plans`), `/p/books` **new** (the ads' landing) | category `books` **new**; 35 `books-and-handouts` **moved** from `reception` (301s by cms-sync) and rewritten; 36 `books-receiving-and-counts`, 37 `books-at-the-reception`, 38 `books-orders-and-returns` **new**; every step with its picture (`e2e/showcase/shots/books.ts`) | `books` **new** (AR + EN, 5 pictures, 4 videos 15 s / 30 s, music; Meta §13.5) | — (the tour is unchanged) | closes with `books-content` (2026-10-29; phase 1 only: no shipping, no POS camera, no guardian notification) |
 | 36 | «الشحن (بوسطة)» (inventory, phase 2) | with phase 2 | with phase 2 | — | — | pending (phase 2) |
 | 37 | «الجولة الإرشادية» (the welcome tour, each screen's tour the first time, «؟», «تشغيل الجولات تلقائيًا», the older accounts' invitation, «أرني كيف», the portal's tours) | `dashboard` **expand** (a row with a picture, an FAQ), `/pricing` (the dashboard group's last line) | 39 `guided-tours` **new**; 01, 19, 14, 33 **expand** | — (the kit is not re-rendered) | — (the tour video is not re-rendered) | closes with the tours release (`tour-int`) |
 
@@ -68,6 +68,7 @@ pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND Engli
 | `website` | 17 | `/p/center-website` |
 | `portal` (videos **new**) | 19 | `/features/portal` |
 | `learning` | 20, 21, 22 | `/p/learning-video` |
+| `books` **new** (2026-10-29) | 35 | `/p/books` |
 | price chips | 27 | — |
 
 Tour chapters 0–15 cover rows 1–22 and 24, 27, 28 as the «Tour ch.» column says (23, 25, 26 and 29–31 stay out by
@@ -77,7 +78,9 @@ design). After the merge with `p11-int` the kit and the tour use W1's and W2's n
 
 Rows 32–34 close when the branch `site-help-r6` is deployed (the seed, the manifest's 30 new pictures, cms-sync). Rows
 35–36 stay **pending**: inventory («الكتب والمذكرات») brings its own site page and help category with its release, and
-shipping (Bosta) comes in phase 2. Not covered on purpose (internal or behavioural, nothing for a visitor or a staff guide):
+shipping (Bosta) comes in phase 2. **2026-10-29:** row 35 closes with the branch `books-content` (its site page and
+landing, the help category with 35–38, 65 new pictures in the manifest — 662 → 727 —, the kit's `books` concept); row 36
+stays pending until phase 2 ships. Not covered on purpose (internal or behavioural, nothing for a visitor or a staff guide):
 the cookie choice asked before signup, the new-trial alert to the sales phone, the centers' activation tracking, the
 console's «حذف المركز», and Cloudflare in front of the platform.
 

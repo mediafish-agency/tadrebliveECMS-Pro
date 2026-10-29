@@ -84,6 +84,8 @@ const sha256 = (file: string): string => createHash('sha256').update(readFileSyn
 export const AD_BEDS: Record<ConceptId, { role: AdRole; slot: number }> = {
   wa: { role: 'ads-a', slot: 0 }, fees: { role: 'ads-a', slot: 1 }, marks: { role: 'ads-a', slot: 2 }, team: { role: 'ads-a', slot: 3 },
   attend: { role: 'ads-b', slot: 0 }, site: { role: 'ads-b', slot: 1 }, chat: { role: 'ads-b', slot: 2 }, groups: { role: 'ads-b', slot: 3 },
+  // 2026-10-29: «الكتب والمذكرات»
+  books: { role: 'ads-b', slot: 4 },
   portal: { role: 'ads-c', slot: 0 }, trial: { role: 'ads-c', slot: 1 }, learn: { role: 'ads-c', slot: 2 }, allinone: { role: 'ads-c', slot: 3 },
 };
 

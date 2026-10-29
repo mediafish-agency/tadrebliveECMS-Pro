@@ -10,7 +10,8 @@
     "logoutTitle": "Sign out of the reception screen?",
     "logoutBody": "This device will need to sign in again.",
     "operator": "User",
-    "tour": "Tour of this screen"
+    "tour": "Tour of this screen",
+    "quickSale": "Quick sale"
   },
   "scan": {
     "label": "Find a student",
@@ -22,6 +23,27 @@
     "pickLabel": "Student",
     "pickPlaceholder": "Type the student's name or code",
     "pickHint": "Pick the student to open their card."
+  },
+  "camera": {
+    "open": "Scan with camera",
+    "title": "Scan with camera",
+    "hint": "Point the camera at a QR code or barcode",
+    "starting": "Starting the camera…",
+    "cancel": "Cancel",
+    "switch": "Switch camera",
+    "torchOn": "Turn the torch on",
+    "torchOff": "Turn the torch off",
+    "retry": "Try again",
+    "errorTitle": "The camera did not start",
+    "failedToOpen": "Couldn't open the camera. Try again.",
+    "errors": {
+      "denied": "Allow the browser to use the camera in the site settings, then try again.",
+      "noCamera": "This device has no camera.",
+      "busy": "Another app is using the camera. Close it, then try again.",
+      "insecure": "The camera works over a secure connection (https) only. Open the system from its secure link.",
+      "unsupported": "This browser can't use the camera. Use the latest Chrome or Safari.",
+      "failed": "Couldn't start the camera. Try again."
+    }
   },
   "empty": {
     "title": "Scan the student's card",
@@ -51,7 +73,8 @@
     "collect": "Collect",
     "attendance": "Attendance",
     "marks": "Recitation & homework",
-    "exams": "Exams"
+    "exams": "Exams",
+    "books": "Books"
   },
   "collect": {
     "amount": "Amount",
@@ -164,7 +187,10 @@
     "amount": "Amount",
     "time": "Time",
     "kind": {
-      "refund": "Refund"
+      "refund": "Refund",
+      "walk_in": "Quick sale",
+      "walk_in_return": "Quick sale return",
+      "payment": "Receipt"
     },
     "void": "Void",
     "backdated": "Back-dated",
@@ -176,7 +202,9 @@
     "refresh": "Refresh",
     "close": "Close",
     "signature": "Received by",
-    "printedAt": "Printed at"
+    "printedAt": "Printed at",
+    "walkIns": "Quick sales: {{n}}",
+    "handovers": "Free copies handed over: {{n}}"
   },
   "terminal": {
     "title": "Device settings",
@@ -221,5 +249,56 @@
     "exitTitle": "Leave the self check-in device?",
     "exitBody": "This device will be signed out, and scanning stops until someone signs in again.",
     "exitConfirm": "Sign out"
+  },
+  "books": {
+    "needCard": "Scan the student card first: {{name}}",
+    "offerQuick": "Quick sale",
+    "quickTitle": "Quick sale",
+    "quickClose": "Close",
+    "buyerName": "Buyer name (optional)",
+    "buyerPhone": "Mobile number (optional)",
+    "walkInHint": "Scan the item barcode or search for it. A quick sale has no free copies.",
+    "free": "Free copies due",
+    "orders": "Student's orders",
+    "deliver": "Hand over",
+    "awaiting": "Awaiting stock",
+    "items": "Items of the student's groups",
+    "available": "Available: {{n}}",
+    "freeTag": "Free",
+    "noItems": "No items are linked to the student's groups. Scan an item barcode or search for it.",
+    "search": "Search items",
+    "searchHint": "Type the item name, code or barcode",
+    "noResults": "No matching items",
+    "basket": "Selected items",
+    "clear": "Clear",
+    "short": "In stock: {{n}}",
+    "qty": "Quantity",
+    "remove": "Remove",
+    "empty": "Scan an item barcode or pick from the list.",
+    "emptyWalkIn": "Scan an item barcode or search for it.",
+    "total": "Total",
+    "method": "Payment method",
+    "reference": "Reference",
+    "doneSold": "Sold",
+    "doneHanded": "Handed over",
+    "no": "Number",
+    "next": "Pick an item to start a new sale.",
+    "reprint": "Reprint",
+    "checkoutPaid": "Collect and print",
+    "checkoutPaidNoPrint": "Collect",
+    "checkoutFree": "Hand over and print",
+    "checkoutFreeNoPrint": "Hand over",
+    "msg": {
+      "freeNotDue": "The student is not due a free copy of this item: {{name}}",
+      "freeAdded": "Free copy added: {{name}}",
+      "freeOnly": "You cannot collect payments: you can only hand over free copies.",
+      "priceChanged": "Some prices changed. New total: {{total}}. Check it and confirm again.",
+      "sold": "Sold. Number: {{no}}",
+      "soldAndHanded": "Sold and free copies handed over. Number: {{no}}",
+      "handedOver": "Free copies handed over. Order: {{no}}",
+      "delivered": "Order handed over: {{no}}",
+      "quickOpen": "A quick sale is open: finish or clear it before scanning a student card.",
+      "itemNotFound": "No item has this barcode: {{code}}"
+    }
   }
 }

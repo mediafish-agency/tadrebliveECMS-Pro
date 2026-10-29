@@ -1,8 +1,8 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (model-meta imports injectable services)
 import { describe, expect, it } from 'vitest';
-import { MODELS, SEEDED_ROLES, canSeeBalances, studentModel, type Domain, type ModelDef, type PermUser } from '@ecms/shared';
+import { MODELS, SEEDED_ROLES, canSeeBalances, canSeeCosts, invReceiptModel, studentModel, type Domain, type ModelDef, type PermUser } from '@ecms/shared';
 import { defaultFacets, domainFieldsKnown, domainMentions, facetsToDomain, sanitizeFacets, type Facet } from './facets';
-import { defaultColumns, optionalColumns, viewerModel } from './model-meta';
+import { defaultColumns, optionalColumns, viewerModel, viewerRights } from './model-meta';
 import { knownOrder, parseApiOrder, parseUrlOrder } from './order';
 
 const role = (key: string): PermUser => ({ isOwner: false, roles: [key], perms: SEEDED_ROLES.find((r) => r.key === key)!.permissions });
@@ -109,16 +109,16 @@ describe('viewerModel over the whole registry', () => {
 
   it('models without money fields come back as they are', () => {
     for (const m of models) {
-      if (Object.values(m.fields).some((f) => f.balances)) continue;
+      if (Object.values(m.fields).some((f) => f.balances || f.finance)) continue;
       expect(viewerModel(m, false), m.name).toBe(m);
     }
   });
 
   it('no restricted model keeps a money field, or a filter / default filter / form field / order that needs one', () => {
     for (const m of models) {
-      const hidden = Object.entries(m.fields).filter(([, f]) => f.balances).map(([k]) => k);
+      const hidden = Object.entries(m.fields).filter(([, f]) => f.balances || f.finance).map(([k]) => k);
       const v = viewerModel(m, false);
-      expect(Object.values(v.fields).some((f) => f.balances), m.name).toBe(false);
+      expect(Object.values(v.fields).some((f) => f.balances || f.finance), m.name).toBe(false);
       for (const f of v.filters ?? []) expect(hidden.some((k) => domainMentions(f.domain, k)), `${m.name}.${f.key}`).toBe(false);
       for (const k of v.defaultFilters ?? []) expect(v.filters?.some((f) => f.key === k), `${m.name} default ${k}`).toBe(true);
       expect(v.form?.flatMap((s) => s.fields).some((k) => hidden.includes(k)) ?? false, m.name).toBe(false);
@@ -138,5 +138,22 @@ describe('viewerModel over the whole registry', () => {
     expect(domainFieldsKnown({ or: [] }, studentModel)).toBe(true);
     expect(domainFieldsKnown({ x: 1 } as unknown as Domain, studentModel)).toBe(false);
     expect(domainFieldsKnown(null as unknown as Domain, studentModel)).toBe(false);
+  });
+});
+
+describe('viewerModel: costs (FieldDef.finance) only with report:finance', () => {
+  const accountant = role('accountant');
+  it('a goods receipt\'s total cost: hidden from the secretary (who sees balances), shown to the accountant', () => {
+    expect(Object.entries(invReceiptModel.fields).filter(([, f]) => f.finance).map(([k]) => k)).toEqual(['totalCost']);
+    expect(canSeeCosts(secretary)).toBe(false);
+    expect(canSeeCosts(teacher)).toBe(false);
+    expect(canSeeCosts(accountant)).toBe(true);
+    const forSecretary = viewerModel(invReceiptModel, viewerRights(secretary));
+    expect(forSecretary.fields).not.toHaveProperty('totalCost');
+    expect(forSecretary.fields).toHaveProperty('receiptNo');
+    expect(viewerModel(invReceiptModel, viewerRights(accountant))).toBe(invReceiptModel);
+    expect(viewerModel(invReceiptModel, viewerRights(owner))).toBe(invReceiptModel);
+    // the student's balances stay a separate right: the secretary keeps them
+    expect(viewerModel(studentModel, viewerRights(secretary))).toBe(studentModel);
   });
 });

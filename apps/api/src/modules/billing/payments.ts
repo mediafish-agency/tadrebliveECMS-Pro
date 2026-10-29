@@ -121,10 +121,14 @@ async function paymentResult(conn: TenantConn, paymentId: number): Promise<Colle
 
 /**
  * POST /api/payments. Same Idempotency-Key → the original result (a double click or a retry over a slow
- * link never charges twice). FIFO allocation by default, or validated manual allocations.
+ * link never charges twice). FIFO allocation by default, or validated manual allocations. `asOf`: the date of the
+ * operation this payment belongs to (a book sale started on the last day stays on it after midnight: its month billing
+ * and the receipt's date), default today in Cairo.
  */
-export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest, idempotencyKey: string | null, actor: Actor): Promise<CollectPaymentResponse> {
-  const today = cairoToday();
+export async function collectPayment(
+  tx: TenantConn, req: CollectPaymentRequest, idempotencyKey: string | null, actor: Actor, opts: { asOf?: string } = {},
+): Promise<CollectPaymentResponse> {
+  const today = opts.asOf ?? cairoToday();
   const paymentDate = req.paymentDate ?? today;
   if (paymentDate > today) throw ERR.futureDate();
 

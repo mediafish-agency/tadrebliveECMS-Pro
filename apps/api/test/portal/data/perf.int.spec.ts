@@ -28,7 +28,7 @@ const dialect = new PgDialect();
 const guardian = (i: number) => `+2010${String(Math.ceil(i / 2)).padStart(8, '0')}`;
 const settings: PortalSettingsRow = {
   id: 1, enabled: true, allowGuardians: true, allowStudents: true, allowedStatuses: ['active'],
-  sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true }, showMoney: true, smsFallback: false, dailyOtpCap: 50,
+  sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, books: true }, showMoney: true, smsFallback: false, dailyOtpCap: 50,
   processorNoticeVersion: 1, processorNoticeAcceptedAt: null, processorNoticeAcceptedBy: null, updatedAt: new Date(), updatedBy: null,
 };
 

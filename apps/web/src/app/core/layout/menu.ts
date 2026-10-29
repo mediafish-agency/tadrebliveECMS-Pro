@@ -108,6 +108,19 @@ export const TENANT_MENU: readonly MenuSection[] = [
     ],
   },
   {
+    // «الكتب والمذكرات» (inventory.ts; features/inventory): never a teacher's (navCan)
+    key: 'books', label: 'nav.sections.books', icon: 'book-marked',
+    items: [
+      { key: 'inv-item', label: 'nav.invItems', icon: 'book-marked', link: '/m/inv-item', perms: read('inv-item') },
+      { key: 'inv-receive', label: 'nav.invReceive', icon: 'package-plus', link: '/books/receive', perms: ['stock:manage'] },
+      { key: 'inv-counts', label: 'nav.invCounts', icon: 'clipboard-list', link: '/books/counts', perms: ['stock:manage', 'inv-count:read'] },
+      { key: 'inv-order', label: 'nav.invOrders', icon: 'shopping-bag', link: '/m/inv-order', perms: read('inv-order') },
+      { key: 'inv-move', label: 'nav.invMoves', icon: 'arrow-left-right', link: '/m/inv-move', perms: read('inv-move') },
+      { key: 'inv-supplier', label: 'nav.invSuppliers', icon: 'truck', link: '/m/inv-supplier', perms: read('inv-supplier') },
+      { key: 'inv-reports', label: 'nav.invReports', icon: 'chart-column', link: '/books/reports', perms: read('inv-item') },
+    ],
+  },
+  {
     key: 'master', label: 'nav.sections.master', icon: 'database',
     items: [
       { key: 'teacher', label: 'nav.teachers', icon: 'book-user', link: '/m/teacher', perms: read('teacher') },
@@ -218,7 +231,7 @@ const allowed = (perms: readonly string[] | undefined, can: (perm: string) => bo
  * 403 to a teacher-limited user on all of them, whatever their roles grant. Kept here as names so the eager menu does
  * not pull the registry in (menu.spec checks the list against it).
  */
-export const MONEY_MODELS: ReadonlySet<string> = new Set(['installment', 'payment', 'refund', 'student-plan']);
+export const MONEY_MODELS: ReadonlySet<string> = new Set(['installment', 'inv-order', 'inv-order-line', 'payment', 'refund', 'student-plan']);
 
 /**
  * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms,
@@ -242,6 +255,8 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
     // site:edit / site:publish = canEditSite / canPublishSite; the inquiries' record rule shows a teacher no row
     if (teacher && (perm.startsWith('site:') || perm.startsWith('site-inquiry:'))) return false;
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
+    // «الكتب والمذكرات» (inventory.ts): never a teacher-limited user (canSellBooks / canManageStock / canSeeInventory)
+    if (teacher && (perm.startsWith('inv-') || perm === 'stock:manage' || perm.startsWith('book:'))) return false;
     return userCan(user, perm);
   };
 }

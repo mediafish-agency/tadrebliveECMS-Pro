@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { canManagePortalAccess, canSeeLearning } from '@ecms/shared';
+import { canManagePortalAccess, canSeeInventory, canSeeLearning, canSellBooks, isTeacherLimited, userCan } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import type { FormExtension } from '../engine/form/form-extensions';
@@ -38,5 +38,34 @@ export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
     testId: 'form-tab-learning', // = TID.form.tab('learning')
     visible: () => inject(AppContext).learning() !== null && canSeeLearning(inject(AuthService).user()),
     load: () => import('./learning/student-learning-panel').then((m) => m.StudentLearningPanel),
+  },
+  /**
+   * «الكتب» on the student page (inventory.ts): the student's book orders, the free copies handed over and those still due,
+   * «طلب جديد» (a pre-order) and «إرجاع» through the order page. book:sell or inv-order:read; never a teacher-limited user.
+   */
+  {
+    key: 'books',
+    model: 'student',
+    title: { ar: 'الكتب', en: 'Books' },
+    icon: 'book-marked',
+    testId: 'form-tab-books', // = TID.form.tab('books')
+    visible: () => {
+      const u = inject(AuthService).user();
+      return canSellBooks(u) || (!!u && !isTeacherLimited(u) && userCan(u, 'inv-order:read'));
+    },
+    load: () => import('./inventory/student/student-books-panel').then((m) => m.StudentBooksPanel),
+  },
+  /**
+   * «المخزون» on the item page (inventory.ts): on hand / reserved / available, the moves, «تسوية» (stock:manage) and
+   * «طباعة الملصقات». Any inventory permission; never a teacher-limited user.
+   */
+  {
+    key: 'stock',
+    model: 'inv-item',
+    title: { ar: 'المخزون', en: 'Stock' },
+    icon: 'warehouse',
+    testId: 'form-tab-stock', // = TID.form.tab('stock')
+    visible: () => canSeeInventory(inject(AuthService).user()),
+    load: () => import('./inventory/item/item-stock-panel').then((m) => m.ItemStockPanel),
   },
 ];

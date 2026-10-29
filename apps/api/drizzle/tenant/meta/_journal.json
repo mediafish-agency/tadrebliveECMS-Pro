@@ -159,8 +159,15 @@
     {
       "idx": 22,
       "version": "7",
+      "when": 1793124333656,
+      "tag": "0022_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
       "when": 1793127816263,
-      "tag": "0022_user_tours",
+      "tag": "0023_user_tours",
       "breakpoints": true
     }
   ]

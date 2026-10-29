@@ -12,6 +12,9 @@ import {
 import { lmsSubscriptionModel } from './lms.js';
 import { examModel, examResultModel } from './marks.js';
 import { siteInquiryModel } from './site.js';
+import {
+  invCountModel, invFreeGrantModel, invItemModel, invMoveModel, invOrderLineModel, invOrderModel, invReceiptModel, invSupplierModel,
+} from './inventory.js';
 
 export * from './common.js';
 export * from './master-data.js';
@@ -23,6 +26,7 @@ export * from './platform.js';
 export * from './lms.js';
 export * from './marks.js';
 export * from './site.js';
+export * from './inventory.js';
 export * from './json-widgets.js';
 
 const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
@@ -37,6 +41,8 @@ export const MODELS: Record<string, ModelDef> = byName([
   examModel, examResultModel,
   // center websites (Phase 3): «طلبات الالتحاق» from the public site's form
   siteInquiryModel,
+  // «الكتب والمذكرات» (inventory.ts, docs/INVENTORY.md)
+  invItemModel, invSupplierModel, invMoveModel, invFreeGrantModel, invReceiptModel, invCountModel, invOrderModel, invOrderLineModel,
 ]);
 
 /** Models served on the platform host (ecms.tadreb.live). */

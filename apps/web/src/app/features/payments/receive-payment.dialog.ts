@@ -7,7 +7,7 @@ import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, of, switchMap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, cairoToday, canCollectAtPos, canSeeBalances, installmentModel, parseMoney, round2,
+  STAFF_PAYMENT_METHODS, TID, cairoToday, canCollectAtPos, canSeeBalances, installmentModel, parseMoney, round2,
   type CollectPaymentRequest, type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -99,8 +99,9 @@ export class ReceivePaymentDialog {
   private readonly enabledMethods = toSignal(this.billing.centerSettings(), { initialValue: null });
   readonly methods = computed<SelectionOption[]>(() => {
     const enabled = this.enabledMethods()?.paymentMethods;
-    const list = enabled?.length ? PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : PAYMENT_METHODS;
-    return list.length ? list : PAYMENT_METHODS;
+    // what staff record (D4: never a system method such as carrier_cod)
+    const list = enabled?.length ? STAFF_PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : STAFF_PAYMENT_METHODS;
+    return list.length ? list : STAFF_PAYMENT_METHODS;
   });
 
   readonly balance = computed(() => this.account()?.balance ?? null);

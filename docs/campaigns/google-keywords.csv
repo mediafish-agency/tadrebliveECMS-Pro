@@ -74,6 +74,14 @@ p7_leads_intent_202611,groups,ar,برنامج مواعيد المجموعات,ph
 p7_leads_intent_202611,groups,ar,برنامج مواعيد الدروس الخصوصية,phrase,"""برنامج مواعيد الدروس الخصوصية""",no,/features/groups-schedules
 p7_leads_intent_202611,groups,ar,برنامج تنظيم مجموعات الدروس,phrase,"""برنامج تنظيم مجموعات الدروس""",no,/features/groups-schedules
 p7_leads_intent_202611,groups,ar,برنامج جدول مواعيد الحصص,phrase,"""برنامج جدول مواعيد الحصص""",no,/features/groups-schedules
+p7_leads_intent_202611,books,ar,برنامج مخزن كتب,phrase,"""برنامج مخزن كتب""",no,/p/books
+p7_leads_intent_202611,books,ar,برنامج مخزن الكتب والمذكرات,phrase,"""برنامج مخزن الكتب والمذكرات""",no,/p/books
+p7_leads_intent_202611,books,ar,برنامج بيع الكتب والمذكرات,phrase,"""برنامج بيع الكتب والمذكرات""",no,/p/books
+p7_leads_intent_202611,books,ar,برنامج جرد الكتب,phrase,"""برنامج جرد الكتب""",no,/p/books
+p7_leads_intent_202611,books,ar,برنامج بيع مذكرات سنتر,phrase,"""برنامج بيع مذكرات سنتر""",yes,/p/books
+p7_leads_intent_202611,books,ar,برنامج باركود كتب,phrase,"""برنامج باركود كتب""",yes,/p/books
+p7_leads_intent_202611,books,ar,برنامج تسليم الملازم,phrase,"""برنامج تسليم الملازم""",yes,/p/books
+p7_leads_intent_202611,books,ar,برنامج مكتبة سنتر,phrase,"""برنامج مكتبة سنتر""",yes,/p/books
 p7_leads_intent_202611,chat,ar,واتساب بيزنس لاكثر من موظف,phrase,"""واتساب بيزنس لاكثر من موظف""",yes,/features/whatsapp-chat
 p7_leads_intent_202611,chat,ar,واتساب لاكثر من مستخدم,phrase,"""واتساب لاكثر من مستخدم""",yes,/features/whatsapp-chat
 p7_leads_intent_202611,chat,ar,واتساب بيزنس متعدد المستخدمين,phrase,"""واتساب بيزنس متعدد المستخدمين""",yes,/features/whatsapp-chat

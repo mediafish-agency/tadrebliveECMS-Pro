@@ -60,6 +60,20 @@ export class ApiSession {
     return this.send<T>('GET', path);
   }
 
+  /**
+   * A POST whose refusal is the point (no assertion here): its status and JSON body, e.g. a second free copy's 409. `headers`
+   * are added to the session's (an Idempotency-Key).
+   */
+  async attempt<T = unknown>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: T }> {
+    const call = () => this.request.fetch(this.baseUrl + path, { method: 'POST', data: body, headers: { ...this.headers(), ...headers } });
+    let res = await call();
+    if (res.status() === 401) {
+      await this.refresh();
+      res = await call();
+    }
+    return { status: res.status(), json: (await res.json().catch(() => null)) as T };
+  }
+
   private async send<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
     const call = () => this.request.fetch(this.baseUrl + path, { method, data: body, headers: this.headers() });
     let res = await call();

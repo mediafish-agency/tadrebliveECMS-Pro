@@ -35,6 +35,7 @@ import { formatTime12 } from '../format/time12';
  *   import.done / .failed         modelLabel ({ar, en}), fileName, created, updated, skipped, failed
  *   user.created                  userName, login                                  /m/user/<id>
  *   user.portal_photo             userName (a photo now shown in the portal)        /settings/center/users
+ *   stock.low                     itemName, available, reorderLevel (inventory.ts)  /m/inv-item/<itemId>
  *   account.roles_changed         roles ({ar, en}: the names joined)
  *   account.password_reset, announcement (title / body)                            —, /notifications
  *   lms.sync_failed               studentName, month, courseName, reason ({ar, en}); paused center: reason only

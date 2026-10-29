@@ -6,9 +6,9 @@ const view = (showMoney: boolean, off: string[] = []) =>
   portalSectionsView({ sections: Object.fromEntries(PORTAL_SECTIONS.map((s) => [s, !off.includes(s)])) as typeof DEFAULT_PORTAL_SETTINGS.sections, showMoney });
 
 describe('the student page\'s tabs', () => {
-  it('the center\'s defaults: the overview and the six sections, NO money tab (showMoney is off by default)', () => {
+  it('the center\'s defaults: the overview and the seven sections («كتبي» last), NO money tab (showMoney is off by default)', () => {
     const tabs = portalTabs(portalSectionsView(DEFAULT_PORTAL_SETTINGS));
-    expect(tabs).toEqual(['overview', 'attendance', 'marks', 'results', 'exams', 'schedule', 'lms']);
+    expect(tabs).toEqual(['overview', 'attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'books']);
     expect(tabs).not.toContain('money');
     expect(moneyParts(portalSectionsView(DEFAULT_PORTAL_SETTINGS))).toEqual({ balance: false, receipts: false });
   });
@@ -28,7 +28,8 @@ describe('the student page\'s tabs', () => {
   });
 
   it('a section the center switched off has no tab; no sections → the overview alone', () => {
-    expect(portalTabs(view(false, ['marks', 'lms']))).toEqual(['overview', 'attendance', 'results', 'exams', 'schedule']);
+    expect(portalTabs(view(false, ['marks', 'lms']))).toEqual(['overview', 'attendance', 'results', 'exams', 'schedule', 'books']);
+    expect(portalTabs(view(false, ['books']))).not.toContain('books');
     expect(portalTabs(null)).toEqual(['overview']);
   });
 

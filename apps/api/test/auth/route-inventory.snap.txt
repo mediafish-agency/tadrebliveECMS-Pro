@@ -53,6 +53,26 @@ POST    /api/import/:jobId/commit  tenant  ImportController.commit
 GET     /api/import/:jobId/errors.xlsx  tenant  ImportController.errors
 POST    /api/import/:jobId/sheet  tenant  ImportController.sheet
 POST    /api/import/:jobId/validate  tenant  ImportController.validate
+POST    /api/inventory/adjustments  tenant  can=stock:manage  InventoryController.adjust
+POST    /api/inventory/checkout  tenant  can=book:sell  InventoryController.checkout
+POST    /api/inventory/counts  tenant  can=stock:manage  InventoryController.createCount
+GET     /api/inventory/counts/:id  tenant  InventoryController.count
+PUT     /api/inventory/counts/:id  tenant  can=stock:manage  InventoryController.saveCount
+POST    /api/inventory/counts/:id/cancel  tenant  can=stock:manage  InventoryController.cancelCount
+POST    /api/inventory/counts/:id/post  tenant  can=stock:manage  InventoryController.postCount
+GET     /api/inventory/items/:itemId/card  tenant  InventoryController.card
+GET     /api/inventory/labels  tenant  InventoryController.labels
+POST    /api/inventory/orders  tenant  can=book:sell  InventoryController.preOrder
+GET     /api/inventory/orders/:id  tenant  InventoryController.order
+POST    /api/inventory/orders/:id/cancel  tenant  can=book:sell  InventoryController.cancel
+POST    /api/inventory/orders/:id/deliver  tenant  can=book:sell  InventoryController.deliver
+POST    /api/inventory/orders/:id/return  tenant  can=book:return  InventoryController.returnLines
+GET     /api/inventory/orders/:id/slip  tenant  InventoryController.slip
+GET     /api/inventory/pos/catalog  tenant  InventoryController.catalog
+GET     /api/inventory/pos/students/:studentId  tenant  InventoryController.posStudent
+POST    /api/inventory/receipts  tenant  can=stock:manage  InventoryController.receive
+GET     /api/inventory/reports/:kind  tenant  InventoryController.report
+GET     /api/inventory/students/:studentId/books  tenant  InventoryController.studentBooks
 POST    /api/kiosk/check-in  tenant  can=kiosk:checkin  KioskController.checkIn
 GET     /api/learning/attempts/:id  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.attempt
 POST    /api/learning/attempts/:id/grade  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.grade
@@ -324,6 +344,7 @@ GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  Por
 DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
 GET     /api/portal/student/:id/attendance  tenant  portal="session"  PortalDataController.attendance
 GET     /api/portal/student/:id/balance  tenant  portal="session"  PortalDataController.balance
+GET     /api/portal/student/:id/books  tenant  portal="session"  PortalDataController.books
 GET     /api/portal/student/:id/exams  tenant  portal="session"  PortalDataController.exams
 GET     /api/portal/student/:id/learn/attempts/:attemptId  tenant  learning="learner"  portal="session"  LearnerQuizController.get
 PUT     /api/portal/student/:id/learn/attempts/:attemptId/answers  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.answers

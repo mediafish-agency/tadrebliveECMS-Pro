@@ -10,11 +10,12 @@
  * Keys typed in a real text field (input, textarea, contenteditable) and IME composition are left alone: the field
  * gets them as usual — except in the POS's own boxes (`fieldScan`), where a long burst ended by Enter is still taken as
  * a scan and the box gets its text back. While the amount is the target, digits are a person typing an amount unless
- * they end with Enter / Tab and look like a code. A late suffix (Enter within 150 ms after a scan) is swallowed too. A burst is decoded through KeyboardEvent.code (`scanKeyChar`, the US key), so a PC left on the
+ * they end with Enter / Tab and look like a code, or are a checksum-valid EAN-8 / EAN-13 / UPC-A (a book's barcode,
+ * «الكتب والمذكرات»: no amount has 8 or more digits with a right check digit) — with or without a suffix. A late suffix (Enter within 150 ms after a scan) is swallowed too. A burst is decoded through KeyboardEvent.code (`scanKeyChar`, the US key), so a PC left on the
  * Arabic layout still scans «ST00001», not «ٍلإ00001».
  * Pure (no Angular, no DOM types needed): unit-tested in scan-router.spec.ts.
  */
-import { scanKeyChar } from '@ecms/shared';
+import { eanValid, scanKeyChar } from '@ecms/shared';
 
 /** A burst shorter than this is a person typing fast, not a scan. */
 export const SCAN_MIN_CHARS = 4;
@@ -62,7 +63,8 @@ export interface ScanRouterOptions {
   fieldScan?: (target: unknown) => boolean;
   /**
    * The amount is the active target («تحصيل»): a burst of digits is a person typing an amount, unless it ends with Enter
-   * / Tab and looks like a code (four or more digits starting with 0: a padded code, a mobile number).
+   * / Tab and looks like a code (four or more digits starting with 0: a padded code, a mobile number), or it is a
+   * checksum-valid EAN-8 / EAN-13 / UPC-A (a book's barcode: a scan with or without a suffix).
    */
   digitsAreTyping?: () => boolean;
   /** clock and timers (tests) */
@@ -86,6 +88,11 @@ const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image',
 const isAscii = (key: string): boolean => key.length === 1 && key >= ' ' && key <= '~';
 const DIGITS_ONLY = /^[0-9.]+$/;
 const CODE_LIKE_DIGITS = /^0[0-9]{3,}$/;
+
+/** A book's barcode (inventory.ts classifyScan): an EAN-8 / EAN-13 with its check digit right, or a UPC-A (EAN-13 with a leading 0). */
+export function isItemBarcode(digits: string): boolean {
+  return eanValid(digits) || (digits.length === 12 && /^\d+$/.test(digits) && eanValid(`0${digits}`));
+}
 
 /** The key types into the focused element: an input that holds text, a textarea, a select or contenteditable. */
 export function isTextField(target: unknown): boolean {
@@ -215,14 +222,14 @@ export class ScanRouter {
   /**
    * Is the burst in the buffer a scan? At least SCAN_MIN_CHARS keys (each within the gap of the previous one); in a POS
    * field at least FIELD_SCAN_MIN_CHARS and only with a suffix; digits while the amount is the target only with a
-   * suffix and a code-like shape.
+   * suffix and a code-like shape — or a book's barcode (isItemBarcode), suffix or not.
    */
   private isScan(suffix: boolean): boolean {
     if (this.field) return suffix && this.buf.length >= FIELD_SCAN_MIN_CHARS;
     if (this.buf.length < SCAN_MIN_CHARS) return false;
     if (this.opts.digitsAreTyping?.()) {
       const text = this.buf.map((k) => (isAscii(k.key) ? k.key : (scanKeyChar(k.code, k.shift) ?? k.key))).join('');
-      if (DIGITS_ONLY.test(text)) return suffix && CODE_LIKE_DIGITS.test(text);
+      if (DIGITS_ONLY.test(text)) return isItemBarcode(text) || (suffix && CODE_LIKE_DIGITS.test(text));
     }
     return true;
   }

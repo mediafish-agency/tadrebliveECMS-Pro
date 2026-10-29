@@ -15,6 +15,7 @@ import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_DRAFT_NOTE, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_LEGAL_VERSION, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE,
   ALL_GATES, NO_GATES, SEED_POSTS, checkedSeedPages, offeredPosts, pageFor, seedGlobals, seedMarkdown, seedPageDoc,
 } from '../../src/cms/seed/index.js';
+import { CMS_GLOBAL_SCHEMAS } from '../../src/cms/globals-schema.js';
 import { manifestLibrary } from './manifest-media.js';
 
 /** platform_settings.brand.productName: what seoTitle() appends */
@@ -69,9 +70,9 @@ describe('CMS seed: pages', () => {
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
       'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address',
-      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/desktop',
+      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/books', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
-      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', '404', '500',
+      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', 'p/books', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
@@ -203,11 +204,13 @@ describe('CMS seed: pages', () => {
     expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlsssssslm');
     expect(bento.data.items.every((t) => t.link)).toBe(true);
     // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them); Phase 11:
-    // the dashboard (its «kpis» mock screen) and the groups took the roles and import tiles' row, unbadged
+    // the dashboard (its «kpis» mock screen) and the groups took the roles and import tiles' row, unbadged; 2026-10-29:
+    // «الكتب والمذكرات» took the reminders tile (/features/reminders stays on /features)
     expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
       ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
-      ['/features/learning', 'جديد'], ['/features/dashboard', undefined], ['/features/groups-schedules', undefined],
+      ['/features/books', 'جديد'], ['/features/learning', 'جديد'], ['/features/dashboard', undefined], ['/features/groups-schedules', undefined],
     ]);
+    expect(bento.data.items.some((t) => t.link?.href === '/features/reminders')).toBe(false);
     expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
     expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
     expect(tour.data.tabs.map((t) => t.mock)).toEqual(['attendance', 'chat', 'kiosk', 'student-account', 'results', 'kpis']);
@@ -297,9 +300,9 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
   });
 
   // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
-  it('the 17 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  it('the 18 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
-    expect(features.map(({ p }) => p.slug)).toHaveLength(18);
+    expect(features.map(({ p }) => p.slug)).toHaveLength(19);
     for (const { p, doc } of features) {
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
@@ -324,6 +327,10 @@ describe('CMS seed: globals', () => {
   it('menus: allowlisted links that resolve, page links carrying the page id', () => {
     const all = [...links(g.nav.items), ...g.footer.columns.flatMap((c) => links(c.links))];
     expect(g.footer.columns).toHaveLength(4);
+    // the globals schema's limits (cms/globals-schema.ts): at most 12 links in a footer column (2026-10-29: «الكتب والمذكرات»
+    // took «الحضور الذاتي»'s link to stay within them)
+    for (const c of g.footer.columns) expect(c.links.length, c.title.en).toBeLessThanOrEqual(12);
+    expect(CMS_GLOBAL_SCHEMAS.footer.safeParse(g.footer).success).toBe(true);
     for (const x of all) {
       expect(siteLinkSchema.safeParse({ label: x.label, href: x.href }).success, x.href).toBe(true);
       expect(resolves(x.href), x.href).toBe(true);
@@ -369,10 +376,12 @@ describe('CMS seed: posts, categories, plan', () => {
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»; Phase 11 (W2): the 26th to 33rd (master data, the student
     // page, lists, importing the other lists, the reception tabs, the domain, my settings, the learners' guide); R6: the
-    // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the guided tours (tour-int): «الجولة الإرشادية وقائمة البدء»,
-    // file 39 — 35 to 38 are the books articles of `books-content`: once both are merged there are 39 articles and 51 posts
-    expect(HELP_ARTICLES).toHaveLength(35);
-    expect(SEED_POSTS).toHaveLength(47);
+    // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the 35th, «الكتب والمذكرات: الأصناف والمخزون والبيع في
+    // الاستقبال» (docs/INVENTORY.md); 2026-10-29: the category «الكتب والمذكرات» with 35 rewritten and the 36th to 38th
+    // (receiving and counts, the reception, orders and returns); the guided tours (tour-int): the 39th, «الجولة الإرشادية
+    // وقائمة البدء»
+    expect(HELP_ARTICLES).toHaveLength(39);
+    expect(SEED_POSTS).toHaveLength(51);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

@@ -28,6 +28,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
   results: () => import('./portal-results.tab').then((m) => m.PortalResultsTab),
   schedule: () => import('./portal-schedule.tab').then((m) => m.PortalScheduleTab),
   lms: () => import('./portal-lms.tab').then((m) => m.PortalLmsTab),
+  books: () => import('./portal-books.tab').then((m) => m.PortalBooksTab),
   learning: () => import('./portal-learning.tab').then((m) => m.PortalLearningTab),
   money: () => import('./portal-money.tab').then((m) => m.PortalMoneyTab),
 };

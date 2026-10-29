@@ -216,6 +216,19 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
     why: '«الصورة الشخصية»: the new keys are null without a photo (SessionUser.avatar, avatarPath, M2O.avatar, actorAvatar)',
     test: (d) => /\.(avatar|avatarPath|actorAvatar)$/.test(d.path) && (d as { a?: unknown }).a === undefined && (d as { b?: unknown }).b === null,
   },
+  // «الكتب والمذكرات» (docs/INVENTORY.md, tenant migration 0022): new routes and models — production has none (404); the
+  // reads it adds to existing answers are a null / zero / on key each (no book was ever sold here)
+  { why: '«الكتب والمذكرات»: /api/inventory/* and the portal\'s /api/portal/student/:id/books (new routes; production 404)', test: (d) => /GET \/api\/(inventory\/|portal\/student\/\d+\/books$)/.test(d.key) },
+  { why: '«الكتب والمذكرات»: the engine models inv-* (production: model_not_found)', test: (d) => /(SEARCH inv-|GET \/api\/m\/inv-)/.test(d.key) },
+  {
+    why: '«الكتب والمذكرات»: the new keys — a charge\'s bookOrderId (null), «ملخص اليوم»\'s handovers / walkIns / walkInNet (0), the portal section books (on)',
+    test: (d) => {
+      const { a, b } = d as { a?: unknown; b?: unknown };
+      return a === undefined && ((/\.bookOrderId$/.test(d.path) && b === null)
+        || (/GET \/api\/pos\/summary$/.test(d.key) && /^\.(handovers|walkIns|walkInNet)$/.test(d.path) && b === 0)
+        || (/GET \/api\/portal-admin\/settings$/.test(d.key) && d.path === '.sections.books' && b === true));
+    },
+  },
   // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
   // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
   {

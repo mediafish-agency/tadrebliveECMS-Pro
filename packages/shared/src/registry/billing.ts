@@ -18,7 +18,18 @@ export const PAYMENT_METHODS = [
   opt('bank_transfer', 'تحويل بنكي', 'Bank transfer', undefined, ['تحويل', 'بنك']),
   opt('card', 'بطاقة بنكية', 'Card', undefined, ['فيزا', 'كارت', 'visa']),
   opt('other', 'أخرى', 'Other'),
+  /** «تحصيل شركة الشحن» (D4): cash on delivery a carrier collected into the center's account — recorded by the system only */
+  opt('carrier_cod', 'تحصيل شركة الشحن', 'Carrier cash on delivery'),
 ];
+
+/**
+ * Methods only the system records (D4, docs/INVENTORY.md): shown on receipts and lists (PAYMENT_METHODS), never offered —
+ * not in the collect / refund schemas, the POS, the dialogs or the center's method picker (STAFF_PAYMENT_METHODS).
+ */
+export const SYSTEM_PAYMENT_METHODS: readonly string[] = ['carrier_cod'];
+
+/** The methods staff may record and center settings may enable (PAYMENT_METHODS without the system ones). */
+export const STAFF_PAYMENT_METHODS = PAYMENT_METHODS.filter((m) => !SYSTEM_PAYMENT_METHODS.includes(m.value));
 
 export const PAY_STATUS = [
   opt('paid', 'مدفوع', 'Paid', 'ok'),

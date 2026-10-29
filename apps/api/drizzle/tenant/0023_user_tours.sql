@@ -1,6 +1,6 @@
 -- «الجولة الإرشادية» (docs/TOURS.md; @ecms/shared tours.ts TourState): the guided tours' per-person state. Tenant
--- migration 0022 (the lead renumbers it at merge when another 0022 lands first: this file, its snapshot and its journal
--- entry move together). EXPAND-ONLY: two new jsonb columns with a constant default ('{}' = automatic tours on, nothing
+-- migration 0023 (written as 0022; renumbered at the merge with inventory's 0022_inventory — this file, its snapshot and
+-- its journal entry moved together, its `when` stays after 0022's). EXPAND-ONLY: two new jsonb columns with a constant default ('{}' = automatic tours on, nothing
 -- seen) — the previous release reads neither (user_settings is read with select *, and normalizeUserSettings keeps known
 -- keys only), so a rollback is the symlink switch.
 --   user_settings.tours      UserSettings.tours (PATCH /api/settings/me)

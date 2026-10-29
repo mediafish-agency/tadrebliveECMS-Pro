@@ -87,7 +87,8 @@
       "centers": "Centers",
       "sales": "Sales",
       "content": "Content",
-      "billing": "Billing"
+      "billing": "Billing",
+      "books": "Books and handouts"
     },
     "desktopApp": "Desktop app",
     "favorites": "Favorites",
@@ -123,7 +124,14 @@
     "chat": "WhatsApp chats",
     "learning": "Learning",
     "learningVideo": "Video processing",
-    "learningUsage": "Learning usage"
+    "learningUsage": "Learning usage",
+    "invItems": "Items",
+    "invReceive": "Receive goods",
+    "invCounts": "Stock counts",
+    "invOrders": "Orders",
+    "invMoves": "Stock moves",
+    "invSuppliers": "Suppliers",
+    "invReports": "Reports"
   },
   "shell": {
     "navigation": "Main navigation",
@@ -592,6 +600,12 @@
         "bandwidth": {
           "title": "Viewing is nearing the plan's limit",
           "body": "Viewing this month: {{pct}}% of the limit. At 100% new playback is capped at 480p; at 125% new playback is refused."
+        }
+      },
+      "stock": {
+        "low": {
+          "title": "Low stock: {{itemName}}",
+          "body": "Available: {{available}}, reorder level: {{reorderLevel}}"
         }
       }
     }

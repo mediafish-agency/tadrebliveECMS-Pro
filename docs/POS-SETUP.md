@@ -85,6 +85,10 @@
 - يقرأ القارئ الرمز الشريطي (Code 128) أو رمز QR على البطاقة؛ وكلاهما يحمل كود الطالب فقط.
 - إذا لم تُلتقط بعض عمليات المسح لأن القارئ بطيء، فزِد «الفاصل بين ضغطات القارئ» في إعدادات هذا الجهاز من شاشة الاستقبال (مثلًا 100 مللي ثانية).
 
+### المسح بالكاميرا (دون قارئ)
+
+على جهاز به كاميرا (هاتف محمول أو جهاز لوحي أو كمبيوتر محمول)، اضغط زر «مسح بالكاميرا» في أول خانة البحث (أو بجوار البحث في تبويب «الكتب»)، ووجّه الكاميرا إلى رمز QR أو الرمز الشريطي للبطاقة أو للكتاب. تُغلق الكاميرا وحدها بعد القراءة، وتُعامل القراءة كمسح القارئ تمامًا: تُفتح بطاقة الطالب، ويُضاف الكتاب إلى سلة «الكتب». تعمل الكاميرا على الرابط الآمن (https) فقط؛ وعند أول استخدام اسمح للمتصفح باستخدام الكاميرا، وإن رُفض الإذن فغيّره من إعدادات الموقع في المتصفح. تُفضَّل الكاميرا الخلفية في الهاتف والجهاز اللوحي، ويظهر زر «تبديل الكاميرا» عند وجود أكثر من كاميرا، وزر الكشاف إن كانت الكاميرا تدعمه. وفي مكتب استقبال مزدحم يبقى قارئ USB أسرع.
+
 ## ٥. حسابات الأجهزة
 
 - **شاشة الاستقبال:** حساب الموظف الذي يجلس عليها (حساب واحد لكل جهاز). تظهر له الأقسام التي تسمح بها صلاحياته: «تحصيل» (تحصيل المدفوعات)، و«الحضور» و«التسميع والواجب» (تسجيل الحضور)، و«الاختبارات» (رصد الدرجات).
@@ -123,6 +127,16 @@
 - على كل بطاقة: شعار المركز واسمه، واسم الطالب، وكود الطالب، والصف الدراسي، ورمز QR، والرمز الشريطي (Code 128). يحمل الرمزان كود الطالب فقط.
 - بعد الطباعة جرّب مسح بطاقة واحدة على شاشة الاستقبال قبل توزيع البطاقات.
 
+## ٧ب. الكتب والمذكرات: مسح الأصناف وطباعة الملصقات
+
+- **القارئ نفسه** يقرأ الرمز الشريطي للكتب (EAN-13 وEAN-8 وISBN). امسح بطاقة الطالب أولًا ثم الكتاب: يُضاف إلى سلة تبويب «الكتب». وإذا مسحت كتابًا دون بطاقة، فتطلب الشاشة «امسح بطاقة الطالب أولًا» وتعرض «بيع سريع» لمشترٍ من خارج المركز.
+- مسح كتاب في تبويب «تحصيل» يُقرأ مسحًا وليس مبلغًا مكتوبًا، لأن الشاشة تتحقق من رقم التحقق في الرمز الشريطي.
+- **الملصقات:** للأصناف التي ليس لها رمز شريطي من الناشر يُنشئ النظام رمزًا داخليًا يبدأ بـ 29. اطبعها من صفحة الصنف ← «المخزون» ← «طباعة الملصقات»، **من متصفح عادي** كالبطاقات:
+  - **«ورقة A4»:** ورق ملصقات 3 × 8 (70 × 37 مم)، بالحجم الفعلي (100%) والهوامش «بلا».
+  - **«حراري 50 × 25 مم»** أو **«حراري 40 × 30 مم»:** على طابعة ملصقات حرارية، ملصق في كل صفحة، واختر مقاس الملصق نفسه في برنامج تشغيلها.
+- جرّب مسح ملصق واحد في «استلام بضاعة» قبل لصق الباقي.
+- **إيصال التسليم:** تسليم النسخ المجانية يطبع «إيصال تسليم» على طابعة الإيصالات، والبيع السريع «إيصال بيع» برقم يبدأ بـ WS. ويطبع البيع لطالب الإيصال المعتاد وفيه «اسم الصنف × العدد».
+
 ## ٨. حل المشكلات
 
 | المشكلة | الحل |
@@ -137,6 +151,8 @@
 | يعرض جهاز الحضور الذاتي «راجع الاستقبال» | الكود غير مسجّل، أو الطالب مؤرشف أو غير مستمر، أو لا توجد له حصة الآن في مجموعاته. راجع «الحضور الذاتي: قبل بدء الحصة بـ». |
 | طُبعت البطاقات على طابعة الإيصالات | طُبعت من اختصار شاشة الاستقبال. اطبعها من نافذة متصفح عادية (البند ٧). |
 | البطاقة أصغر من 85.6 × 54 مم أو مزاحة | اختر الحجم الفعلي (100%) وليس «ملاءمة للصفحة»، والهوامش «بلا». |
+| مسح كتاب يفتح بحث الطلاب | الصنف غير مسجّل بهذا الرمز الشريطي: أضفه من «الكتب والمذكرات» ← «الأصناف»، أو صحّح رمزه. |
+| لا يُقرأ ملصق داخلي | اطبع الملصقات بالحجم الفعلي (100%)، ولا تصغّر مقاس الملصق عن 40 × 30 مم. |
 
 ## المصطلحات
 
@@ -155,9 +171,19 @@
 - **Thermal printer:** make it the Windows default (turn off "Let Windows manage my default printer"); set «مقاس ورق
   الإيصال» in «إعدادات المركز» ← «المالية»; print one receipt by hand from the same profile without `--kiosk
   --kiosk-printing`: margins «بلا» (None), scale 100%, no headers and footers. Chrome keeps these for silent printing.
+- **Books «الكتب والمذكرات»:** the same scanner reads EAN-13 / EAN-8 / ISBN. Scan the student's card, then the book (it
+  lands in the «الكتب» basket); a book scanned with no card asks for the card or offers «بيع سريع» (walk-in). A
+  checksum-valid EAN is a scan even on «تحصيل». Labels for items without a publisher code (internal `29…` EAN-13):
+  item page → «المخزون» → «طباعة الملصقات», from a normal browser window: A4 3 × 8 (70 × 37 mm) or a thermal label
+  printer (50 × 25 / 40 × 30 mm, one label per page), 100% scale, margins None.
 - **Scanner:** USB HID keyboard mode, CR (Enter) suffix, Alt-numpad (ALT mode) **off**. English keyboard layout
   recommended; the Arabic layout is handled (the screen reads key positions: «سف00001» still scans as ST00001). Test in
   Notepad. Raise the terminal's scan gap for slow scanners.
+- **Camera scanning** (no scanner): on a device with a camera (phone, tablet, laptop) the «مسح بالكاميرا» button at the
+  start of the search box (and beside the «الكتب» search) reads a card's QR / Code 128 or a book's EAN / UPC / Code 128
+  label and handles it exactly like a scanner's read. HTTPS only; allow the camera permission the first time (if it was
+  refused, change it in the browser's site settings). The back camera is preferred; «تبديل الكاميرا» appears with more
+  than one camera, the torch where the camera has one. A USB scanner is still faster at a busy desk.
 - **Accounts:** one staff account per reception PC. For the door device the owner creates a user with the role «جهاز
   الحضور الذاتي» only (it only ever sees `/kiosk`). The self check-in window is «الحضور الذاتي: قبل بدء الحصة بـ» in
   «إعدادات المركز» ← «الدراسة» (0–180 min, default 30), until the session ends.

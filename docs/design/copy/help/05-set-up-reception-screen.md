@@ -62,6 +62,7 @@ excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt prin
 - وضع لوحة المفاتيح USB (HID)، مع إرسال Enter بعد كل مسح، وتعطيل وضع Alt.
 - يُفضَّل أن تكون لغة لوحة المفاتيح الإنجليزية، وتعمل الشاشة مع العربية أيضًا.
 - جرّبه في «المفكرة»: يظهر الكود ثم سطر جديد. وإن كان القارئ بطيئًا، فزِد «الفاصل بين ضغطات قارئ البطاقات» من «إعدادات الجهاز».
+- لا يوجد قارئ؟ على هاتف محمول أو جهاز لوحي أو كمبيوتر محمول به كاميرا، اضغط «مسح بالكاميرا» في أول خانة البحث ووجّه الكاميرا إلى البطاقة أو الكتاب. تعمل على الرابط الآمن (https) بعد أن تسمح للمتصفح باستخدام الكاميرا، ويبقى قارئ USB أسرع في الاستقبال المزدحم.
 
 ### 3. إعدادات الجهاز
 
@@ -128,6 +129,7 @@ In the system: “Center settings” → “Finance” → “Receipt paper”: 
 - USB keyboard (HID) mode, Enter sent after every scan, Alt mode off.
 - An English keyboard layout is best; the screen also works with Arabic.
 - Test it in Notepad: the code appears, then a new line. For a slow scanner, raise “Gap between card-reader keystrokes” in “Device settings”.
+- No scanner? On a phone, tablet or laptop with a camera, tap “Scan with camera” at the start of the search box and point the camera at the card or the book. It works over the secure link (https) once you allow the browser to use the camera; a USB scanner is still faster at a busy desk.
 
 ### 3. Device settings
 

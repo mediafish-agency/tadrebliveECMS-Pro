@@ -37,7 +37,7 @@ function keyPaths(v: unknown, prefix = ''): string[] {
   return [];
 }
 
-const SECTIONS = ['attendance', 'marks', 'results', 'exams', 'schedule', 'lms'] as const;
+const SECTIONS = ['attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'books'] as const;
 const STUDENT_ROUTES = ['overview', 'attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'balance', 'receipts'] as const;
 const get = async (phone: PhoneKey, path: string, o: { lang?: 'ar' | 'en'; access?: 'full' | 'read_only' | 'billing_only' } = {}) =>
   w.call('GET', path, { token: await w.portal(phone), ...o });
@@ -66,7 +66,7 @@ afterAll(async () => {
 describe.skipIf(!w.up)('the access rule (PORTAL_ACCESS_RESOLVER, live)', () => {
   const resolver = new PortalAccessService();
   const settings = (patch: Partial<PortalSettingsRow> = {}): PortalSettingsRow => ({
-    id: 1, enabled: true, allowGuardians: true, allowStudents: true, allowedStatuses: ['active'], sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true },
+    id: 1, enabled: true, allowGuardians: true, allowStudents: true, allowedStatuses: ['active'], sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, books: true },
     showMoney: false, smsFallback: false, dailyOtpCap: 50, processorNoticeVersion: 1, processorNoticeAcceptedAt: null, processorNoticeAcceptedBy: null,
     updatedAt: new Date(), updatedBy: null, ...patch,
   });
@@ -129,7 +129,7 @@ describe.skipIf(!w.up)('GET /api/portal/children and the student sections: what 
       { id: S.A1, code: 'A7S1', name: 'سارة أحمد', grade: 'الصف الأول الثانوي', via: 'guardian' },
       { id: S.A2, code: 'A7S2', name: 'يوسف أحمد', grade: 'الصف الأول الثانوي', via: 'guardian' },
     ]);
-    expect(body.sections).toEqual({ attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true });
+    expect(body.sections).toEqual({ attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, books: true });
     expect(body.center).toEqual({ nameAr: 'مركز النور', nameEn: 'Al Nour Center', logoUrl: null });
     expect(forbiddenPortalKeys(body, { money: false })).toEqual([]);
     expect(keyPaths(body)).toEqual([

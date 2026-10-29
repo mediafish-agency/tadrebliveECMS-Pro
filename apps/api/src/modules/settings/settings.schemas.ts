@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, POS_LIMITS, RECEIPT_PAPERS, TOUR_LIMITS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, POS_LIMITS, STAFF_PAYMENT_METHODS, RECEIPT_PAPERS, TOUR_LIMITS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
@@ -78,7 +78,8 @@ const phone = (normalize: (v: unknown) => string | null, code: string) =>
 /** A default mark maximum: > 0, ≤ MARKS_LIMITS.maxScoreMax, at most 2 decimals (numeric(6,2)). */
 const markMax = z.number().positive().max(MARKS_LIMITS.maxScoreMax)
   .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'two_decimals');
-const PAYMENT_METHOD_VALUES = PAYMENT_METHODS.map((m) => m.value) as [string, ...string[]];
+// the center's method picker offers what staff record (D4: never a system method such as carrier_cod)
+const PAYMENT_METHOD_VALUES = STAFF_PAYMENT_METHODS.map((m) => m.value) as [string, ...string[]];
 const GOVERNORATE_VALUES = GOVERNORATES.map((g) => g.value) as [string, ...string[]];
 
 /** PATCH /api/settings/center — partial CenterSettings (currency/timezone are fixed). */

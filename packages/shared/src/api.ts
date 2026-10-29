@@ -661,6 +661,11 @@ export interface InstallmentRow extends InstallmentPreview {
   state: string;
   /** what an `extra` charge is for (e.g. «مبلغ مستقطع عند الاسترداد»); other kinds: null */
   note?: string | null;
+  /**
+   * A book line's charge («الكتب والمذكرات», inventory.ts): the order it belongs to (BO-…), else null. Never a «استرداد»
+   * candidate (D5): a book comes back through the order's «إرجاع», which restocks it and turns its money into credit.
+   */
+  bookOrderId?: number | null;
 }
 
 export interface StudentBalance {
@@ -722,17 +727,19 @@ export interface RefundCandidateFields {
   paidAmount: number;
   periodMonth: string | null;
   dueDate: string;
+  /** a book line's charge (InstallmentRow.bookOrderId): never a candidate */
+  bookOrderId?: number | null;
 }
 
 /**
  * A charge staff may tick in the refund dialog: live (open or paid), something paid on it, a REFUNDABLE_KINDS kind,
- * for the current month or a later one (its period month, else its due date; `today` = the Cairo date, cairoToday()).
- * The API mirrors this rule in SQL (modules/billing/refunds.ts) and also leaves out the deduction charge of a posted
- * refund.
+ * for the current month or a later one (its period month, else its due date; `today` = the Cairo date, cairoToday()),
+ * and not a book line's charge (D5: books come back through the order's «إرجاع»). The API mirrors this rule in SQL
+ * (modules/billing/refunds.ts) and also leaves out the deduction charge of a posted refund.
  */
 export function isRefundCandidate(i: RefundCandidateFields, today: string): boolean {
   const from = `${today.slice(0, 7)}-01`;
-  return (i.state === 'open' || i.state === 'paid') && i.paidAmount > 0
+  return (i.state === 'open' || i.state === 'paid') && i.paidAmount > 0 && !i.bookOrderId
     && (REFUNDABLE_KINDS as readonly string[]).includes(i.kind) && (i.periodMonth ?? i.dueDate) >= from;
 }
 

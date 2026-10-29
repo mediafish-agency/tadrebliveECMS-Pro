@@ -93,12 +93,12 @@ describe.skipIf(!up)('tenant migration 0021_user_avatars (integration)', () => {
     await db?.end();
   });
 
-  it('follows 0020 in the journal (later migrations come after it)', () => {
+  it('is in the journal right after 0020 (later migrations follow it: 0022_inventory, 0023_user_tours)', () => {
     const e = journal().entries;
     const i = e.findIndex((x) => x.tag === '0021_user_avatars');
     expect(e[i - 1]!.tag).toBe('0020_learning_storage_full');
     expect(e[i]!.when).toBeGreaterThan(e[i - 1]!.when);
-    for (const later of e.slice(i + 1)) expect(later.when).toBeGreaterThan(e[i]!.when);
+    for (const later of e.slice(i + 1)) expect(later.when, later.tag).toBeGreaterThan(e[i]!.when);
   });
 
   it('adds the columns (null on every row, the rest identical) and the two checks; reruns and a later migrate change nothing', async () => {

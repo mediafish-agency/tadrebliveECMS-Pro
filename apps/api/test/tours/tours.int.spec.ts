@@ -1,9 +1,10 @@
 /**
  * «الجولة الإرشادية» (docs/TOURS.md) — the API side, against a throw-away center database on the local docker Postgres
  * (:5433; `ecms_t_tour_int_<run>`, dropped at the end; skipped when the database is not reachable):
- *  - tenant migration 0022_user_tours: on a center at 0021, accounts created more than 30 days before it (users with
- *    and without a user_settings row, portal identities) get {auto:false, invite:'pending'}, newer ones '{}'; run again
- *    it changes nothing (a state written since stays; an account that only now turned 30 days old stays unmarked);
+ *  - tenant migration 0023_user_tours: on a center at 0022 (inventory), accounts created more than 30 days before it
+ *    (users with and without a user_settings row, portal identities) get {auto:false, invite:'pending'}, newer ones
+ *    '{}'; run again it changes nothing (a state written since stays; an account that only now turned 30 days old
+ *    stays unmarked);
  *  - PATCH /api/settings/me `tours`: the strict schema (unknown keys, bad entries, more than 300 ids refused), the merge
  *    (per id, null forgets, ids that are not tours dropped), the other settings untouched;
  *  - PATCH /api/portal/me/tours: only the signed-in identity's own row changes; GET /api/portal/me carries it;

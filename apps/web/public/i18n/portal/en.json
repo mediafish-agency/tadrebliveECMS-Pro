@@ -125,6 +125,7 @@
     "results": "Results",
     "schedule": "Schedule",
     "lms": "Learning platform",
+    "books": "My books",
     "learning": "Learning",
     "money": "Dues"
   },
@@ -481,5 +482,22 @@
     "welcome": "Welcome tour",
     "guide": "This page’s guide",
     "auto": "Run tours automatically"
+  },
+  "books": {
+    "empty": "No books or handouts yet",
+    "orders": "Orders",
+    "given": "Free copies received",
+    "free": "Free",
+    "qty": "Qty: {{n}}",
+    "total": "Total",
+    "status": {
+      "awaiting_stock": "Waiting for the books",
+      "ready": "Ready for pickup at the center",
+      "delivered": "Delivered",
+      "shipping": "Shipping",
+      "return_pending": "Return pending",
+      "returned": "Returned",
+      "cancelled": "Cancelled"
+    }
   }
 }
