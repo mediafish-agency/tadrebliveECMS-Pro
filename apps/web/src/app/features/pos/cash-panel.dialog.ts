@@ -217,9 +217,12 @@ export class CashPanelDialog {
     const a = amountOf(this.amountText());
     return a !== null && a > 0 ? a : null;
   });
+  /** the expenses this panel posted at once since it opened (they count toward the shift's limit like the earlier ones) */
+  private readonly spentHere = signal(0);
   readonly approval = computed(() => {
     const a = this.amount();
-    return this.action() === 'expense' && needsApproval(a === null ? null : a + (this.ctx.data.spent ?? 0), this.ctx.data.options.expenseLimit, this.ctx.data.can.approve);
+    const spent = (this.ctx.data.spent ?? 0) + this.spentHere();
+    return this.action() === 'expense' && needsApproval(a === null ? null : a + spent, this.ctx.data.options.expenseLimit, this.ctx.data.can.approve);
   });
   /** a cashier (neither expense:approve nor cash:transfer) records on their own open shift's drawer only */
   private readonly restricted = computed(() => !this.ctx.data.can.approve && !this.ctx.data.can.transfer);
@@ -311,6 +314,7 @@ export class CashPanelDialog {
     this.error.set(null);
     try {
       const res = await firstValueFrom(req);
+      if (action === 'expense' && res.state === 'posted') this.spentHere.update((v) => v + res.amount);
       this.done.set({ action, res });
       this.ctx.data.onRecorded();
       if (this.ctx.data.autoPrint) this.print({ action, res });
