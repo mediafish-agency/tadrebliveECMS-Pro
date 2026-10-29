@@ -677,6 +677,33 @@ plan gate). The hero is the INTERACTIVE mock screen `accounting` (the shift's cl
 
 ---
 
+## Related guides (every feature page, SEO-D)
+
+Before the CTA band, a `blog-latest` block (`cards`, the newest three blog posts with the page's tag; `seo-keywords.md`
+§8): the blog's guides on the page's subject. Its band is the one the FAQ's is not. One-word tags only (the site keeps
+no tag with a space, `apps/api/src/site/store.ts`).
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | مقالات ذات صلة | Related guides |
+
+| Page | Tag | Posts today (newest first) |
+|---|---|---|
+| `attendance` | attendance | attendance-register-and-absences, attendance-with-qr-cards |
+| `reception` | الاستقبال | books-and-handouts-distribution, cash-drawer-shift, collecting-fees-and-receipts |
+| `payments` | payments | student-dues-and-arrears, collecting-fees-and-receipts |
+| `marks` | marks | results-link-for-parents, a-message-after-every-session |
+| `reminders`, `whatsapp-business`, `whatsapp-chat` | whatsapp | following-up-with-parents, automatic-whatsapp-messages-to-parents, whatsapp-business-for-centers |
+| `center-website`, `center-address` | website | center-website-on-google, a-website-for-your-center |
+| `portal` | portal | following-up-with-parents, the-guardian-portal |
+| `learning`, `lms` | learning | online-learning-platform-for-teachers, learning-plan |
+| `roles` | team | running-the-center-team |
+| `import-export`, `students` | excel | from-excel-to-a-center-system |
+| `dashboard` | guide | private-tutoring-center-guide, accounting-for-education-centers, choosing-a-center-management-system |
+| `groups-schedules` | groups | organizing-tutoring-groups |
+| `books` | books | books-and-handouts-distribution |
+| `accounting` | accounting | accounting-for-education-centers, cash-drawer-shift |
+
 ## CTA band (every feature page)
 
 | Key | AR | EN |

@@ -181,7 +181,7 @@ describe('CMS seed: pages', () => {
       const page = SEED_PAGES.find((p) => p.slug === `features/${slug}`)!;
       const hero = page.doc.sections[0] as SiteSection<'hero'>;
       expect([hero.variant, hero.data.mock, hero.data.eyebrow, hero.data.primary?.href], slug).toEqual(['mockup', mock, { ar: 'جديد', en: 'New' }, '/signup']);
-      expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+      expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'blog-latest', 'cta-band']);  // SEO-D: the related guides
       const tile = bento.data.items.find((t) => t.link?.href === `/features/${slug}`);
       if (slug === 'whatsapp-chat') expect(tile, slug).toBeUndefined();
       else expect(tile?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
@@ -192,7 +192,7 @@ describe('CMS seed: pages', () => {
     const learning = SEED_PAGES.find((p) => p.slug === 'features/learning')!;
     const lh = learning.doc.sections[0] as SiteSection<'hero'>;
     expect([lh.variant, lh.data.mock, lh.data.eyebrow, lh.data.primary?.href]).toEqual(['centered', null, { ar: 'جديد', en: 'New' }, '/signup']);
-    expect(learning.doc.sections.map((s) => s.type)).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+    expect(learning.doc.sections.map((s) => s.type)).toEqual(['hero', 'feature-rows', 'faq', 'blog-latest', 'cta-band']);
     expect(bento.data.items.find((t) => t.link?.href === '/features/learning')?.badge).toEqual({ ar: 'جديد', en: 'New' });
     expect(bento.data.items.some((t) => t.link?.href === '/features/lms')).toBe(false);
   });

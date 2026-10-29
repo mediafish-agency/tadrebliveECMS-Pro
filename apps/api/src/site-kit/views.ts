@@ -11,7 +11,7 @@ import { pageHeroFor } from './blocks/index.js';
 import { attrs, html, type SafeHtml } from './html.js';
 import { t, tHtml, tl } from './i18n.js';
 import { icon } from './icons.js';
-import { article, blogPosting, breadcrumbList, itemList, plainText, webPage, type ListEntry } from './jsonld.js';
+import { article, blogPosting, breadcrumbList, faqJsonLd, itemList, plainText, postFaq, webPage, type ListEntry } from './jsonld.js';
 import { num, numText } from './num.js';
 import { renderMarkdown, type MarkdownHeading } from './richtext.js';
 import type { SitePageType } from './page-types.js';
@@ -157,6 +157,9 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
     blogPosting(ctx, { url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt, author: author || null, image: og ? mediaUrl(ctx, og.path) : null }),
     breadcrumbList([{ name: t('blogCrumb', lang), url: ctx.origin + langPath('/blog', lang) }, { name: title, url }]),
   ];
+  // SEO-D: the post's «أسئلة شائعة» (its `####` questions) as a FAQPage
+  const faq = postFaq(md);
+  if (faq.length) jsonLd.push(faqJsonLd(faq));
   const alternates = postAlternates(p, path);
   return {
     main, jsonLd, pageType: 'blog-post', status: 200, otherLangPath: postOffered(p, other(lang)) ? langPath(path, other(lang)) : null,
