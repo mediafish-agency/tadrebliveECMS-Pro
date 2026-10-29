@@ -23,7 +23,8 @@
  *  9. a custom domain serves the site; «تعيينه نطاقًا أساسيًا للموقع» in the builder + «نشر الموقع» moves the
  *     canonical to it, and the center's own subdomain still cannot be removed; SEO-B: the subdomain then 301s its site
  *     paths (robots.txt and sitemap.xml too) to the main domain while the staff, portal, POS and results paths stay,
- *     robots / sitemap per host, and a renamed course's old address answers 301;
+ *     robots / sitemap per host, a renamed course's old address answers 301, and every SPA answer (soft-404 paths
+ *     included, an unpublished center's `/`) says `X-Robots-Tag: noindex, nofollow` while the site's pages do not;
  * 10. the XSS corpus over the center editor's input (the center's name, page sections, Markdown, FAQ JSON-LD, teacher
  *     and course texts, footer, 404 / 503 texts): unsafe links refused at save; on the published pages and in the
  *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link);
@@ -314,6 +315,13 @@ const SITE_SAMPLE = ['/', '/en', '/about', '/courses', '/courses/x', '/teachers'
 async function expectSpaEverywhere(request: APIRequestContext, c: DoorCenter, viaSite: boolean): Promise<void> {
   for (const path of SITE_SAMPLE) {
     const res = await request.get(`${c.url}${path}`, { maxRedirects: 0 });
+    // SEO-A: ecms-site answers an unpublished center's sitemap with a plain 404 (noindex), never the SPA under that name;
+    // with ecms-site down, Caddy's fail-open still serves the SPA there
+    if (path === '/sitemap.xml' && viaSite) {
+      expect(res.status(), `${c.slug} ${path}`).toBe(404);
+      expect(res.headers()['x-robots-tag'], `${c.slug} ${path}`).toBe('noindex');
+      continue;
+    }
     expect(res.status(), `${c.slug} ${path}`).toBe(200);
     await sameBytes(res, `${c.slug} ${path}`);
     expect(res.headers()['cache-control'], `${path} no-cache`).toMatch(/no-cache/);
@@ -559,13 +567,24 @@ test('SEO-B: the subdomain 301s every site path to the main domain; staff, porta
   }
   // a trailing slash: one hop, without it
   expect((await get(`${site.center.url}/courses/${site.courses[1]}/`)).headers()['location']).toBe(`https://${customHost}/courses/${site.courses[1]}`);
-  // never the staff app, the portal, the reception, the public links or the API: what they were (the SPA, the API)
-  for (const path of ['/admin', '/admin/login', '/login', '/pos', '/kiosk', '/portal/login', `/r/${site.receiptToken}`, `/s/${site.resultsToken}`]) {
+  // never the staff app, the portal, the reception, the public links or the API: what they were (the SPA, the API) —
+  // and, with SEO-A's Caddy rule (spa.caddy (spa_noindex)), every SPA answer says noindex, soft-404 paths included
+  for (const path of ['/admin', '/admin/login', '/login', '/pos', '/kiosk', '/portal/login', `/r/${site.receiptToken}`, `/s/${site.resultsToken}`, '/no-such-page', '/settings/website']) {
     const r = await get(`${site.center.url}${path}`);
     expect(r.status(), path).toBe(200);
     expect(r.headers()[RENDERER], path).toBeUndefined();
     expect(await r.text(), path).toContain('<ecms-root');
+    expect(r.headers()['x-robots-tag'], path).toBe('noindex, nofollow');
   }
+  // the same soft-404 SPA on the main domain; a center without a published site: ecms-site's fallback (spaIndexResponse)
+  expect((await get(`${customOrigin}/no-such-page`)).headers()['x-robots-tag']).toBe('noindex, nofollow');
+  for (const c of [fresh, switchedOn]) {
+    const r = await get(`${c.url}/`);
+    expect(r.status()).toBe(200);
+    expect(r.headers()['x-robots-tag'], c.url).toBe('noindex, nofollow');
+  }
+  // the site's own pages are indexable (no such header)
+  for (const path of ['/', '/courses', `/courses/${site.courses[0]}`]) expect((await get(`${customOrigin}${path}`)).headers()['x-robots-tag'], path).toBeUndefined();
   expect((await get(`${site.center.url}${API.publicSite.formToken}`)).status()).not.toBe(301);
   // robots.txt and sitemap.xml per host: the main domain answers them itself, naming itself
   const robots = await get(`${customOrigin}/robots.txt`);
