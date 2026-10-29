@@ -226,6 +226,20 @@
       "text": "Each receipt with its number, date, payment method and amount. Tap “View receipt” to open it."
     }
   },
+  "portal-tab-books": {
+    "tab": {
+      "title": "My books",
+      "text": "The books and handouts the student ordered, and the free copies they received from the center."
+    },
+    "orders": {
+      "title": "Orders",
+      "text": "Each order with its items and status, such as “Waiting for the books”, “Ready for pickup at the center” and “Delivered”."
+    },
+    "given": {
+      "title": "Free copies received",
+      "text": "The free copies the center handed over to the student, item by item."
+    }
+  },
   "portal-learn": {
     "home": {
       "title": "Learning",

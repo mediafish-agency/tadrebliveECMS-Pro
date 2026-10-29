@@ -25,7 +25,8 @@ const steps = (def: TourDef, v: TourViewer) => tourStepsFor(def.steps, v).map((s
 describe('«الجولة الإرشادية»: the steps each role gets', () => {
   it('welcome — owner: every section, «ابدأ مركزك»; the inbox and «التعلّم» only with their features', () => {
     expect(steps(WELCOME_TOUR, viewer('owner'))).toEqual([
-      'hello', 'nav-pos', 'nav-students', 'nav-groups', 'nav-finance', 'nav-master', 'nav-lms', 'nav-admin', 'favorites', 'notifications', 'display', 'account', 'help', 'setup',
+      'hello', 'nav-pos', 'nav-students', 'nav-groups', 'nav-finance', 'nav-books', 'nav-master', 'nav-lms', 'nav-admin', 'favorites', 'notifications', 'display',
+      'account', 'help', 'setup',
     ]);
     const all = steps(WELCOME_TOUR, viewer('owner', { features: new Set<TourFeature>(['chat', 'learning']) }));
     expect(all).toContain('nav-chat');
@@ -51,6 +52,8 @@ describe('«الجولة الإرشادية»: the steps each role gets', () => 
     for (const role of ['assistant', 'teacher']) {
       const s = steps(WELCOME_TOUR, viewer(role));
       for (const no of ['nav-finance', 'nav-master', 'nav-lms', 'nav-admin', 'setup']) expect(s, `${role} ${no}`).not.toContain(no);
+      // «الكتب والمذكرات»: never a teacher-limited user's (navCan)
+      if (role === 'teacher') expect(s).not.toContain('nav-books');
       expect(s, role).toEqual(expect.arrayContaining(['hello', 'nav-pos', 'nav-students', 'nav-groups', 'help']));
     }
   });
@@ -80,6 +83,9 @@ describe('«الجولة الإرشادية»: the steps each role gets', () => 
     expect(steps(POS_TOUR, viewer('assistant'))).not.toContain('collect');
     expect(steps(POS_TOUR, viewer('assistant'))).toContain('tabs');
     expect(steps(POS_TOUR, viewer('accountant'))).not.toContain('tabs');
+    // «الكتب» and «بيع سريع» (tour-int): book:sell — the secretary and the assistant, never the accountant
+    expect(steps(POS_TOUR, viewer('secretary'))).toEqual(expect.arrayContaining(['books', 'quickSale']));
+    expect(steps(POS_TOUR, viewer('accountant'))).not.toContain('books');
   });
 
   it('lists and phones: the table steps on a desk, the cards step on a phone', () => {

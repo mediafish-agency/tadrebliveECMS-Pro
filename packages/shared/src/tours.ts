@@ -46,10 +46,12 @@ export const TOUR_IDS = [
   'lms-courses', 'lms-subscriptions',
   // Package B: the website builder
   'website', 'website-theme', 'website-pages', 'website-page', 'website-teachers', 'website-groups', 'website-settings',
+  // tour-int: «الكتب والمذكرات» (inventory phase 1; the items, orders, moves and suppliers are engine lists: `list`)
+  'books-receive', 'books-counts', 'books-reports',
   // Package B: the student and guardian portal (surface 'portal', scope `portal-tour`)
   'portal-welcome', 'portal-home', 'portal-devices',
   'portal-tab-overview', 'portal-tab-attendance', 'portal-tab-marks', 'portal-tab-exams', 'portal-tab-results',
-  'portal-tab-schedule', 'portal-tab-lms', 'portal-tab-learning', 'portal-tab-money',
+  'portal-tab-schedule', 'portal-tab-lms', 'portal-tab-learning', 'portal-tab-money', 'portal-tab-books',
   'portal-learn', 'portal-learn-courses', 'portal-learn-course', 'portal-learn-lesson', 'portal-learn-quiz',
 ] as const;
 export type TourId = (typeof TOUR_IDS)[number];

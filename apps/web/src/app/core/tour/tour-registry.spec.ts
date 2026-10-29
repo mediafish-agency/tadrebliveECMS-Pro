@@ -132,6 +132,7 @@ function knownRoutes(): string[] {
     ['features/website/website.routes.ts', '/settings/website'],
     ['features/chat/chat.routes.ts', '/chat'],
     ['features/subscription/subscription.routes.ts', '/subscription'],
+    ['features/inventory/inventory.routes.ts', '/books'],
     ['features/portal/portal.routes.ts', '/portal'],
     ['features/portal/learn/learn.routes.ts', '/portal/learn'],
   ];
@@ -213,7 +214,8 @@ describe('«الجولة الإرشادية» registry', () => {
       const steps = d.steps.map((s) => s.id);
       expect(steps.filter((id, i) => steps.indexOf(id) !== i), d.id).toEqual([]);
       expect(d.steps.length, d.id).toBeGreaterThanOrEqual(1);
-      expect(d.steps.length, d.id).toBeLessThanOrEqual(d.kind === 'welcome' ? 16 : 12);
+      // the welcome holds a step per menu section (tour-int added «الكتب والمذكرات»'s)
+      expect(d.steps.length, d.id).toBeLessThanOrEqual(d.kind === 'welcome' ? 17 : 12);
       expect(Number.isInteger(d.version) && d.version >= 1 && d.version <= TOUR_LIMITS.versionMax, d.id).toBe(true);
       if (d.kind === 'task') expect(d.steps.some((s) => s.advanceOn), d.id).toBe(true);
       if (d.extends) expect(ALL.some((b) => b.id === d.extends && b.surface === d.surface), d.id).toBe(true);

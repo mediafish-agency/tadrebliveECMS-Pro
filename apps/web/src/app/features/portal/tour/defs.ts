@@ -144,6 +144,11 @@ export const PORTAL_TAB_TOURS: readonly TourDef[] = [
     { id: 'courses', anchors: [LEARN_TID.guardian.course], placement: 'auto' },
     { id: 'quizzes', anchors: [LEARN_TID.guardian.quiz], placement: 'auto' },
   ], { help: LEARN_HELP }),
+  // «كتبي» (inventory phase 1): the orders and the free copies received; the panel has no panel head of its own
+  tabTour('books', [
+    { id: 'orders', anchors: [TID.portal.bookOrders], placement: 'auto' },
+    { id: 'given', anchors: [TID.portal.bookGiven(0)], placement: 'auto' },
+  ], { ready: TID.portal.section('books'), help: '/help/books/books-orders-and-returns' }),
   // money: the tab exists only when the center shows the dues or the receipts (portal-tabs.ts portalTabs, `showMoney`)
   tabTour('money', [
     { id: 'balance', anchors: [TID.portal.section('balance')], placement: 'auto' },

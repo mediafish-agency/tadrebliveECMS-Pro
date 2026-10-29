@@ -69,7 +69,11 @@
       "subject": "The subjects your center teaches. Each group’s subject comes from this list.",
       "grade": "The grades your center serves. Each group’s and student’s grade comes from this list.",
       "room": "Your center’s rooms. Choose a group’s room on its page; it shows with its sessions.",
-      "exam-result": "Students’ exam scores with their percentage and rating. Ready filters such as “Published”, “Absent”, “Weak” and “This month”."
+      "exam-result": "Students’ exam scores with their percentage and rating. Ready filters such as “Published”, “Absent”, “Weak” and “This month”.",
+      "inv-item": "Your books and handouts with their barcodes, prices and stock. Ready filters such as “Free for enrolled” and “Out of stock”.",
+      "inv-order": "Every sale or hand-over of books is an order numbered BO…. Ready filters such as “Open pre-orders”, “Ready for pickup” and “Walk-in sales”.",
+      "inv-move": "Every stock move: receipts, sales, free copies, returns, adjustments and counts. Ready filters such as “In”, “Out” and “Today”.",
+      "inv-supplier": "The suppliers the center buys from. You pick one on “Receive goods”; it is optional."
     },
     "search": {
       "title": "Search",
@@ -207,6 +211,10 @@
       "title": "Finance",
       "text": "Payments, dues, refunds and payment plans."
     },
+    "nav-books": {
+      "title": "Books and handouts",
+      "text": "Items, receiving goods, stock counts, orders and reports. Books are sold and free copies handed over at the reception screen."
+    },
     "nav-master": {
       "title": "Master data",
       "text": "Teachers, subjects, grades and rooms — what groups are built on. Add them first."
@@ -249,6 +257,10 @@
       "title": "Scan the student’s card",
       "text": "Scan the card with the reader, or type the code, name or mobile, then press “Search”."
     },
+    "camera": {
+      "title": "Scan with camera",
+      "text": "No scanner? Press “Scan with camera” and point the camera at the student’s card or the book’s barcode."
+    },
     "byName": {
       "title": "Search by name",
       "text": "If the student has no card with them, pick them from the list of names to open their card."
@@ -265,9 +277,17 @@
       "title": "Attendance and marks",
       "text": "The “Attendance”, “Recitation & homework” and “Exams” tabs record the student’s attendance and marks from the same screen."
     },
+    "books": {
+      "title": "Books",
+      "text": "The free copies due, the student’s orders and the items of their groups. Add the items, then press “Collect and print”."
+    },
     "summary": {
       "title": "Today's summary",
       "text": "Collected, refunded and net by payment method, and the receipt numbers. Press “Print” at closing time."
+    },
+    "quickSale": {
+      "title": "Quick sale",
+      "text": "For buyers from outside the center: scan or search the items, choose the payment method, then “Collect and print”."
     },
     "settings": {
       "title": "Device settings",
@@ -1574,6 +1594,60 @@
     "save": {
       "title": "Save",
       "text": "Visitors see the changes after “Publish the site”."
+    }
+  },
+  "books-receive": {
+    "scan": {
+      "title": "Scan or search",
+      "text": "Scan each copy’s barcode, and its item’s quantity grows by one with every scan, or type part of the item’s name and press Enter."
+    },
+    "lines": {
+      "title": "Received items",
+      "text": "Change the “Quantity” if needed, and type the “Unit cost” if you want to follow the stock’s cost; it is optional."
+    },
+    "details": {
+      "title": "The receipt’s details",
+      "text": "Choose the “Supplier (optional)”, and type the “Supplier invoice #”, the “Receipt date” and “Notes” if you like."
+    },
+    "save": {
+      "title": "Save goods receipt",
+      "text": "Every item’s stock goes up at once, and the orders waiting for these items become ready for pickup, oldest first."
+    }
+  },
+  "books-counts": {
+    "new": {
+      "title": "New count",
+      "text": "Press “New count”, then “Open the count”: it opens with every active item and its stock now."
+    },
+    "open": {
+      "title": "An open count",
+      "text": "Open the count and type the “Counted” quantity of each item, or scan each copy’s barcode. Press “Save” to go on later."
+    },
+    "post": {
+      "title": "Post the count",
+      "text": "“Post count” sets each counted item’s stock to the counted quantity and records the differences as count moves. It cannot be undone."
+    }
+  },
+  "books-reports": {
+    "kinds": {
+      "title": "Current stock",
+      "text": "Each item’s stock, the reserved and available copies, and its value. The cost columns show only with the finance reports permission."
+    },
+    "sales": {
+      "title": "Sales",
+      "text": "What was sold, given free and returned of each item in the period you choose, and the revenue, quick sales included."
+    },
+    "low": {
+      "title": "Below reorder level",
+      "text": "The items whose available copies reached the “Reorder level” set on their page."
+    },
+    "period": {
+      "title": "The period",
+      "text": "For sales, free copies and stock moves: choose “From” and “To”, then press “Show”."
+    },
+    "rows": {
+      "title": "The report’s rows",
+      "text": "A row per item, group or move, depending on the report. When there are more rows than shown, choose a shorter period."
     }
   }
 }

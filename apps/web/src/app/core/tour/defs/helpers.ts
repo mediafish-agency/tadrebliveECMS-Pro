@@ -45,4 +45,6 @@ export const LIST_INTRO_MODELS = [
   'payment-plan', 'teacher', 'subject', 'grade', 'room',
   // tour-b1: lists reached outside the menu (a record page's breadcrumbs: an exam result opened from the student's «الدرجات»)
   'exam-result',
+  // tour-int: «الكتب والمذكرات»
+  'inv-item', 'inv-order', 'inv-move', 'inv-supplier',
 ] as const;

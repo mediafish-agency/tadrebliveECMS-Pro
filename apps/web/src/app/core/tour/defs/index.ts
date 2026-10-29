@@ -6,6 +6,7 @@
  */
 import type { TourDef } from '@ecms/shared';
 import { ATTENDANCE_TOURS } from './attendance';
+import { BOOKS_TOURS } from './books';
 import { DASHBOARD_TOUR } from './dashboard';
 import { DATA_TOURS } from './data';
 import { ENGINE_TOURS } from './engine';
@@ -29,6 +30,8 @@ const PACKAGE_B: readonly TourDef[] = [
   ...SETTINGS_TOURS, ...SETTINGS_EXTRA_TOURS, ...ATTENDANCE_TOURS, ...MESSAGES_TOURS, ...LMS_TOURS, ...DATA_TOURS, ...MODEL_FORM_TOURS,
   // tour-b2: «التعلّم», the website builder
   ...LEARNING_TOURS, ...WEBSITE_TOURS,
+  // tour-int: «الكتب والمذكرات» (inventory phase 1)
+  ...BOOKS_TOURS,
 ];
 
 export const STAFF_TOURS: readonly TourDef[] = [...PACKAGE_A, ...PACKAGE_B];

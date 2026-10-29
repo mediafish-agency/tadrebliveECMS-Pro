@@ -668,6 +668,8 @@ export const TID = {
     subject: 'portal-subject', group: 'portal-group', deviceList: 'portal-devices-list', logoutHere: 'portal-logout-here',
     /** «كتبي» (inventory.ts): one order (by its number) and one free copy (by position) */
     bookOrder: (orderNo: string) => `portal-book-order-${orderNo}`, bookGiven: (i: number) => `portal-book-given-${i}`,
+    /** «الجولة الإرشادية»: «كتبي»'s list of orders */
+    bookOrders: 'portal-book-orders',
   },
   /** «الكتب والمذكرات» (inventory.ts; features/inventory) */
   inv: {
@@ -687,6 +689,8 @@ export const TID = {
     receive: 'inv-receive', receiveScan: 'inv-receive-scan', receiveQty: (itemId: number) => `inv-receive-qty-${itemId}`,
     receiveCost: (itemId: number) => `inv-receive-cost-${itemId}`, receiveSupplier: 'inv-receive-supplier', receiveReference: 'inv-receive-reference',
     receiveSave: 'inv-receive-save', receiveDone: 'inv-receive-done',
+    /** «الجولة الإرشادية»: the «الأصناف المستلمة» card */
+    receiveLines: 'inv-receive-lines',
     /** «استلام بضاعة»: a search result (by item), a line (by item) and its remove, the date, the note, «استلام جديد» */
     receiveResult: (itemId: number) => `inv-receive-result-${itemId}`, receiveLine: (itemId: number) => `inv-receive-line-${itemId}`,
     receiveRemove: (itemId: number) => `inv-receive-remove-${itemId}`, receiveDate: 'inv-receive-date', receiveNote: 'inv-receive-note',

@@ -10,7 +10,8 @@ import { centerStep, defineTour, navItemStep, navSectionStep } from './helpers';
  */
 export const WELCOME_TOUR = defineTour({
   id: 'welcome',
-  version: 1,
+  // 2: the «الكتب والمذكرات» section (tour-int); no reshow
+  version: 2,
   surface: 'staff',
   kind: 'welcome',
   route: '/',
@@ -25,6 +26,8 @@ export const WELCOME_TOUR = defineTour({
     navSectionStep('students', ['student:read', 'enrollment:read', 'site-inquiry:read']),
     navSectionStep('groups', ['group:read', 'session:read', 'attendance:mark', 'attendance:read', 'exam:read', 'reminder:send']),
     navSectionStep('finance', ['report:finance']),
+    // tour-int: «الكتب والمذكرات» (never a teacher-limited user's: navCan)
+    navSectionStep('books', ['inv-item:read', 'inv-order:read', 'inv-move:read', 'inv-supplier:read', 'stock:manage', 'inv-count:read']),
     navSectionStep('master', ['teacher:read', 'subject:read', 'grade:read', 'room:read']),
     navSectionStep('lms', ['lms:sync', 'lms:manage']),
     navSectionStep('admin', ['settings:center', 'users:manage', 'announcement:send', 'site:edit', 'site:publish']),
