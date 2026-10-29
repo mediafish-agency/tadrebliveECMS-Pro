@@ -32,7 +32,9 @@
     "pendingExpenses": "مصروفات في انتظار الاعتماد: {{amount}}",
     "accNotLive": "الحسابات",
     "accNotLiveValue": "لم تبدأ بعد",
-    "accNotLiveHint": "تبدأ بعد إدخال أرصدة الخزائن الفعلية من «إعدادات الحسابات»"
+    "accNotLiveHint": "تبدأ بعد إدخال أرصدة الخزائن الفعلية من «إعدادات الحسابات»",
+    "payables": "المستحق للموردين",
+    "payablesDue": "مستحق حتى اليوم: {{amount}}"
   },
   "sessions": {
     "title": "حصص اليوم",

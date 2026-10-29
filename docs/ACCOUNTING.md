@@ -1,15 +1,16 @@
-# «الحسابات» — the center's double-entry accounting (design, ACC-1)
+# «الحسابات» — the center's double-entry accounting (design, ACC-1 and ACC-2)
 
 The owner-approved plan is `docs/ACCOUNTING-PLAN.md` (decisions, principles, phases). This document pins **how** ACC-1
 does it: the posting rules with worked examples, when a charge becomes revenue, how a posting can never be lost or
-doubled, the period lock, the reconciliation checks and the history backfill. ACC-2 (vendors, balance sheet, the lock
-screen, opening wizard) and ACC-3 (teacher settlements) build on the tables and the posting service described here.
+doubled, the period lock, the reconciliation checks and the history backfill. ACC-2 (§16–§22: vendors, their bills and payments, AP / AR aging, the
+balance sheet, the lock screen, the opening wizard) and ACC-3 (teacher settlements) build on the tables and the posting
+service described here.
 
 - **Contracts:** `packages/shared/src/accounting.ts` (DTOs, `ACC_ERRORS`, `ACC_LIMITS`, the chart template, the system
   keys, report kinds), `registry/accounting.ts` (the `acc-*`, `expense`, `other-income`, `cash-transfer`,
   `cash-session` models), `perms.ts` (the new permissions and defaults).
 - **API:** `apps/api/src/accounting/**` (`AccountingModule`); CLI `apps/api/src/cli/acc-backfill.ts`.
-- **Migration:** tenant `drizzle/tenant/0025_accounting.sql`.
+- **Migration:** tenant `drizzle/tenant/0025_accounting.sql` (ACC-1), `0026_acc2_vendors.sql` (ACC-2).
 - **Web:** `apps/web/src/app/features/accounting/**` (back office), `features/pos/` (shift + «إيرادات ومصروفات أخرى»).
 
 ## 1. The ledger
@@ -62,6 +63,7 @@ Codes are text; sub-accounts take six digits. `system_key` accounts can be renam
 | 4105 | إيرادات متنوعة | `misc_income` | heading of the income categories; 410501 «إيرادات متنوعة أخرى» `misc_income_other` |
 | 5 | المصروفات | `expenses` | 5101 تكلفة الكتب المباعة `cogs`, 5102 نسخ مجانية `free_copies`, 5103 عجز وتلف المخزون `shrinkage`, 5209 فروق الصندوق `cash_over_short` |
 | 5201–5208 | أجور المدرسين، رواتب الموظفين، الإيجار، كهرباء ومياه وإنترنت، تسويق وإعلانات، أدوات ومستلزمات، صيانة، مصروفات متنوعة | `exp_*` | expense categories (POS-visible) |
+| 5104 | فروق أسعار المشتريات | `price_variance` | ACC-2 (migration 0026; the first free code of 5104…5199 when a center used 5104): a vendor bill's difference from the goods it clears (§16.2) |
 
 Which revenue a charge earns (by `installments.kind`): `monthly` / `installment` / `full` → 4101, `registration` →
 4102, `session` → 4103, an `extra` charge of a book line (`inv_order_lines.installment_id`) → 4104, any other `extra`
@@ -274,13 +276,17 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
 
 Each move is valued `round2(qty × unit_cost)` (the move's cost: the receipt's unit cost, else the moving average).
 **Goods receipt decision (ACC-1):** a receipt always credits **2105** at the stock's value (goods received, not billed);
-when the receipt says it was paid from a treasury (`inv_receipts.paid_account_id`), a second entry Dr 2105 / Cr treasury
-for its total cost. ACC-2's vendor bill clears 2105 against 2101 (the difference, e.g. a line received without a cost, is a
-price variance). So 2105 = what was received and not paid or billed yet.
+when the receipt says it was paid from a treasury (`inv_receipts.paid_account_id`), a second entry clears it: **Dr 2105
+its received value / Cr treasury its total cost / ± 5104 the difference** (fix round 5, `postReceiptPaid`; ACC-1 debited
+2105 by the total cost only, so a line received without a cost — written 0, valued at the moving average — left its value
+in 2105 for good). A center that paid such receipts before this fix keeps those residuals in 2105 (the entry is keyed and
+never posted again): it sees them in 2105's balance on the trial balance, and the `grni` check counts them as the
+receipts' «فروق قديمة» (received value − what the payment cleared), so the check stays green; nothing posts them away. ACC-2's vendor bill clears 2105 against 2101 (the difference, e.g. a line received without a cost, is a
+price variance: 5104, §16.2). So 2105 = what was received and not paid or billed yet.
 
 ## 8. Period lock «إقفال الفترة»
 
-- `acc_settings.lock_date` (null = nothing locked; ACC-2 adds the screen and `acc:close`). The database refuses any
+- `acc_settings.lock_date` (null = nothing locked; ACC-2's screen «إقفال الفترة» sets it: §18). The database refuses any
   entry dated on or before it.
 - Automatic postings dated in the locked period are **moved to the first open day** (lock date + 1): e.g. a receipt of
   last month voided today posts its reversal today anyway; a receipt back-dated into a locked month posts on the first
@@ -298,13 +304,16 @@ price variance). So 2105 = what was received and not paid or billed yet.
 | students AR | 1105 | Σ (net − paid) of live charges due on or before today |
 | student credit | 2103 | Σ `unallocated_amount` of posted payments + Σ allocations to live charges not due yet |
 | inventory | 1106 | Σ `round2(on_hand × avg_cost)` |
+| AP — vendors (ACC-2) | 2101, credit balance | Σ (amount − paid_amount) of posted vendor bills − Σ unallocated_amount of posted vendor payments (§17.3) |
+| goods received not billed (fix round 5) | 2105, credit balance | Σ received value of goods receipts neither billed nor paid at receipt + the old residual of receipts paid at receipt (§7); the receipts whose own 2105 differs are listed |
 | each open shift's drawer | the drawer's balance | the shift's expected cash |
 | the queue | rows waiting / oldest | 0 |
 
 A mismatch is reported per check (amounts and the students / items behind it) on «التقارير المالية» and in the
 backfill's result — never "fixed" by a guess. (ACC-2 adds AP — vendors, ACC-3 AP — teachers.) The daily pass stores its
 result in `acc_settings.reconcile`; the report page runs the day's accrual first (idempotent), so a charge that fell due
-this morning is not reported as a difference. GET `report('reconciliation')` only reads the stored run; POST
+this morning is not reported as a difference. A failed stored run is also said on the trial balance tab of «التقارير
+المالية» (ACC-2), with a link to the reconciliation. GET `report('reconciliation')` only reads the stored run; POST
 `API.acc.reconcile` (`acc:journal`) runs it (the day's accrual first, then the checks in one transaction under a 60 s
 statement timeout) and stores it.
 
@@ -532,13 +541,22 @@ reconciliation. The dashboard shows `acc:read` users this month's net profit and
 |---|---|
 | `acc:read` (reports, journal, chart) | admin, accountant |
 | `acc:journal` (manual journals, the chart, the settings) | admin, accountant |
-| `acc:close` (the period lock, ACC-2) | admin |
+| `acc:close` (the period lock forward, ACC-2; moving it back is the owner's only, §18) | admin (and the owner) |
+| models `vendor-bill`, `vendor-payment` (ACC-2: `create` = record, `delete` = «إلغاء»; `read`, `export`) | admin all; accountant read / create / delete / export |
+| `inv-supplier:create` / `update` (ACC-2: the vendors) | admin; accountant (added by 0026) |
+
+Migration 0026 grants ACC-2's defaults only to the system admin / accountant roles that still hold `acc:read` (ACC-1's
+default): a center whose owner took accounting away from a role keeps it away (review fix 6).
 | `cash:shift` (own shift, POS cash in/out) | admin, accountant, secretary |
 | `cash:transfer` (back-office transfers) | admin, accountant |
 | `expense:create` (up to the limit without approval) | admin, accountant, secretary |
 | `expense:approve` | admin, accountant |
 | `income:create` | admin, accountant, secretary |
 | models `acc-account`, `acc-entry`, `acc-line`, `expense`, `other-income`, `cash-transfer`, `cash-session` | admin all; accountant all; secretary reads its own cash documents |
+
+**A read-only center** («اشتراك المركز» `read_only`, fix round 9): every accounting write answers 402
+`subscription_read_only` except closing a shift (`POST shifts/:id/close`) and running the reconciliation (`POST
+reconcile`) — `@AllowReadOnly` (lead decision): a counted drawer is closed and a check runs whatever the subscription.
 
 Teacher, assistant and kiosk get none. A teacher-limited user never gets any of it whatever the roles say (`canAcc*`
 helpers; every model is `money: true`; the ledger's amounts are `finance: true`). Migration 0025 grants the defaults to
@@ -552,7 +570,7 @@ existing centers' system roles; new centers get them from `SEEDED_ROLES`.
 - ACC-3: settlements post Dr 5201 / Cr 2102 with the teacher dimension; payouts Dr 2102 / Cr treasury through the shift
   logic; teacher statements are ledgers of 2102 filtered by `teacher_id`.
 
-## 15. Tests
+## 15. Tests (ACC-1; ACC-2's in §21)
 
 | Spec (apps/api/test/accounting/) | What it pins | Database |
 |---|---|---|
@@ -566,3 +584,256 @@ existing centers' system roles; new centers get them from `SEEDED_ROLES`.
 
 The specs never change a center-wide setting on the shared domain DB (another suite may be collecting cash); those
 that do run on the isolated one. `e2e/accounting.spec.ts` drives the reception's shift and the reports in the browser.
+
+# ACC-2 — payables, receivables, the balance sheet, the period lock
+
+## 16. Vendors and vendor bills «الموردون وفواتيرهم»
+
+- **Vendors** are `inv_suppliers`, grown into general vendors (not only book suppliers): name, contact, phone, **tax id**
+  (`tax_id`, migration 0026), notes, active / archived — the engine model `inv-supplier` («الموردون»), now also offered to
+  the accountant (`inv-supplier:create` / `update`). A vendor's balance is 2101 «دائنون — الموردون» with the vendor as the
+  party (`inv-supplier.balance`, `finance: true`). An archived vendor takes no new bill or payment (422
+  `acc_vendor_inactive`).
+- **Screens:** «الموردون وفواتيرهم» `/accounting/vendors` (every vendor: what is owed, open bills, overdue, advances,
+  goods receipts not billed), a vendor's page `/accounting/vendors/:id` (its open bills, advances and «تسوية الدفعات
+  المقدمة», unbilled receipts, its statement with Excel / print), «فاتورة مورد جديدة» `/accounting/vendor-bills/new`, the
+  engine lists `/m/vendor-bill` and `/m/vendor-payment` with a «التفاصيل» panel on each record.
+
+### 16.1 The data
+
+| Table | What it holds |
+|---|---|
+| `acc_vendor_bills` | «فاتورة مورد» VB-YYYY-NNNNNN (sequence `acc_vendor_bill`): vendor, kind (`receipt` / `expense` / `opening`), date, due date, the vendor's invoice number, note, amount, `grni` (the received value it cleared), `paid_amount` (= Σ its allocations), state posted / void, the invoice's photo (`attachment_id`, one bill per attachment), `opening_id`, Idempotency-Key, void reason / by / at. Checks: amount > 0; 0 ≤ paid ≤ amount; due ≥ date. |
+| `acc_vendor_bill_lines` | an `expense` bill's lines: account, amount, memo |
+| `acc_vendor_bill_receipts` | the goods receipts a `receipt` bill covers, with each one's received value; `active` false once the bill is void. **One live bill per receipt**: a partial unique index on `receipt_id` WHERE `active`. |
+| `acc_vendor_payments` | «سداد مورد» VP-YYYY-NNNNNN (sequence `acc_vendor_payment`): vendor, treasury, shift (`session_id`), date, amount, `unallocated_amount` (= amount − Σ its allocations: the vendor's advance), reference (cheque / transfer), note, state, Idempotency-Key, void fields. Check: 0 ≤ unallocated ≤ amount. |
+| `acc_vendor_allocations` | a payment's part on a bill (unique per pair); deleted when either is voided |
+| `acc_openings` | a run of «الأرصدة الافتتاحية»: date, memo, its entry, Idempotency-Key + the body's fingerprint (§19) |
+
+### 16.2 Posting
+
+| Document | Debit | Credit |
+|---|---|---|
+| bill from goods receipts | 2105 the receipts' received value; 5104 the difference when the bill is dearer | 2101 the bill's amount (vendor); 5104 the difference when it is cheaper |
+| bill on credit (expenses, a fixed asset) | each line's account (an expense account, or an asset that is neither a treasury nor a system account) | 2101 (vendor) |
+| opening bill (§19) | 3104 «أرصدة افتتاحية» | 2101 (vendor) |
+| a bill's void | the reversal of its entry, dated today | |
+| vendor payment | 2101 (vendor) | the treasury (a drawer with the shift) — or 3102 «جاري المالك» when the owner paid it himself |
+| a payment's void | the reversal; its drawer cash into the same shift while open, else the voider's open shift, else 1101 (as a cash document's void, §6) | |
+
+- **The received value** of a goods receipt = Σ `round2(qty × unit_cost)` of its `receive` moves — exactly what syncItems
+  credited 2105 for it (a line received without a cost carries the moving average then). A bill clears that from 2105;
+  `amount` defaults to it (no variance). **Price variance → 5104** «فروق أسعار المشتريات», an expense account: the
+  inventory account must keep equalling Σ stock value (the reconciliation), so a later price does not revalue the stock
+  (owner question Q1, §22).
+- A bill may cover several receipts of the vendor and receipts received **without** a vendor. Refused: a receipt paid when
+  it was received (409 `acc_receipt_paid`: its 2105 was settled from a treasury then), one a live bill covers (409
+  `acc_receipt_billed`), another vendor's (422 `acc_receipt_vendor`). The receipts' rows are locked `FOR UPDATE` while
+  the bill links them, and the partial unique index refuses a second live link anyway.
+- Dates: the bill / payment date is never after today and never in a locked period (422 `acc_period_locked`); due date ≥
+  date (422 `acc_due_before_date`), default the bill's date (owner question Q2). A void posts today (moved past the lock
+  date when needed).
+- Each write takes an `Idempotency-Key` (locked first: a second request with it waits and replays; another body is 409
+  `acc_idempotency_mismatch`), like the cash documents. The invoice photo uses the expenses' attachments (the same
+  quotas; the orphan cleanup keeps what a bill holds; readable through the bill by its recorder, `vendor-bill:read` or
+  `acc:read`).
+- Nothing before the go-live step (422 `acc_not_live`).
+
+### 16.3 Voids
+
+- **A bill's void** (`vendor-bill:delete`, a reason): its entry reversed today; the payments that had paid it get their
+  parts back and those go at once to the vendor's other open bills, oldest payment and bill first — the rule a new bill
+  follows (fix round 7); what is left is the vendor's advance (never refunded by a guess); its receipts' links go
+  inactive (billable again).
+- **A payment's void** (`vendor-payment:delete`, a reason): its entry reversed today (the cash side as above); its
+  allocations are released, the bills reopen.
+
+### 16.4 Existing goods receipts (the backfill concern)
+
+Every goods receipt posted by ACC-1 on account (not paid from a treasury) sits in 2105 with its received value. **ACC-2
+converts nothing by itself**: no migration and no job posts for them, so nothing is ever posted twice. A center turns them
+into bills with the normal form — «فاتورة مورد جديدة» → «من أذون استلام» lists every unbilled, unpaid receipt of the
+vendor (and those without a vendor), whatever its date; the bill (dated in an open period) clears exactly their received
+value. A receipt the owner already paid **before** the accounting went live is billed the same way and then «سداد مورد»
+from «جاري المالك» (the owner paid it himself): net Dr 2105 / Cr 3102, which offsets the cash that left before the
+go-live count (the go-live put the missing cash on 3102). A receipt left alone stays in 2105 — visible as the vendor's
+«أذون بلا فاتورة» on the vendors page. A receipt paid from a treasury when it was received (ACC-1's `paid_account_id`)
+needs no bill.
+
+**With the opening wizard** (fix round 2): a vendor's statement balance usually includes the goods already received on
+account — their value is in 2105. Entering that balance in «الأرصدة الافتتاحية» and billing the receipts later would owe
+them twice (2101 = statement + bills, while the AP check stays green: both are real bills). So the wizard refuses a
+vendor's balance while the vendor has receipts on account, dated on or before the opening date, that no live bill covers
+(422 `acc_opening_unbilled_receipts`, the receipts listed; the wizard shows them under the vendor's row with a link to
+bill each). The order is: bill those receipts, then enter the statement balance **less** their bills.
+
+## 17. Vendor payments «سداد الموردين» and allocation
+
+### 17.1 Where the money comes from
+The cash documents' rules (§6, `resolveTreasury`): a **cashier** (neither `cash:transfer` nor `expense:approve`) pays only
+from her own open shift's drawer, today (409 `acc_no_shift`, 403 `acc_own_drawer_only`, 422 `acc_today_only`); others
+choose any active treasury and an open date, default their open shift's drawer, else «الخزينة الرئيسية»; a drawer
+another user's open shift counts is refused (409 `acc_drawer_in_shift`). «جاري المالك» (3102) — the owner paid it from
+his pocket — only for the owner or an approver (403 `acc_owner_side`). A payment from a drawer carries the shift: the
+shift's expected cash counts it in «سداد الموردين» (`ShiftCash.vendorPayments`, from the drawer's own lines of the
+shift's payments, net of a void whose cash came back), and the shift report lists it.
+
+### 17.2 Allocation
+- **Default: oldest first** over the vendor's open bills by due date, date, id. **Manual:** `allocations` exactly as
+  given — each at most the bill's open amount (422 `acc_allocation_exceeds`), only the vendor's posted open bills (422
+  `acc_allocation_bill`), Σ at most the payment (422 `acc_allocation_total`).
+- **Partial payments** leave the bill open for the rest.
+- **Over-payment:** what no bill takes stays `unallocated_amount` on the payment: **the vendor's advance «دفعة مقدمة»** —
+  a debit inside 2101 for that vendor (its balance goes negative). A new bill takes the vendor's advances at once, oldest
+  payment first (`applyAdvances`, default on); «تسوية الدفعات المقدمة» on the vendor's page (`API.acc.vendorAllocate`)
+  applies them to the open bills by hand. Allocation never posts: bills and payments both sit on 2101 with the vendor as
+  the party.
+- **Vendor payments and the cashier's daily expense limit** (owner decision 2026-10-29, confirmed): a vendor payment is not
+  an expense — it settles a bill already in the books — so it never counts toward «حد المصروفات اليومي لكل كاشير». By
+  default only the owner, the admin and the accountant pay vendors (`vendor-payment:create`; never the secretary); a role
+  given it later pays from its own open shift's drawer, today, and the shift counts it in «سداد الموردين».
+- **One live bill per vendor invoice number** (fix round 8): a second bill of the same vendor with the same `reference`
+  (case and spaces ignored) is refused (422 `acc_vendor_ref_duplicate`, the first bill named); a voided bill and opening
+  bills don't count.
+- **Costs** (fix round 8): the goods receipts' written cost and received value, and a bill's received value and variance,
+  are costs the center paid — the API sends them only to report:finance (`canSeeCosts`, like every cost); without it the
+  vendor pages and the bill form show the receipts without their value, and the invoice amount is typed.
+- **A payment from «جاري المالك»** (`VendorPaymentDto.ownerSide`): its void dialog says the amount goes back to «جاري
+  المالك» (3102), never «to the treasury».
+- **Concurrency:** every change of one vendor's bills, payments and allocations (create, void, allocate, apply advances,
+  the opening wizard) takes the vendor's advisory lock first (`pg_advisory_xact_lock(hashtext('acc-vendor'), vendor)`,
+  held to the commit): two payments on one bill run one after the other — the second sees what the first left open and
+  keeps the rest as an advance; a void never deadlocks with them. The database's checks (paid ≤ amount, 0 ≤ unallocated ≤
+  amount) are the last guard.
+
+### 17.3 The reconciliation's AP check
+`ap_vendors`: 2101's credit balance = Σ (amount − paid_amount) of posted bills − Σ `unallocated_amount` of posted
+payments; the vendors behind a difference are listed. Every 2101 line comes from a vendor document (manual journals
+refuse 2101: `CONTROL_KEYS` in journals.ts), so the identity holds by construction; a mismatch means data written around the service.
+
+## 18. «إقفال الفترة» (the screen and `acc:close`)
+
+- `/accounting/period-lock` (read: acc:read or acc:close): the lock date now; **forward** («إقفال حتى هذا التاريخ»,
+  acc:close — the owner and the admin by default, never the accountant) to a day **before today** (422 `acc_lock_future`):
+  today stays open, so the day's automatic postings are never pushed to tomorrow. Before saving the screen shows what the
+  proposed date leaves behind: expenses awaiting approval dated in it (approved later, they post on the first open day),
+  postings still queued (the controller drains the queue before it locks, in short transactions of its own), shifts open
+  since then, the last reconciliation.
+- **The history first** (fix round 1): locking forward is refused while the center is not live (422 `acc_not_live`: the
+  backfill and the go-live drain post the queue as history on the documents' own dates, and a lock would push them past
+  it), and refused while queue rows whose postings would be dated on or before the proposed date remain after the drain
+  (409 `acc_lock_queue_pending` {count}; `queuedThrough`: receipts and refunds by their date or their void's, walk-in
+  sales, goods receipts, stock moves not posted yet — a `student` row posts on the day it is drained). A lock never moves
+  a document's own date; only a document recorded later, dated in the locked period, is moved (automatic) or refused (dated
+  by the user).
+- **Back / clear** «فتح فترة مغلقة»: the center's **owner only** (`isOwner`, never a role: 403 `acc_unlock_owner`), with a
+  reason (422 `acc_unlock_reason`).
+- Every change is audited (`audit_log` model `acc-period`, action lock / unlock, `{from, to, reason}`) and listed on the
+  screen. The settings row is locked `FOR UPDATE` for the change.
+- **Against postings in flight** (fix round 4): the trigger reads `lock_date` with a plain SELECT, so a transaction that
+  checked an entry against the old date could commit after the lock. A forward move therefore first takes `LOCK TABLE
+  acc_entries IN SHARE ROW EXCLUSIVE MODE` (then the settings row): it waits until every transaction writing entries has
+  committed — their entries were open-period entries when written — and the entries written after it wait for it and meet
+  the new date. Same order as every writer that posts and then stores into `acc_settings` (the reconciliation, the
+  backfill); the go-live (settings row, then entries) never meets it, since a forward lock is refused before any lock
+  while the center is not live. The wait is bounded (`lock_timeout` 5 s → 409 `acc_lock_busy`, try again).
+- The rules of §8 hold: documents the user dates in the locked period → 422 `acc_period_locked` (expenses, other income,
+  transfers, manual journals, vendor bills and payments, the opening wizard); automatic postings → the first open day; a
+  void of an older document posts today. A posting that read the lock before it moved meets the trigger: `postEntry`
+  maps that refusal to 422 `acc_period_locked` (an automatic posting's savepoint keeps its queue row for the sweep).
+
+## 19. «الأرصدة الافتتاحية» (the opening-balances wizard)
+
+`/accounting/opening` (acc:journal; the center live): what the center owed and owned before its accounting started that
+the go-live step does not hold.
+- **Vendors' balances:** each becomes an **opening bill** VB-… (kind `opening`, Dr 3104 / Cr 2101 with the vendor; its own
+  due date) — paid, aged, voided and reconciled like any bill. Refused while the vendor has goods receipts on account up to
+  the opening date that are not billed (§16.4): bill them first, then enter the balance less their value. Only what the center owes (> 0); an advance held by a
+  vendor at the start is entered as an asset line (e.g. 1107) (owner question Q4).
+- **Other accounts:** asset / liability / equity accounts that are not headings, treasuries (the go-live step counted
+  them: never twice), control accounts (1105, 2103, 1106, 2105, 2101, 2102 — their balance is a subledger's) nor 3104
+  itself (422 `acc_opening_account`); each line a debit or a credit; one entry «أرصدة افتتاحية» (source `opening`) with
+  their difference on **3104**.
+- Dated by the user (default: the day before the go-live), refused in a locked period; one Idempotency-Key per run (the
+  body's fingerprint kept in `acc_openings`: the same body replays, another is 409). A run is never edited: a wrong line is
+  corrected with a manual journal, a wrong vendor balance by voiding its opening bill. The earlier runs are listed.
+
+## 20. Reports: the balance sheet, aging, the vendor statement
+
+- **«الميزانية»** `/accounting/balance-sheet`, `report('balance-sheet') ?date&compare` (acc:read): every asset (debit −
+  credit), liability and equity account (credit − debit) up to the date, headings summing their children; the revenue −
+  expenses not closed yet show in equity as two rows: **«صافي ربح (خسارة) العام حتى التاريخ»** (from the fiscal year's
+  start, `ACC_FISCAL_YEAR_START_MONTH` = January: owner question Q3) and **«أرباح (خسائر) سنوات سابقة لم تُرحَّل»**.
+  Assets = liabilities + equity at every date (every entry balances) — `balanced` is shown. An optional comparison date
+  adds a column. Excel and print.
+- **«أعمار الديون»** `/accounting/aging?kind=ap|ar`, `report('ap-aging')` / `report('ar-aging') ?groupId&teacherId&gradeId`
+  (acc:read) — today's open items aged by days past their due date: `current` (not due yet; AP only), 0–30, 31–60, 61–90,
+  over 90 (`agingBucket`):
+  - **AP:** each vendor's open bills; its unallocated payments as credit; net = 2101 for the vendor; Σ net = 2101.
+  - **AR:** each student's due charges (live, due on or before today, amount − discount − Σ allocations); filters: the
+    charge's group, the group's teacher, the student's grade; the student's credit (unallocated money + paid ahead: 2103's
+    subledger) beside — the whole student's, listed without a group / teacher filter only for students with credit and no
+    due charge; unfiltered, Σ net = 1105 − 2103.
+  - The page says whether the total matches the ledger (`ledger`); Excel and print.
+- **The vendor statement** `report('vendor-statement') ?vendorId&from&to` (acc:read or the vendor models): the vendor's
+  2101 lines with a running balance (credit-normal: what is owed), its open bills and advance. Excel and print.
+- The dashboard's `AccDashboard` gains `payables` (2101) and `payablesDue` (the open bills **due**).
+- **Due and overdue — one definition** (fix round 7; `isDue` / `isOverdue` in `@ecms/shared`): a bill is **due** on its due
+  date and after it (due date ≤ today: «مستحق حتى اليوم» on the dashboard and the vendors page); it is **overdue** once the
+  due date has passed (due date < today: «المتأخر بعد الاستحقاق», the red dates). Aging counts the days from the due date
+  itself (due today = 0 days, in 0–30).
+
+## 21. Worked examples (ACC-2) and tests
+
+Center: «مكتبة النور» is a vendor; 1101 the main treasury; a cashier's drawer 110201.
+
+1. **Goods received on account** (ACC-1): 10 × 30 → Dr 1106 300 / Cr 2105 300. A second receipt, 5 × 20 received
+   without a vendor → Dr 1106 100 / Cr 2105 100.
+2. **The vendor's invoice for both is 410**: bill VB-… (receipt) → Dr 2105 400 / Dr 5104 10 / Cr 2101 410 (vendor). 2105
+   for the two receipts is 0. An invoice of 95 for a receipt worth 100 → Dr 2105 100 / Cr 5104 5 / Cr 2101 95.
+3. **Rent and a printer on credit**: bill (expense) 1,000 to 5203 and 4,000 to 1201 «أجهزة» → Dr 5203 1,000 / Dr 1201
+   4,000 / Cr 2101 5,000.
+4. **Bills 300 (due 20 days ago), 200 (due 5 days ago), 500 (due in 10 days); a payment of 400 from 1101**: Dr 2101 400 /
+   Cr 1101 400; oldest first: 300 + 100. AP aging: 0–30 = 100, not due = 500. **A payment of 600**: 100 + 350 + an advance
+   of 150 → 2101 for the vendor = −150 (debit). The next bill of 100 takes 100 of the advance at once.
+5. **A cashier pays 120 from her drawer**: Dr 2101 120 / Cr 110201 120 (her shift) → the shift's «سداد الموردين» 120,
+   expected cash −120. Voided while the shift is open: Dr 110201 120 / Cr 2101 120 in the same shift; the bill reopens.
+6. **A receipt paid before the go-live**: bill it (Dr 2105 / Cr 2101), then pay it from «جاري المالك» (Dr 2101 / Cr
+   3102): net Dr 2105 / Cr 3102.
+7. **Opening balances** dated the day before the go-live: vendors 1,500 + 700 → two opening bills (Dr 3104 / Cr 2101);
+   lines 1201 Dr 20,000, 2104 Cr 3,000, 3101 Cr 10,000 → Dr 1201 20,000 / Cr 2104 3,000 / Cr 3101 10,000 / Cr 3104 7,000.
+8. **Locking October on November 3**: lock date 2026-10-31 (the owner or admin). An expense dated October 20 → 422
+   `acc_period_locked`; a receipt back-dated to October 25 posts on November 1; a bill of October 15 voided today posts
+   its reversal today. Reopening (the owner, «تصحيح فاتورة مورد») to October 15 is in the lock history.
+
+| Spec (apps/api/test/accounting/) | What it pins | Database |
+|---|---|---|
+| `vendors.int.spec.ts` | bills from receipts (several, without a vendor, a line without a cost, variance both ways), the refusals, void + billed again, the key's replay at once, bills on credit and the accounts refused, payments (oldest first, partial, manual, over-payment → advance → applied to the next bill, «تسوية الدفعات المقدمة», voids reopen / release), the AP check, a cashier's payment from her shift (today only, her drawer, never «جاري المالك»; the expected cash; the void in the open shift; the close), two payments on one bill at once, aging buckets on fixed dates (AP, AR with the filters), the vendor statement, the balance sheet | ECMS_DOMAIN_TEST_DB |
+| `acc2-isolated.int.spec.ts` | the period lock (forward / back / clear, the owner only, the reason, history; refused documents of every kind, moved automatic postings, today's reversal of an older bill, the trigger's refusal mapped to 422), the opening wizard (bills, the 3104 entry, refusals, replay, paid like any bill), the balance sheet (balanced, this year's result = the income statement, a bill moves liabilities and the result), the AP check | ECMS_ACC2_ISOLATED_DB (`acc2_iso`) |
+| `migration-0026.int.spec.ts` | 0026 on a center with ACC-1 data (a receipt in 2105, an account on 5104): the tables, 5105 for `price_variance`, the sequences, the roles (admin, accountant), the ledger untouched, reruns; a new center gets 5104 | its own `ecms_t_acc2_m0026_*` |
+| `access-http.int.spec.ts` | ACC-2's matrix per role (vendors, bills, payments, voids, aging, balance sheet, statement, period lock, opening) | ECMS_DOMAIN_TEST_DB + PLATFORM_DB |
+
+`e2e/accounting-acc2.spec.ts` drives a goods receipt → its bill → a partial payment from a shift → aging → the balance
+sheet → locking last month → a back-dated expense refused, in Arabic and English, at 390 px.
+
+## 22. Owner questions (the defaults built) and the help to write
+
+| # | Question | Built (default) | Alternative |
+|---|---|---|---|
+| Q1 | A vendor bill's price differs from the goods' received value | the difference to 5104 «فروق أسعار المشتريات» (expense); the stock's average cost is unchanged (1106 = Σ stock value keeps reconciling) | revalue the items still on hand (average cost) and expense only the part already sold |
+| Q2 | A bill's default due date | the bill's date (due at once) | a per-vendor or center-wide credit term (e.g. 30 days) |
+| Q3 | The fiscal year | January–December (`ACC_FISCAL_YEAR_START_MONTH = 1`) | July–June, or a center setting |
+| Q4 | A vendor holding an advance at the start | entered as an asset line (e.g. 1107) in the wizard | an "opening advance" document on 2101 (a negative opening bill) |
+| Q5 | Who may lock | `acc:close` (owner, admin); the accountant not | the accountant too (grant `acc:close`) |
+| Q6 | Reopening a locked period | the owner only, with a reason | also `acc:close` holders, or nobody (an adjusting journal in the open period instead) |
+| Q7 | A new bill takes the vendor's advances | yes, oldest payment first (`applyAdvances` default true) | never by itself: «تسوية الدفعات المقدمة» by hand only |
+| Q8 | Existing goods receipts in 2105 | left as they are; billed with the normal form when the vendor's invoice arrives (§16.4) | a one-off "settle all old receipts" against 3102 / 3104 in the wizard |
+| Q9 | Who may pay vendors from a drawer | whoever holds `vendor-payment:create` (admin, accountant); a secretary only when granted, then from her own shift | give the secretary `vendor-payment:create` by default |
+
+**Help to write** (the content release; the tours point to the closest existing article until then — `ACC2_HELP` in
+`core/tour/defs/accounting.ts`): «الموردون وفواتيرهم» (vendors, bills from goods receipts and on credit, the price
+variance, the invoice photo, voids, existing receipts — §16), «سداد الموردين» (where from, the shift, oldest first, manual
+allocation, advances, voids — §17), «أعمار الديون والميزانية» (the buckets, the filters, the credit column, the
+balance sheet's result rows and comparison — §20), «إقفال الفترة والأرصدة الافتتاحية» (who locks, what is refused and
+what moves, reopening; what the wizard takes and what it leaves to the go-live and the records — §18–§19). Pictures: the
+vendors page, a bill from receipts, a payment's allocation, the aging tabs, the balance sheet, the lock screen, the wizard.

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACC_CATEGORIES, ACC_LIMITS, ACC_REPORTS, TREASURY_KINDS } from '@ecms/shared';
+import { ACC_CATEGORIES, ACC_LIMITS, ACC_REPORT_KINDS, TREASURY_KINDS } from '@ecms/shared';
 import { ymdSchema } from '../modules/billing/billing.schemas.js';
 
 const id = z.number().int().positive();
@@ -63,7 +63,7 @@ export const JournalSchema = z.object({
   })).min(2).max(ACC_LIMITS.journalLinesMax),
 });
 
-export const ReportKindSchema = z.enum(ACC_REPORTS);
+export const ReportKindSchema = z.enum(ACC_REPORT_KINDS);
 export const ReportQuerySchema = z.object({
   from: ymdSchema.optional(),
   to: ymdSchema.optional(),
@@ -71,6 +71,12 @@ export const ReportQuerySchema = z.object({
   accountId: z.coerce.number().int().positive().optional(),
   by: z.enum(['group', 'teacher', 'subject']).optional(),
   format: z.enum(['json', 'xlsx']).optional(),
+  // ACC-2
+  compare: ymdSchema.optional(),
+  vendorId: z.coerce.number().int().positive().optional(),
+  groupId: z.coerce.number().int().positive().optional(),
+  teacherId: z.coerce.number().int().positive().optional(),
+  gradeId: z.coerce.number().int().positive().optional(),
 });
 
 export const GoLiveSchema = z.object({
@@ -78,4 +84,47 @@ export const GoLiveSchema = z.object({
   cashStopped: z.boolean(),
   acknowledgeMismatch: z.boolean().optional(),
   note: z.string().trim().max(ACC_LIMITS.noteMax).nullish(),
+});
+
+/* ------------------------------------------------------------------ ACC-2 */
+
+const ref = z.string().trim().max(ACC_LIMITS.referenceMax).nullish();
+
+export const VendorBillSchema = z.object({
+  vendorId: id,
+  kind: z.enum(['receipt', 'expense']),
+  receiptIds: z.array(id).max(ACC_LIMITS.billReceiptsMax).nullish(),
+  amount: amount.nullish(),
+  lines: z.array(z.object({ accountId: id, amount, memo: z.string().trim().max(ACC_LIMITS.noteMax).nullish() })).max(ACC_LIMITS.billLinesMax).nullish(),
+  date: ymdSchema.nullish(),
+  dueDate: ymdSchema.nullish(),
+  reference: ref,
+  note,
+  attachmentId: id.nullish(),
+  applyAdvances: z.boolean().optional(),
+});
+
+export const VendorPaymentSchema = z.object({
+  vendorId: id,
+  amount,
+  treasuryId: id.nullish(),
+  date: ymdSchema.nullish(),
+  reference: ref,
+  note,
+  allocations: z.array(z.object({ billId: id, amount: z.number().min(0).max(ACC_LIMITS.amountMax) })).max(ACC_LIMITS.allocationsMax).nullish(),
+});
+
+export const PeriodLockSchema = z.object({ lockDate: ymdSchema.nullable(), reason: z.string().trim().max(ACC_LIMITS.reasonMax).nullish() });
+export const PeriodLockQuerySchema = z.object({ date: ymdSchema.optional() });
+
+export const OpeningSchema = z.object({
+  date: ymdSchema,
+  memo: z.string().trim().max(ACC_LIMITS.noteMax).nullish(),
+  vendors: z.array(z.object({ vendorId: id, amount, dueDate: ymdSchema.nullish(), reference: ref })).max(ACC_LIMITS.openingVendorsMax).nullish(),
+  lines: z.array(z.object({
+    accountId: id,
+    debit: z.number().min(0).max(ACC_LIMITS.amountMax).optional(),
+    credit: z.number().min(0).max(ACC_LIMITS.amountMax).optional(),
+    memo: z.string().trim().max(ACC_LIMITS.noteMax).nullish(),
+  })).max(ACC_LIMITS.openingLinesMax).nullish(),
 });

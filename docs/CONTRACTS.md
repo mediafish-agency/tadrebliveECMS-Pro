@@ -9561,3 +9561,78 @@ Teacher, assistant and kiosk get none. Migration 0025 grants existing centers' s
 - Help: the category `accounting` «الحسابات» (sort 12, icon `calculator`, no share image yet) and articles 40–45 —
   «وردية الصندوق في شاشة الاستقبال», «إيرادات ومصروفات أخرى في شاشة الاستقبال», «المصروفات وحد الاعتماد», «الخزائن
   والتحويلات وطرق الدفع», «شجرة الحسابات والقيود», «التقارير المالية» — with their copy-deck mirrors (no pictures yet).
+
+## Accounting «الحسابات» — ACC-2 (`acc-2`, from the integration branch at 0ae52414; worktree `~/ecms-wt/s-acc2`)
+
+Payables, receivables, the balance sheet and the period lock — phase ACC-2 of `docs/ACCOUNTING-PLAN.md`; the design with
+worked examples and the owner questions is `docs/ACCOUNTING.md` §16–§22.
+
+### Shared (`@ecms/shared`)
+- **`accounting.ts`:** `ACC_KEYS` + `price_variance` (5104, appended to `ACC_CHART`); `ACC_VENDOR_PERMS`,
+  `canRecordVendorBill`, `canVoidVendorBill`, `canPayVendor`, `canVoidVendorPayment`, `canSeeVendors`, `canUnlockPeriod`
+  (the owner only); `canSeeAccounting` covers them. `ACC_LIMITS` + `billLinesMax` 30, `billReceiptsMax` 50,
+  `allocationsMax` 200, `referenceMax` 60, `openingLinesMax` 100, `openingVendorsMax` 200. `ACC_ERRORS` + `acc_vendor_not_found`,
+  `acc_vendor_inactive`, `acc_receipt_not_found`, `acc_receipt_billed`, `acc_receipt_paid`, `acc_receipt_vendor`,
+  `acc_bill_receipts`, `acc_bill_lines`, `acc_bill_account`, `acc_due_before_date`, `acc_allocation_exceeds`,
+  `acc_allocation_total`, `acc_allocation_bill`, `acc_owner_side`, `acc_lock_future`, `acc_unlock_owner`,
+  `acc_unlock_reason`, `acc_opening_account`, `acc_opening_empty`. DTOs: `VendorBillRequest` / `VendorBillDto`,
+  `VendorPaymentRequest` / `VendorPaymentDto`, `VendorDocResponse`, `VendorOpenItems` (`VendorOpenBill`,
+  `UnbilledReceipt`), `VendorSummary`, `VendorStatement`, `AGING_BUCKETS` / `agingBucket()` / `AgingReport`,
+  `BalanceSheet` (+ `ACC_FISCAL_YEAR_START_MONTH`), `PeriodLockState` / `PeriodLockRequest`, `OpeningState` /
+  `OpeningRequest` / `OpeningResponse`. `ACC2_REPORTS` (`balance-sheet`, `ap-aging`, `ar-aging`, `vendor-statement`;
+  `ACC_REPORT_KINDS` = both lists), `AccReportQuery` + `compare`, `vendorId`, `groupId`, `teacherId`, `gradeId`;
+  `AccCheck.key` + `ap_vendors`; `ShiftCash.vendorPayments`, `ShiftLineKind` + `vendor_payment`; `AccDashboard.payables`
+  / `payablesDue`; `ACC_SOURCE_LABELS` + `vendor_bill`, `vendor_payment`, `opening`, `go_live`.
+- **`registry/accounting.ts`:** `vendor-bill` (VB-…; `openAmount` computed) and `vendor-payment` (VP-…), `money: true`,
+  read-only (`grantable: ['create', 'delete']` — create = record, delete = void). **`registry/inventory.ts`:**
+  `inv-supplier` labelled «الموردون» / Vendors, + `taxId`, + `balance` (2101 by party, `finance: true`).
+- **`perms.ts`:** `ACC_ACCOUNTANT_PERMS` + the vendor models' read / create / delete / export and `inv-supplier:create` /
+  `update`; the admin has every model action.
+- **`routes.ts` `API.acc`:** `vendors`, `vendorOpen(id)`, `vendorAllocate(id)`, `vendorBills`, `vendorBill(id)`,
+  `voidVendorBill(id)`, `vendorPayments`, `vendorPayment(id)`, `voidVendorPayment(id)`, `periodLock`, `opening`.
+- **`tours.ts`:** `acc-vendors`, `acc-vendor`, `acc-vendor-bill-new`, `acc-vendor-payment-new`, `form-vendor-bill`,
+  `form-vendor-payment`, `acc-aging`, `acc-balance-sheet`, `acc-period-lock`, `acc-opening`.
+
+### Database: tenant `0026_acc2_vendors.sql`
+Expand-only, lock-first (NOWAIT retried), rerunnable: `acc_vendor_bills`, `acc_vendor_bill_lines`,
+`acc_vendor_bill_receipts` (one live bill per receipt: partial unique index), `acc_vendor_payments`,
+`acc_vendor_allocations`, `acc_openings`; `inv_suppliers.tax_id`. Data: `price_variance` (5104 or the first free code
+5104…5199 / 510401…), the sequences `acc_vendor_bill` (VB) and `acc_vendor_payment` (VP) — also in `SEED_SEQUENCES` —,
+the admin's and the accountant's grants. Nothing is posted; existing goods receipts keep their 2105 credit until billed.
+
+### API (`apps/api/src/accounting/**`)
+- `vendors.ts` (bills, payments, allocation under the vendor's advisory lock, voids, the readers and the statement),
+  `period.ts`, `opening.ts`, `reports-acc2.ts` (balance sheet, aging, Excel); `reconcile.ts` + `ap_vendors`; `shifts.ts`
+  counts a shift's vendor payments; `post.ts` maps the lock trigger's refusal to 422 `acc_period_locked`.
+- **Endpoints:** `GET vendors` · `GET vendors/:id/open` (acc:read | the vendor models) · `POST vendors/:id/allocate`
+  (vendor-payment:create) · `POST vendor-bills` (vendor-bill:create; Idempotency-Key) · `GET vendor-bills/:id` ·
+  `POST vendor-bills/:id/void` (vendor-bill:delete) · `POST vendor-payments` (vendor-payment:create; Idempotency-Key) ·
+  `GET vendor-payments/:id` · `POST vendor-payments/:id/void` (vendor-payment:delete) · `GET period-lock?date` (acc:read |
+  acc:close) · `POST period-lock` (forward acc:close, before today; back / clear the owner with a reason) · `GET / POST
+  opening` (acc:journal; Idempotency-Key) · `GET reports/balance-sheet|ap-aging|ar-aging` (acc:read) ·
+  `GET reports/vendor-statement` (acc:read | the vendor models). `POST attachments` now also for vendor-bill:create (the
+  check moved from `@Can('expense:create')` into the handler); a bill's attachment is read through the bill.
+- Never for a teacher-limited user; nothing before the go-live (422 `acc_not_live`).
+
+### Web
+Menu «الحسابات» + «الموردون وفواتيرهم» (`/accounting/vendors`, a vendor's page `/accounting/vendors/:id`), «سداد
+الموردين» (`/m/vendor-payment`), «أعمار الديون» (`/accounting/aging`), «الميزانية» (`/accounting/balance-sheet`),
+«إقفال الفترة» (`/accounting/period-lock`), «الأرصدة الافتتاحية» (`/accounting/opening`); the forms
+`/accounting/vendor-bills/new` and `/accounting/vendor-payments/new` (the lists' «+ جديد»); the «التفاصيل» panel on
+`vendor-bill` / `vendor-payment` records; the trial balance says a failed reconciliation; the shift report and the POS
+show «سداد الموردين».
+
+### ACC-2 review fixes (fix round, 2026-10-30)
+- **Errors:** `acc_lock_queue_pending` 409 {count, lockDate}, `acc_lock_busy` 409, `acc_opening_unbilled_receipts` 422
+  {vendorId, receipts}, `acc_vendor_ref_duplicate` 422 {billNo, reference}; a forward lock while not live is the existing
+  `acc_not_live` (422 — its status unchanged: ACC-1 documents it so for every accounting write).
+- **DTOs:** `PeriodLockState.checks.queuedInPeriod` / `live`; `OpeningState.vendors[].unbilled`; `VendorSummary.due` (due
+  date ≤ today) beside `overdue` (< today); `isDue` / `isOverdue`; `VendorPaymentDto.ownerSide`; the receipts' costs
+  (`UnbilledReceipt.totalCost` / `grni`, `VendorSummary.unbilled`, `VendorBillDto.grni` / `variance` / `receipts[].grni`)
+  are `null` without report:finance; `AccCheck.key` + `grni`; `parseMoney` returns null for an ambiguous comma.
+- **API:** `setPeriodLock` (forward) needs `live`, no queued posting dated in the period (`queuedThrough`) and takes `LOCK
+  TABLE acc_entries IN SHARE ROW EXCLUSIVE MODE` (5 s); `postReceiptPaid` clears 2105 at the received value (± 5104); a
+  bill's void re-applies the vendor's advances; the reconciliation's `grni` check; `@CanAny('expense:create',
+  'vendor-bill:create')` on `POST attachments` (PermissionsGuard: `a|b` = any one); `@AllowReadOnly` on `POST
+  shifts/:id/close` and `POST reconcile`.
+- **Migration 0026:** grants ACC-2's defaults only to the admin / accountant system roles still holding `acc:read`.

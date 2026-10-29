@@ -2,15 +2,23 @@ import { toLatinDigits } from './digits.js';
 
 export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** Parse "1,250 ج.م", "١٬٢٥٠٫٥٠ جنيه", "EGP 300" → number, or null. */
+/**
+ * Parse "1,250 ج.م", "١٬٢٥٠٫٥٠ جنيه", "EGP 300" → number, or null. A comma (or «٬») is a thousands separator only in a
+ * valid grouping — one to three digits, then groups of exactly three («1,250», «12,500.75»); anything else with a comma
+ * («12,5», «1.000,50») is ambiguous and invalid (null: the form shows its error) instead of a silently wrong amount
+ * (review fix 8: they read 125 and 1). The decimal point is «.» or «٫».
+ */
 export function parseMoney(raw: unknown): number | null {
   if (raw == null || raw === '') return null;
   if (typeof raw === 'number') return Number.isFinite(raw) ? round2(raw) : null;
-  const s = toLatinDigits(String(raw))
+  let s = toLatinDigits(String(raw))
     .replace(/ج\.?\s?م\.?|جنيه(ات|ا)?|egp|le|l\.e\.?/gi, '')
-    .replace(/,/g, '')
     .replace(/\s+/g, '')
     .trim();
+  if (s.includes(',')) {
+    if (!/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+    s = s.replace(/,/g, '');
+  }
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   return round2(Number(s));
 }

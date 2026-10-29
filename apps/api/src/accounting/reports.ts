@@ -18,7 +18,9 @@ import { HEADER_FILL, HEADER_FONT, sheetViews, safeSheetName, workbookBuffer } f
 import { one, rows } from '../modules/billing/sql.js';
 import { listAccounts } from './accounts.js';
 import { entryDto, sourceRef } from './journals.js';
+import { acc2Workbook, apAging, arAging, balanceSheet } from './reports-acc2.js';
 import { loadShift, shiftCash } from './shifts.js';
+import { vendorStatement } from './vendors.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
 const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
@@ -235,9 +237,14 @@ export async function dashboard(conn: TenantConn, lang: Lang): Promise<AccDashbo
   const cash = (await treasuryBalances(conn, null, lang)).map((t) => ({ id: t.id, name: t.name, kind: t.kind, balance: t.balance }));
   const pending = await one<{ v: number }>(conn, sql`select coalesce(sum(amount), 0)::float8 as v from acc_expenses where state = 'pending'`);
   const live = await one<{ live: boolean }>(conn, sql`select live from acc_settings where id = 1`);
+  // ACC-2: what the center owes its vendors (2101), and the part of the open bills due today or earlier
+  const ap = await one<{ total: number; due: number }>(conn, sql`
+    select coalesce((select sum(l.credit - l.debit) from acc_lines l join acc_accounts a on a.id = l.account_id where a.system_key = 'ap_vendors'), 0)::float8 as total,
+      coalesce((select sum(amount - paid_amount) from acc_vendor_bills where state = 'posted' and due_date <= ${today}::date), 0)::float8 as due`);
   return {
     month: p.from, revenue: is.totals.revenue, expenses: is.totals.expenses, net: is.totals.net, cash,
-    cashTotal: round2(cash.reduce((s, c) => s + c.balance, 0)), pendingExpenses: round2(pending?.v ?? 0), live: live?.live ?? true,
+    cashTotal: round2(cash.reduce((s, c) => s + c.balance, 0)), pendingExpenses: round2(pending?.v ?? 0),
+    payables: round2(ap?.total ?? 0), payablesDue: round2(ap?.due ?? 0), live: live?.live ?? true,
   };
 }
 
@@ -249,6 +256,11 @@ export interface ReportQuery {
   accountId?: number;
   by?: 'group' | 'teacher' | 'subject';
   date?: string;
+  compare?: string;
+  vendorId?: number;
+  groupId?: number;
+  teacherId?: number;
+  gradeId?: number;
 }
 
 export async function runReport(conn: TenantConn, kind: AccReportKind, q: ReportQuery, lang: Lang): Promise<unknown> {
@@ -271,6 +283,17 @@ export async function runReport(conn: TenantConn, kind: AccReportKind, q: Report
     case 'revenue-by-source': return revenueBySource(conn, p, q.by ?? 'group', lang);
     // the last stored run (POST API.acc.reconcile or the daily pass); never run by a GET
     case 'reconciliation': return (await one<{ r: AccReconciliation | null }>(conn, sql`select reconcile as r from acc_settings where id = 1`))?.r ?? null;
+    // ACC-2
+    case 'balance-sheet': {
+      const asOf = q.date ?? cairoToday();
+      return balanceSheet(conn, asOf, q.compare && q.compare !== asOf ? q.compare : null, lang);
+    }
+    case 'ap-aging': return apAging(conn, cairoToday());
+    case 'ar-aging': return arAging(conn, cairoToday(), { groupId: q.groupId, teacherId: q.teacherId, gradeId: q.gradeId }, lang);
+    case 'vendor-statement': {
+      if (!q.vendorId) throw err('acc_vendor_not_found');
+      return vendorStatement(conn, q.vendorId, p);
+    }
   }
 }
 
@@ -278,8 +301,9 @@ const T = (lang: Lang, ar: string, en: string) => (lang === 'en' ? en : ar);
 
 /** A report as one Excel sheet (RTL in Arabic, the header row frozen). */
 export async function reportWorkbook(kind: AccReportKind, data: unknown, lang: Lang): Promise<{ buffer: Buffer; fileName: string }> {
+  if (kind === 'balance-sheet' || kind === 'ap-aging' || kind === 'ar-aging' || kind === 'vendor-statement') return acc2Workbook(kind, data, lang);
   const wb = new ExcelJS.Workbook();
-  const titles: Record<AccReportKind, [string, string]> = {
+  const titles: Record<Exclude<AccReportKind, 'balance-sheet' | 'ap-aging' | 'ar-aging' | 'vendor-statement'>, [string, string]> = {
     'trial-balance': ['ميزان المراجعة', 'Trial balance'], ledger: ['دفتر الأستاذ', 'Account ledger'], 'cash-book': ['دفتر النقدية', 'Cash book'],
     journal: ['القيود', 'Journal'], 'daily-cash': ['تقرير النقدية اليومي', 'Daily cash'], 'income-statement': ['قائمة الدخل', 'Income statement'],
     'expenses-by-category': ['المصروفات حسب البند', 'Expenses by category'], 'revenue-by-source': ['الإيرادات حسب المصدر', 'Revenue by source'],

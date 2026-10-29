@@ -124,6 +124,13 @@ type By = (typeof BY)[number];
             <div class="table-wrap">
               @switch (kind()) {
                 @case ('trial-balance') {
+                  @if (lastRecon(); as lr) {
+                    @if (!lr.ok) {
+                      <div tuiNotification appearance="warning" size="s" icon="@tui.triangle-alert" class="no-print" [attr.data-testid]="TID.acc.reconcileAlert">
+                        {{ t('accounting.reports.reconcileAlert', { date: (lr.asOf | appDate) }) }}
+                        <a [routerLink]="[]" [queryParams]="{ kind: 'reconciliation' }">{{ t('accounting.reports.reconcileOpen') }}</a></div>
+                    }
+                  }
                   @if (tb(); as r) {
                     <p class="state" [class.ok]="r.balanced" [class.bad]="!r.balanced" [attr.data-testid]="TID.acc.reportBalanced">
                       {{ r.balanced ? t('accounting.reports.balanced') : t('accounting.reports.unbalanced') }}</p>
@@ -473,6 +480,8 @@ export class AccReportsPage {
   /** where the center stands (the not-live notice) */
   protected readonly settingsRes = rxResource({ params: () => (this.canRead() ? true : undefined), stream: () => this.api.settings() });
   readonly stage = computed(() => (this.settingsRes.hasValue() ? this.settingsRes.value().stage : null));
+  /** the last stored reconciliation: a failed one is said on the trial balance (ACC-2: AP — vendors among its checks) */
+  readonly lastRecon = computed(() => (this.settingsRes.hasValue() ? this.settingsRes.value().lastReconcile : null));
   /** «تشغيل المطابقة الآن» (acc:journal): POST API.acc.reconcile, then the stored result again */
   readonly canRun = computed(() => canPostJournal(this.auth.user()));
   readonly running = signal(false);

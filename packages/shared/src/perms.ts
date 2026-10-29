@@ -76,7 +76,7 @@ export const SPECIAL_PERMS: Record<string, L> = {
   /**
    * «الحسابات» (accounting.ts ACC_PERMS, docs/ACCOUNTING.md; never a teacher-limited user): `acc:read` = reports, the
    * journal and the chart; `acc:journal` = manual journals, the chart's edits and the accounting settings; `acc:close` =
-   * the period lock (ACC-2); `cash:shift` = one's own cash shift and the POS cash in / out; `cash:transfer` = back-office
+   * the period lock «إقفال الفترة» (ACC-2; reopening a locked period is the owner's only); `cash:shift` = one's own cash shift and the POS cash in / out; `cash:transfer` = back-office
    * transfers between treasuries; `expense:approve` = approving the expenses over the limit. Recording expenses and other
    * income are the models' `expense:create` / `income:create`.
    */
@@ -97,6 +97,11 @@ export const ACC_ACCOUNTANT_PERMS = [
   'acc-account:read', 'acc-account:export', 'acc-entry:read', 'acc-entry:export', 'acc-line:read', 'acc-line:export',
   'expense:read', 'expense:create', 'expense:export', 'income:read', 'income:create', 'income:export',
   'cash-transfer:read', 'cash-transfer:export', 'cash-session:read', 'cash-session:export',
+  // ACC-2 (tenant migration 0026 grants existing centers): vendor bills and payments (create = record, delete = void),
+  // and the vendors themselves (inv_suppliers grew into general vendors)
+  'vendor-bill:read', 'vendor-bill:create', 'vendor-bill:delete', 'vendor-bill:export',
+  'vendor-payment:read', 'vendor-payment:create', 'vendor-payment:delete', 'vendor-payment:export',
+  'inv-supplier:create', 'inv-supplier:update',
 ] as const;
 export const ACC_ADMIN_SPECIALS = ['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve'] as const;
 

@@ -211,6 +211,29 @@ export const API = {
     goLive: '/api/acc/go-live',
     /** POST (AccReconciliation): run the reconciliation now and store it; acc:journal (GET report('reconciliation') reads the stored one) */
     reconcile: '/api/acc/reconcile',
+    /* ACC-2 (docs/ACCOUNTING.md §16–§20) */
+    /** GET (VendorSummary[]): every vendor with its balance; acc:read | vendor-bill:read | vendor-payment:read */
+    vendors: '/api/acc/vendors',
+    /** GET (VendorOpenItems): open bills, advances, unbilled receipts; vendor-bill:create | vendor-payment:create | acc:read */
+    vendorOpen: (id: number) => `/api/acc/vendors/${id}/open`,
+    /** POST (VendorOpenItems): apply the vendor's unallocated payments to its open bills, oldest first; vendor-payment:create */
+    vendorAllocate: (id: number) => `/api/acc/vendors/${id}/allocate`,
+    /** POST VendorBillRequest + Idempotency-Key (VendorDocResponse); vendor-bill:create */
+    vendorBills: '/api/acc/vendor-bills',
+    /** GET (VendorBillDto); vendor-bill:read | acc:read */
+    vendorBill: (id: number) => `/api/acc/vendor-bills/${id}`,
+    /** POST {reason} (VendorDocResponse): the reversal; its payments' allocations become the vendor's advance; vendor-bill:delete */
+    voidVendorBill: (id: number) => `/api/acc/vendor-bills/${id}/void`,
+    /** POST VendorPaymentRequest + Idempotency-Key (VendorDocResponse); vendor-payment:create */
+    vendorPayments: '/api/acc/vendor-payments',
+    /** GET (VendorPaymentDto); vendor-payment:read | acc:read */
+    vendorPayment: (id: number) => `/api/acc/vendor-payments/${id}`,
+    /** POST {reason} (VendorDocResponse): the reversal (cash side as a cash document's void); vendor-payment:delete */
+    voidVendorPayment: (id: number) => `/api/acc/vendor-payments/${id}/void`,
+    /** GET ?date (PeriodLockState): acc:read | acc:close · POST PeriodLockRequest (PeriodLockState): acc:close; back / clear: the owner */
+    periodLock: '/api/acc/period-lock',
+    /** GET (OpeningState) · POST OpeningRequest + Idempotency-Key (OpeningResponse): acc:journal */
+    opening: '/api/acc/opening',
   },
   /** the self check-in device «جهاز الحضور الذاتي» (pos.ts) */
   kiosk: {

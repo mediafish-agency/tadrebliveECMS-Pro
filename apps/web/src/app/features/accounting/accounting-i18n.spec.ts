@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ACC_REPORTS, ACC_TYPES, TREASURY_KINDS } from '@ecms/shared';
+import { ACC_REPORTS, ACC_TYPES, AGING_BUCKETS, TREASURY_KINDS } from '@ecms/shared';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const I18N = resolve(HERE, '../../../../public/i18n/accounting');
@@ -36,12 +36,24 @@ const BUILT: Record<string, readonly string[]> = {
   'doc.save.': KINDS,
   'docState.': ['pending', 'posted', 'void'],
   'entryKind.': ['auto', 'sync', 'manual', 'reversal'],
-  'reports.checks.': ['balanced', 'students_ar', 'student_credit', 'inventory', 'drawers', 'queue'],
+  'reports.checks.': ['balanced', 'students_ar', 'student_credit', 'inventory', 'ap_vendors', 'grni', 'drawers', 'queue'],
   'reports.kind.': ACC_REPORTS,
   'settings.backfill.': ['pending', 'running', 'done', 'failed'],
   'notLive.': ['history', 'opening', 'live', 'unknown'],
   'shift.': ['open', 'closed'],
-  'shift.lineKind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out'],
+  'shift.lineKind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out', 'vendor_payment'],
+  // ACC-2
+  'bill.kinds.': ['receipt', 'expense'],
+  'bill.invalid.': ['vendor', 'receipts', 'amount', 'lines', 'due'],
+  'pay.invalid.': ['vendor', 'amount', 'exceeds', 'total'],
+  'aging.kind.': ['ap', 'ar'],
+  'aging.bucket.': AGING_BUCKETS,
+  'aging.empty.': ['ap', 'ar'],
+  'aging.hint.': ['ap', 'ar'],
+  'bs.total.': ['assets', 'liabilities', 'equity'],
+  'lock.error.': ['future', 'notLater', 'notLive'],
+  'lock.actions.': ['lock', 'unlock'],
+  'opening.invalid.': ['date', 'vendor', 'line', 'empty', 'unbilled'],
   'treasuryKind.': TREASURY_KINDS,
   'type.': ACC_TYPES,
   'voucher.title.': ['expense', 'income', 'in', 'out', 'transfer'],

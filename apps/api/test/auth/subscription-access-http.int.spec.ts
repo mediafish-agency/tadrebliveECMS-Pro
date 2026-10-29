@@ -21,6 +21,7 @@ import { JwtService } from '@nestjs/jwt';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { API, type AccessMode, type CollectPaymentResponse } from '@ecms/shared';
+import { AccountingModule } from '../../src/accounting/accounting.module.js';
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
@@ -86,7 +87,7 @@ beforeAll(async () => {
   resultsToken = ((await db.execute(sql`select results_token as t from students where id = ${student}`)).rows[0] as { t: string }).t;
 
   const moduleRef = await Test.createTestingModule({
-    imports: [AuthModule, RegistryModule, BillingModule, PosModule, SettingsModule, NotificationsModule, MarksModule],
+    imports: [AuthModule, RegistryModule, BillingModule, PosModule, SettingsModule, NotificationsModule, MarksModule, AccountingModule],
     providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
   }).compile();
   app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
@@ -188,6 +189,23 @@ describe('SubscriptionAccessGuard over HTTP', () => {
           expect(isOk(r.status), `${label}: ${r.status} ${JSON.stringify(r.json)}`).toBe(true);
         }
       }
+    }
+  });
+
+  it('read_only, «الحسابات»: closing a shift and running the reconciliation stay open (lead decision); every other accounting write 402', async (t) => {
+    need(t);
+    setAccess('read_only');
+    expect((await call('POST', API.acc.reconcile, { token: tok['accountant'] })).status).toBe(200);
+    // past the gate: the shift does not exist (404), never 402
+    const close = await call('POST', API.acc.closeShift(2_000_000_000), { token: tok['accountant'], body: { counted: 0 } });
+    expect([close.status, code(close)]).toEqual([404, 'acc_shift_not_found']);
+    for (const [path, body] of [
+      [API.acc.expenses, { categoryId: 1, amount: 1 }], [API.acc.journals, { date: '2026-01-01', memo: 'قيد', lines: [] }], [API.acc.openShift, { openingFloat: 0 }],
+      [API.acc.vendorBills, { vendorId: 1, kind: 'expense', lines: [] }], [API.acc.vendorPayments, { vendorId: 1, amount: 1 }], [API.acc.periodLock, { lockDate: null }],
+      [API.acc.opening, { date: '2026-01-01' }],
+    ] as const) {
+      const r = await call('POST', path, { token: tok['accountant'], body });
+      expect([r.status, code(r)], path).toEqual([402, 'subscription_read_only']);
     }
   });
 

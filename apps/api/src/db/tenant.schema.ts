@@ -29,7 +29,7 @@ import {
   type InvOrderChannel, type InvOrderStatus, type InvPayMode,
   type CenterItemSeo,
   ACC_TYPES, TREASURY_KINDS, ACC_CATEGORIES, type AccBackfillStatus, type AccReconciliation, type AccCategory, type AccEntryKind, type AccKey, type AccPartyType, type AccType,
-  type CashDocState, type ShiftState, type TreasuryKind,
+  type CashDocState, type ShiftState, type TreasuryKind, type VendorBillKind, type VendorDocState,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -2333,11 +2333,14 @@ export const invLocations = pgTable('inv_locations', {
   active: boolean().notNull().default(true),
 }, (t) => [uniqueIndex('inv_locations_default_uq').on(t.isDefault).where(sql`${t.isDefault}`)]);
 
+/** «الموردون»: book suppliers that grew into general vendors (ACC-2: the tax id; their balance is 2101 by party). */
 export const invSuppliers = pgTable('inv_suppliers', {
   id: id(),
   name: text().notNull(),
   contactName: text(),
   phone: text(),
+  /** ACC-2 (tenant migration 0026): «رقم التسجيل الضريبي», optional */
+  taxId: text(),
   notes: text(),
   active: boolean().notNull().default(true),
   ...std,
@@ -2829,3 +2832,118 @@ export const accAttachments = pgTable('acc_attachments', {
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
 }, (t) => [check('acc_attachments_mime_chk', sql`${t.mime} in ('image/png','image/jpeg','image/webp','application/pdf')`)]);
+
+/* ------------------------------------------------------------------ ACC-2 (docs/ACCOUNTING.md §16–§20; tenant migration 0026) */
+
+/** «الأرصدة الافتتاحية»: one run of the wizard (its entry against 3104, its vendors' opening bills), keyed by Idempotency-Key. */
+export const accOpenings = pgTable('acc_openings', {
+  id: id(),
+  date: day().notNull(),
+  memo: text(),
+  entryId: integer().references(() => accEntries.id, { onDelete: 'restrict' }),
+  idempotencyKey: text().unique(),
+  /** the request's body (a replay with another body under the key is 409) */
+  fingerprint: jsonb().$type<Record<string, unknown>>(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+});
+
+/**
+ * «فاتورة مورد» VB-YYYY-NNNNNN: `receipt` (clears goods receipts' 2105 against 2101, the difference to 5104), `expense`
+ * (on credit: its lines' accounts against 2101) or `opening` (a vendor's opening balance: 3104 against 2101). `paid_amount`
+ * = Σ its allocations (kept under the vendor's lock).
+ */
+export const accVendorBills = pgTable('acc_vendor_bills', {
+  id: id(),
+  billNo: text().notNull().unique(),
+  vendorId: integer().notNull().references(() => invSuppliers.id, { onDelete: 'restrict' }),
+  kind: text().$type<VendorBillKind>().notNull(),
+  date: day().notNull(),
+  dueDate: day().notNull(),
+  reference: text(),
+  note: text(),
+  amount: money().notNull(),
+  /** receipt: the received value cleared from 2105 */
+  grni: money().notNull().default(0),
+  paidAmount: money().notNull().default(0),
+  state: text().$type<VendorDocState>().notNull().default('posted'),
+  attachmentId: integer().references((): AnyPgColumn => accAttachments.id, { onDelete: 'restrict' }),
+  openingId: integer().references(() => accOpenings.id, { onDelete: 'restrict' }),
+  idempotencyKey: text().unique(),
+  voidReason: text(),
+  voidedBy: integer(),
+  voidedAt: ts(),
+  ...std,
+}, (t) => [
+  index('acc_vendor_bills_vendor_idx').on(t.vendorId, t.dueDate),
+  index('acc_vendor_bills_date_idx').on(t.date),
+  uniqueIndex('acc_vendor_bills_attachment_uq').on(t.attachmentId).where(sql`${t.attachmentId} is not null`),
+  check('acc_vendor_bills_amount_chk', sql`${t.amount} > 0`),
+  check('acc_vendor_bills_paid_chk', sql`${t.paidAmount} >= 0 and ${t.paidAmount} <= ${t.amount}`),
+  check('acc_vendor_bills_kind_chk', sql`${t.kind} in ('receipt','expense','opening')`),
+  check('acc_vendor_bills_state_chk', sql`${t.state} in ('posted','void')`),
+  check('acc_vendor_bills_due_chk', sql`${t.dueDate} >= ${t.date}`),
+]);
+
+/** An `expense` bill's lines: what was bought on credit, per account. */
+export const accVendorBillLines = pgTable('acc_vendor_bill_lines', {
+  id: id(),
+  billId: integer().notNull().references(() => accVendorBills.id, { onDelete: 'restrict' }),
+  accountId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  amount: money().notNull(),
+  memo: text(),
+}, (t) => [index('acc_vendor_bill_lines_bill_idx').on(t.billId), check('acc_vendor_bill_lines_amount_chk', sql`${t.amount} > 0`)]);
+
+/** The goods receipts a `receipt` bill covers: one live bill per receipt (`active` false once the bill is void). */
+export const accVendorBillReceipts = pgTable('acc_vendor_bill_receipts', {
+  id: id(),
+  billId: integer().notNull().references(() => accVendorBills.id, { onDelete: 'restrict' }),
+  receiptId: integer().notNull().references(() => invReceipts.id, { onDelete: 'restrict' }),
+  /** the receipt's received value (Σ round2(qty × unit cost) of its moves) when it was billed */
+  grni: money().notNull(),
+  active: boolean().notNull().default(true),
+}, (t) => [
+  uniqueIndex('acc_vendor_bill_receipts_active_uq').on(t.receiptId).where(sql`${t.active}`),
+  index('acc_vendor_bill_receipts_bill_idx').on(t.billId),
+]);
+
+/** «سداد مورد» VP-YYYY-NNNNNN: Dr 2101 / Cr the treasury; `unallocated_amount` = what no bill holds (the vendor's advance). */
+export const accVendorPayments = pgTable('acc_vendor_payments', {
+  id: id(),
+  paymentNo: text().notNull().unique(),
+  vendorId: integer().notNull().references(() => invSuppliers.id, { onDelete: 'restrict' }),
+  treasuryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  sessionId: integer().references(() => cashSessions.id, { onDelete: 'restrict' }),
+  date: day().notNull(),
+  amount: money().notNull(),
+  unallocatedAmount: money().notNull().default(0),
+  reference: text(),
+  note: text(),
+  state: text().$type<VendorDocState>().notNull().default('posted'),
+  idempotencyKey: text().unique(),
+  voidReason: text(),
+  voidedBy: integer(),
+  voidedAt: ts(),
+  ...std,
+}, (t) => [
+  index('acc_vendor_payments_vendor_idx').on(t.vendorId),
+  index('acc_vendor_payments_date_idx').on(t.date),
+  index('acc_vendor_payments_session_idx').on(t.sessionId).where(sql`${t.sessionId} is not null`),
+  check('acc_vendor_payments_amount_chk', sql`${t.amount} > 0`),
+  check('acc_vendor_payments_unallocated_chk', sql`${t.unallocatedAmount} >= 0 and ${t.unallocatedAmount} <= ${t.amount}`),
+  check('acc_vendor_payments_state_chk', sql`${t.state} in ('posted','void')`),
+]);
+
+/** A payment's part on a bill (deleted when either is voided: the payment's part then returns to it / the bill reopens). */
+export const accVendorAllocations = pgTable('acc_vendor_allocations', {
+  id: id(),
+  paymentId: integer().notNull().references(() => accVendorPayments.id, { onDelete: 'restrict' }),
+  billId: integer().notNull().references(() => accVendorBills.id, { onDelete: 'restrict' }),
+  amount: money().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  uniqueIndex('acc_vendor_allocations_uq').on(t.paymentId, t.billId),
+  index('acc_vendor_allocations_bill_idx').on(t.billId),
+  check('acc_vendor_allocations_amount_chk', sql`${t.amount} > 0`),
+]);

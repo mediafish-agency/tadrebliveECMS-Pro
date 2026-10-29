@@ -183,6 +183,13 @@
       "when": 1793288569320,
       "tag": "0025_accounting",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793304392456,
+      "tag": "0026_acc2_vendors",
+      "breakpoints": true
     }
   ]
 }

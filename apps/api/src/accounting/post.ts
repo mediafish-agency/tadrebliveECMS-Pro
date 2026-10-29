@@ -113,6 +113,12 @@ export function openDate(pc: Pick<PostingContext, 'lockDate'>, date: string): st
   return date;
 }
 
+/** The journal's lock trigger (acc_entries_lock, migration 0025) refused an entry. */
+export function isLockViolation(x: unknown): boolean {
+  const e = ((x as { cause?: unknown })?.cause ?? x) as { code?: string; message?: string };
+  return e?.code === '23514' && /in the locked period/.test(e.message ?? '');
+}
+
 export function assertOpen(pc: Pick<PostingContext, 'lockDate'>, date: string): void {
   if (pc.lockDate && date <= pc.lockDate) throw tableError(ACC_ERRORS, 'acc_period_locked', { lockDate: pc.lockDate });
 }
@@ -150,7 +156,12 @@ export async function postEntry(tx: TenantConn, pc: PostingContext, e: EntryInpu
     values (${date}, ${e.kind}, ${e.source.type}, ${e.source.id}, ${e.source.purpose}, ${e.source.ref ?? null}, ${e.memo ?? null},
       ${e.reversalOf ?? null}, ${total}, ${e.createdBy ?? null})
     on conflict (source_type, source_id, purpose) where kind <> 'sync' do nothing
-    returning id`);
+    returning id`).catch((x: unknown) => {
+    // the lock date moved forward after this batch read it (ACC-2 «إقفال الفترة»): the trigger acc_entries_lock refused
+    // the entry — the user's answer is 422, never a 500 (an automatic posting's savepoint keeps its queue row for later)
+    if (isLockViolation(x)) throw tableError(ACC_ERRORS, 'acc_period_locked', { lockDate: pc.lockDate });
+    throw x;
+  });
   if (!head) return null;
   await insertLines(tx, head.id, date, lines);
   return head.id;

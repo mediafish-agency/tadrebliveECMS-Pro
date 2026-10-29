@@ -18,6 +18,9 @@ export const CREATE_ROUTES: Record<string, string> = {
   /** «الحسابات» (accounting.ts): the forms of POST API.acc.expenses / income (expense:create / income:create) */
   expense: '/accounting/expenses/new',
   income: '/accounting/income/new',
+  /** ACC-2: POST API.acc.vendorBills / vendorPayments (vendor-bill:create / vendor-payment:create) */
+  'vendor-bill': '/accounting/vendor-bills/new',
+  'vendor-payment': '/accounting/vendor-payments/new',
 };
 
 export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {

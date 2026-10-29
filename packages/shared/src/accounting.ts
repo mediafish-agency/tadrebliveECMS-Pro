@@ -45,6 +45,8 @@ export const ACC_KEYS = [
   'revenue', 'rev_tuition', 'rev_registration', 'rev_sessions', 'rev_books', 'misc_income', 'misc_income_other', 'rev_other',
   'expenses', 'cogs', 'free_copies', 'shrinkage',
   'exp_teachers', 'exp_salaries', 'exp_rent', 'exp_utilities', 'exp_marketing', 'exp_supplies', 'exp_maintenance', 'exp_misc', 'cash_over_short',
+  // ACC-2 (tenant migration 0026): a vendor bill's difference from the goods it clears (docs/ACCOUNTING.md §16)
+  'price_variance',
 ] as const;
 export type AccKey = (typeof ACC_KEYS)[number];
 
@@ -111,6 +113,8 @@ export const ACC_CHART: readonly AccChartSeed[] = [
   { code: '5207', key: 'exp_maintenance', parent: 'expenses', ar: 'صيانة', en: 'Maintenance', type: 'expense', category: 'expense', pos: true },
   { code: '5208', key: 'exp_misc', parent: 'expenses', ar: 'مصروفات متنوعة', en: 'Miscellaneous expenses', type: 'expense', category: 'expense', pos: true },
   { code: '5209', key: 'cash_over_short', parent: 'expenses', ar: 'فروق الصندوق', en: 'Cash over / short', type: 'expense' },
+  // ACC-2 (tenant migration 0026 appends it; a center whose 5104 is taken gets the first free code 5104…5199)
+  { code: '5104', key: 'price_variance', parent: 'expenses', ar: 'فروق أسعار المشتريات', en: 'Purchase price variance', type: 'expense' },
 ];
 
 /** The revenue a charge earns by `installments.kind` (an `extra` charge of a book line earns rev_books instead). */
@@ -133,6 +137,12 @@ export const ACC_PERMS = {
 } as const;
 
 const accCan = (u: PermUser | null | undefined, p: string): boolean => !!u && !isTeacherLimited(u) && userCan(u, p);
+/** ACC-2's models (registry/accounting.ts): «فواتير الموردين» and «سداد الموردين» (create = record, delete = void). */
+export const ACC_VENDOR_PERMS = {
+  billRead: 'vendor-bill:read', billCreate: 'vendor-bill:create', billVoid: 'vendor-bill:delete',
+  payRead: 'vendor-payment:read', payCreate: 'vendor-payment:create', payVoid: 'vendor-payment:delete',
+} as const;
+
 /** Reports, the journal and the chart (acc:read). Never a teacher-limited user (none of these helpers ever is). */
 export const canReadAccounts = (u: PermUser | null | undefined): boolean => accCan(u, ACC_PERMS.read);
 /** Manual journals, the chart's edits, the accounting settings (acc:journal). */
@@ -147,9 +157,24 @@ export const canCreateIncome = (u: PermUser | null | undefined): boolean => accC
 /** The POS «إيرادات ومصروفات أخرى» panel: any of its documents. */
 export const canUseCashPanel = (u: PermUser | null | undefined): boolean =>
   canCreateExpense(u) || canCreateIncome(u) || canUseShift(u);
+/** «فاتورة مورد جديدة» (vendor-bill:create) / «إلغاء» a bill (vendor-bill:delete). */
+export const canRecordVendorBill = (u: PermUser | null | undefined): boolean => accCan(u, ACC_VENDOR_PERMS.billCreate);
+export const canVoidVendorBill = (u: PermUser | null | undefined): boolean => accCan(u, ACC_VENDOR_PERMS.billVoid);
+/** «سداد مورد» (vendor-payment:create) / «إلغاء» a payment (vendor-payment:delete). */
+export const canPayVendor = (u: PermUser | null | undefined): boolean => accCan(u, ACC_VENDOR_PERMS.payCreate);
+export const canVoidVendorPayment = (u: PermUser | null | undefined): boolean => accCan(u, ACC_VENDOR_PERMS.payVoid);
+/** «الموردون وفواتيرهم»: the vendors' balances and statements (acc:read, or reading the bills / payments). */
+export const canSeeVendors = (u: PermUser | null | undefined): boolean =>
+  canReadAccounts(u) || accCan(u, ACC_VENDOR_PERMS.billRead) || accCan(u, ACC_VENDOR_PERMS.payRead);
+/**
+ * Moving the lock date back (or clearing it) «فتح فترة مغلقة»: the center's owner only, with a reason (audited) — never
+ * a role, whatever it grants (owner decision in the ACC-2 brief).
+ */
+export const canUnlockPeriod = (u: PermUser | null | undefined): boolean => !!u && u.isOwner;
 /** Any accounting screen of the back office. */
 export const canSeeAccounting = (u: PermUser | null | undefined): boolean =>
-  canReadAccounts(u) || canCreateExpense(u) || canCreateIncome(u) || canTransferCash(u) || canApproveExpense(u) || canPostJournal(u);
+  canReadAccounts(u) || canCreateExpense(u) || canCreateIncome(u) || canTransferCash(u) || canApproveExpense(u) || canPostJournal(u)
+  || canSeeVendors(u) || canRecordVendorBill(u) || canPayVendor(u) || canLockPeriod(u);
 
 /* ------------------------------------------------------------------ limits */
 
@@ -180,6 +205,17 @@ export const ACC_LIMITS = {
   reportRowsMax: 5000,
   /** a report's period (days) */
   reportDaysMax: 3700,
+  /** ACC-2: the expense lines of one vendor bill */
+  billLinesMax: 30,
+  /** ACC-2: the goods receipts one vendor bill clears */
+  billReceiptsMax: 50,
+  /** ACC-2: the bills one vendor payment is allocated to */
+  allocationsMax: 200,
+  /** ACC-2: the vendor's invoice number / a payment's reference (cheque, transfer) */
+  referenceMax: 60,
+  /** ACC-2: the opening-balances wizard: account lines / vendors of one run */
+  openingLinesMax: 100,
+  openingVendorsMax: 200,
 } as const;
 
 /* ------------------------------------------------------------------ errors */
@@ -242,6 +278,41 @@ export const ACC_ERRORS = {
   acc_golive_incomplete: { status: 422, message: { ar: 'اكتب الرصيد الفعلي لكل خزينة نشطة.', en: 'Enter the real balance of every active treasury.' } },
   acc_golive_cash_not_stopped: { status: 422, message: { ar: 'أكّد أن التحصيل النقدي متوقف أثناء العد.', en: 'Confirm that cash collection is stopped while you count.' } },
   acc_golive_mismatch: { status: 409, message: { ar: 'آخر مطابقة للحسابات بها فروق. راجعها، ثم أكّد البدء رغم الفروق.', en: 'The last reconciliation shows differences; review them, then confirm starting anyway.' } },
+  /* ACC-2: vendors, bills, payments, the period lock, the opening balances */
+  acc_vendor_not_found: { status: 404, message: { ar: 'هذا المورد غير موجود.', en: 'Vendor not found.' } },
+  acc_vendor_inactive: { status: 422, message: { ar: 'هذا المورد مؤرشف. أعد تنشيطه أولًا.', en: 'This vendor is archived; restore it first.' } },
+  /** details {receiptId} */
+  acc_receipt_not_found: { status: 404, message: { ar: 'إذن الاستلام هذا غير موجود.', en: 'Goods receipt not found.' } },
+  /** details {receiptId, billNo} */
+  acc_receipt_billed: { status: 409, message: { ar: 'صدرت فاتورة مورد لإذن الاستلام هذا من قبل.', en: 'A vendor bill already covers this goods receipt.' } },
+  /** details {receiptId} */
+  acc_receipt_paid: { status: 409, message: { ar: 'سُدّدت قيمة إذن الاستلام هذا عند الاستلام، فلا يحتاج إلى فاتورة.', en: 'This goods receipt was paid when it was received; it needs no bill.' } },
+  /** details {receiptId} */
+  acc_receipt_vendor: { status: 422, message: { ar: 'إذن الاستلام هذا لمورد آخر.', en: 'This goods receipt belongs to another vendor.' } },
+  acc_bill_receipts: { status: 422, message: { ar: 'اختر إذن استلام واحدًا على الأقل.', en: 'Choose at least one goods receipt.' } },
+  acc_bill_lines: { status: 422, message: { ar: 'أضف بندًا واحدًا على الأقل بمبلغ أكبر من صفر.', en: 'Add at least one line with an amount greater than zero.' } },
+  /** details {accountId} */
+  acc_bill_account: { status: 422, message: { ar: 'اختر حساب مصروف أو حساب أصل لهذا البند.', en: 'Choose an expense or asset account for this line.' } },
+  /** details {billNo, reference} */
+  acc_vendor_ref_duplicate: { status: 422, message: { ar: 'سُجّلت فاتورة لهذا المورد برقم فاتورته نفسه من قبل. راجع فواتير المورد قبل تسجيلها مرة أخرى.', en: "A bill with this vendor invoice number is already recorded for this vendor; check its bills before recording it again." } },
+  acc_due_before_date: { status: 422, message: { ar: 'تاريخ الاستحقاق قبل تاريخ الفاتورة.', en: 'The due date is before the bill date.' } },
+  /** details {billId, open} */
+  acc_allocation_exceeds: { status: 422, message: { ar: 'المبلغ الموزَّع على الفاتورة أكبر من المتبقي عليها.', en: 'The amount allocated to a bill is more than what is left on it.' } },
+  acc_allocation_total: { status: 422, message: { ar: 'مجموع المبالغ الموزعة على الفواتير أكبر من مبلغ السداد.', en: 'The allocations add up to more than the payment.' } },
+  /** details {billId} */
+  acc_allocation_bill: { status: 422, message: { ar: 'هذه الفاتورة ليست من فواتير هذا المورد المفتوحة.', en: "This bill is not one of the vendor's open bills." } },
+  acc_owner_side: { status: 403, message: { ar: 'السداد من «جاري المالك» لصاحب المركز أو لمن لديه «اعتماد المصروفات» فقط.', en: "Paying from the owner's current account is for the owner or users who approve expenses only." } },
+  acc_lock_future: { status: 422, message: { ar: 'تاريخ الإقفال يجب أن يكون قبل اليوم.', en: 'The lock date must be before today.' } },
+  acc_lock_busy: { status: 409, message: { ar: 'تُرحَّل عمليات على الحسابات الآن؛ حاول الإقفال مرة أخرى بعد لحظات.', en: 'Postings are being written right now; try the lock again in a moment.' } },
+  /** details {count, lockDate}: queued postings dated on or before the lock date (they would be pushed past it) */
+  acc_lock_queue_pending: { status: 409, message: { ar: 'ما زالت عمليات بتاريخ في هذه الفترة تنتظر الترحيل، فلا يمكن إقفالها الآن. حاول مرة أخرى بعد دقائق.', en: 'Postings dated in this period are still waiting to be posted, so it cannot be locked yet. Try again in a few minutes.' } },
+  acc_unlock_owner: { status: 403, message: { ar: 'فتح فترة مغلقة لصاحب المركز فقط.', en: 'Only the center owner can reopen a locked period.' } },
+  acc_unlock_reason: { status: 422, message: { ar: 'اكتب سبب فتح الفترة المغلقة.', en: 'Give the reason for reopening the locked period.' } },
+  /** details {accountId} */
+  acc_opening_account: { status: 422, message: { ar: 'لا تُدخل الأرصدة الافتتاحية لهذا الحساب هنا: أرصدة الخزائن تُدخل عند «بدء الحسابات»، وأرصدة الطلاب والمخزون تأتي من سجلاتها.', en: "This account takes no opening balance here: treasuries are entered at the go-live step, and the students' and the stock's balances come from their records." } },
+  acc_opening_empty: { status: 422, message: { ar: 'أدخل رصيدًا افتتاحيًا واحدًا على الأقل.', en: 'Enter at least one opening balance.' } },
+  /** details {vendorId, receipts: [{id, no, date}]} */
+  acc_opening_unbilled_receipts: { status: 422, message: { ar: 'لهذا المورد أذون استلام بتاريخ الأرصدة الافتتاحية أو قبله لم تُسجَّل فواتيرها. سجّل فواتيرها أولًا، ثم أدخل رصيده الافتتاحي بعد خصم قيمتها.', en: "This vendor has goods receipts dated on or before the opening date with no bill. Record their bills first, then enter its opening balance less their value." } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type AccErrorCode = keyof typeof ACC_ERRORS;
 
@@ -278,7 +349,7 @@ export interface AccSettings {
   expenseLimit: number;
   /** method → treasury account id */
   methodAccounts: Record<string, number>;
-  /** null = nothing locked (the lock screen is ACC-2) */
+  /** null = nothing locked; set on «إقفال الفترة» (acc:close; moved back by the owner only: API.acc.periodLock) */
   lockDate: string | null;
   /** the history is posted and new operations post at once */
   live: boolean;
@@ -420,9 +491,14 @@ export interface ShiftCash {
   expenses: number;
   cashIn: number;
   cashOut: number;
+  /**
+   * ACC-2: what the shift paid vendors from its drawer «سداد الموردين» (net of the voids whose cash came back to it); 0 in
+   * a snapshot taken before ACC-2
+   */
+  vendorPayments?: number;
   /** other movements of the drawer while the shift was open (e.g. an earlier shift's receipt voided now) */
   other: number;
-  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending − rejected expenses + in − out + other */
+  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending − rejected expenses + in − out − vendor payments + other */
   expected: number;
   /**
    * The cash of the shift's expenses awaiting approval: out of the drawer since they were recorded (the recorder's
@@ -436,7 +512,7 @@ export interface ShiftCash {
   rejectedExpenses: number;
 }
 
-export type ShiftLineKind = 'payment' | 'refund' | 'walk_in' | 'walk_in_return' | 'income' | 'expense' | 'cash_in' | 'cash_out';
+export type ShiftLineKind = 'payment' | 'refund' | 'walk_in' | 'walk_in_return' | 'income' | 'expense' | 'cash_in' | 'cash_out' | 'vendor_payment';
 export interface ShiftLine {
   kind: ShiftLineKind;
   id: number;
@@ -609,10 +685,18 @@ export interface ManualJournalRequest {
 
 /* ------------------------------------------------------------------ reports */
 
+/** The tabs of «التقارير المالية» (/accounting/reports). */
 export const ACC_REPORTS = [
   'trial-balance', 'ledger', 'journal', 'cash-book', 'daily-cash', 'income-statement', 'expenses-by-category', 'revenue-by-source', 'reconciliation',
 ] as const;
-export type AccReportKind = (typeof ACC_REPORTS)[number];
+/**
+ * ACC-2's reports, each on a page of its own (also GET API.acc.report(kind), with Excel): «الميزانية»
+ * (/accounting/balance-sheet), «أعمار ديون الموردين» / «أعمار ديون الطلاب» (/accounting/aging), «كشف حساب مورد»
+ * (/accounting/vendors/:id).
+ */
+export const ACC2_REPORTS = ['balance-sheet', 'ap-aging', 'ar-aging', 'vendor-statement'] as const;
+export const ACC_REPORT_KINDS = [...ACC_REPORTS, ...ACC2_REPORTS] as const;
+export type AccReportKind = (typeof ACC_REPORT_KINDS)[number];
 
 export interface AccReportQuery {
   from?: string;
@@ -620,8 +704,16 @@ export interface AccReportQuery {
   accountId?: number;
   /** revenue-by-source: group | teacher | subject */
   by?: 'group' | 'teacher' | 'subject';
-  /** daily-cash: the day */
+  /** daily-cash: the day; balance-sheet: as of (default today) */
   date?: string;
+  /** balance-sheet: the comparison date (optional) */
+  compare?: string;
+  /** vendor-statement: the vendor */
+  vendorId?: number;
+  /** ar-aging: only these charges (the group, the group's teacher) / students (the grade) */
+  groupId?: number;
+  teacherId?: number;
+  gradeId?: number;
 }
 
 export interface TrialBalanceRow {
@@ -725,7 +817,7 @@ export interface ExpensesByCategory {
 }
 
 export interface AccCheck {
-  key: 'balanced' | 'students_ar' | 'student_credit' | 'inventory' | 'drawers' | 'queue';
+  key: 'balanced' | 'students_ar' | 'student_credit' | 'inventory' | 'ap_vendors' | 'grni' | 'drawers' | 'queue';
   ok: boolean;
   ledger: number;
   subledger: number;
@@ -756,6 +848,9 @@ export interface AccDashboard {
   cash: { id: number; name: string; kind: TreasuryKind; balance: number }[];
   cashTotal: number;
   pendingExpenses: number;
+  /** ACC-2: what the center owes its vendors (2101) and the open bills DUE (due date ≤ today: isDue) */
+  payables?: number;
+  payablesDue?: number;
   live: boolean;
 }
 
@@ -775,4 +870,370 @@ export const ACC_SOURCE_LABELS: Readonly<Record<string, L>> = {
   cash_transfer: { ar: 'إيداع وسحب نقدية', en: 'Cash transfer' },
   cash_session: { ar: 'وردية صندوق', en: 'Cash shift' },
   manual: { ar: 'قيد يدوي', en: 'Manual journal' },
+  vendor_bill: { ar: 'فاتورة مورد', en: 'Vendor bill' },
+  vendor_payment: { ar: 'سداد مورد', en: 'Vendor payment' },
+  opening: { ar: 'أرصدة افتتاحية', en: 'Opening balances' },
+  go_live: { ar: 'بدء الحسابات', en: 'Go-live' },
 };
+
+/* ================================================================== ACC-2: vendors, AP / AR, balance sheet, period lock */
+
+/**
+ * «فاتورة مورد» VB-…: `receipt` clears goods receipts' «حساب وسيط استلام بضاعة» (2105) against «دائنون — الموردون» (2101),
+ * the difference to «فروق أسعار المشتريات» (5104); `expense` = bought on credit (Dr the lines' accounts / Cr 2101);
+ * `opening` = a vendor's opening balance from «الأرصدة الافتتاحية» (Dr 3104 / Cr 2101). docs/ACCOUNTING.md §16.
+ */
+export const VENDOR_BILL_KINDS = ['receipt', 'expense', 'opening'] as const;
+export type VendorBillKind = (typeof VENDOR_BILL_KINDS)[number];
+export type VendorDocState = 'posted' | 'void';
+
+export interface VendorBillLineInput {
+  /** an expense account, or an asset account that is neither a treasury nor a system account (e.g. a fixed asset) */
+  accountId: number;
+  amount: number;
+  memo?: string | null;
+}
+
+/** POST API.acc.vendorBills + Idempotency-Key (vendor-bill:create). */
+export interface VendorBillRequest {
+  vendorId: number;
+  kind: 'receipt' | 'expense';
+  /** receipt: the goods receipts it covers (the vendor's or without a vendor; not paid when received; not billed yet) */
+  receiptIds?: number[] | null;
+  /** receipt: the vendor's invoice total — default the receipts' received value (no price variance) */
+  amount?: number | null;
+  /** expense: what was bought on credit, per account */
+  lines?: VendorBillLineInput[] | null;
+  /** default today; never after today; refused in a locked period */
+  date?: string | null;
+  /** «تاريخ الاستحقاق»: default the bill's date (the aging counts from it) */
+  dueDate?: string | null;
+  /** the vendor's own invoice number */
+  reference?: string | null;
+  note?: string | null;
+  /** a photo or PDF of the vendor's invoice (API.acc.attachments) */
+  attachmentId?: number | null;
+  /** apply the vendor's unallocated payments (advances) to this bill, oldest first — default true */
+  applyAdvances?: boolean;
+}
+
+/** What a vendor document's write answers. */
+export interface VendorDocResponse {
+  id: number;
+  no: string;
+  state: VendorDocState;
+  amount: number;
+  entryId: number | null;
+}
+
+export interface VendorBillDto {
+  id: number;
+  no: string;
+  kind: VendorBillKind;
+  vendorId: number;
+  vendorName: string;
+  date: string;
+  dueDate: string;
+  reference: string | null;
+  note: string | null;
+  amount: number;
+  /** receipt: the received value it cleared from 2105 — null without report:finance */
+  grni: number | null;
+  /** receipt: amount − grni («فروق أسعار المشتريات») — null without report:finance */
+  variance: number | null;
+  paid: number;
+  open: number;
+  state: VendorDocState;
+  attachmentId: number | null;
+  voidReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  entryId: number | null;
+  lines: { accountId: number; code: string; name: string; amount: number; memo: string | null }[];
+  receipts: { id: number; no: string; date: string; grni: number | null }[];
+  allocations: { paymentId: number; paymentNo: string; date: string; amount: number }[];
+}
+
+/** POST API.acc.vendorPayments + Idempotency-Key (vendor-payment:create). */
+export interface VendorPaymentRequest {
+  vendorId: number;
+  amount: number;
+  /**
+   * The treasury it is paid from (the user's open shift's drawer when none is given, else «الخزينة الرئيسية»); a cashier
+   * (neither cash:transfer nor expense:approve) pays from their own open shift's drawer only, dated today.
+   * «جاري المالك» (the owner paid it himself) for the owner or an approver only (403 acc_owner_side).
+   */
+  treasuryId?: number | null;
+  date?: string | null;
+  /** a cheque / transfer number */
+  reference?: string | null;
+  note?: string | null;
+  /**
+   * Absent / null: oldest first over the vendor's open bills (by due date). An array: exactly these (each at most the
+   * bill's open amount, Σ at most the payment). Whatever is left is the vendor's advance «دفعة مقدمة».
+   */
+  allocations?: { billId: number; amount: number }[] | null;
+}
+
+export interface VendorPaymentDto {
+  id: number;
+  no: string;
+  vendorId: number;
+  vendorName: string;
+  date: string;
+  amount: number;
+  /** not allocated to any bill: the vendor's advance */
+  unallocated: number;
+  treasuryId: number;
+  treasuryName: string;
+  /** paid from «جاري المالك» (3102): the owner paid it himself — its void gives the amount back there, not to a treasury */
+  ownerSide: boolean;
+  sessionId: number | null;
+  shiftNo: string | null;
+  reference: string | null;
+  note: string | null;
+  state: VendorDocState;
+  voidReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  entryId: number | null;
+  allocations: { billId: number; billNo: string; dueDate: string; amount: number }[];
+}
+
+/** An open vendor bill (what a payment may be allocated to), oldest first. */
+export interface VendorOpenBill {
+  id: number;
+  no: string;
+  kind: VendorBillKind;
+  date: string;
+  dueDate: string;
+  reference: string | null;
+  amount: number;
+  paid: number;
+  open: number;
+}
+
+/** A goods receipt that can still be billed: not paid when received, not billed (or its bill voided). */
+export interface UnbilledReceipt {
+  id: number;
+  no: string;
+  date: string;
+  reference: string | null;
+  /** null = received without a vendor (any vendor's bill may cover it) */
+  vendorId: number | null;
+  totalQty: number;
+  /** the cost written on the receipt — null without report:finance (a cost the center paid: canSeeCosts) */
+  totalCost: number | null;
+  /** the received value in 2105: Σ round2(qty × unit cost) of its moves (a line without a cost at the moving average) — null without report:finance */
+  grni: number | null;
+}
+
+/** GET API.acc.vendorOpen(id): what the bill and payment forms need about one vendor. */
+export interface VendorOpenItems {
+  vendor: { id: number; name: string; phone: string | null; taxId: string | null; active: boolean };
+  /** credit balance of 2101 for the vendor: what the center owes (negative = the vendor holds an advance) */
+  balance: number;
+  bills: VendorOpenBill[];
+  /** posted payments not fully allocated (advances), oldest first */
+  advances: { id: number; no: string; date: string; amount: number; unallocated: number }[];
+  receipts: UnbilledReceipt[];
+}
+
+/** GET API.acc.vendors: every vendor with its balance (acc:read, or reading the bills / payments). */
+export interface VendorSummary {
+  id: number;
+  name: string;
+  phone: string | null;
+  taxId: string | null;
+  active: boolean;
+  /** what the center owes (2101, credit balance); negative = an advance */
+  balance: number;
+  openBills: number;
+  openAmount: number;
+  /** open amount of the bills DUE: due date today or earlier (isDue) */
+  due: number;
+  /** open amount of the bills OVERDUE: due date before today (isOverdue) */
+  overdue: number;
+  /** unallocated payments */
+  advance: number;
+  /** goods receipts of this vendor not billed yet (their received value) — null without report:finance */
+  unbilled: number | null;
+}
+
+/** GET report('vendor-statement') ?vendorId&from&to: the vendor's ledger of 2101 (credit-normal: the balance is what is owed). */
+export interface VendorStatement {
+  vendor: VendorOpenItems['vendor'];
+  from: string;
+  to: string;
+  opening: number;
+  rows: { lineId: number; entryId: number; date: string; memo: string | null; source: AccSourceRef; debit: number; credit: number; balance: number }[];
+  closing: number;
+  totalDebit: number;
+  totalCredit: number;
+  truncated: boolean;
+  bills: VendorOpenBill[];
+  advance: number;
+}
+
+/* ------------------------------------------------------------------ aging «أعمار الديون» */
+
+/**
+ * One definition everywhere (vendors page, dashboard, aging, the bill and payment pages): a bill is DUE on its due date
+ * and after it — due date ≤ today («مستحق حتى اليوم»); it is OVERDUE once its due date has passed — due date < today
+ * («متأخر»). Aging's 0–30 days counts from the due date itself (due today = 0 days).
+ */
+export const isDue = (dueDate: string, today: string): boolean => dueDate <= today;
+export const isOverdue = (dueDate: string, today: string): boolean => dueDate < today;
+
+/** `current` = not due yet (AP only: a charge is not a receivable before its due date); then days past due. */
+export const AGING_BUCKETS = ['current', 'd0_30', 'd31_60', 'd61_90', 'd90'] as const;
+export type AgingBucket = (typeof AGING_BUCKETS)[number];
+
+/** The bucket of an amount due on `due`, as of `asOf` (both YYYY-MM-DD): 0–30 / 31–60 / 61–90 / over 90 days past due. */
+export function agingBucket(due: string, asOf: string): AgingBucket {
+  const days = Math.round((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86_400_000);
+  if (days < 0) return 'current';
+  if (days <= 30) return 'd0_30';
+  if (days <= 60) return 'd31_60';
+  if (days <= 90) return 'd61_90';
+  return 'd90';
+}
+
+export interface AgingRow {
+  /** the vendor / student */
+  id: number;
+  code: string | null;
+  name: string;
+  phone: string | null;
+  buckets: Record<AgingBucket, number>;
+  /** Σ buckets: what is due (AR: due charges not paid; AP: open bills) */
+  total: number;
+  /** AR: the student's credit (unallocated money + paid ahead); AP: the vendor's unallocated payments */
+  credit: number;
+  /** total − credit */
+  net: number;
+}
+
+/**
+ * GET report('ap-aging') / report('ar-aging') (acc:read): the open items now, aged by their due date as of today.
+ * AR: the due charges (live, due on or before today) per student — filters group / teacher (the charge's group) and grade
+ * (the student's); the student's credit is the student's whole credit. AP: open vendor bills per vendor (not due yet in
+ * `current`) less their unallocated payments. Unfiltered, Σ total − Σ credit is the control account's balance
+ * (`ledger`: 1105 − 2103 for AR, 2101 for AP).
+ */
+export interface AgingReport {
+  kind: 'ap' | 'ar';
+  asOf: string;
+  buckets: AgingBucket[];
+  rows: AgingRow[];
+  totals: { buckets: Record<AgingBucket, number>; total: number; credit: number; net: number };
+  /** the ledger's side of `totals.net`: AP 2101's credit balance; AR 1105 − 2103 (due − the students' credit); null when a filter applies */
+  ledger: number | null;
+  filters: { groupId: number | null; teacherId: number | null; gradeId: number | null };
+  truncated: boolean;
+}
+
+/* ------------------------------------------------------------------ «الميزانية» */
+
+/** The fiscal year starts on this month (1 = January): the balance sheet splits the result into this year's and the years before. */
+export const ACC_FISCAL_YEAR_START_MONTH = 1;
+
+export interface BalanceSheetRow {
+  /** null on the result rows */
+  accountId: number | null;
+  /** the result rows: `result_prior` (earlier years, not closed into 3103) and `result_year` (this fiscal year to date) */
+  key: 'result_prior' | 'result_year' | null;
+  code: string;
+  name: string;
+  isGroup: boolean;
+  depth: number;
+  amount: number;
+  compare: number | null;
+}
+
+/**
+ * GET report('balance-sheet') ?date&compare (acc:read): every balance sheet account as of the date (assets debit-normal,
+ * liabilities and equity credit-normal), and the revenue − expenses not closed yet shown in equity as «صافي ربح (خسارة)»:
+ * this fiscal year's and the years before. Assets = liabilities + equity at every date (every entry balances).
+ */
+export interface BalanceSheet {
+  asOf: string;
+  compareTo: string | null;
+  fiscalYearStart: string;
+  assets: BalanceSheetRow[];
+  liabilities: BalanceSheetRow[];
+  equity: BalanceSheetRow[];
+  totals: {
+    assets: number; liabilities: number; equity: number; liabilitiesAndEquity: number;
+    compareAssets: number | null; compareLiabilities: number | null; compareEquity: number | null; compareLiabilitiesAndEquity: number | null;
+  };
+  balanced: boolean;
+}
+
+/* ------------------------------------------------------------------ «إقفال الفترة» */
+
+/** GET API.acc.periodLock ?date (acc:read | acc:close): the lock date, what the proposed date would leave behind, the history. */
+export interface PeriodLockState {
+  lockDate: string | null;
+  /** the date the checks are about (?date, default the end of last month) */
+  proposed: string;
+  checks: {
+    /** expenses awaiting approval dated on or before the proposed date: approved later, they post on the first open day */
+    pendingExpenses: number;
+    pendingAmount: number;
+    /** postings still queued (the lock drains the queue first) */
+    queued: number;
+    /** of which dated on or before the proposed date: the lock is refused while any remain (409 acc_lock_queue_pending) */
+    queuedInPeriod: number;
+    /** shifts opened on or before the proposed date and still open */
+    openShifts: number;
+    /** the center is live: locking forward needs its history posted (422 acc_not_live before) */
+    live: boolean;
+    /** the last stored reconciliation (null = never run) */
+    reconciled: boolean | null;
+    reconcileAt: string | null;
+  };
+  history: { at: string; by: string | null; action: 'lock' | 'unlock'; from: string | null; to: string | null; reason: string | null }[];
+  /** acc:close: may lock / move the date forward */
+  canLock: boolean;
+  /** the owner: may move it back or clear it */
+  canUnlock: boolean;
+}
+
+/** POST API.acc.periodLock: a later date locks more (acc:close); an earlier one or null reopens (the owner, with a reason). */
+export interface PeriodLockRequest {
+  lockDate: string | null;
+  reason?: string | null;
+}
+
+/* ------------------------------------------------------------------ «الأرصدة الافتتاحية» */
+
+/** GET API.acc.opening (acc:journal): what the wizard offers, and the earlier runs. */
+export interface OpeningState {
+  live: boolean;
+  /** the day before the go-live, else today */
+  defaultDate: string;
+  lockDate: string | null;
+  /** asset / liability / equity accounts that take an opening balance here: no heading, treasury or control account, not 3104 */
+  accounts: { id: number; code: string; name: L; type: AccType }[];
+  /** `unbilled`: its goods receipts on account no bill covers yet — an opening balance waits for their bills when dated on or before it */
+  vendors: { id: number; name: string; balance: number; unbilled: { id: number; no: string; date: string }[] }[];
+  runs: { id: number; date: string; memo: string | null; entryId: number | null; bills: number; total: number; createdAt: string; createdBy: string | null }[];
+}
+
+/**
+ * POST API.acc.opening + Idempotency-Key (acc:journal). Each vendor balance becomes an opening bill (Dr 3104 / Cr 2101,
+ * paid later like any bill); the account lines post as one entry whose difference goes to 3104 «أرصدة افتتاحية».
+ * Treasuries are the go-live step's; the students', the stock's and goods received come from their records.
+ */
+export interface OpeningRequest {
+  date: string;
+  memo?: string | null;
+  vendors?: { vendorId: number; amount: number; dueDate?: string | null; reference?: string | null }[] | null;
+  lines?: { accountId: number; debit?: number; credit?: number; memo?: string | null }[] | null;
+}
+export interface OpeningResponse {
+  id: number;
+  entryId: number | null;
+  bills: { id: number; no: string; vendorId: number; amount: number }[];
+}

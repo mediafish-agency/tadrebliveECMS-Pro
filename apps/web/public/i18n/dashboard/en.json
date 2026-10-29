@@ -32,7 +32,9 @@
     "pendingExpenses": "Expenses awaiting approval: {{amount}}",
     "accNotLive": "Accounting",
     "accNotLiveValue": "Not started yet",
-    "accNotLiveHint": "It starts once the treasuries' real balances are entered in Accounting settings"
+    "accNotLiveHint": "It starts once the treasuries' real balances are entered in Accounting settings",
+    "payables": "Owed to vendors",
+    "payablesDue": "Due by today: {{amount}}"
   },
   "sessions": {
     "title": "Today's sessions",

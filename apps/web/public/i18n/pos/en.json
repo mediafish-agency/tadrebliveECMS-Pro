@@ -347,7 +347,8 @@
       "rejectedExpenses": "Rejected expenses, cash not returned (advances)",
       "cashIn": "Cash in",
       "cashOut": "Cash out",
-      "other": "Other drawer movements"
+      "other": "Other drawer movements",
+      "vendorPayments": "Vendor payments"
     },
     "floatExpected": "The drawer should hold {{amount}} now (the last close's counted cash less the handover, plus what was posted to it since).",
     "floatReason": "Reason for the difference in the float",
@@ -391,7 +392,8 @@
       "income": "Other income",
       "expense": "Expense",
       "cash_in": "Cash in",
-      "cash_out": "Cash out"
+      "cash_out": "Cash out",
+      "vendor_payment": "Vendor payment"
     },
     "pendingTag": "Awaiting approval",
     "void": "Void",
@@ -410,7 +412,8 @@
       "rejectedExpenses": "Rejected expenses, cash not returned (advances)",
       "cashIn": "Cash in",
       "cashOut": "Cash out",
-      "other": "Other drawer movements"
+      "other": "Other drawer movements",
+      "vendorPayments": "Vendor payments"
     }
   },
   "cash": {

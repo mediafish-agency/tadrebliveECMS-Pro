@@ -805,6 +805,46 @@ export const TID = {
     reconcileAt: 'acc-reconcile-at', reconcileRun: 'acc-reconcile-run',
     /** an approver's own pending expense: no «اعتماد» (no self-approval) */
     docSelfApproval: 'acc-doc-self-approval',
+    /** the trial balance: the last reconciliation failed (a link to «مطابقة الحسابات») */
+    reconcileAlert: 'acc-reconcile-alert',
+    /* ACC-2 */
+    /** «الموردون وفواتيرهم» (/accounting/vendors) */
+    vendors: 'acc-vendors', vendorRow: (id: number) => `acc-vendor-row-${id}`, vendorsTotal: 'acc-vendors-total', vendorsBills: 'acc-vendors-bills',
+    vendorsNewBill: 'acc-vendors-new-bill', vendorsPay: 'acc-vendors-pay', vendorsAdd: 'acc-vendors-add', vendorsSearch: 'acc-vendors-search',
+    /** a vendor's page (/accounting/vendors/:id): balance, open bills, advances, the statement */
+    vendor: 'acc-vendor', vendorBalance: 'acc-vendor-balance', vendorOpenBills: 'acc-vendor-open-bills', vendorAdvance: 'acc-vendor-advance',
+    vendorApplyAdvance: 'acc-vendor-apply-advance', vendorStatement: 'acc-vendor-statement', vendorNewBill: 'acc-vendor-new-bill', vendorPay: 'acc-vendor-pay',
+    /** «فاتورة مورد جديدة» (/accounting/vendor-bills/new) */
+    billNew: 'acc-bill-new', billVendor: 'acc-bill-vendor', billKind: (kind: string) => `acc-bill-kind-${kind}`, billReceipt: (id: number) => `acc-bill-receipt-${id}`,
+    billGrni: 'acc-bill-grni', billAmount: 'acc-bill-amount', billVariance: 'acc-bill-variance', billLine: (i: number) => `acc-bill-line-${i}`,
+    billLineAccount: (i: number) => `acc-bill-line-account-${i}`, billLineAmount: (i: number) => `acc-bill-line-amount-${i}`, billAddLine: 'acc-bill-add-line',
+    billRemoveLine: (i: number) => `acc-bill-remove-line-${i}`, billDate: 'acc-bill-date', billDue: 'acc-bill-due', billReference: 'acc-bill-reference',
+    billNote: 'acc-bill-note', billAttach: 'acc-bill-attach', billSave: 'acc-bill-save', billNoReceipts: 'acc-bill-no-receipts',
+    /** «سداد مورد» (/accounting/vendor-payments/new) */
+    payNew: 'acc-pay-new', payVendor: 'acc-pay-vendor', payAmount: 'acc-pay-amount', payTreasury: 'acc-pay-treasury', payDate: 'acc-pay-date',
+    payReference: 'acc-pay-reference', payNote: 'acc-pay-note', payBill: (id: number) => `acc-pay-bill-${id}`, payAuto: 'acc-pay-auto',
+    payUnallocated: 'acc-pay-unallocated', paySave: 'acc-pay-save', payNoBills: 'acc-pay-no-bills',
+    /** a vendor bill's / payment's record page panel */
+    vendorDocPanel: 'acc-vendor-doc-panel', vendorDocState: 'acc-vendor-doc-state', vendorDocVoid: 'acc-vendor-doc-void',
+    vendorDocAllocations: 'acc-vendor-doc-allocations', vendorDocLines: 'acc-vendor-doc-lines', vendorDocVendor: 'acc-vendor-doc-vendor',
+    vendorDocEntry: 'acc-vendor-doc-entry', vendorDocAttachment: 'acc-vendor-doc-attachment', vendorDocPrint: 'acc-vendor-doc-print',
+    /** «أعمار الديون» (/accounting/aging) */
+    aging: 'acc-aging', agingTab: (kind: string) => `acc-aging-tab-${kind}`, agingGroup: 'acc-aging-group', agingTeacher: 'acc-aging-teacher',
+    agingGrade: 'acc-aging-grade', agingRow: (i: number) => `acc-aging-row-${i}`, agingTotal: 'acc-aging-total', agingExport: 'acc-aging-export',
+    agingPrint: 'acc-aging-print', agingLedger: 'acc-aging-ledger',
+    /** «الميزانية» (/accounting/balance-sheet) */
+    balanceSheet: 'acc-balance-sheet', bsDate: 'acc-bs-date', bsCompare: 'acc-bs-compare', bsApply: 'acc-bs-apply', bsRow: (key: string) => `acc-bs-row-${key}`,
+    bsTotal: (section: string) => `acc-bs-total-${section}`, bsBalanced: 'acc-bs-balanced', bsResult: 'acc-bs-result', bsExport: 'acc-bs-export', bsPrint: 'acc-bs-print',
+    /** «إقفال الفترة» (/accounting/period-lock) */
+    periodLock: 'acc-period-lock', lockCurrent: 'acc-lock-current', lockDate: 'acc-lock-date', lockChecks: 'acc-lock-checks', lockSave: 'acc-lock-save',
+    lockConfirm: 'acc-lock-confirm', lockUnlock: 'acc-lock-unlock', lockReason: 'acc-lock-reason', lockHistory: 'acc-lock-history',
+    /** «الأرصدة الافتتاحية» (/accounting/opening) */
+    opening: 'acc-opening', openingDate: 'acc-opening-date', openingVendor: (i: number) => `acc-opening-vendor-${i}`,
+    openingVendorAmount: (i: number) => `acc-opening-vendor-amount-${i}`, openingAddVendor: 'acc-opening-add-vendor', openingLine: (i: number) => `acc-opening-line-${i}`,
+    openingLineAccount: (i: number) => `acc-opening-line-account-${i}`, openingLineDebit: (i: number) => `acc-opening-line-debit-${i}`,
+    openingLineCredit: (i: number) => `acc-opening-line-credit-${i}`, openingAddLine: 'acc-opening-add-line', openingBalance: 'acc-opening-balance',
+    openingSave: 'acc-opening-save', openingRuns: 'acc-opening-runs', openingMemo: 'acc-opening-memo',
+    openingUnbilled: (i: number) => `acc-opening-unbilled-${i}`,
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's

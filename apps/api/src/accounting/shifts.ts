@@ -112,6 +112,10 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
           and exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id and d.state = 'pending')), 0)::float8 as "pendingCash",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.to_id = s.drawer_id), 0)::float8 as "cashIn",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.from_id = s.drawer_id), 0)::float8 as "cashOut",
+      -- ACC-2: what this shift paid vendors from its drawer, from the drawer's own lines (a void whose cash came back to it nets out)
+      coalesce((select -sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
+        where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'vendor_payment'
+          and exists (select 1 from acc_vendor_payments d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "vendorPayments",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
       -- their voids), e.g. an earlier shift's receipt voided at the desk now
       coalesce((select sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
@@ -124,6 +128,7 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
             when 'expense' then exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id)
             when 'other_income' then exists (select 1 from acc_other_income d where d.id = e.source_id and d.session_id = s.id)
             when 'cash_transfer' then exists (select 1 from acc_cash_transfers d where d.id = e.source_id and d.session_id = s.id)
+            when 'vendor_payment' then exists (select 1 from acc_vendor_payments d where d.id = e.source_id and d.session_id = s.id)
             else false end)), 0)::float8 as other
     from s`);
   if (!r) throw err('acc_shift_not_found');
@@ -134,7 +139,7 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
   const pendingExpenses = round2(pendingCash);
   const rejectedExpenses = round2(expenseCash - r.expenses - pendingCash);
   const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - expenseCash
-    + r.cashIn - r.cashOut + r.other);
+    + r.cashIn - r.cashOut - (r.vendorPayments ?? 0) + r.other);
   return { ...cash, pendingExpenses, rejectedExpenses, expected };
 }
 
@@ -306,6 +311,9 @@ export async function shiftReport(conn: TenantConn, id: number, lang: Lang, now:
       union all
       select case when t.to_id = s.drawer_id then 'cash_in' else 'cash_out' end, t.id, t.transfer_no, t.note, t.amount::float8, 'cash', t.created_at, t.state
       from acc_cash_transfers t join cash_sessions s on s.id = t.session_id where t.session_id = ${id}
+      union all
+      select 'vendor_payment', v.id, v.payment_no, su.name, v.amount::float8, 'cash', v.created_at, v.state
+      from acc_vendor_payments v join inv_suppliers su on su.id = v.vendor_id where v.session_id = ${id}
     ) x order by "createdAt", kind, id`);
   const lines: ShiftLine[] = list.map((l) => ({ ...l, createdAt: toIso(l.createdAt)! }));
   const byMethod = new Map<string, { method: string; collected: number; refunded: number; net: number }>();

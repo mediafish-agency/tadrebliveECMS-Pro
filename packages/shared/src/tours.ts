@@ -50,6 +50,9 @@ export const TOUR_IDS = [
   'books-receive', 'books-counts', 'books-reports',
   // ACC-1: «الحسابات» (the documents' lists are engine lists: `list`; the reception's shift and cash panel: steps of `pos`)
   'acc-expense-new', 'acc-income-new', 'form-expense', 'acc-treasuries', 'acc-journal', 'acc-chart', 'acc-reports', 'acc-settings',
+  // ACC-2: vendors and their bills and payments, aging, the balance sheet, the period lock, the opening balances
+  'acc-vendors', 'acc-vendor', 'acc-vendor-bill-new', 'acc-vendor-payment-new', 'form-vendor-bill', 'form-vendor-payment', 'acc-aging',
+  'acc-balance-sheet', 'acc-period-lock', 'acc-opening',
   // Package B: the student and guardian portal (surface 'portal', scope `portal-tour`)
   'portal-welcome', 'portal-home', 'portal-devices',
   'portal-tab-overview', 'portal-tab-attendance', 'portal-tab-marks', 'portal-tab-exams', 'portal-tab-results',

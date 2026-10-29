@@ -49,4 +49,6 @@ export const LIST_INTRO_MODELS = [
   'inv-item', 'inv-order', 'inv-move', 'inv-supplier',
   // ACC-1: «الحسابات»
   'expense', 'income', 'cash-transfer', 'cash-session', 'acc-entry',
+  // ACC-2
+  'vendor-bill', 'vendor-payment',
 ] as const;

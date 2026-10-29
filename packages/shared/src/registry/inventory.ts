@@ -117,13 +117,19 @@ export const invItemModel: ModelDef = {
 /** «الموردون»: who the center buys from (optional on a goods receipt). */
 export const invSupplierModel: ModelDef = {
   name: 'inv-supplier', table: 'invSuppliers', scope: 'tenant', icon: 'truck',
-  label: { one: { ar: 'مورد', en: 'Supplier' }, many: { ar: 'الموردون', en: 'Suppliers' } },
+  label: { one: { ar: 'مورد', en: 'Vendor' }, many: { ar: 'الموردون', en: 'Vendors' } },
   rec: 'name', order: 'name asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['name']],
   fields: {
     name: { type: 'char', label: { ar: 'اسم المورد', en: 'Name' }, required: true, maxLen: 200, search: true, sort: true, list: true, imp: true, exp: true, aliases: ['المورد', 'الاسم'] },
     contactName: { type: 'char', label: { ar: 'اسم المسؤول', en: 'Contact person' }, maxLen: 120, search: true, list: 'optional', imp: true, exp: true },
     phone: { type: 'phone', label: { ar: 'رقم الهاتف', en: 'Phone' }, validator: 'egPhone', search: true, list: true, imp: true, exp: true, aliases: ['الموبايل', 'المحمول', 'التليفون'] },
+    // ACC-2: a general vendor (not only books): its tax number, and what the center owes it (2101; report:finance only)
+    taxId: { type: 'char', label: { ar: 'رقم التسجيل الضريبي', en: 'Tax ID' }, maxLen: 40, search: true, list: 'optional', imp: true, exp: true, aliases: ['الرقم الضريبي'] },
+    balance: {
+      type: 'money', label: { ar: 'الرصيد المستحق له', en: 'Balance owed' }, readonly: true, agg: 'sum', list: 'optional', exp: true, finance: true,
+      sql: "(select coalesce(sum(l.credit - l.debit), 0) from acc_lines l join acc_accounts a on a.id = l.account_id where a.system_key = 'ap_vendors' and l.party_type = 'vendor' and l.party_id = t.id)",
+    },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', maxLen: 500, imp: true, exp: true },
     active: ACTIVE_FIELD,
   },

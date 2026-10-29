@@ -78,7 +78,9 @@
       "income": "Other income with its OI numbers, outside student fees and book sales. Ready filters: “Today” and “This month”.",
       "cash-transfer": "Cash in and out of the reception drawers and transfers between treasuries, with their CT numbers.",
       "cash-session": "Cash shifts with their SH numbers: the float, the expected and counted cash, the difference. Ready filters: “Open”, “With a difference”.",
-      "acc-entry": "Every journal entry with its date, document and amount. Automatic entries come from documents, manual ones from the accountant."
+      "acc-entry": "Every journal entry with its date, document and amount. Automatic entries come from documents, manual ones from the accountant.",
+      "vendor-bill": "Vendor bills with their VB numbers, kind, due date and what is left on them. Ready filters: “Not fully paid” and “Void”.",
+      "vendor-payment": "What the center paid its vendors, with VP numbers, where it came from and any advance left. Add one with “+ New”."
     },
     "search": {
       "title": "Search",
@@ -1821,6 +1823,206 @@
     "save": {
       "title": "Save",
       "text": "Tap “Save” to apply the settings."
+    }
+  },
+  "acc-vendors": {
+    "totals": {
+      "title": "What the center owes",
+      "text": "Owed to vendors, the overdue part, advances, and goods received without a bill."
+    },
+    "list": {
+      "title": "Vendors",
+      "text": "Each vendor's balance and open bills. Open a vendor to see its statement."
+    },
+    "newBill": {
+      "title": "New vendor bill",
+      "text": "Record a bill for goods received with goods receipts, or for expenses bought on credit."
+    },
+    "pay": {
+      "title": "Pay a vendor",
+      "text": "Pay from a treasury or your shift's drawer; the amount goes to its bills oldest first."
+    },
+    "bills": {
+      "title": "Vendor bills",
+      "text": "Every bill with its VB number, status and what is left on it."
+    }
+  },
+  "acc-vendor": {
+    "balance": {
+      "title": "The vendor's balance",
+      "text": "What the center owes this vendor now. A negative balance is an advance held by the vendor."
+    },
+    "bills": {
+      "title": "Open bills",
+      "text": "The bills not fully paid, by due date."
+    },
+    "advance": {
+      "title": "Advances",
+      "text": "What the center paid beyond its bills; apply it to the open bills in one click."
+    },
+    "statement": {
+      "title": "Statement",
+      "text": "Every movement of the period with its balance; Excel and print."
+    }
+  },
+  "acc-vendor-bill-new": {
+    "vendor": {
+      "title": "Vendor",
+      "text": "Choose the vendor of the bill."
+    },
+    "kind": {
+      "title": "Bill kind",
+      "text": "“From goods receipts” for books and handouts, “Expenses on credit” for anything else."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "The vendor's invoice amount. A difference from the goods' value goes to the purchase price variance."
+    },
+    "due": {
+      "title": "Due date",
+      "text": "When it must be paid; the aging counts from it."
+    },
+    "save": {
+      "title": "Record the bill",
+      "text": "Its entry posts at once, and the vendor's advances pay it when there are any."
+    }
+  },
+  "acc-vendor-payment-new": {
+    "vendor": {
+      "title": "Vendor",
+      "text": "Choose the vendor you pay."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "The amount paid to the vendor."
+    },
+    "treasury": {
+      "title": "Paid from",
+      "text": "The treasury, bank or wallet it left; a cashier pays from her own shift's drawer only."
+    },
+    "allocation": {
+      "title": "Allocation",
+      "text": "Oldest first automatically, or switch it off and allocate yourself. The rest is an advance."
+    },
+    "save": {
+      "title": "Record the payment",
+      "text": "The entry posts and the bills it pays are updated."
+    }
+  },
+  "form-vendor-bill": {
+    "state": {
+      "title": "Bill status",
+      "text": "What is left on it, or that it is fully paid or void."
+    },
+    "vendor": {
+      "title": "Vendor",
+      "text": "Open the vendor's page and statement."
+    },
+    "payments": {
+      "title": "Payments",
+      "text": "Every payment taken off this bill."
+    },
+    "void": {
+      "title": "Void the bill",
+      "text": "With a reason; a reversal posts and what was paid becomes the vendor's advance."
+    }
+  },
+  "form-vendor-payment": {
+    "state": {
+      "title": "The payment",
+      "text": "Where the money came from, and the shift when it was a drawer."
+    },
+    "bills": {
+      "title": "Bills paid",
+      "text": "The bills this payment went to, and what is left as an advance."
+    },
+    "void": {
+      "title": "Void the payment",
+      "text": "With a reason; the cash goes back to the treasury and the bills reopen."
+    }
+  },
+  "acc-aging": {
+    "kinds": {
+      "title": "Payables and receivables",
+      "text": "Choose what the center owes vendors or what students owe the center."
+    },
+    "buckets": {
+      "title": "Aging",
+      "text": "Amounts by days past due: up to 30 days, then 60, then 90, then more."
+    },
+    "students": {
+      "title": "Receivables",
+      "text": "Filter by group, teacher or grade."
+    },
+    "export": {
+      "title": "Export to Excel",
+      "text": "Download the report as an Excel file, or print it."
+    }
+  },
+  "acc-balance-sheet": {
+    "date": {
+      "title": "Date",
+      "text": "The balance sheet as it stands on this date."
+    },
+    "compare": {
+      "title": "Comparison",
+      "text": "Choose another date for a comparison column."
+    },
+    "balanced": {
+      "title": "Balance",
+      "text": "Assets always equal liabilities plus equity; any gap shows here."
+    },
+    "result": {
+      "title": "Net result",
+      "text": "This year's result to date shows in equity."
+    },
+    "export": {
+      "title": "Export to Excel",
+      "text": "Download the balance sheet as an Excel file, or print it."
+    }
+  },
+  "acc-period-lock": {
+    "current": {
+      "title": "Locked period",
+      "text": "Nothing posts with a date in the locked period."
+    },
+    "date": {
+      "title": "Lock date",
+      "text": "Choose the last day of the period you finished reviewing, before today."
+    },
+    "checks": {
+      "title": "Before locking",
+      "text": "Expenses awaiting approval, postings waiting, open shifts and the last reconciliation."
+    },
+    "unlock": {
+      "title": "Reopen a locked period",
+      "text": "The center owner only, with a written reason kept in the history."
+    },
+    "history": {
+      "title": "Lock history",
+      "text": "Every lock and reopening: when, who and why."
+    }
+  },
+  "acc-opening": {
+    "date": {
+      "title": "Balances date",
+      "text": "Usually the day before accounting started."
+    },
+    "vendors": {
+      "title": "Vendors' balances",
+      "text": "What the center owes each vendor; it becomes an opening bill paid like any bill."
+    },
+    "accounts": {
+      "title": "Other accounts",
+      "text": "Fixed assets, custody, accrued expenses, capital and the like."
+    },
+    "balance": {
+      "title": "The difference",
+      "text": "The difference between debits and credits goes to “Opening balances”."
+    },
+    "save": {
+      "title": "Record the balances",
+      "text": "They are not edited afterwards: a mistake is corrected with a manual journal."
     }
   }
 }

@@ -46,6 +46,20 @@ describe('parseMoney', () => {
   ])('%s → null', (raw) => {
     expect(parseMoney(raw)).toBeNull();
   });
+
+  /** review fix 8: a comma outside a valid thousands grouping is ambiguous — invalid, never a silently wrong amount */
+  it.each([
+    ['1.000,50'], ['12,5'], ['1,25'], ['1,2500'], ['12,50'], [',500'], ['1,,000'], ['1,000,00'], ['١٢٬٥'], ['1,000.5.0'],
+  ])('%s → null (ambiguous)', (raw) => {
+    expect(parseMoney(raw)).toBeNull();
+  });
+
+  it.each([
+    ['1,000', 1000], ['12,500.75', 12500.75], ['1,250,000', 1250000], ['-1,250', -1250], ['١٬٠٠٠', 1000], ['١٢٫٥', 12.5], ['12.5', 12.5],
+    ['2,500 ج.م', 2500], ['1 250', 1250],
+  ])('%s → %d (a valid grouping, the Arabic separators)', (raw, expected) => {
+    expect(parseMoney(raw)).toBe(expected);
+  });
 });
 
 describe('round2', () => {

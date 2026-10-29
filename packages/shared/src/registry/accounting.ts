@@ -47,6 +47,10 @@ export const ACC_SOURCE_OPTIONS = [
   opt('cash_transfer', 'إيداع وسحب نقدية', 'Cash transfer'),
   opt('cash_session', 'وردية صندوق', 'Cash shift'),
   opt('manual', 'قيد يدوي', 'Manual journal'),
+  opt('vendor_bill', 'فاتورة مورد', 'Vendor bill'),
+  opt('vendor_payment', 'سداد مورد', 'Vendor payment'),
+  opt('opening', 'أرصدة افتتاحية', 'Opening balances'),
+  opt('go_live', 'بدء الحسابات', 'Go-live'),
 ];
 
 const OWN = { role: 'secretary', domain: ['createdBy', '=', '$uid'] as ['createdBy', '=', '$uid'] };
@@ -254,5 +258,89 @@ export const accAccountModel: ModelDef = {
   },
   filters: [
     { key: 'treasuries', group: 'kind', label: { ar: 'الخزائن', en: 'Treasuries' }, domain: ['treasuryKind', 'set'] },
+  ],
+};
+
+/* ------------------------------------------------------------------ ACC-2 */
+
+export const VENDOR_BILL_KIND_OPTIONS = [
+  opt('receipt', 'من أذون استلام', 'From goods receipts'),
+  opt('expense', 'مصروفات بالآجل', 'Expenses on credit'),
+  opt('opening', 'رصيد افتتاحي', 'Opening balance'),
+];
+
+export const VENDOR_DOC_STATE_OPTIONS = [
+  opt('posted', 'مُرحّل', 'Posted', 'ok'),
+  opt('void', 'ملغى', 'Void', 'muted'),
+];
+
+const VENDOR = { type: 'many2one' as const, label: { ar: 'المورد', en: 'Vendor' }, readonly: true, relation: { model: 'inv-supplier', display: 'name', importKeys: [] }, filter: true, groupBy: true, search: true, list: true, exp: true };
+
+/**
+ * «فواتير الموردين» VB-…: recorded by POST API.acc.vendorBills (vendor-bill:create), voided there (vendor-bill:delete =
+ * «إلغاء»). Read-only here; the record page's panel shows the lines, the receipts, the payments and the actions.
+ */
+export const vendorBillModel: ModelDef = {
+  name: 'vendor-bill', money: true, table: 'accVendorBills', scope: 'tenant', icon: 'file-text',
+  label: { one: { ar: 'فاتورة مورد', en: 'Vendor bill' }, many: { ar: 'فواتير الموردين', en: 'Vendor bills' } },
+  rec: 'billNo', order: 'date desc, id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  grantable: ['create', 'delete'],
+  emptyHint: { ar: 'لا توجد فواتير موردين بعد. سجّل فاتورة من «الموردون وفواتيرهم».', en: 'No vendor bills yet. Record one from “Vendors and bills”.' },
+  fields: {
+    billNo: { type: 'char', label: { ar: 'رقم الفاتورة', en: 'Bill #' }, readonly: true, search: true, sort: true, list: true, exp: true },
+    date: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'month', 'year'], list: true, exp: true },
+    vendorId: VENDOR,
+    kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: VENDOR_BILL_KIND_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    reference: { type: 'char', label: { ar: 'رقم فاتورة المورد', en: 'Vendor invoice #' }, readonly: true, search: true, list: true, exp: true },
+    dueDate: { type: 'date', label: { ar: 'تاريخ الاستحقاق', en: 'Due date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, agg: 'sum', sort: true, list: true, exp: true },
+    paidAmount: { type: 'money', label: { ar: 'المسدَّد', en: 'Paid' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    openAmount: {
+      type: 'money', label: { ar: 'المتبقي', en: 'Open' }, readonly: true, agg: 'sum', filter: true, list: true, exp: true,
+      sql: "(case when t.state = 'posted' then t.amount - t.paid_amount else 0 end)",
+    },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: VENDOR_DOC_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    note: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, search: true, exp: true },
+    /** the vendor's invoice photo / PDF (the record page's panel shows it) */
+    attachmentId: { type: 'int', label: { ar: 'المرفق', en: 'Attachment' }, readonly: true },
+    createdBy: USER({ ar: 'سجّلها', en: 'Recorded by' }),
+    voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
+    createdAt: CREATED_AT,
+  },
+  form: [{ fields: ['billNo', 'date', 'vendorId', 'kind', 'reference', 'dueDate', 'amount', 'paidAmount', 'openAmount', 'state', 'note', 'createdBy', 'voidReason', 'createdAt'] }],
+  filters: [
+    { key: 'open', group: 'state', label: { ar: 'غير مسددة بالكامل', en: 'Not fully paid' }, domain: ['openAmount', '>', 0] },
+    { key: 'void', group: 'state', label: { ar: 'الملغاة', en: 'Void' }, domain: ['state', '=', 'void'] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['date', 'range', 'this_month'] },
+  ],
+};
+
+/** «سداد الموردين» VP-…: POST API.acc.vendorPayments (vendor-payment:create); voided there (vendor-payment:delete). */
+export const vendorPaymentModel: ModelDef = {
+  name: 'vendor-payment', money: true, table: 'accVendorPayments', scope: 'tenant', icon: 'banknote-arrow-up',
+  label: { one: { ar: 'سداد مورد', en: 'Vendor payment' }, many: { ar: 'سداد الموردين', en: 'Vendor payments' } },
+  rec: 'paymentNo', order: 'date desc, id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  grantable: ['create', 'delete'],
+  emptyHint: { ar: 'لا توجد مبالغ مسددة للموردين بعد.', en: 'No vendor payments yet.' },
+  fields: {
+    paymentNo: { type: 'char', label: { ar: 'رقم السداد', en: 'Payment #' }, readonly: true, search: true, sort: true, list: true, exp: true },
+    date: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'month', 'year'], list: true, exp: true },
+    vendorId: VENDOR,
+    amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, agg: 'sum', sort: true, list: true, exp: true },
+    unallocatedAmount: { type: 'money', label: { ar: 'دفعة مقدمة غير موزعة', en: 'Unallocated (advance)' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    treasuryId: ACCOUNT({ ar: 'صُرف من', en: 'Paid from' }),
+    reference: { type: 'char', label: { ar: 'المرجع', en: 'Reference' }, readonly: true, search: true, list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: VENDOR_DOC_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    sessionId: { type: 'many2one', label: { ar: 'الوردية', en: 'Shift' }, readonly: true, relation: { model: 'cash-session', display: 'shiftNo', importKeys: [] }, filter: true, list: 'optional', exp: true },
+    note: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, search: true, exp: true },
+    createdBy: USER({ ar: 'سجّله', en: 'Recorded by' }, true),
+    voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'advance', group: 'state', label: { ar: 'بها دفعة مقدمة', en: 'With an advance' }, domain: ['unallocatedAmount', '>', 0] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['date', 'range', 'this_month'] },
   ],
 };

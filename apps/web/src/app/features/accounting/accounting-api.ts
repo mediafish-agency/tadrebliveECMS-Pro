@@ -7,6 +7,8 @@ import {
   type AccReconciliation, type AccReportKind, type AccReportQuery, type AccSettings,
   type AccSettingsUpdate, type CashDocKind, type CashDocResponse, type CashVoucherData, type CurrentShift, type ExpenseRequest, type IncomeRequest,
   type ManualJournalRequest, type ShiftCloseRequest, type ShiftReport, type TransferRequest, type VoidDocRequest,
+  type OpeningRequest, type OpeningResponse, type OpeningState, type PeriodLockRequest, type PeriodLockState, type VendorBillDto, type VendorBillRequest,
+  type VendorDocResponse, type VendorOpenItems, type VendorPaymentDto, type VendorPaymentRequest, type VendorSummary,
 } from '@ecms/shared';
 import { ModelApi, saveBlob } from '../../core/api/model-api.service';
 
@@ -145,6 +147,61 @@ export class AccountingApi {
   /** run the reconciliation now (stored; GET report('reconciliation') reads the stored one) */
   reconcile(): Observable<AccReconciliation> {
     return this.http.post<AccReconciliation>(API.acc.reconcile, null);
+  }
+
+  /* ACC-2 */
+
+  vendors(): Observable<VendorSummary[]> {
+    return this.http.get<VendorSummary[]>(API.acc.vendors);
+  }
+
+  vendorOpen(id: number): Observable<VendorOpenItems> {
+    return this.http.get<VendorOpenItems>(API.acc.vendorOpen(id));
+  }
+
+  /** «تسوية الدفعات المقدمة»: the vendor's advances to its open bills, oldest first */
+  vendorAllocate(id: number): Observable<VendorOpenItems> {
+    return this.http.post<VendorOpenItems>(API.acc.vendorAllocate(id), null);
+  }
+
+  vendorBill(body: VendorBillRequest, key: string): Observable<VendorDocResponse> {
+    return this.http.post<VendorDocResponse>(API.acc.vendorBills, body, keyed(key));
+  }
+
+  vendorBillOf(id: number): Observable<VendorBillDto> {
+    return this.http.get<VendorBillDto>(API.acc.vendorBill(id));
+  }
+
+  voidVendorBill(id: number, reason: string): Observable<VendorDocResponse> {
+    return this.http.post<VendorDocResponse>(API.acc.voidVendorBill(id), { reason });
+  }
+
+  vendorPayment(body: VendorPaymentRequest, key: string): Observable<VendorDocResponse> {
+    return this.http.post<VendorDocResponse>(API.acc.vendorPayments, body, keyed(key));
+  }
+
+  vendorPaymentOf(id: number): Observable<VendorPaymentDto> {
+    return this.http.get<VendorPaymentDto>(API.acc.vendorPayment(id));
+  }
+
+  voidVendorPayment(id: number, reason: string): Observable<VendorDocResponse> {
+    return this.http.post<VendorDocResponse>(API.acc.voidVendorPayment(id), { reason });
+  }
+
+  periodLock(date?: string): Observable<PeriodLockState> {
+    return this.http.get<PeriodLockState>(API.acc.periodLock, { params: date ? { date } : {} });
+  }
+
+  setPeriodLock(body: PeriodLockRequest): Observable<PeriodLockState> {
+    return this.http.post<PeriodLockState>(API.acc.periodLock, body);
+  }
+
+  opening(): Observable<OpeningState> {
+    return this.http.get<OpeningState>(API.acc.opening);
+  }
+
+  postOpening(body: OpeningRequest, key: string): Observable<OpeningResponse> {
+    return this.http.post<OpeningResponse>(API.acc.opening, body, keyed(key));
   }
 }
 
