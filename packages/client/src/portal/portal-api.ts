@@ -6,12 +6,12 @@ import {
   type PortalAttendanceResponse, type PortalAuthConfig, type PortalAuthResponse, type PortalBalanceResponse, type PortalChildrenResponse,
   type PortalExamsResponse, type PortalLmsResponse, type PortalMarksResponse, type PortalMe, type PortalOtpRequest, type PortalOtpRequestResponse,
   type PortalOtpVerifyRequest, type PortalOverview, type PortalReceiptsResponse, type PortalResultsResponse, type PortalScheduleResponse,
-  type PortalSessionDto,
+  type PortalSessionDto, type TourState, type TourStatePatch,
 } from '@ecms/shared';
 import { errorCode } from './portal-errors';
 import { PortalSessionPort, X_ECMS, endReason } from './portal-session.port';
 
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 /**
  * OWNER: W6 (Phase 4). Every call of the portal (@ecms/shared API.portal.*, DTOs in portal.ts). The app's interceptor
@@ -54,6 +54,11 @@ export class PortalApi {
   /** «موافق» on the privacy notice of this version → the updated PortalMe. */
   acceptNotice(version: number): Promise<PortalMe> {
     return this.call<PortalMe>('POST', API.portal.notice, { version });
+  }
+
+  /** «الجولة الإرشادية»: this identity's tours (PATCH: `auto` / `invite` replace, `seen` merges) → the whole state. */
+  tours(patch: TourStatePatch): Promise<TourState> {
+    return this.call<TourState>('PATCH', API.portal.tours, patch);
   }
 
   sessions(): Promise<PortalSessionDto[]> {

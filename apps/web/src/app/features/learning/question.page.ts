@@ -133,7 +133,7 @@ const lines = (s: string): string[] => s.split(/\r?\n/).map((x) => x.trim()).fil
               @if (f().type === 'cloze') { <small class="hint" [attr.data-testid]="Q2.question.blankHint">{{ 'learning.question.cloze.hint' | transloco }}</small> }
             </section>
 
-            <section class="card choices-card" [attr.aria-labelledby]="'lrn-q-answer'">
+            <section class="card choices-card" [attr.aria-labelledby]="'lrn-q-answer'" [attr.data-testid]="TID.bank.questionAnswer">
               <h2 class="lrn-title" id="lrn-q-answer">{{ ('learning.question.answerTitles.' + f().type) | transloco }}</h2>
               @switch (f().type) {
                 @case ('true_false') {
@@ -356,7 +356,7 @@ const lines = (s: string): string[] => s.split(/\r?\n/).map((x) => x.trim()).fil
               <ecms-m2o-autocomplete model="subject" [label]="'learning.course.subject' | transloco" [ngModel]="f().subjectId" (ngModelChange)="patch({ subjectId: $event })" />
             </section>
 
-            <section class="card preview" [attr.aria-label]="'learning.question.preview' | transloco">
+            <section class="card preview" [attr.aria-label]="'learning.question.preview' | transloco" [attr.data-testid]="TID.bank.questionPreview">
               <h2 class="lrn-title">{{ 'learning.question.preview' | transloco }}</h2>
               <ecms-lrn-content [doc]="f().stem" [docMedia]="media()" [compact]="true" />
               @switch (f().type) {

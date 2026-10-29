@@ -25,9 +25,9 @@ import { SECTION_STYLES } from './section-styles';
         }
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
-          <div class="panel-head"><h2>{{ t('portal.tabs.marks') }}</h2></div>
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead"><h2>{{ t('portal.tabs.marks') }}</h2></div>
           @if (load.data()?.rows?.length) {
-            <ul class="box rows" role="list">
+            <ul class="box rows" role="list" [attr.data-testid]="TID.portal.rows">
               @for (r of load.data()!.rows; track $index) {
                 <li class="row mark-row">
                   <div class="row-main">
@@ -38,7 +38,7 @@ import { SECTION_STYLES } from './section-styles';
                       @if (r.lessonNo !== null) { <span>{{ t('portal.fields.lessonNo', { n: (r.lessonNo | num) }) }}</span> }
                     </span>
                   </div>
-                  <dl class="marks">
+                  <dl class="marks" [attr.data-testid]="TID.portal.score">
                     <div><dt>{{ t('portal.marks.recitation') }}</dt><dd class="num">{{ markText(r.recitation, t('portal.of', { score: (r.recitation?.score | num), max: (r.recitation?.max | num) })) }}</dd></div>
                     <div><dt>{{ t('portal.marks.homework') }}</dt><dd class="num">{{ markText(r.homework, t('portal.of', { score: (r.homework?.score | num), max: (r.homework?.max | num) })) }}</dd></div>
                   </dl>

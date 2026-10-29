@@ -34,7 +34,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
     <div class="page enter" [attr.data-testid]="Q2.grading.page">
       <ecms-lrn-back [link]="quizId ? ['/learning/quizzes', quizId] : ['/learning/quizzes']" [label]="(quizId ? 'learning.attempts.back' : 'learning.quiz.back') | transloco" />
       <ecms-page-header [title]="'learning.grading.title' | transloco" [pinnable]="false" />
-      <p class="hint">{{ 'learning.grading.hint' | transloco }}</p>
+      <p class="hint" [attr.data-testid]="Q2.grading.hint">{{ 'learning.grading.hint' | transloco }}</p>
       @if (rows() === null) {
         <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />
       } @else if (!rows()!.length) {

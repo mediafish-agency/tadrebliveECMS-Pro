@@ -40,22 +40,7 @@ const PENDING_A: readonly string[] = [];
  * Package B's screens (another branch writes them; Package B removes each entry as it covers it, and ends with an
  * empty list). A screen listed here that HAS a tour fails the spec, so the list never goes stale.
  */
-const PENDING_B: readonly string[] = [
-  // menu items
-  'menu:learning', 'menu:website',
-  // portal tabs
-  'portal-tab:overview', 'portal-tab:attendance', 'portal-tab:marks', 'portal-tab:exams', 'portal-tab:results',
-  'portal-tab:schedule', 'portal-tab:lms', 'portal-tab:learning', 'portal-tab:money',
-  // other screens
-  'screen:learning-courses', 'screen:learning-course', 'screen:learning-lesson', 'screen:learning-quizzes',
-  'screen:learning-quiz', 'screen:learning-bank', 'screen:learning-question', 'screen:learning-media',
-  'screen:learning-grading', 'screen:learning-attempts', 'screen:learning-analysis', 'screen:learning-settings',
-  'screen:learning-security',
-  'screen:website-theme', 'screen:website-pages', 'screen:website-page', 'screen:website-teachers', 'screen:website-groups',
-  'screen:website-settings',
-  'screen:portal-home', 'screen:portal-devices', 'screen:portal-learn', 'screen:portal-learn-courses',
-  'screen:portal-learn-course', 'screen:portal-learn-lesson', 'screen:portal-learn-quiz',
-];
+const PENDING_B: readonly string[] = [];
 
 /** Never toured (owner, 2026-10-27): the kiosk is the students' device. */
 const EXCLUDED: Readonly<Record<string, string>> = {
@@ -194,7 +179,12 @@ function coverageTargets(): { key: string; covered: boolean }[] {
     }
   }
   for (const key of settingsSections()) out.push({ key: `settings:${key}`, covered: covers('staff', `/settings/center/${key}`, 30) });
-  for (const tab of Object.keys(PORTAL_TAB_ICONS)) out.push({ key: `portal-tab:${tab}`, covered: covers('portal', `/portal/s/1?tab=${tab}`, 25) });
+  // «نظرة عامة» never has `?tab=` in the address (the page opens on it, and selecting it removes the query:
+  // portal-student.page `select`), so its tour covers the bare `/portal/s/:id`; every other tab its own `?tab=<key>`
+  for (const tab of Object.keys(PORTAL_TAB_ICONS)) {
+    const bare = tab === 'overview';
+    out.push({ key: `portal-tab:${tab}`, covered: covers('portal', bare ? '/portal/s/1' : `/portal/s/1?tab=${tab}`, bare ? 20 : 25) });
+  }
   for (const [name, s] of Object.entries(EXTRA_SCREENS)) {
     // a model's own form: a definition for that model (score 20: `m` + the model), the generic form for `form`
     const min = name.endsWith('-form') ? 20 : 0;

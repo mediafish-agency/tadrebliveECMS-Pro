@@ -18,7 +18,7 @@ import { LEARN_KIND_ICONS, WatchRanges, isYoutubeId } from './learn-model';
 import { LEARN_STYLES, LearnBack, LearnProblemView, lockText } from './learn-ui';
 
 /** The test ids of a lesson from another platform (web-local: LEARN_TID is step 0's). */
-export const LEARN_EMBED_TID = { frame: 'learn-embed', play: 'learn-embed-play', missing: 'learn-embed-missing' } as const;
+export const LEARN_EMBED_TID = { frame: LEARN_TID.lesson.embed, play: 'learn-embed-play', missing: 'learn-embed-missing' } as const;
 
 /** How often a YouTube lesson's watched ranges are reported (the API coalesces them). */
 const FLUSH_MS = 30_000;
@@ -75,7 +75,7 @@ const LINK_EARLY_MS = 20_000;
 
             @switch (v.kind) {
               @case ('text') {
-                <article class="card body">
+                <article class="card body" [attr.data-testid]="TID.lesson.body">
                   <ecms-lrn-content [doc]="v.body" [docMedia]="v.docMedia" />
                 </article>
               }
