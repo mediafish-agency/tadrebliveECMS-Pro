@@ -21,15 +21,21 @@ excerpt_en: Open a cash shift with the starting cash, collect through the day, t
 - يقترح النظام رصيد البداية: المعدود عند إغلاق آخر وردية على الصندوق مطروحًا منه المسلَّم للخزينة الرئيسية، وما سُجِّل على الصندوق بعدها.
 - إن اختلف ما عددته عن ذلك فاكتب سبب الفرق: يُسجَّل زيادة أو عجزًا في «فروق الصندوق» باسمك. وإن أضفت نقدية من «الخزينة الرئيسية»، فافتح الوردية بالرصيد المقترح، ثم سجّلها «إيداع نقدية».
 
+![«فتح وردية الصندوق»: اختيار الصندوق، والمفروض وجوده فيه، و«رصيد البداية»](media:help.cash-shifts.step1.desk.ar "browser: الخطوة 1: الصندوق ورصيد البداية")
+
 ### 2. ما يدخل في الوردية
 
 ما دامت ورديتك مفتوحة، تُحسب على صندوقها كل نقدية تسجلها، في شاشة الاستقبال أو في أي شاشة أخرى: الإيصالات بطريقة «نقدًا»، و«استرداد» يُدفع نقدًا، و«بيع سريع» ومرتجعه، و«إيراد متنوع» و«مصروف» و«إيداع نقدية» و«سحب نقدية» من لوحة «إيرادات ومصروفات أخرى» (راجع [إيرادات ومصروفات أخرى في شاشة الاستقبال](/help/accounting/other-income-and-expenses)).
 
 أما التحصيل بطرق الدفع الأخرى، مثل فودافون كاش وإنستاباي، فيذهب إلى خزينته (المحفظة أو البنك)، ويظهر في تقرير الوردية لكل طريقة دفع.
 
+![شاشة الاستقبال وفي أعلاها الوردية المفتوحة ورقمها والنقدية المتوقعة، والتحصيل «نقدًا» يُحسب عليها](media:help.cash-shifts.step2.desk.ar "browser: الخطوة 2: الوردية المفتوحة في أعلى الشاشة")
+
 ### 3. تقرير الوردية بدل «ملخص اليوم»
 
 ما دامت لديك وردية اليوم، يعرض زر «ملخص اليوم» تقرير الوردية: رصيد البداية، والتحصيل، والاسترداد، والبيع السريع، والإيرادات المتنوعة، والمصروفات، والإيداع والسحب، والمصروفات المعلّقة أو المرفوضة (عهدة)، والنقدية المتوقعة. وإن لم تكن لك وردية يبقى «ملخص اليوم» كما هو.
+
+![«تقرير وردية الصندوق» من زر «تقرير الوردية»: كل بند من بنود النقدية حتى النقدية المتوقعة، وعمليات الوردية](media:help.cash-shifts.step3.desk.ar "browser: الخطوة 3: «تقرير الوردية»")
 
 ### 4. أغلق الوردية
 
@@ -42,15 +48,21 @@ excerpt_en: Open a cash shift with the starting cash, collect through the day, t
 
 يغلق الوردية صاحبها، أو من لديه صلاحية «القيود اليدوية وشجرة الحسابات» مثل «المحاسب».
 
+![«إغلاق وردية الصندوق»: النقدية المعدودة، والفرق «عجز» وسببه، والتسليم للخزينة الرئيسية](media:help.cash-shifts.step4.desk.ar "browser: الخطوة 4: المعدود والفرق وسببه")
+
 ### 5. هل الوردية إجبارية؟
 
 لا، إلا إذا فعّل المركز «يشترط فتح وردية لتحصيل النقدية في شاشة الاستقبال» في إعدادات الحسابات، وهو غير مفعّل في البداية. عند تفعيله ترفض شاشة الاستقبال تحصيل النقدية بلا وردية مفتوحة برسالة «افتح وردية الصندوق أولًا: المركز يشترط وردية مفتوحة لتحصيل النقدية.»، وكذلك «استرداد» و«بيع سريع» نقدًا. أما باقي الشاشات فلا تشترط وردية: تُسجَّل النقدية المحصَّلة منها على صندوق ورديتك إن كانت مفتوحة، وإلا على «الخزينة الرئيسية».
 
 والوردية لا تعمل قبل بدء الحسابات في المركز: تظهر بدلها رسالة «لم تبدأ الحسابات بعد»، ويعمل التحصيل كالمعتاد. راجع [الخزائن والتحويلات وطرق الدفع](/help/accounting/treasuries-and-transfers).
 
+![«إعدادات الحسابات»: «يشترط فتح وردية لتحصيل النقدية في شاشة الاستقبال»](media:help.cash-shifts.step5.desk.ar "browser: الخطوة 5: الإعداد غير مفعّل في البداية")
+
 ### 6. متابعة الورديات
 
 من «الحسابات» ← «الخزائن والورديات» يرى المحاسب كل الورديات المفتوحة والمغلقة، وتقرير كل وردية، والفروق. وتقرير النقدية اليومي في [التقارير المالية](/help/accounting/financial-reports) يجمع ورديات اليوم كلها.
+
+![«الخزائن والورديات»: أرصدة الخزائن، وورديات اليوم المفتوحة والمغلقة بفروقها](media:help.cash-shifts.step6.desk.ar "browser: الخطوة 6: ورديات اليوم")
 
 ## English
 
@@ -66,15 +78,21 @@ At the top of the reception screen press the shift button, choose the drawer (th
 - The system suggests the opening float: the cash counted at the drawer’s last close less what was handed to the main treasury, plus what was posted to the drawer since.
 - If what you count differs, give the reason for the difference: it is recorded as over or short in “Cash over / short” under your name. If you added cash from the “Main treasury”, open the shift with the suggested float, then record it as a “Cash in”.
 
+![Opening a cash shift: the drawer, what it should hold, and the opening float](media:help.cash-shifts.step1.desk.en "browser: Step 1: the drawer and the opening float")
+
 ### 2. What goes into the shift
 
 While your shift is open, every cash amount you record, on the reception screen or any other screen, counts on its drawer: receipts paid “Cash”, a “Refund” paid in cash, a “Quick sale” and its return, and the “Other income”, “Expense”, “Cash in” and “Cash out” of the “Other income and expenses” panel (see [Other income and expenses at the reception](/help/accounting/other-income-and-expenses)).
 
 Payments by other methods, such as Vodafone Cash and InstaPay, go to their own treasury (the wallet or the bank) and show in the shift report per payment method.
 
+![The reception screen with the open shift, its number and the expected cash at the top; cash collected counts on it](media:help.cash-shifts.step2.desk.en "browser: Step 2: the open shift at the top of the screen")
+
 ### 3. The shift report instead of “Today’s summary”
 
 While you have a shift today, the “Today’s summary” button shows the shift report: the opening float, collections, refunds, quick sales, other income, expenses, cash in and out, the pending or rejected expenses (advances), and the expected cash. Without a shift, “Today’s summary” stays as it is.
+
+![The cash shift report from its button: every cash line up to the expected cash, and the shift’s operations](media:help.cash-shifts.step3.desk.en "browser: Step 3: the shift report")
 
 ### 4. Close the shift
 
@@ -87,12 +105,18 @@ Press the shift button, close it, and enter the cash you counted in the drawer.
 
 The shift is closed by its user, or by someone with the “Manual journals and the chart of accounts” permission, such as the Accountant.
 
+![Closing the cash shift: the counted cash, the difference (short) and its reason, and the handover to the main treasury](media:help.cash-shifts.step4.desk.en "browser: Step 4: the count, the difference and its reason")
+
 ### 5. Is a shift required?
 
 No, unless the center turns on “A shift must be open to take cash at the reception screen” in the accounting settings; it is off at first. When it is on, the reception screen refuses to take cash without an open shift with “Open a cash shift first: this center requires one to take cash.”, and so are a cash “Refund” and a cash “Quick sale”. The other screens never require a shift: cash taken there goes to your shift’s drawer when one is open, else to the “Main treasury”.
 
 Shifts do not work before accounting starts in the center: the message “Accounting hasn’t started yet” shows instead, and collecting works as usual. See [Treasuries, transfers and payment methods](/help/accounting/treasuries-and-transfers).
 
+![Accounting settings: “A shift must be open to take cash at the reception screen”](media:help.cash-shifts.step5.desk.en "browser: Step 5: off at first")
+
 ### 6. Following the shifts
 
 From “Finance” → “Treasuries and shifts” the Accountant sees every open and closed shift, each shift’s report and the differences. The daily cash report in [Financial reports](/help/accounting/financial-reports) brings all of a day’s shifts together.
+
+![Treasuries and shifts: the treasury balances and today’s open and closed shifts with their differences](media:help.cash-shifts.step6.desk.en "browser: Step 6: today’s shifts")

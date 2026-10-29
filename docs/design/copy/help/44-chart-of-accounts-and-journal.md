@@ -23,6 +23,8 @@ excerpt_en: A ready Egyptian-style chart of accounts, a double entry for every o
 
 لإضافة حساب: اضغط الحساب الرئيسي ثم «حساب فرعي»، واكتب الرقم والاسم بالعربية والإنجليزية، واختر إن كان خزينة أو بندًا للمصروفات أو للإيرادات. الحسابات الأساسية في النظام يمكن تغيير اسمها فقط، ولا تُحذف ولا تُنقل. والحساب الذي عليه قيود لا يُحذف: أرشفه بدلًا من ذلك.
 
+![«شجرة الحسابات»: الحسابات الرئيسية وفروعها بأرقامها وأرصدتها، ومنها «مدينون — الطلاب» و«أرصدة دائنة للطلاب (مقدمات)»](media:help.chart-of-accounts-and-journal.step1.desk.ar "browser: الخطوة 1: «شجرة الحسابات»")
+
 ### 2. القيود التلقائية
 
 | العملية | مدين | دائن |
@@ -39,6 +41,8 @@ excerpt_en: A ready Egyptian-style chart of accounts, a double entry for every o
 
 وإلغاء إيصال أو استرداد أو مصروف يُسجَّل قيدًا عكسيًّا بتاريخ الإلغاء.
 
+![قيد آلي لإيصال تحصيل: مدين صندوق الوردية، دائن أرصدة الطالب الدائنة، ورقم الإيصال](media:help.chart-of-accounts-and-journal.step2.desk.ar "browser: الخطوة 2: قيد آلي ومستنده")
+
 ### 3. متى يصبح المستحق إيرادًا
 
 يصبح مستحق الطالب إيرادًا **في موعد استحقاقه**، لا عند إنشائه ولا عند دفعه. فإذا دفع الطالب شهرًا قادمًا مقدمًا بقي المبلغ في «أرصدة دائنة للطلاب (مقدمات)»، وفي موعد الاستحقاق يُسجَّل الإيراد ويُسدَّد من هذا الرصيد تلقائيًا.
@@ -47,11 +51,15 @@ excerpt_en: A ready Egyptian-style chart of accounts, a double entry for every o
 
 افتح «الحسابات» ← «القيود» لترى كل قيد بتاريخه ونوعه ومستنده. اضغط القيد لترى سطوره، واضغط رقم المستند (إيصال، استرداد، مصروف…) لتفتحه.
 
+![«القيود»: كل قيد بتاريخه ونوعه ومستنده ومبلغه](media:help.chart-of-accounts-and-journal.step4.desk.ar "browser: الخطوة 4: «القيود»")
+
 ### 5. القيد اليدوي
 
 للمحاسب: «القيود» ← «قيد يدوي»، اكتب التاريخ والبيان، ثم السطور: لكل سطر حساب فرعي ومبلغ مدين أو دائن. لا يُحفظ القيد إلا إذا تساوى المدين والدائن. مثال: أخذ صاحب المركز 2000 جنيه من الخزينة: مدين «جاري المالك» 2000، دائن «الخزينة الرئيسية» 2000.
 
 لا يُعدَّل القيد اليدوي بعد حفظه: لتصحيحه اضغط «عكس القيد» واكتب السبب، ثم سجّل القيد الصحيح.
+
+![«قيد يدوي جديد»: مدين «جاري المالك» 2,000 ودائن «الخزينة الرئيسية» 2,000، والقيد متوازن](media:help.chart-of-accounts-and-journal.step5.desk.ar "browser: الخطوة 5: القيد متوازن، ثم «ترحيل القيد»")
 
 ### 6. الفترات المغلقة
 
@@ -73,6 +81,8 @@ Open “Finance” → “Chart of accounts”. It starts with five headings: �
 
 To add an account: press the heading, then “Sub-account”, enter the code and the Arabic and English names, and choose whether it is a treasury or an expense or income category. The system’s own accounts can only be renamed; they are never deleted or moved. An account with entries cannot be deleted: archive it instead.
 
+![The chart of accounts: headings and accounts with their codes and balances, including students’ receivables and students’ credit](media:help.chart-of-accounts-and-journal.step1.desk.en "browser: Step 1: the chart of accounts")
+
 ### 2. Automatic entries
 
 | Operation | Debit | Credit |
@@ -89,6 +99,8 @@ To add an account: press the heading, then “Sub-account”, enter the code and
 
 Voiding a receipt, a refund or an expense records a reversing entry dated the day of the void.
 
+![The automatic entry of a receipt: debit the shift’s drawer, credit the student’s credit, and the receipt number](media:help.chart-of-accounts-and-journal.step2.desk.en "browser: Step 2: an automatic entry and its document")
+
 ### 3. When a charge becomes revenue
 
 A student’s charge becomes revenue **on its due date**, not when it is created or paid. If a student pays a coming month ahead, the money stays in “Student credit (advances)”; on the due date the revenue is recorded and paid from that credit automatically.
@@ -97,11 +109,15 @@ A student’s charge becomes revenue **on its due date**, not when it is created
 
 Open “Finance” → “Journal entries” to see every entry with its date, kind and document. Press an entry to see its lines, and the document’s number (receipt, refund, expense…) to open it.
 
+![The “Journal entries”: every entry with its date, kind, document and amount](media:help.chart-of-accounts-and-journal.step4.desk.en "browser: Step 4: the journal entries")
+
 ### 5. A manual journal
 
 For the accountant: “Journal entries” → “Manual journal”: enter the date and the description, then the lines: each line a sub-account and a debit or a credit amount. The entry is saved only when debits equal credits. Example: the owner took 2,000 pounds from the treasury: debit “Owner’s current account” 2,000, credit “Main treasury” 2,000.
 
 A manual journal is never edited after it is saved: to correct it, press “Reverse the entry” and give the reason, then record the right one.
+
+![“New manual journal”: debit the owner’s current account 2,000, credit the “Main treasury” 2,000, in balance](media:help.chart-of-accounts-and-journal.step5.desk.en "browser: Step 5: in balance, then “Post the entry”")
 
 ### 6. Closed periods
 

@@ -19,9 +19,13 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 
 لا تظهر اللوحة قبل بدء الحسابات في المركز: تظهر بدلها رسالة «لم تبدأ الحسابات بعد». راجع [الخزائن والتحويلات وطرق الدفع](/help/accounting/treasuries-and-transfers).
 
+![لوحة «إيرادات ومصروفات أخرى» بعملياتها الأربع: «إيراد متنوع» و«مصروف» و«إيداع نقدية» و«سحب نقدية»](media:help.other-income-and-expenses.step1.desk.ar "browser: الخطوة 1: العمليات الأربع")
+
 ### 2. «إيراد متنوع»
 
 اختر البند (مثل «إيرادات متنوعة أخرى»، أو بندًا أضافه المركز)، واكتب المبلغ، ومن دفعه، وملاحظة إن شئت، ثم احفظ. يُطبع «إذن قبض» برقم يبدأ بـ OI.
+
+![«إيراد متنوع»: البند «تصوير مستندات» والمبلغ ومن دفعه وملاحظة، ثم «تسجيل»](media:help.other-income-and-expenses.step2.desk.ar "browser: الخطوة 2: البند والمبلغ، ثم «تسجيل»")
 
 ### 3. «مصروف»
 
@@ -31,6 +35,8 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 - المصروف الذي يتجاوز به مجموع يومك الحد يُحفظ «في انتظار الاعتماد» حتى يعتمده صاحب المركز أو المحاسب، وتنبهك اللوحة إلى ذلك قبل الحفظ. تخرج نقديته من الصندوق فورًا، وتبقى عهدة باسمك حتى يُعتمد، ويظهر في تقرير الوردية في سطر مستقل. التفاصيل في [المصروفات وحد الاعتماد](/help/accounting/expenses-and-approval).
 - من لديه صلاحية «اعتماد المصروفات» يُسجَّل مصروفه فورًا أيًّا كان مبلغه.
 
+![«مصروف» فوق حد المصروفات اليومي: البند والمبلغ والمستفيد، وتنبيه الانتظار للاعتماد](media:help.other-income-and-expenses.step3.desk.ar "browser: الخطوة 3: تنبيه الحد اليومي قبل الحفظ")
+
 ### 4. «إيداع نقدية» و«سحب نقدية»
 
 - **«إيداع نقدية»:** نقدية تُضاف إلى صندوقك، من «الخزينة الرئيسية» عادةً (لفكّة مثلًا)، أو من «جاري المالك» إن أضافها صاحب المركز من ماله.
@@ -38,13 +44,19 @@ excerpt_en: Record other income or an expense with its photo at the reception sc
 
 يحتاج الإيداع والسحب وردية مفتوحة، ويكونان من «الخزينة الرئيسية» أو «جاري المالك» وإليهما فقط، ويُطبع لكل منهما «إذن تحويل» برقم يبدأ بـ CT. وإذا أضفت فكّة من الخزينة الرئيسية عند بدء ورديتك، فافتح الوردية برصيدها المقترح ثم سجّل «إيداع نقدية».
 
+![«سحب نقدية» من صندوق الوردية إلى «الخزينة الرئيسية»](media:help.other-income-and-expenses.step4.desk.ar "browser: الخطوة 4: إلى «الخزينة الرئيسية»")
+
 ### 5. الأذونات المطبوعة
 
 تُطبع الأذونات على مقاس الإيصال المختار للجهاز أو للمركز: حراري 80 مم أو 58 مم أو A5. ويمكن إعادة طباعة أي إذن من قائمته في «الحسابات».
 
+![«إذن صرف» مطبوع برقمه وتاريخه وبنده ومبلغه والوردية ومن سجّله، وزر الطباعة](media:help.other-income-and-expenses.step5.desk.ar "browser: الخطوة 5: إذن الصرف")
+
 ### 6. إلغاء عملية
 
 لا تُحذف العمليات. يلغيها المحاسب من «الحسابات» مع ذكر السبب، فيُسجَّل في الدفاتر قيد عكسي بتاريخ الإلغاء، ويبقى الإذن ورقمه.
+
+![صفحة مصروف مُرحّل وقيده، وزر «إلغاء» للمحاسب](media:help.other-income-and-expenses.step6.desk.ar "browser: الخطوة 6: «إلغاء» بسبب، وقيد عكسي")
 
 ## English
 
@@ -58,9 +70,13 @@ Press “Other income and expenses” at the top of the reception screen. Each a
 
 The panel does not show before accounting starts in the center: the message “Accounting hasn’t started yet” shows instead. See [Treasuries, transfers and payment methods](/help/accounting/treasuries-and-transfers).
 
+![The “Other income and expenses” panel and its four actions: “Other income”, “Expense”, “Cash in” and “Cash out”](media:help.other-income-and-expenses.step1.desk.en "browser: Step 1: the four actions")
+
 ### 2. “Other income”
 
 Choose the category (such as “Miscellaneous income”, or one the center added), enter the amount, who paid it and a note if you like, then save. A “receipt voucher” numbered from OI prints.
+
+![“Other income”: the Photocopying category, the amount, who paid it and a note, then “Record”](media:help.other-income-and-expenses.step2.desk.en "browser: Step 2: the category and amount, then “Record”")
 
 ### 3. “Expense”
 
@@ -70,6 +86,8 @@ Choose the expense category (rent, electricity, water and internet, maintenance,
 - An expense that takes your total for the day past the limit is saved “Awaiting approval” until the center’s owner or the accountant approves it, and the panel tells you before you save. Its cash leaves the drawer at once and stays an advance in your name until it is approved, and it shows on a line of its own in the shift report. Details are in [Expenses and the approval limit](/help/accounting/expenses-and-approval).
 - A user with the “Approve expenses” permission records any amount at once.
 
+![An “Expense” over the daily limit: the category, amount and payee, and the awaiting-approval notice](media:help.other-income-and-expenses.step3.desk.en "browser: Step 3: the daily limit’s notice before saving")
+
 ### 4. “Cash in” and “Cash out”
 
 - **“Cash in”:** cash added to your drawer, usually from the “Main treasury” (change, say), or from the “Owner’s current account” when the owner adds their own money.
@@ -77,10 +95,16 @@ Choose the expense category (rent, electricity, water and internet, maintenance,
 
 Cash in and out need an open shift, are only from or to the “Main treasury” or the “Owner’s current account”, and each prints a “transfer voucher” numbered from CT. If you add change from the main treasury when you start your shift, open the shift with its suggested float, then record a “Cash in”.
 
+![“Cash out” of the shift’s drawer to the “Main treasury”](media:help.other-income-and-expenses.step4.desk.en "browser: Step 4: to the “Main treasury”")
+
 ### 5. Printed vouchers
 
 Vouchers print on the receipt paper chosen for the device or the center: thermal 80 mm or 58 mm, or A5. Any voucher can be printed again from its list under “Finance”.
 
+![A printed payment voucher with its number, date, category, amount, shift and who recorded it, and the print button](media:help.other-income-and-expenses.step5.desk.en "browser: Step 5: the payment voucher")
+
 ### 6. Cancelling an entry
 
 Nothing is deleted. The accountant voids it from “Finance” with a reason; a reversing entry dated the day of the void is recorded in the books, and the voucher keeps its number.
+
+![A posted expense’s page and its entry, with the accountant’s “Void” button](media:help.other-income-and-expenses.step6.desk.en "browser: Step 6: “Void” with a reason, and a reversal")
