@@ -5,7 +5,7 @@
  *   2. «فاتورة مورد جديدة» from that receipt for 3,050 (the price variance said) → the bill clears 2105 against 2101 (+50 on
  *      5104), the receipt is no longer billable;
  *   3. «سداد مورد» of 1,000 from the owner's open shift (no treasury chosen), oldest first → the bill's open 2,050, the
- *      shift's «سداد الموردين» 1,000 and its expected cash 1,000;
+ *      shift's «سداد الموردين» 1,000 and its expected cash 1,000; the home page's «المستحق للموردين» 2,050 due now;
  *   4. «أعمار الديون»: the vendor's 2,050 in 0–30 days, the total = the ledger; the students' tab;
  *   5. «الميزانية»: balanced;
  *   6. «إقفال الفترة»: last month locked (the confirmation, the date shown, the setting stored);
@@ -121,6 +121,13 @@ test('accounting ACC-2: goods → bill → a partial payment from a shift → ag
     expect([pay.sessionId, pay.unallocated, pay.allocations.map((a) => a.amount)]).toEqual([setup.shiftId, 0, [1000]]);
     const cur = await owner.getJson<CurrentShift>(API.acc.currentShift);
     expect([cur.cash?.vendorPayments, cur.cash?.expected]).toEqual([1000, 1000]);
+  });
+
+  await test.step('3b. the home page: «المستحق للموردين» 2,050, due now', async () => {
+    await page.goto(`${center.url}/`);
+    const tile = page.locator('a, div, section').filter({ hasText: 'المستحق للموردين' }).filter({ hasText: /مستحق الآن/ }).last();
+    await expect(tile).toBeVisible();
+    await expect(tile).toContainText(/2[,٬]?050/);
   });
 
   await test.step('4. «أعمار الديون»: 2,050 in 0–30 days, the total = the ledger; the students\' tab', async () => {
