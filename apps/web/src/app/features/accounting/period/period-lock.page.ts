@@ -61,7 +61,8 @@ import { AccountingApi } from '../accounting-api';
             </tui-textfield>
             <ul class="checks wide" [attr.data-testid]="TID.acc.lockChecks">
               <li [class.warn]="s.checks.pendingExpenses > 0">{{ t('accounting.lock.pending', { n: s.checks.pendingExpenses, amount: (s.checks.pendingAmount | money) }) }}</li>
-              <li [class.warn]="s.checks.queued > 0">{{ t('accounting.lock.queued', { n: s.checks.queued }) }}</li>
+              @if (!s.checks.live) { <li class="warn">{{ t('accounting.lock.notLive') }}</li> }
+              <li [class.warn]="s.checks.queuedInPeriod > 0">{{ t('accounting.lock.queued', { n: s.checks.queued, inPeriod: s.checks.queuedInPeriod }) }}</li>
               <li [class.warn]="s.checks.openShifts > 0">{{ t('accounting.lock.openShifts', { n: s.checks.openShifts }) }}</li>
               <li [class.warn]="s.checks.reconciled !== true">
                 {{ s.checks.reconciled === null ? t('accounting.lock.neverReconciled') : s.checks.reconciled ? t('accounting.lock.reconciled') : t('accounting.lock.notReconciled') }}</li>
@@ -151,6 +152,7 @@ export class PeriodLockPage {
   readonly lockError = computed<string | null>(() => {
     const s = this.state();
     if (!s) return null;
+    if (!s.checks.live) return 'notLive';
     if (this.date() >= this.today) return 'future';
     if (s.lockDate && this.date() <= s.lockDate) return 'notLater';
     return null;

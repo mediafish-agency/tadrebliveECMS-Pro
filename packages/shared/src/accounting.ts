@@ -301,6 +301,8 @@ export const ACC_ERRORS = {
   acc_allocation_bill: { status: 422, message: { ar: 'هذه الفاتورة ليست من فواتير هذا المورد المفتوحة.', en: "This bill is not one of the vendor's open bills." } },
   acc_owner_side: { status: 403, message: { ar: 'السداد من «جاري المالك» لصاحب المركز أو لمن لديه «اعتماد المصروفات» فقط.', en: "Paying from the owner's current account is for the owner or users who approve expenses only." } },
   acc_lock_future: { status: 422, message: { ar: 'تاريخ الإقفال يجب أن يكون قبل اليوم.', en: 'The lock date must be before today.' } },
+  /** details {count, lockDate}: queued postings dated on or before the lock date (they would be pushed past it) */
+  acc_lock_queue_pending: { status: 409, message: { ar: 'ما زالت عمليات بتاريخ في هذه الفترة تنتظر الترحيل، فلا يمكن إقفالها الآن. حاول مرة أخرى بعد دقائق.', en: 'Postings dated in this period are still waiting to be posted, so it cannot be locked yet. Try again in a few minutes.' } },
   acc_unlock_owner: { status: 403, message: { ar: 'فتح فترة مغلقة لصاحب المركز فقط.', en: 'Only the center owner can reopen a locked period.' } },
   acc_unlock_reason: { status: 422, message: { ar: 'اكتب سبب فتح الفترة المغلقة.', en: 'Give the reason for reopening the locked period.' } },
   /** details {accountId} */
@@ -1162,10 +1164,14 @@ export interface PeriodLockState {
     /** expenses awaiting approval dated on or before the proposed date: approved later, they post on the first open day */
     pendingExpenses: number;
     pendingAmount: number;
-    /** postings still queued (they post on the first open day once locked) */
+    /** postings still queued (the lock drains the queue first) */
     queued: number;
+    /** of which dated on or before the proposed date: the lock is refused while any remain (409 acc_lock_queue_pending) */
+    queuedInPeriod: number;
     /** shifts opened on or before the proposed date and still open */
     openShifts: number;
+    /** the center is live: locking forward needs its history posted (422 acc_not_live before) */
+    live: boolean;
     /** the last stored reconciliation (null = never run) */
     reconciled: boolean | null;
     reconcileAt: string | null;

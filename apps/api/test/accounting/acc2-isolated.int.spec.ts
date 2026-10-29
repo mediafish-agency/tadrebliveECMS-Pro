@@ -25,13 +25,13 @@ import { createAccount } from '../../src/accounting/accounts.js';
 import { createExpense, type CashActor } from '../../src/accounting/cash-docs.js';
 import { createJournal } from '../../src/accounting/journals.js';
 import { openingState, postOpening } from '../../src/accounting/opening.js';
-import { periodLockState, setPeriodLock } from '../../src/accounting/period.js';
+import { periodLockState, queuedThrough, setPeriodLock } from '../../src/accounting/period.js';
 import { postEntry, postingContext } from '../../src/accounting/post.js';
 import { reconcile } from '../../src/accounting/reconcile.js';
 import { incomeStatement } from '../../src/accounting/reports.js';
 import { balanceSheet, fiscalYearStart } from '../../src/accounting/reports-acc2.js';
 import { createVendorBill, createVendorPayment, voidVendorBill } from '../../src/accounting/vendors.js';
-import { actor, entriesOf, expectLedgerBalanced, keys, makeGroup, makeStudent, makeUser, net, openWorld, setSettings, tag } from './fixtures.js';
+import { actor, drain, entriesOf, expectLedgerBalanced, keys, makeGroup, makeStudent, makeUser, net, openWorld, queued, setSettings, tag } from './fixtures.js';
 
 const w = await openWorld(process.env['ECMS_ACC2_ISOLATED_DB'] ?? 'acc2_iso');
 const need = (t: TestContext) => { if (!w.up) t.skip(); };
@@ -125,6 +125,34 @@ describe('«إقفال الفترة»', () => {
     expect(st.history.slice(0, 2).map((h) => [h.action, h.from, h.to, h.reason])).toEqual([['unlock', L, back, 'تصحيح فاتورة مورد'], ['lock', null, L, null]]);
     expect(await w.inTx((tx) => setPeriodLock(tx, { lockDate: null, reason: 'نهاية الاختبار' }, owner))).toBeNull();
     await expectLedgerBalanced(w);
+  });
+});
+
+describe('«إقفال الفترة» and the history (fix round 1)', () => {
+  it('a forward lock waits for the history: refused while not live and while postings dated in the period are queued; drained, they keep their own dates', async (t) => {
+    need(t);
+    const L = addDays(today, -8);
+    const admin = { userId: boss.userId!, ip: null, canLock: true, isOwner: false };
+    const s = await makeStudent(w, world.gradeId);
+    await setSettings(w, { live: false });
+    try {
+      // a receipt back-dated into the period while the center is not live: queued as history
+      const p = await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 70, method: 'cash', paymentDate: addDays(L, -3) }, null, { userId: boss.userId, ip: null }));
+      expect(await queued(w, 'payment', [p.paymentId])).toBe(1);
+      expect(await failure(w.inTx((tx) => setPeriodLock(tx, { lockDate: L }, admin)))).toEqual({ status: 422, code: 'acc_not_live' });
+      // live, but the receipt still queued: a lock would push its date past L
+      await setSettings(w, { live: true });
+      expect(await w.inTenant(() => queuedThrough(tdb(), L))).toBeGreaterThanOrEqual(1);
+      expect(await w.inTenant(() => queuedThrough(tdb(), addDays(L, -10)))).toBe(0);
+      expect((await w.inTenant(() => periodLockState(tdb(), L, { canLock: true, canUnlock: false }))).checks).toMatchObject({ live: true, queuedInPeriod: 1 });
+      expect(await failure(w.inTx((tx) => setPeriodLock(tx, { lockDate: L }, admin)))).toEqual({ status: 409, code: 'acc_lock_queue_pending' });
+      // drained: it posts on its own date, then the lock goes through
+      await drain(w);
+      expect((await entriesOf(w, 'payment', p.paymentId))[0]!.date).toBe(addDays(L, -3));
+      expect(await w.inTx((tx) => setPeriodLock(tx, { lockDate: L }, admin))).toBe(L);
+    } finally {
+      await setSettings(w, { live: true, lockDate: null });
+    }
   });
 });
 

@@ -51,7 +51,7 @@ const BUILT: Record<string, readonly string[]> = {
   'aging.empty.': ['ap', 'ar'],
   'aging.hint.': ['ap', 'ar'],
   'bs.total.': ['assets', 'liabilities', 'equity'],
-  'lock.error.': ['future', 'notLater'],
+  'lock.error.': ['future', 'notLater', 'notLive'],
   'lock.actions.': ['lock', 'unlock'],
   'opening.invalid.': ['date', 'vendor', 'line', 'empty'],
   'treasuryKind.': TREASURY_KINDS,

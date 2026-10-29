@@ -8,6 +8,10 @@
  *     acc_unlock_reason) — never a role, whatever it grants.
  * Every change is audited (audit_log model `acc-period`: from, to, reason) and listed on the screen. The settings row is
  * locked (FOR UPDATE) for the change, so two changes run one after the other.
+ * Locking forward needs the history posted: refused while the center is not live (422 acc_not_live — the backfill and the
+ * go-live drain post the queue as history on its own dates, and a lock would push those dates past it), and refused while
+ * postings DATED in the period are still queued (409 acc_lock_queue_pending {count}; the controller drains the queue
+ * first) — a lock never moves a document's own date (queuedThrough).
  */
 import { ForbiddenException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -22,14 +26,35 @@ import { one, rows, toIso } from '../modules/billing/sql.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
 
+/**
+ * Queue rows whose postings would be dated on or before `date` (their documents' own dates): receipts and refunds (their
+ * date, or their void's), walk-in sales, goods receipts, and the stock moves not posted yet. A `student` row posts on the
+ * day it is drained (a live center's sync dates its differences today), so it is never one of them.
+ */
+export async function queuedThrough(conn: TenantConn, date: string): Promise<number> {
+  const day = (ts: string) => sql.raw(`(${ts} at time zone 'Africa/Cairo')::date`);
+  const r = await one<{ n: number }>(conn, sql`
+    select count(*)::int as n from acc_queue q
+    where (q.kind = 'payment' and exists (select 1 from payments p where p.id = q.ref_id
+            and least(p.payment_date, coalesce(${day('p.voided_at')}, p.payment_date)) <= ${date}::date))
+       or (q.kind = 'refund' and exists (select 1 from refunds r where r.id = q.ref_id
+            and least(r.refund_date, coalesce(${day('r.voided_at')}, r.refund_date)) <= ${date}::date))
+       or (q.kind = 'cash_sale' and exists (select 1 from inv_cash_sales c where c.id = q.ref_id and ${day('c.created_at')} <= ${date}::date))
+       or (q.kind = 'receipt' and exists (select 1 from inv_receipts g where g.id = q.ref_id and g.receipt_date <= ${date}::date))
+       or (q.kind = 'item' and exists (select 1 from inv_moves m
+            left join acc_stock_state st on st.item_id = m.item_id and st.location_id = m.location_id
+            where m.item_id = q.ref_id and m.id > coalesce(st.last_move_id, 0) and ${day('m.created_at')} <= ${date}::date))`);
+  return r?.n ?? 0;
+}
+
 /** The last day of the month before `today`'s. */
 export const endOfLastMonth = (today: string = cairoToday()): string => addDays(`${today.slice(0, 8)}01`, -1);
 
 /** GET API.acc.periodLock ?date. */
 export async function periodLockState(conn: TenantConn, proposed: string | undefined, rights: { canLock: boolean; canUnlock: boolean }): Promise<PeriodLockState> {
   const date = proposed ?? endOfLastMonth();
-  const s = await one<{ lockDate: string | null; reconcile: AccReconciliation | null; reconcileAt: Date | null }>(conn, sql`
-    select lock_date as "lockDate", reconcile, reconcile_at as "reconcileAt" from acc_settings where id = 1`);
+  const s = await one<{ lockDate: string | null; reconcile: AccReconciliation | null; reconcileAt: Date | null; live: boolean }>(conn, sql`
+    select lock_date as "lockDate", reconcile, reconcile_at as "reconcileAt", live from acc_settings where id = 1`);
   const c = await one<{ pending: number; pendingAmount: number; queued: number; openShifts: number }>(conn, sql`
     select (select count(*)::int from acc_expenses where state = 'pending' and date <= ${date}::date) as pending,
       coalesce((select sum(amount) from acc_expenses where state = 'pending' and date <= ${date}::date), 0)::float8 as "pendingAmount",
@@ -41,7 +66,8 @@ export async function periodLockState(conn: TenantConn, proposed: string | undef
   return {
     lockDate: s?.lockDate ?? null, proposed: date,
     checks: {
-      pendingExpenses: c?.pending ?? 0, pendingAmount: c?.pendingAmount ?? 0, queued: c?.queued ?? 0, openShifts: c?.openShifts ?? 0,
+      pendingExpenses: c?.pending ?? 0, pendingAmount: c?.pendingAmount ?? 0, queued: c?.queued ?? 0, queuedInPeriod: await queuedThrough(conn, date),
+      openShifts: c?.openShifts ?? 0, live: s?.live ?? false,
       reconciled: s?.reconcile ? s.reconcile.ok : null, reconcileAt: toIso(s?.reconcileAt ?? null),
     },
     history: history.map((h) => ({ ...h, at: toIso(h.at)! })),
@@ -53,7 +79,7 @@ export async function periodLockState(conn: TenantConn, proposed: string | undef
 export async function setPeriodLock(
   tx: TenantConn, req: PeriodLockRequest, actor: { userId: number; ip?: string | null; canLock: boolean; isOwner: boolean },
 ): Promise<string | null> {
-  const s = await one<{ lockDate: string | null }>(tx, sql`select lock_date as "lockDate" from acc_settings where id = 1 for update`);
+  const s = await one<{ lockDate: string | null; live: boolean }>(tx, sql`select lock_date as "lockDate", live from acc_settings where id = 1 for update`);
   const from = s?.lockDate ?? null;
   const to = req.lockDate ?? null;
   if (to === from) return from;
@@ -62,6 +88,10 @@ export async function setPeriodLock(
   if (forward) {
     if (!actor.canLock) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'acc:close' } });
     if (to! >= cairoToday()) throw err('acc_lock_future');
+    // the history first: a center not live yet posts its queue as history on its own dates (the go-live drain)
+    if (!s?.live) throw err('acc_not_live');
+    const pending = await queuedThrough(tx, to!);
+    if (pending > 0) throw err('acc_lock_queue_pending', { count: pending, lockDate: to });
   } else {
     if (!actor.isOwner) throw err('acc_unlock_owner');
     if (!reason || reason.length < 3) throw err('acc_unlock_reason');

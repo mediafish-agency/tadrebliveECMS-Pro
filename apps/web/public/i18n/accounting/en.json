@@ -575,14 +575,15 @@
     "lockTitle": "Lock up to a date",
     "date": "Lock date",
     "pending": "Expenses awaiting approval dated in the period: {{n}} ({{amount}}); approved later, they post on the first open day.",
-    "queued": "Postings waiting: {{n}}; they post before the lock.",
+    "queued": "Postings waiting: {{n}}, of which dated in this period: {{inPeriod}}. The lock posts them first and is refused while any dated in the period remain.",
     "openShifts": "Shifts open since the period: {{n}}.",
     "neverReconciled": "The reconciliation has never run.",
     "reconciled": "The last reconciliation found no differences.",
     "notReconciled": "The last reconciliation found differences.",
     "error": {
       "future": "The lock date must be before today.",
-      "notLater": "Choose a date after the current lock date."
+      "notLater": "Choose a date after the current lock date.",
+      "notLive": "No period is locked before the go-live step."
     },
     "lock": "Lock up to this date",
     "unlockTitle": "Reopen a locked period",
@@ -603,7 +604,8 @@
     "confirmBody": "Lock the books up to {{date}}? No document dated in this period can be recorded afterwards.",
     "locked": "The period is locked",
     "unlocked": "The period is reopened",
-    "unlockConfirm": "Reopen the locked period? The action and its reason go into the lock history."
+    "unlockConfirm": "Reopen the locked period? The action and its reason go into the lock history.",
+    "notLive": "Accounting has not started yet: no period is locked before the history is posted and the go-live step is done."
   },
   "opening": {
     "title": "Opening balances",

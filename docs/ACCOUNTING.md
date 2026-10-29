@@ -687,6 +687,13 @@ refuse 2101: `CONTROL_KEYS` in journals.ts), so the identity holds by constructi
   proposed date leaves behind: expenses awaiting approval dated in it (approved later, they post on the first open day),
   postings still queued (the controller drains the queue before it locks, in short transactions of its own), shifts open
   since then, the last reconciliation.
+- **The history first** (fix round 1): locking forward is refused while the center is not live (422 `acc_not_live`: the
+  backfill and the go-live drain post the queue as history on the documents' own dates, and a lock would push them past
+  it), and refused while queue rows whose postings would be dated on or before the proposed date remain after the drain
+  (409 `acc_lock_queue_pending` {count}; `queuedThrough`: receipts and refunds by their date or their void's, walk-in
+  sales, goods receipts, stock moves not posted yet — a `student` row posts on the day it is drained). A lock never moves
+  a document's own date; only a document recorded later, dated in the locked period, is moved (automatic) or refused (dated
+  by the user).
 - **Back / clear** «فتح فترة مغلقة»: the center's **owner only** (`isOwner`, never a role: 403 `acc_unlock_owner`), with a
   reason (422 `acc_unlock_reason`).
 - Every change is audited (`audit_log` model `acc-period`, action lock / unlock, `{from, to, reason}`) and listed on the
