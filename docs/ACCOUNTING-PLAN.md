@@ -207,3 +207,4 @@ and revenue-by-teacher reports and the statements.
 - **«يجب فتح وردية قبل التحصيل» applies to the reception screen only.** Back-office cash goes to «الخزينة الرئيسية» without a shift.
 - **Teachers' pay stays a POS/back-office expense category until ACC-3.** The lead decided this.
 - **4106 «رسوم ومبالغ أخرى» is accepted** for refund deductions and other `extra` charges. The lead decided this.
+- **The limit is a daily running total per cashier** (owner, 2026-10-29): up to 1,000 EGP of expenses per cashier per Cairo day go through; any expense that takes the day's total over the limit waits for approval, so splitting doesn't get around it.
