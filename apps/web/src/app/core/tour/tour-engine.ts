@@ -65,12 +65,18 @@ export class TourEngine {
   private readonly http: HttpClient;
   private readonly doc: Document;
   private active: Active | null = null;
-  /** the navigation an automatic tour was decided on (one per page view) */
-  private autoNav = -1;
+  /** the page view an automatic tour was decided on (one per page view) */
+  private autoView = -1;
+  /** page views: a new path (a change of the query alone is the same view) */
+  private view = 0;
   /** a «أرني كيف» is opening its page: no automatic tour meanwhile */
   private starting = false;
   private drawerOpened = false;
   private readonly loaded = new Map<string, Promise<void>>();
+  /** the page the last navigation showed: a change of its query alone (a list's filters) is the same page view */
+  private lastPath: string | null = null;
+  /** the latest run asked for (an older one still loading its texts gives way) */
+  private runSeq = 0;
 
   constructor(private readonly svc: TourService, injector: Injector) {
     this.router = injector.get(Router);
@@ -84,14 +90,18 @@ export class TourEngine {
 
   /* ---------------------------------------------------------------- what the service asks */
 
-  async onNavigation(url: string, nav: number): Promise<void> {
+  async onNavigation(url: string): Promise<void> {
+    const path = url.split(/[?#]/)[0]!;
+    if (path === this.lastPath) return;
+    this.lastPath = path;
+    const view = ++this.view;
     const a = this.active;
     if (a) {
       if (a.runner.isTask) return a.runner.routeChanged(url); // a task follows the owner (or pauses)
       a.runner.close(); // a screen tour belongs to its page
     }
     if (this.starting) return;
-    await this.maybeAuto(url, nav);
+    await this.maybeAuto(url, view);
   }
 
   /** «جولة في هذه الصفحة»: false when the page has none */
@@ -132,8 +142,8 @@ export class TourEngine {
 
   /* ---------------------------------------------------------------- automatic starts */
 
-  private async maybeAuto(url: string, nav: number): Promise<void> {
-    if (this.autoNav === nav) return;
+  private async maybeAuto(url: string, view: number): Promise<void> {
+    if (this.autoView === view) return;
     const viewer = this.viewer();
     const surface = surfaceOf(url);
     const page = this.pageDef(url, viewer);
@@ -146,8 +156,8 @@ export class TourEngine {
     const ready = decision.show === 'page' ? (page!.ready ?? page!.steps[0]?.anchors?.[0] ?? null) : TID.tour.help;
     if (ready && !(await waitForShown(this.doc, [ready], TOUR_LIMITS.readyWaitMs))) return;
     // still this page view, nothing on screen, nothing busy (a dialog, a collection at the POS)
-    if (this.svc.navigationCount() !== nav || this.active || this.starting || this.svc.busy() || this.dialogOpen()) return;
-    this.autoNav = nav;
+    if (this.view !== view || this.active || this.starting || this.svc.busy() || this.dialogOpen()) return;
+    this.autoView = view;
     if (decision.show === 'invite') await this.invite();
     else await this.run(decision.show === 'welcome' ? WELCOME_TOUR : page!, false);
   }
@@ -169,8 +179,11 @@ export class TourEngine {
 
   /** runs a tour (a replay shows a base's steps again; any run is recorded as seen unless nothing could be shown) */
   private async run(def: TourDef, replay: boolean): Promise<void> {
+    const seq = ++this.runSeq;
     this.active?.runner.close();
     await this.texts();
+    if (seq !== this.runSeq) return;
+    this.active?.runner.close();
     const viewer = this.viewer();
     const { steps, mark } = composeTour(def, STAFF_TOURS, (b) => tourSeen(this.svc.state(), b), replay);
     const shown = tourStepsFor(steps, viewer);

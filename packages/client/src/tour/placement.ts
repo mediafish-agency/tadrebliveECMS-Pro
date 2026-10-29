@@ -110,3 +110,22 @@ export function dimRects(hole: Box | null, viewport: { width: number; height: nu
     { top, left: right, width: viewport.width - right, height: bottom - top },
   ];
 }
+
+/**
+ * A task step's card («أرني كيف»): docked in a bottom corner, away from the form the owner fills, its dropdowns and the
+ * page header's buttons — the inline-end corner first (left in RTL), then the inline-start one; at the top (inline-start
+ * first) only when the target sits under both bottom corners.
+ */
+export function dockCard(target: Box | null, card: { width: number; height: number }, viewport: { width: number; height: number }, dir: 'rtl' | 'ltr', margin = 16): CardPosition {
+  const leftEdge = margin;
+  const rightEdge = Math.max(margin, viewport.width - card.width - margin);
+  const [end, start] = dir === 'rtl' ? [leftEdge, rightEdge] : [rightEdge, leftEdge];
+  const bottom = Math.max(margin, viewport.height - card.height - margin);
+  const free = (left: number, top: number) =>
+    !target || target.left >= left + card.width || target.left + target.width <= left || target.top >= top + card.height || target.top + target.height <= top;
+  // at the top, the inline-start corner first: a page header keeps its buttons at its inline end
+  for (const [left, top, side] of [[end, bottom, 'bottom'], [start, bottom, 'bottom'], [start, margin, 'top'], [end, margin, 'top']] as const) {
+    if (free(left, top)) return { top, left, side };
+  }
+  return { top: bottom, left: end, side: 'bottom' };
+}

@@ -25,7 +25,7 @@ import { ENV } from './e2e/helpers/env.js';
  * update gate, find-center, the logo's CORP and preflights through Caddy); «الصورة الشخصية»'s my-profile (Caddy serves the
  * photos from FILES_DIR, as production's does).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn|learning-off|mobile-api|my-profile)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn|learning-off|mobile-api|my-profile|tour)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the
