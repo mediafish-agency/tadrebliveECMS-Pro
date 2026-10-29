@@ -182,6 +182,7 @@ describe('the 320 px thumbnail backfill', () => {
     expect(src.bytes.equals(webpVp8(640, 480))).toBe(true);
     const part = (w: number, h: number) => ({ w320: [{ buffer: webpVp8(w, h), size: 1 }] });
     expect(await failure(asAdmin(() => seo.addThumb(m!.id, part(320, 100))))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'dimensions' } });
+    expect(await failure(asAdmin(() => seo.addThumb(m!.id, part(300, 240))))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'dimensions' } });
     expect(await failure(asAdmin(() => seo.addThumb(m!.id, { w320: [{ buffer: png(320, 240), size: 1 }] })))).toMatchObject({ code: 'cms_media_invalid' });
     const done = await asAdmin(() => seo.addThumb(m!.id, part(320, 240)));
     expect(done.variants.map((v) => v.w)).toEqual([320, 640, 1280]);
