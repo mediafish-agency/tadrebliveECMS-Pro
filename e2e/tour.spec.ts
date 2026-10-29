@@ -63,6 +63,13 @@ async function walk(page: Page): Promise<string[]> {
   throw new Error('the tour never ended');
 }
 
+/** «التالي», then the next step on screen (a press while that step is still on its way is ignored by the runner). */
+async function nextStep(page: Page): Promise<void> {
+  const before = await page.getByTestId(TID.tour.progress).textContent();
+  await page.getByTestId(TID.tour.next).click();
+  await expect(page.getByTestId(TID.tour.progress)).not.toHaveText(before ?? '');
+}
+
 /** No tour starts here within a moment (the automatic start waits for the page). */
 async function expectNoTour(page: Page): Promise<void> {
   await page.waitForTimeout(2_500);
@@ -205,7 +212,7 @@ test('phone (390): the welcome tour opens the drawer for the menu, closes it for
   expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await shot(page, 'welcome-drawer-phone');
   // on to the top bar: the drawer closes
-  for (let i = 0; i < 20 && (await title(page).textContent()) !== 'الإشعارات'; i++) await next.click();
+  for (let i = 0; i < 20 && (await title(page).textContent()) !== 'الإشعارات'; i++) await nextStep(page);
   await expect(title(page)).toHaveText('الإشعارات');
   await expect(page.locator('ecms-shell')).not.toHaveClass(/drawer-open/);
   await page.keyboard.press('Escape');
@@ -378,7 +385,7 @@ test('screenshots (TOUR_SHOTS=1)', async ({ browser }) => {
           await page.getByTestId(name === 'welcome' ? TID.tour.welcome : TID.tour.page).click();
           await expect(page.getByTestId(TID.tour.menu)).toHaveCount(0);
           await expect(card(page)).toBeVisible({ timeout: 15_000 });
-          for (let i = 0; i < step; i++) await page.getByTestId(TID.tour.next).click();
+          for (let i = 0; i < step; i++) await nextStep(page);
           await shot(page, `${name}-${tag}`);
           await page.keyboard.press('Escape');
           await expect(card(page)).toHaveCount(0);
