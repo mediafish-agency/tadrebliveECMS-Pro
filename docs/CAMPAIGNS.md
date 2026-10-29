@@ -1487,3 +1487,15 @@ Text 2 (the image ad), headline «Handouts and free copies in one place», descr
 >
 > Try ECMS Pro free for 14 days, no payment details.
 <!-- /gen:meta-live-books -->
+
+**Live 2026-10-29 (owner: «update running campaign on meta with new ads»):** both Arabic ads published into ad set
+`120250303497180430` (campaign budget unchanged), placement-customized like §13.2, CTA SIGN_UP, display link
+`ecms.tadreb.live`, Advantage+ creative enhancements off.
+
+| Ad | Ad id | Creative | Media |
+|---|---|---|---|
+| `books-v15_1x1_v1` (text 1) | `120250376816520430` | `1003555596125157` | videos `1706937011439920` (1:1, fallback) / `1783236209399048` (9:16: FB story + reels, IG story + reels) |
+| `books-img_4x5_v1` (text 2) | `120250376817950430` | `4423509487866138` | images `ced0c852859c80ddd379b42a9a012e74` (4:5, fallback) / `352254936ad3f12bb93d552aa8760a12` (9:16) |
+
+Media went to Meta through the public bucket (`campaign-upload/books/…`, deleted afterwards: 403). The VPS bot's
+`guard.mjs` CREATIVES and its CLAUDE.md now include both creatives (26 ads); judge them from 2026-11-05.
