@@ -123,9 +123,9 @@ test('accounting ACC-2: goods → bill → a partial payment from a shift → ag
     expect([cur.cash?.vendorPayments, cur.cash?.expected]).toEqual([1000, 1000]);
   });
 
-  await test.step('3b. the home page: «المستحق للموردين» 2,050, due now', async () => {
+  await test.step('3b. the home page: «المستحق للموردين» 2,050, «مستحق حتى اليوم»', async () => {
     await page.goto(`${center.url}/`);
-    const tile = page.locator('a, div, section').filter({ hasText: 'المستحق للموردين' }).filter({ hasText: /مستحق الآن/ }).last();
+    const tile = page.locator('a, div, section').filter({ hasText: 'المستحق للموردين' }).filter({ hasText: /مستحق حتى اليوم/ }).last();
     await expect(tile).toBeVisible();
     await expect(tile).toContainText(/2[,٬]?050/);
   });
