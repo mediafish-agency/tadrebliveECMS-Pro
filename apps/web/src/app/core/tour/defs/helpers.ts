@@ -47,4 +47,6 @@ export const LIST_INTRO_MODELS = [
   'exam-result',
   // tour-int: «الكتب والمذكرات»
   'inv-item', 'inv-order', 'inv-move', 'inv-supplier',
+  // ACC-1: «الحسابات»
+  'expense', 'income', 'cash-transfer', 'cash-session', 'acc-entry',
 ] as const;

@@ -107,6 +107,7 @@ Category leads (one line under the category name; the names and slugs are in `he
 | `learning` | إعداد المقررات والدروس والاختبارات الإلكترونية وتصحيحها، وأدوات كتابة الدروس، ودليل الطلاب وأولياء الأمور. | Building courses, lessons and online quizzes and grading them, the lesson tools, and the guide for students and guardians. |
 | `subscription` | الدفع عبر فوري، والفواتير، والتجديد، والإلغاء. | Paying with Fawry, invoices, renewals and cancelling. |
 | `admin` | إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية، وإعادة تهيئة بيانات المركز. | Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, the learning platform, and resetting the center’s data. |
+| `accounting` | وردية الصندوق، والإيرادات والمصروفات الأخرى، واعتماد المصروفات، والخزائن والتحويلات، وشجرة الحسابات والقيود، والتقارير المالية. | Cash shifts, other income and expenses, approving expenses, treasuries and transfers, the chart of accounts and journal entries, and financial reports. |
 
 ## Article page (`/help/:cat/:slug`)
 

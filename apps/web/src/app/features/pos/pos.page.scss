@@ -15,9 +15,9 @@
   overflow: hidden;
 }
 
-.muted { margin: 0; color: var(--ecms-text-2); }
+.muted, .sub { margin: 0; color: var(--ecms-text-2); }
 .strong { font-weight: 600; }
-.sub { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+.sub { font: var(--ecms-font-caption); }
 
 /* ---------------------------------------------------------------- header */
 .top {
@@ -37,7 +37,7 @@
   tui-icon { font-size: 20px; flex: none; }
 }
 .clock { font: var(--ecms-font-heading); font-size: 20px; min-inline-size: 5.5ch; text-align: center; }
-.actions { display: flex; align-items: center; gap: var(--ecms-space-1); flex: none; }
+.actions { display: flex; align-items: center; gap: var(--ecms-space-1); flex-flow: wrap; }
 
 /* ---------------------------------------------------------------- scan bar */
 .scanbar {
@@ -137,8 +137,7 @@
   }
 }
 .methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
-.method { inline-size: 100%; }
-.reference { inline-size: 100%; }
+.method, .reference { inline-size: 100%; }
 .preview {
   margin: 0; display: grid; gap: var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4);
   border-radius: var(--ecms-radius-m); border: 1px solid var(--ecms-border);
@@ -233,9 +232,12 @@
 }
 
 /* ---------------------------------------------------------------- narrower screens */
+/* the header keeps one row down to 1280px: no operator, «إيرادات ومصروفات أخرى» as its icon (a square button; the label is its hint) */
+@media (max-width: 1599px) {
+  .operator, .lbl { display: none; }
+}
 @media (max-width: 1100px) {
   .collect { grid-template-columns: minmax(0, 1fr); }
-  .operator { display: none; }
 }
 @media (max-width: 860px) {
   .pos { block-size: auto; min-block-size: 100dvh; overflow: visible; }

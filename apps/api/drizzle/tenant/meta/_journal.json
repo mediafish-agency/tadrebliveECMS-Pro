@@ -176,6 +176,13 @@
       "when": 1793279846745,
       "tag": "0024_site_redirects",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793288569320,
+      "tag": "0025_accounting",
+      "breakpoints": true
     }
   ]
 }

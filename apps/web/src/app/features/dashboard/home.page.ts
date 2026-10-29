@@ -8,7 +8,7 @@ import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { API, TID, canCollectAtPos, isTeacherLimited, round2, type DashboardData, type OnboardingState } from '@ecms/shared';
+import { API, TID, canCollectAtPos, canReadAccounts, isTeacherLimited, round2, type AccDashboard, type DashboardData, type OnboardingState } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -36,6 +36,10 @@ interface Kpi {
   tone: Tone;
   hint: { key: string; params: Record<string, unknown> } | null;
   link: string | null;
+  /** the link's query parameters */
+  query?: Record<string, string>;
+  /** a word in place of a figure: its key under dashboard.kpi (translated by the template) */
+  valueKey?: string;
 }
 
 /** Home dashboard: greeting, KPI cards, today's sessions, top overdue students, collections chart, quick actions. */
@@ -68,6 +72,19 @@ export class HomePage {
 
   readonly dashboard = rxResource({ stream: () => this.http.get<DashboardData>(API.dashboard) });
   readonly data = computed(() => (this.dashboard.hasValue() ? this.dashboard.value() : null));
+
+  /**
+   * «الحسابات» (accounting.ts): this month's net profit and the cash position (every treasury's balance), only for acc:read
+   * (never a teacher-limited user); a center whose history is not posted yet shows none.
+   */
+  readonly canAccounts = computed(() => canReadAccounts(this.auth.user()) && !this.ctx.isPlatform());
+  readonly accounts = rxResource({
+    params: () => (this.canAccounts() ? true : undefined),
+    stream: () => this.http.get<AccDashboard>(API.acc.dashboard),
+  });
+  private readonly accData = computed(() => (this.accounts.hasValue() && this.accounts.value().live ? this.accounts.value() : null));
+  /** accounting has not started (the go-live step): one tile «لم تبدأ بعد» in place of the figures */
+  private readonly accNotLive = computed(() => this.accounts.hasValue() && !this.accounts.value().live);
 
   /**
    * «ابدأ مركزك خطوة بخطوة» (onboarding.ts): the owner's checklist on a new center — where the signup handoff lands
@@ -146,6 +163,25 @@ export class HomePage {
         hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
       },
     ];
+    const acc = this.accData();
+    if (acc) {
+      tiles.push(
+        {
+          key: 'netProfitMonth', label: acc.net >= 0 ? 'netProfitMonth' : 'netLossMonth', value: this.money.transform(acc.net), icon: 'chart-line',
+          tone: acc.net < 0 ? 'bad' : 'primary', link: '/accounting/reports', query: { kind: 'income-statement' },
+          hint: { key: 'revenueExpenses', params: { revenue: this.money.transform(acc.revenue), expenses: this.money.transform(acc.expenses) } },
+        },
+        {
+          key: 'cashPosition', label: 'cashPosition', value: this.money.transform(acc.cashTotal), icon: 'vault', tone: 'primary', link: '/accounting/treasuries',
+          hint: acc.pendingExpenses > 0 ? { key: 'pendingExpenses', params: { amount: this.money.transform(acc.pendingExpenses) } } : null,
+        },
+      );
+    } else if (this.accNotLive()) {
+      tiles.push({
+        key: 'accNotLive', label: 'accNotLive', value: '', valueKey: 'accNotLiveValue', icon: 'hourglass', tone: 'primary',
+        link: '/accounting/settings', hint: { key: 'accNotLiveHint', params: {} },
+      });
+    }
     return this.showMoney() ? tiles : tiles.filter((k) => !MONEY_TILES.has(k.key));
   });
 

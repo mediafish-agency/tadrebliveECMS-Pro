@@ -49,7 +49,7 @@ vi.setSystemTime(new Date(`${cairoToday()}T10:00:00Z`));
 
 const { up, end } = await openNotifDb();
 const { db, pool } = devTenantDb(DB_NAME);
-const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: 'ecms_platform', max: 1 });
+const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: process.env['PLATFORM_DB'] ?? 'ecms_platform', max: 1 });
 const tokens = new TokenService(new JwtService({ secret: process.env['JWT_SECRET'] }));
 const audience = `t:${TEST_TENANT.id}`;
 

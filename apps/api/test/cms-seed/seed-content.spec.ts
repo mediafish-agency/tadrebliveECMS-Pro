@@ -370,7 +370,7 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('12 blog posts and 36 help articles, each in an existing category of its kind', () => {
+  it('12 blog posts and 46 help articles, each in an existing category of its kind', () => {
     // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
     expect(BLOG_POSTS).toHaveLength(12);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
@@ -380,9 +380,10 @@ describe('CMS seed: posts, categories, plan', () => {
     // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the 35th, «الكتب والمذكرات: الأصناف والمخزون والبيع في
     // الاستقبال» (docs/INVENTORY.md); 2026-10-29: the category «الكتب والمذكرات» with 35 rewritten and the 36th to 38th
     // (receiving and counts, the reception, orders and returns); the guided tours (tour-int): the 39th, «الجولة الإرشادية
-    // وقائمة البدء»; SEO-B: the 40th, «ظهور موقع مركزك في جوجل» (file 49: 40–48 are accounting's and others')
-    expect(HELP_ARTICLES).toHaveLength(40);
-    expect(SEED_POSTS).toHaveLength(52);
+    // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
+    // مركزك في جوجل» (file 49)
+    expect(HELP_ARTICLES).toHaveLength(46);
+    expect(SEED_POSTS).toHaveLength(58);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

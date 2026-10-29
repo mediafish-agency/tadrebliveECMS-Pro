@@ -18,6 +18,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | `learning` | التعلّم | Learning | `presentation` |
 | `subscription` | اشتراك المركز | Center subscription | `credit-card` |
 | `admin` | الإدارة | Administration | `shield-check` |
+| `accounting` | الحسابات | Accounting | `calculator` |
 
 | # | File | Category | AR title | EN title |
 |---|---|---|---|---|
@@ -60,6 +61,12 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 37 | `37-books-at-the-reception.md` | books | بيع الكتب والمذكرات وتسليمها في شاشة الاستقبال | Books at the reception: sales and free copies |
 | 38 | `38-books-orders-and-returns.md` | books | طلبات الكتب والمرتجعات و«كتبي» في البوابة | Book orders, returns and “My books” in the portal |
 | 39 | `39-guided-tours.md` | getting-started | الجولة الإرشادية وقائمة البدء | Guided tours and the start checklist |
+| 40 | `40-cash-shifts.md` | accounting | وردية الصندوق في شاشة الاستقبال | Cash shifts at the reception screen |
+| 41 | `41-other-income-and-expenses.md` | accounting | إيرادات ومصروفات أخرى في شاشة الاستقبال | Other income and expenses at the reception |
+| 42 | `42-expenses-and-approval.md` | accounting | المصروفات وحد الاعتماد | Expenses and the approval limit |
+| 43 | `43-treasuries-and-transfers.md` | accounting | الخزائن والتحويلات وطرق الدفع | Treasuries, transfers and payment methods |
+| 44 | `44-chart-of-accounts-and-journal.md` | accounting | شجرة الحسابات والقيود | The chart of accounts and journal entries |
+| 45 | `45-financial-reports.md` | accounting | التقارير المالية | Financial reports |
 | 49 | `49-center-website-google.md` | website | ظهور موقع مركزك في جوجل | Get your center’s website on Google |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
@@ -137,3 +144,10 @@ accounting takes 40–45). The builder's «جاهزية محركات البحث�
 «مواعيد العمل بالتفصيل», the description and share image, the verification codes, the courses' and teachers' «محركات البحث»
 section, then Google Search Console, the sitemap, Bing, Google Business Profile and Facebook's domain check; the main
 domain's permanent redirect, slug-change redirects, no tracking. Article 13 points to it from its step 6.
+
+**ACC-1 (2026-10-29): «الحسابات».** A new category `accounting` «الحسابات» (`og.help.accounting`: no share image yet, the
+site falls back to its default) and articles 40–45 (36–39 are the books and tours articles of other branches: numbers kept
+free): the cash shift at the reception, the reception's «إيرادات ومصروفات أخرى», expenses and the approval limit, treasuries
+and transfers, the chart of accounts and journal entries, and the financial reports — the API's truth
+(`docs/ACCOUNTING.md`, `apps/api/src/accounting/`), without pictures yet (a later content pass adds the shots). The deck's
+lint forbids «إقفال»: the articles say «إغلاق الوردية» and «فترة مغلقة».

@@ -8,9 +8,11 @@ import { AppContext } from '../context/app-context';
 import { ownResetPending, resettingCodeOf, type ResettingCode } from '../context/center-resetting';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { isAccess402 } from '@ecms/client/http/access-402';
+import { stationHeaders } from './station';
 
 /**
- * Adds Bearer token + Accept-Language to /api calls; on a 401 refreshes once and retries with the new token.
+ * Adds Bearer token + Accept-Language to /api calls (and, from the reception screen, `x-ecms-station: pos`: station.ts);
+ * on a 401 refreshes once and retries with the new token.
  * A 402 of the «اشتراك المركز» gate (`subscription_read_only` / `subscription_billing_only`) is handed to
  * SubscriptionAccess (a notice, or the paywall) and still reaches the caller as an error. SubscriptionAccess (and the
  * notification service it uses) is a lazy chunk, loaded with the first such 402: the initial bundle stays as it was.
@@ -27,8 +29,10 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (isPortalApiUrl(req.url)) return next(req.clone({ setHeaders: { 'Accept-Language': i18n.lang() } }));
   const auth = inject(AuthService);
   const injector = inject(Injector);
+  // the reception screen's calls say so (accounting: the shift and require-shift apply there only)
+  const station = stationHeaders(globalThis.location?.pathname ?? '');
   const withAuth = (token: string | null) =>
-    req.clone({ setHeaders: { 'Accept-Language': i18n.lang(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    req.clone({ setHeaders: { 'Accept-Language': i18n.lang(), ...station, ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   /** the gate's 402: SubscriptionAccess is loaded only when one arrives (never a cost on the ordinary request) */
   const gate = (e: HttpErrorResponse) => {
     const code = (e.error as { code?: unknown } | null)?.code;

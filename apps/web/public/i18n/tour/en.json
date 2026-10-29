@@ -73,7 +73,12 @@
       "inv-item": "Your books and handouts with their barcodes, prices and stock. Ready filters such as “Free for enrolled” and “Out of stock”.",
       "inv-order": "Every sale or hand-over of books is an order numbered BO…. Ready filters such as “Open pre-orders”, “Ready for pickup” and “Walk-in sales”.",
       "inv-move": "Every stock move: receipts, sales, free copies, returns, adjustments and counts. Ready filters such as “In”, “Out” and “Today”.",
-      "inv-supplier": "The suppliers the center buys from. You pick one on “Receive goods”; it is optional."
+      "inv-supplier": "The suppliers the center buys from. You pick one on “Receive goods”; it is optional.",
+      "expense": "The center's expenses with their EX numbers, categories and states. Ready filters: “Awaiting approval”, “Posted”, “Today”, “This month”.",
+      "income": "Other income with its OI numbers, outside student fees and book sales. Ready filters: “Today” and “This month”.",
+      "cash-transfer": "Cash in and out of the reception drawers and transfers between treasuries, with their CT numbers.",
+      "cash-session": "Cash shifts with their SH numbers: the float, the expected and counted cash, the difference. Ready filters: “Open”, “With a difference”.",
+      "acc-entry": "Every journal entry with its date, document and amount. Automatic entries come from documents, manual ones from the accountant."
     },
     "search": {
       "title": "Search",
@@ -296,6 +301,10 @@
     "fullscreen": {
       "title": "Full screen",
       "text": "Show the screen in full on the reception computer. “Back to the system” takes you to the home page."
+    },
+    "shift": {
+      "title": "Shift, other income and expenses",
+      "text": "“Open shift” with the float and “Close shift” with a cash count; beside it “Other income and expenses”: income, expenses, cash in and out."
     }
   },
   "task-logo": {
@@ -1648,6 +1657,170 @@
     "rows": {
       "title": "The report’s rows",
       "text": "A row per item, group or move, depending on the report. When there are more rows than shown, choose a shorter period."
+    }
+  },
+  "acc-expense-new": {
+    "category": {
+      "title": "Category",
+      "text": "Choose the expense category, such as rent or maintenance. The accountant adds categories in the chart of accounts."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "Enter the amount. If it takes your expenses today past the daily limit, it waits for approval. The limit is per cashier per day, not per shift."
+    },
+    "treasury": {
+      "title": "Paid from",
+      "text": "With approval or transfer rights you choose the treasury. A cashier records on their own open shift's drawer, today only."
+    },
+    "payee": {
+      "title": "Payee",
+      "text": "Who received the money, such as the electricity company or a technician."
+    },
+    "attach": {
+      "title": "Receipt photo",
+      "text": "Attach the receipt or invoice: a photo or a PDF up to 3 MB."
+    },
+    "save": {
+      "title": "Record the expense",
+      "text": "Tap “Record the expense”, then “Print the voucher” if you need it."
+    }
+  },
+  "acc-income-new": {
+    "category": {
+      "title": "Category",
+      "text": "Choose the other-income category, such as copying or a room rental. Not student fees or book sales."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "Enter the amount received."
+    },
+    "treasury": {
+      "title": "Received into",
+      "text": "With approval or transfer rights you choose the treasury. A cashier records on their own open shift's drawer, today only."
+    },
+    "payer": {
+      "title": "From",
+      "text": "Who paid (optional)."
+    },
+    "save": {
+      "title": "Record the income",
+      "text": "Tap “Record the income”, then “Print the voucher” if you need it."
+    }
+  },
+  "form-expense": {
+    "state": {
+      "title": "Expense status",
+      "text": "“Posted”, “Awaiting approval” or “Void”. A waiting expense's cash already left, as an advance on whoever recorded it."
+    },
+    "approve": {
+      "title": "Approve",
+      "text": "Tap “Approve” to post the expense to its category on its date. No one approves an expense they recorded."
+    },
+    "void": {
+      "title": "Void",
+      "text": "Give the reason. A waiting expense stays an advance on its recorder unless you tick “The cash came back”."
+    },
+    "print": {
+      "title": "Print the voucher",
+      "text": "Print the payment voucher on the desk printer or A5 paper."
+    },
+    "attachment": {
+      "title": "Receipt photo",
+      "text": "Open the receipt or invoice attached to the expense."
+    }
+  },
+  "acc-treasuries": {
+    "balances": {
+      "title": "Treasuries",
+      "text": "Each treasury's balance: the main one, the reception drawers, the bank, the e-wallet. Tap one to open its cash book."
+    },
+    "total": {
+      "title": "Total cash",
+      "text": "All treasuries' balances together, now."
+    },
+    "shifts": {
+      "title": "All shifts",
+      "text": "Today's shifts and earlier ones with their reports: float, expected, counted and the difference."
+    },
+    "transfer": {
+      "title": "Transfer between treasuries",
+      "text": "Move an amount from one treasury to another, such as banking the main treasury's cash."
+    }
+  },
+  "acc-journal": {
+    "list": {
+      "title": "Journal entries",
+      "text": "The period's entries with their debit and credit lines. Tap an entry to see it with a link to its document."
+    },
+    "auto": {
+      "title": "Automatic entries",
+      "text": "Every receipt, refund, sale and expense posts its own entry. Correct one by voiding its document, never by editing it."
+    },
+    "new": {
+      "title": "New manual journal",
+      "text": "A balanced entry by the accountant, such as the owner's withdrawal. Never on student, stock or open-drawer accounts."
+    }
+  },
+  "acc-chart": {
+    "tree": {
+      "title": "Chart of accounts",
+      "text": "Heading and sub-accounts with their balances. Tap an account to open its ledger."
+    },
+    "add": {
+      "title": "Add sub-account",
+      "text": "Add an account under a heading, such as a new expense category for the reception or a new treasury."
+    },
+    "archived": {
+      "title": "Show archived",
+      "text": "Shows archived accounts so you can restore them. An account with entries is archived, never deleted."
+    },
+    "system": {
+      "title": "System accounts",
+      "text": "Accounts marked “System” are used by the automatic entries: only their names can change."
+    }
+  },
+  "acc-reports": {
+    "kinds": {
+      "title": "Financial reports",
+      "text": "Trial balance, account ledger, cash book, daily cash, income statement and more."
+    },
+    "period": {
+      "title": "Period",
+      "text": "Choose “From” and “To”, then tap “Show”."
+    },
+    "export": {
+      "title": "Export to Excel",
+      "text": "Download the report shown as an Excel file."
+    },
+    "print": {
+      "title": "Print",
+      "text": "Print the report shown."
+    },
+    "reconcile": {
+      "title": "Reconciliation",
+      "text": "Compares the books with the students', stock and drawers' records. Tap “Run the reconciliation now” any time."
+    }
+  },
+  "acc-settings": {
+    "goLive": {
+      "title": "Start accounting",
+      "text": "Stop taking cash and enter each treasury's real balance as of confirming: the difference goes to the owner's current account, then shifts start."
+    },
+    "methods": {
+      "title": "Each method's treasury",
+      "text": "Choose where each payment method's money goes, such as Vodafone Cash to the e-wallet."
+    },
+    "requireShift": {
+      "title": "Require a shift",
+      "text": "When on, cash at the reception screen needs an open shift. On the other screens, cash goes to your shift when one is open."
+    },
+    "limit": {
+      "title": "Daily expense limit per cashier",
+      "text": "A cashier's total expenses per day, not per shift. What goes past it waits for approval. 1,000 EGP by default."
+    },
+    "save": {
+      "title": "Save",
+      "text": "Tap “Save” to apply the settings."
     }
   }
 }

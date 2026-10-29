@@ -33,6 +33,7 @@ import { MobileModule } from './mobile/mobile.module.js';
 import { TenantWipeModule } from './platform/wipe/wipe.module.js';
 import { CenterResetModule } from './commerce/center-reset/center-reset.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { AccountingModule } from './accounting/accounting.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -62,6 +63,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
     TenantWipeModule, CenterResetModule,
     // «الكتب والمذكرات» (docs/INVENTORY.md): the inventory, the reception's book sales, walk-in sales and returns
     InventoryModule,
+    AccountingModule,
   ],
 })
 export class AppModule {}

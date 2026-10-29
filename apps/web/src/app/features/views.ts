@@ -15,6 +15,9 @@ export const CREATE_ROUTES: Record<string, string> = {
   'saas-plan': '/plans/new',
   /** pick the group, then «اختبار جديد» (POST /api/exams checks exam:create; ExamForm renders ExamNew for 'new') */
   exam: '/m/exam/new',
+  /** «الحسابات» (accounting.ts): the forms of POST API.acc.expenses / income (expense:create / income:create) */
+  expense: '/accounting/expenses/new',
+  income: '/accounting/income/new',
 };
 
 export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
@@ -35,4 +38,6 @@ export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   'inv-order': () => import('./inventory/order/order-form').then((m) => m.InvOrderForm),
   /** «طلب التحاق» (Phase 3, W5): the website inquiry with call / WhatsApp and «تسجيل طالب جديد بهذه البيانات» */
   'site-inquiry': () => import('./website/inquiry-form').then((m) => m.InquiryForm),
+  /** «قيد» (accounting.ts): the entry with its lines and its document, «عكس القيد» of a manual journal */
+  'acc-entry': () => import('./accounting/journal/entry.page').then((m) => m.EntryPage),
 };

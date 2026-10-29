@@ -8,8 +8,8 @@ import { defineTour } from './helpers';
  */
 export const POS_TOUR = defineTour({
   id: 'pos',
-  // 2: «مسح بالكاميرا», «الكتب» and «بيع سريع» (tour-int); no reshow
-  version: 2,
+  // 2: «مسح بالكاميرا», «الكتب» and «بيع سريع» (tour-int); 3: the shift and «إيرادات ومصروفات أخرى» (ACC-1); no reshow
+  version: 3,
   surface: 'pos',
   kind: 'screen',
   route: '/pos',
@@ -25,6 +25,8 @@ export const POS_TOUR = defineTour({
     { id: 'tabs', anchors: [TID.pos.tab('attendance'), TID.pos.tab('marks')], orCenter: true, perms: ['attendance:mark', 'exam:mark'], placement: 'bottom' },
     // «الكتب» (canSellBooks: book:sell; its tab shows once a student is open)
     { id: 'books', anchors: [TID.pos.tab('books')], orCenter: true, perms: ['book:sell'], placement: 'bottom' },
+    // «الحسابات» (ACC-1): the shift chip and, beside it, «إيرادات ومصروفات أخرى» — shown once the center's accounting started
+    { id: 'shift', anchors: [TID.pos.shift.chip, TID.pos.cash.button], perms: ['cash:shift', 'expense:create', 'income:create'], placement: 'bottom' },
     { id: 'summary', anchors: [TID.pos.summary], placement: 'bottom' },
     // «بيع سريع» (canSellPaidBooks: book:sell and payment:collect; skipped when its button is not there)
     { id: 'quickSale', anchors: [TID.pos.books.quickSale], perms: ['book:sell'], placement: 'bottom' },

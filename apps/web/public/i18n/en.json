@@ -131,7 +131,14 @@
     "invOrders": "Orders",
     "invMoves": "Stock moves",
     "invSuppliers": "Suppliers",
-    "invReports": "Reports"
+    "invReports": "Reports",
+    "expenses": "Expenses",
+    "otherIncome": "Other income",
+    "treasuries": "Treasuries and shifts",
+    "journal": "Journal entries",
+    "chartOfAccounts": "Chart of accounts",
+    "financialReports": "Financial reports",
+    "accSettings": "Accounting settings"
   },
   "shell": {
     "navigation": "Main navigation",

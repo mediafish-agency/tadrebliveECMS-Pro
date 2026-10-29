@@ -457,6 +457,11 @@ export interface GoodsReceiptRequest {
   receiptDate?: string;
   note?: string | null;
   lines: { itemId: number; qty: number; unitCost?: number | null }[];
+  /**
+   * «الحسابات» (docs/ACCOUNTING.md §7): paid at once from this treasury (an account with a treasury kind; null = on
+   * account: «حساب وسيط استلام بضاعة» until the vendor's bill)
+   */
+  paidFromId?: number | null;
 }
 export interface GoodsReceiptResponse {
   receiptId: number;

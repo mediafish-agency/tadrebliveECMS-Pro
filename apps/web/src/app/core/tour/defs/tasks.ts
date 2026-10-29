@@ -76,7 +76,8 @@ export const TASK_PAYMENT = task({
   id: 'task-payment', task: 'payment', help: '/help/reception/collect-and-receipts',
   steps: [
     { id: 'scan', at: '/pos', anchors: [TID.pos.scan], advanceOn: `visible:${TID.pos.card}`, placement: 'bottom' },
-    { id: 'collect', at: '/pos', anchors: [TID.pos.amount], advanceOn: `visible:${TID.pos.collected}`, placement: 'start' },
+    // the whole area, «تحصيل وطباعة» included: the docked card keeps clear of the button it asks for
+    { id: 'collect', at: '/pos', anchors: [TID.pos.collectArea], advanceOn: `visible:${TID.pos.collected}`, placement: 'start' },
     { id: 'done', anchors: [TID.pos.collected], placement: 'top' },
   ],
 });

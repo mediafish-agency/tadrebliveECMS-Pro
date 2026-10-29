@@ -133,6 +133,7 @@ function knownRoutes(): string[] {
     ['features/chat/chat.routes.ts', '/chat'],
     ['features/subscription/subscription.routes.ts', '/subscription'],
     ['features/inventory/inventory.routes.ts', '/books'],
+    ['features/accounting/accounting.routes.ts', '/accounting'],
     ['features/portal/portal.routes.ts', '/portal'],
     ['features/portal/learn/learn.routes.ts', '/portal/learn'],
   ];

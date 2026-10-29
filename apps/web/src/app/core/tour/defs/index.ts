@@ -5,6 +5,7 @@
  * to add one; core/tour/tour-registry.spec.ts checks every definition (ids, anchors, keys, routes, coverage).
  */
 import type { TourDef } from '@ecms/shared';
+import { ACCOUNTING_TOURS } from './accounting';
 import { ATTENDANCE_TOURS } from './attendance';
 import { BOOKS_TOURS } from './books';
 import { DASHBOARD_TOUR } from './dashboard';
@@ -32,6 +33,8 @@ const PACKAGE_B: readonly TourDef[] = [
   ...LEARNING_TOURS, ...WEBSITE_TOURS,
   // tour-int: «الكتب والمذكرات» (inventory phase 1)
   ...BOOKS_TOURS,
+  // ACC-1: «الحسابات»
+  ...ACCOUNTING_TOURS,
 ];
 
 export const STAFF_TOURS: readonly TourDef[] = [...PACKAGE_A, ...PACKAGE_B];

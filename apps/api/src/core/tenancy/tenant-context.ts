@@ -67,6 +67,11 @@ export interface ReqCtx {
   device?: { kind: 'staff' | 'portal'; id: number; publicId: string; mode: DeviceMode | null; familyId: string };
   lang: Lang;
   host: string;
+  /**
+   * «الحسابات» (accounting.ts ACC_STATION_HEADER): `pos` when the request came from the reception screen — the cash shift
+   * attaches and «تتطلب التحصيل النقدي وردية مفتوحة» applies to those requests only. Absent / null elsewhere (jobs, CLIs).
+   */
+  station?: 'pos' | null;
   ip?: string;
   requestId?: string;
   /** notification bus state of this request / job (modules/notifications/bus.ts owns the contents) */
@@ -149,6 +154,11 @@ export function assertCan(permission: string): void {
  * rolls back the business write. A flusher without SQL this time (only callbacks) runs without a savepoint.
  */
 export interface BeforeCommitFlusher {
+  /**
+   * Run even when nothing is queued on the notification bus (the accounting posting outbox, accounting/queue.ts: its own
+   * savepoint, only when the transaction queued postings). Such a flusher must never leave the transaction aborted.
+   */
+  always?: boolean;
   /** true when flush() will run SQL for this context (then it gets a savepoint); false = callbacks only */
   hasDbWork(c: ReqCtx): boolean;
   flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void>;
@@ -159,6 +169,12 @@ const flushers: BeforeCommitFlusher[] = [];
 /** Register a before-commit flusher (idempotent per object). The core never imports the modules that register. */
 export function registerBeforeCommit(flusher: BeforeCommitFlusher): void {
   if (!flushers.includes(flusher)) flushers.push(flusher);
+}
+
+/** Remove a flusher (specs only). */
+export function unregisterBeforeCommit(flusher: BeforeCommitFlusher): void {
+  const i = flushers.indexOf(flusher);
+  if (i >= 0) flushers.splice(i, 1);
 }
 
 const logFlushError = (what: string, e: unknown): void =>
@@ -174,12 +190,22 @@ function discardPending(c: ReqCtx): void {
 }
 
 async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Promise<void> {
-  if (!flushers.length || !hasPending(c)) return;
+  if (!flushers.length) return;
+  const pending = hasPending(c);
+  if (!pending && !flushers.some((f) => f.always)) return;
   for (const f of flushers) {
+    if (!pending && !f.always) continue;
+    const savepoint = f.hasDbWork(c);
     try {
-      const done = f.hasDbWork(c) ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
+      const done = savepoint ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
       if (done) after.push(done);
     } catch (e) {
+      // without a savepoint a failed flusher may have left the transaction aborted: fail closed (the request fails loudly,
+      // nothing commits) — never a silent rollback after the caller printed a receipt
+      if (!savepoint) {
+        discardPending(c);
+        throw e;
+      }
       logFlushError('before-commit flush failed (business write kept)', e);
     }
   }

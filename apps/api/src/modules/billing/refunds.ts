@@ -45,6 +45,7 @@ import type { Actor } from './payments.js';
 import { FUTURE_MONTH_NOTE, REFUND_NOTE, ensureMonthlyCharges } from './plans.js';
 import { DEDUCTION_NOTE, REFUND_LINE, describeLine } from './receipt-text.js';
 import { isUniqueViolation, loadCenter, one, pgArray, rows, toIso } from './sql.js';
+import { cashShiftFor, recordVoidTarget } from '../../accounting/shifts.js';
 
 /** installments.note of a charge a refund cancelled (plans.ts: a plan change or the monthly run never bills it again). */
 export { REFUND_NOTE };
@@ -321,10 +322,12 @@ export async function refundCore(
   const keptAsCredit = round2(refundable - amount - deduction);
   const breakdown: StoredRefundBreakdown = { creditBefore, released, settled, refundable, withdrawn, closedPlans, amount, deduction, keptAsCredit };
 
+  // «الحسابات»: cash paid out by a user with an open shift leaves its drawer (409 acc_shift_required when required)
+  const sessionId = await cashShiftFor(tx, actor.userId, full.method);
   let refundId: number;
   try {
     const [r] = await tx.insert(refunds).values({
-      refundNo: refundNo!, studentId, refundDate, amount, deductionAmount: deduction, method: full.method,
+      refundNo: refundNo!, studentId, refundDate, amount, deductionAmount: deduction, method: full.method, sessionId,
       reference: full.reference?.trim() || null, reason: full.reason.trim(), notes: full.notes?.trim() || null, paidBy: actor.userId,
       deactivated: deactivate, withdrawnEnrollmentIds: withdrawn.map((w) => w.enrollmentId), breakdown, idempotencyKey,
       createdBy: actor.userId, updatedBy: actor.userId,
@@ -469,6 +472,8 @@ export async function voidRefund(tx: TenantConn, refundId: number, reason: strin
     update refunds set state = 'void', void_reason = ${reason}, voided_by = ${actor.userId}, voided_at = now(),
       updated_at = now(), updated_by = ${actor.userId}
     where id = ${refundId}`);
+  // «الحسابات»: where the void's cash comes back (the shift then open), fixed now for the posting
+  await recordVoidTarget(tx, 'refund', refundId, actor.userId);
   await applyCredit(tx, [r.studentId]);
   await audit(tx, {
     userId: actor.userId, model: 'refund', recordId: refundId, action: 'void', ip: actor.ip,

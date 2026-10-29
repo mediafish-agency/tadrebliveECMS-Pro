@@ -3,17 +3,23 @@ import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import type { Observable } from 'rxjs';
-import { PAYMENT_METHODS, TID, type CashierLine, type CashierSummary } from '@ecms/shared';
+import { PAYMENT_METHODS, TID, type CashierLine, type CashierSummary, type ShiftReport } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
+import { ShiftReportView } from './shift-report';
 
 export interface SummaryDialogData {
   /** GET API.pos.summary (today) */
   load: () => Observable<CashierSummary>;
   /** print the closing slip through the page's printer (its print-only slot is outside this dialog) */
   print: (summary: CashierSummary) => void;
+  /**
+   * «وردية الصندوق» (docs/ACCOUNTING.md §5): while the user has a shift today, its report (API.acc.shiftReport) replaces
+   * the day's summary, printed as the shift slip; null = the summary as always.
+   */
+  shift?: { load: () => Observable<ShiftReport>; print: (report: ShiftReport) => void } | null;
 }
 
 /**
@@ -21,14 +27,18 @@ export interface SummaryDialogData {
  * method, the receipt range, the walk-in book sales «بيع سريع» and the free copies handed over, then every line (voided
  * ones listed, not counted; back-dated ones flagged; a walk-in sale shows its buyer, or «بيع سريع»). «طباعة» prints
  * the closing slip (CashierSlip) on this desk's printer. No float, no counting: a summary of the day, not a till.
+ * While the user has a cash shift today «وردية الصندوق» it shows the shift report instead (ShiftReportView: the float,
+ * the drawer's cash, the close) and prints the shift slip.
  */
 @Component({
   selector: 'ecms-pos-summary',
-  imports: [TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, TranslocoDirective, ...I18N_PIPES],
+  imports: [TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, TranslocoDirective, ShiftReportView, ...I18N_PIPES],
   providers: [provideTranslocoScope('pos')],
   template: `
     <div class="sum" *transloco="let t; read: 'pos.summary'" [attr.data-testid]="TID.pos.summaryDialog">
-      @if (data(); as d) {
+      @if (report(); as r) {
+        <ecms-pos-shift-report [report]="r" />
+      } @else if (data(); as d) {
         <p class="meta">
           <span [attr.data-testid]="TID.pos.summaryDate">{{ d.date | appDate: 'weekday' }}</span>
           <span aria-hidden="true">·</span>
@@ -108,8 +118,8 @@ export interface SummaryDialogData {
         <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.refresh-cw" [loading]="loading()" (click)="reload()">{{ t('refresh') }}</button>
         <span class="grow"></span>
         <button tuiButton type="button" size="l" appearance="secondary" (click)="ctx.dismiss()">{{ t('close') }}</button>
-        <button tuiButton type="button" size="l" appearance="primary" iconStart="@tui.printer" [disabled]="!data()"
-                [attr.data-testid]="TID.pos.summaryPrint" (click)="print()">{{ t('print') }}</button>
+        <button tuiButton type="button" size="l" appearance="primary" iconStart="@tui.printer" [disabled]="!data() && !report()"
+                [attr.data-testid]="report() ? TID.pos.shift.reportPrint : TID.pos.summaryPrint" (click)="print()">{{ t('print') }}</button>
       </div>
     </div>
   `,
@@ -159,6 +169,8 @@ export class SummaryDialog {
   protected readonly TID = TID;
 
   readonly data = signal<CashierSummary | null>(null);
+  /** the shift report (shift mode) */
+  readonly report = signal<ShiftReport | null>(null);
   readonly loading = signal(false);
   private readonly methods = computed(() => new Map(PAYMENT_METHODS.map((m) => [m.value, m.label])));
 
@@ -169,6 +181,20 @@ export class SummaryDialog {
   reload(): void {
     if (this.loading()) return;
     this.loading.set(true);
+    const shift = this.ctx.data.shift;
+    if (shift) {
+      shift.load().subscribe({
+        next: (r) => {
+          this.report.set(r);
+          this.loading.set(false);
+        },
+        error: (e) => {
+          this.loading.set(false);
+          this.toast.error(e);
+        },
+      });
+      return;
+    }
     this.ctx.data.load().subscribe({
       next: (s) => {
         this.data.set(s);
@@ -182,6 +208,11 @@ export class SummaryDialog {
   }
 
   print(): void {
+    const r = this.report();
+    if (r && this.ctx.data.shift) {
+      this.ctx.data.shift.print(r);
+      return;
+    }
     const d = this.data();
     if (d) this.ctx.data.print(d);
   }

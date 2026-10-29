@@ -48,6 +48,8 @@ export const TOUR_IDS = [
   'website', 'website-theme', 'website-pages', 'website-page', 'website-teachers', 'website-groups', 'website-settings',
   // tour-int: «الكتب والمذكرات» (inventory phase 1; the items, orders, moves and suppliers are engine lists: `list`)
   'books-receive', 'books-counts', 'books-reports',
+  // ACC-1: «الحسابات» (the documents' lists are engine lists: `list`; the reception's shift and cash panel: steps of `pos`)
+  'acc-expense-new', 'acc-income-new', 'form-expense', 'acc-treasuries', 'acc-journal', 'acc-chart', 'acc-reports', 'acc-settings',
   // Package B: the student and guardian portal (surface 'portal', scope `portal-tour`)
   'portal-welcome', 'portal-home', 'portal-devices',
   'portal-tab-overview', 'portal-tab-attendance', 'portal-tab-marks', 'portal-tab-exams', 'portal-tab-results',

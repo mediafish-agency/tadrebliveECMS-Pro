@@ -1,0 +1,73 @@
+<ng-container *transloco="let t">
+  @let d = data();
+  <article class="receipt" tuiTheme="light" [attr.data-paper]="paper()" [class.void]="isVoid()" [attr.data-testid]="TID.acc.voucher">
+    <header class="head">
+      <div class="center">
+        @if (logo(); as src) {
+          <img class="logo" [src]="src" alt="" (error)="logo.set(null)" />
+        }
+        <div class="center-text">
+          <h1 class="center-name" dir="auto">{{ centerName() }}</h1>
+          @if (d.center.phone || d.center.address) {
+            <p class="center-sub">
+              @if (d.center.phone) { <bdi dir="ltr" class="num">{{ d.center.phone | phone }}</bdi> }
+              @if (d.center.phone && d.center.address) { <span aria-hidden="true"> · </span> }
+              @if (d.center.address) { <bdi>{{ d.center.address }}</bdi> }
+            </p>
+          }
+        </div>
+      </div>
+      <div class="doc">
+        <h2 class="doc-title" [attr.data-testid]="TID.acc.voucherTitle">{{ t('accounting.voucher.title.' + titleKey()) }}</h2>
+        <p class="doc-no">
+          <span>{{ t('accounting.voucher.no') }}</span>
+          <bdi dir="ltr" class="num" [attr.data-testid]="TID.acc.voucherNo">{{ d.no }}</bdi>
+        </p>
+      </div>
+    </header>
+
+    @if (isVoid()) {
+      <p class="void-banner" role="status">{{ t('accounting.voucher.voidNotice') }}</p>
+      @if (d.voidReason) { <p class="void-reason"><bdi>{{ t('accounting.voucher.voidReason', { reason: d.voidReason }) }}</bdi></p> }
+    } @else if (d.state === 'pending') {
+      <p class="pending-banner" role="status">{{ t('accounting.voucher.pending') }}</p>
+    }
+
+    <dl class="meta">
+      <div><dt>{{ t('accounting.voucher.date') }}</dt><dd class="num">{{ d.date | appDate }}</dd></div>
+      <div><dt>{{ t('accounting.voucher.recordedAt') }}</dt><dd class="num">{{ d.createdAt | appDate: 'datetime' }}</dd></div>
+      @if (d.category) { <div><dt>{{ t('accounting.voucher.category') }}</dt><dd class="strong"><bdi>{{ d.category }}</bdi></dd></div> }
+      @if (d.from) { <div><dt>{{ t('accounting.voucher.from') }}</dt><dd><bdi>{{ d.from }}</bdi></dd></div> }
+      @if (d.to) { <div><dt>{{ t('accounting.voucher.to') }}</dt><dd><bdi>{{ d.to }}</bdi></dd></div> }
+      @if (d.party) { <div><dt>{{ d.kind === 'income' ? t('accounting.voucher.payer') : t('accounting.voucher.payee') }}</dt><dd class="strong"><bdi>{{ d.party }}</bdi></dd></div> }
+      @if (d.shiftNo) { <div><dt>{{ t('accounting.voucher.shift') }}</dt><dd><bdi dir="ltr" class="num">{{ d.shiftNo }}</bdi></dd></div> }
+    </dl>
+
+    <section class="total">
+      <span class="total-label">{{ t('accounting.voucher.amount') }}</span>
+      <strong class="total-amount num">{{ d.amount | money }}</strong>
+      <p class="words"><bdi lang="ar">{{ words() }}</bdi></p>
+    </section>
+
+    @if (d.note) { <p class="notes" dir="auto">{{ d.note }}</p> }
+
+    <dl class="meta compact">
+      @if (d.by) { <div><dt>{{ t('accounting.voucher.by') }}</dt><dd><bdi>{{ d.by }}</bdi></dd></div> }
+      @if (d.approvedBy) { <div><dt>{{ t('accounting.voucher.approvedBy') }}</dt><dd><bdi>{{ d.approvedBy }}</bdi></dd></div> }
+    </dl>
+
+    <div class="closing">
+      <div class="signature">
+        <span>{{ d.kind === 'income' ? t('accounting.voucher.payerSignature') : t('accounting.voucher.signature') }}</span>
+        <span class="line"></span>
+      </div>
+    </div>
+
+    <footer class="powered">
+      <span lang="en" dir="ltr">Powered by</span>
+      <img src="brand/tadreb-live.png" alt="tadreb.live" />
+    </footer>
+
+    @if (isVoid()) { <div class="stamp" aria-hidden="true">{{ t('accounting.voucher.void') }}</div> }
+  </article>
+</ng-container>

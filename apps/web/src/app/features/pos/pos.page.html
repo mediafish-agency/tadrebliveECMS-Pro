@@ -22,14 +22,23 @@
     </div>
 
     <nav class="actions">
+      @if (showShift()) {
+        <!-- «وردية الصندوق»: open one, or the open one (its number and the cash expected now) → «إغلاق الوردية» -->
+        <ecms-pos-shift-chip [now]="shiftNow()" [open]="openShift()" (pressed)="shiftAction()" />
+      }
+      @if (showCash()) {
+        <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer (its icon only below 1600px) -->
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [tuiHint]="t('header.cash')"
+                [attr.aria-label]="t('header.cash')" [attr.data-testid]="TID.pos.cash.button" (click)="openCash()"><span class="lbl">{{ t('header.cash') }}</span></button>
+      }
       @if (canQuickSale()) {
         <!-- «بيع سريع»: a walk-in buyer (no student; inventory.ts) -->
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.shopping-bag" [attr.data-testid]="TID.pos.books.quickSale"
                 [disabled]="state.paymentPending()" (click)="openQuick()">{{ t('header.quickSale') }}</button>
       }
-      @if (canSummary()) {
+      @if (canSummary() || shiftToday()) {
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
-                (click)="openSummary()">{{ t('header.summary') }}</button>
+                (click)="openSummary()">{{ shiftToday() ? t('header.shiftReport') : t('header.summary') }}</button>
       }
       <!-- «؟»: this screen's guided tour (TourService; full screen: the overlay goes inside the full-screen element) -->
       <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.circle-help" [tuiHint]="t('header.tour')"
@@ -74,6 +83,24 @@
   </section>
 
   <div class="msg-row" aria-live="polite">
+    @if (accNotLive()) {
+      <!-- accounting has not started (the go-live step): no shift, no cash panel; receipts work without a shift -->
+      <p class="msg" data-kind="warn" role="status" [attr.data-testid]="TID.pos.shift.notLive">
+        <tui-icon icon="@tui.hourglass" />
+        <span>{{ t('shift.notLive') }}</span>
+      </p>
+    }
+    @if (shiftRequired()) {
+      <!-- the center requires an open shift to take cash (acc_settings.require_shift) -->
+      <p class="msg" data-kind="warn" role="alert" [attr.data-testid]="TID.pos.shift.banner">
+        <tui-icon icon="@tui.lock" />
+        <span>{{ t('shift.required') }}</span>
+        @if (canShift()) {
+          <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.lock-open" [attr.data-testid]="TID.pos.shift.bannerOpen"
+                  (click)="startShift()">{{ t('shift.openAction') }}</button>
+        }
+      </p>
+    }
     @if (state.unconfirmed(); as u) {
       <!-- a payment sent without an answer: it may be recorded; its key is reused for that student until we know -->
       <p class="msg" data-kind="warn" role="alert" data-testid="pos-unconfirmed">
@@ -143,7 +170,7 @@
           @switch (activeTab()) {
             <!-- ================= «تحصيل» ================= -->
             @case ('collect') {
-              <div class="collect">
+              <div class="collect" [attr.data-testid]="TID.pos.collectArea">
                 <div class="pad-col">
                   <div class="amount" [class.done]="!!state.collected()" [attr.data-testid]="TID.pos.amount" role="status" [attr.aria-label]="t('collect.amount')">
                     <span class="amount-label">{{ t('collect.amount') }}</span>
@@ -434,6 +461,10 @@
       <ecms-receipt-document [data]="j.data" [paper]="j.paper" />
     } @else if (j.kind === 'book-slip') {
       <ecms-book-slip-document [data]="j.data" [paper]="j.paper" />
+    } @else if (j.kind === 'voucher') {
+      <ecms-pos-cash-voucher [data]="j.data" [paper]="j.paper" />
+    } @else if (j.kind === 'shift') {
+      <ecms-pos-shift-slip [report]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
     } @else {
       <ecms-cashier-slip [data]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
     }

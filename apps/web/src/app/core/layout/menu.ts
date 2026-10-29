@@ -105,6 +105,14 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'installment', label: 'nav.installments', icon: 'receipt-text', link: '/m/installment', perms: read('installment'), badge: 'overdueStudents' },
       { key: 'refund', label: 'nav.refunds', icon: 'banknote-arrow-down', link: '/m/refund', perms: read('refund') },
       { key: 'payment-plan', label: 'nav.paymentPlans', icon: 'hand-coins', link: '/m/payment-plan', perms: read('payment-plan') },
+      // «الحسابات» (accounting.ts, features/accounting): never a teacher-limited user (navCan)
+      { key: 'expense', label: 'nav.expenses', icon: 'receipt', link: '/m/expense', perms: read('expense') },
+      { key: 'income', label: 'nav.otherIncome', icon: 'piggy-bank', link: '/m/income', perms: read('income') },
+      { key: 'acc-treasuries', label: 'nav.treasuries', icon: 'vault', link: '/accounting/treasuries', perms: ['acc:read', 'cash:transfer'] },
+      { key: 'acc-journal', label: 'nav.journal', icon: 'book-open-text', link: '/accounting/journal', perms: ['acc:read'] },
+      { key: 'acc-chart', label: 'nav.chartOfAccounts', icon: 'network', link: '/accounting/chart', perms: ['acc:read', 'acc:journal'] },
+      { key: 'acc-reports', label: 'nav.financialReports', icon: 'chart-column', link: '/accounting/reports', perms: ['acc:read'] },
+      { key: 'acc-settings', label: 'nav.accSettings', icon: 'settings-2', link: '/accounting/settings', perms: ['acc:journal'] },
     ],
   },
   {
@@ -231,7 +239,13 @@ const allowed = (perms: readonly string[] | undefined, can: (perm: string) => bo
  * 403 to a teacher-limited user on all of them, whatever their roles grant. Kept here as names so the eager menu does
  * not pull the registry in (menu.spec checks the list against it).
  */
-export const MONEY_MODELS: ReadonlySet<string> = new Set(['installment', 'inv-order', 'inv-order-line', 'payment', 'refund', 'student-plan']);
+export const MONEY_MODELS: ReadonlySet<string> = new Set([
+  'acc-account', 'acc-entry', 'acc-line', 'cash-session', 'cash-transfer', 'expense', 'income', 'installment', 'inv-order', 'inv-order-line', 'payment',
+  'refund', 'student-plan',
+]);
+
+/** «الحسابات»'s special permissions (accounting.ts ACC_PERMS): never a teacher-limited user's. */
+const ACC_SPECIALS: ReadonlySet<string> = new Set(['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve']);
 
 /**
  * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms,
@@ -255,6 +269,8 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
     // site:edit / site:publish = canEditSite / canPublishSite; the inquiries' record rule shows a teacher no row
     if (teacher && (perm.startsWith('site:') || perm.startsWith('site-inquiry:'))) return false;
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
+    // «الحسابات» (accounting.ts canReadAccounts / canUseShift …): never a teacher-limited user
+    if (teacher && ACC_SPECIALS.has(perm)) return false;
     // «الكتب والمذكرات» (inventory.ts): never a teacher-limited user (canSellBooks / canManageStock / canSeeInventory)
     if (teacher && (perm.startsWith('inv-') || perm === 'stock:manage' || perm.startsWith('book:'))) return false;
     return userCan(user, perm);

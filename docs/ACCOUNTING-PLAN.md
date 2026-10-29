@@ -197,14 +197,19 @@ and revenue-by-teacher reports and the statements.
 - **An independent money review before every deploy,** as for inventory.
 
 ## Owner decisions on ACC-1 (2026-10-29, after the first build)
-- **Default cashier expense limit: 1,000 EGP.** Each center can change it in «إعدادات الحسابات».
+- **«حد المصروفات اليومي لكل كاشير»: 1,000 EGP by default.** Each center can change it in «إعدادات الحسابات».
+  - The owner confirmed (2026-10-29) that it is a **running total per cashier per Cairo day**. Any expense that takes the
+    day's total over the limit goes to pending. There is no separate per-document rule.
+  - The total counts pending expenses and rejected ones whose cash was not returned. A reopened shift does not reset it.
+  - Two expenses from one cashier at the same moment are counted one after the other (a per-user lock).
 - **A pending expense rejected after its cash left the drawer** becomes the cashier's advance (1107 «عُهد وسلف»), with the cashier as the party. It shows on their statement until it is returned or the owner settles it.
 - **Go-live balances.** History is backfilled, then the owner or accountant enters the real balance of every treasury
   (cash box, bank, wallet) on go-live day. The difference posts to 3102 «جاري المالك» (owner withdrawals), so the books
   start from reality.
   - A center stays "not live" (queued) until this step is done, and its screens say so.
   - This step is moved from ACC-2 into ACC-1.
-- **«يجب فتح وردية قبل التحصيل» applies to the reception screen only.** Back-office cash goes to «الخزينة الرئيسية» without a shift.
+- **«يجب فتح وردية قبل التحصيل» applies to the reception screen only.** A user with no open shift takes back-office cash into «الخزينة الرئيسية».
+  - Re-review (N7): while a user has an open shift, their cash goes into that shift on any screen, because that is where the cash physically is.
 - **Teachers' pay stays a POS/back-office expense category until ACC-3.** The lead decided this.
 - **4106 «رسوم ومبالغ أخرى» is accepted** for refund deductions and other `extra` charges. The lead decided this.
 - **The limit is a daily running total per cashier** (owner, 2026-10-29): up to 1,000 EGP of expenses per cashier per Cairo day go through; any expense that takes the day's total over the limit waits for approval, so splitting doesn't get around it.

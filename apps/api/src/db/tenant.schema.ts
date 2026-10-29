@@ -28,6 +28,8 @@ import {
   INV_PAY_MODES, type InvBarcodeType, type InvCashSaleKind, type InvCountState, type InvGrantState, type InvItemKind, type InvMoveKind,
   type InvOrderChannel, type InvOrderStatus, type InvPayMode,
   type CenterItemSeo,
+  ACC_TYPES, TREASURY_KINDS, ACC_CATEGORIES, type AccBackfillStatus, type AccReconciliation, type AccCategory, type AccEntryKind, type AccKey, type AccPartyType, type AccType,
+  type CashDocState, type ShiftState, type TreasuryKind,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -130,7 +132,7 @@ export const userSettings = pgTable('user_settings', {
   nav: jsonb().$type<Partial<NavPrefs>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
   /**
-   * «الجولة الإرشادية» (tenant migration 0023 user_tours; @ecms/shared tours.ts TourState): `{}` = the defaults (automatic
+   * «الجولة الإرشادية» (tenant migration 0025 user_tours; @ecms/shared tours.ts TourState): `{}` = the defaults (automatic
    * tours on). The migration gave accounts older than 30 days `{auto: false, invite: 'pending'}` (a row inserted for those
    * without one). Bounded by normalizeTourState (known ids only, at most 300).
    */
@@ -567,9 +569,15 @@ export const payments = pgTable('payments', {
    * amount = Σ allocations + unallocated_amount + refunded_amount; voiding it is refused while this is > 0.
    */
   refundedAmount: money().notNull().default(0),
+  /** «الحسابات»: the cash shift a cash receipt was taken in (docs/ACCOUNTING.md §5); null = none (or not cash) */
+  sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
+  /** «الحسابات»: where a void's cash went, fixed at the void (the shift then open, its drawer; else the method's treasury) */
+  voidSessionId: integer(),
+  voidAccountId: integer(),
   ...std,
 }, (t) => [
   index('payments_student_idx').on(t.studentId),
+  index('payments_session_idx').on(t.sessionId).where(sql`${t.sessionId} is not null`),
   index('payments_date_idx').on(t.paymentDate),
   /** «ملخص اليوم»: a cashier's payments of a day */
   index('payments_received_by_created_idx').on(t.receivedBy, t.createdAt),
@@ -616,9 +624,15 @@ export const refunds = pgTable('refunds', {
   /** the student's balance right after the refund */
   balanceSnapshot: jsonb().$type<StudentBalance>(),
   idempotencyKey: text().unique(),
+  /** «الحسابات»: the cash shift a cash refund was paid out of */
+  sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
+  /** «الحسابات»: where a void's cash came back, fixed at the void */
+  voidSessionId: integer(),
+  voidAccountId: integer(),
   ...std,
 }, (t) => [
   index('refunds_student_idx').on(t.studentId),
+  index('refunds_session_idx').on(t.sessionId).where(sql`${t.sessionId} is not null`),
   index('refunds_date_idx').on(t.refundDate),
   /** «ملخص اليوم»: the refunds a cashier paid out on a day */
   index('refunds_paid_by_created_idx').on(t.paidBy, t.createdAt),
@@ -2393,6 +2407,8 @@ export const invReceipts = pgTable('inv_receipts', {
   note: text(),
   totalQty: integer().notNull().default(0),
   totalCost: money().notNull().default(0),
+  /** «الحسابات» (docs/ACCOUNTING.md §7): paid at once from this treasury (null = on account: «حساب وسيط استلام بضاعة») */
+  paidAccountId: integer().references((): AnyPgColumn => accAccounts.id, { onDelete: 'restrict' }),
   ...std,
 }, (t) => [index('inv_receipts_date_idx').on(t.receiptDate)]);
 
@@ -2519,10 +2535,13 @@ export const invCashSales = pgTable('inv_cash_sales', {
   returnOf: integer().references((): AnyPgColumn => invCashSales.id, { onDelete: 'restrict' }),
   receivedBy: integer(),
   idempotencyKey: text().unique(),
+  /** «الحسابات»: the cash shift a cash walk-in sale / return went through */
+  sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
 }, (t) => [
   index('inv_cash_sales_order_idx').on(t.orderId),
+  index('inv_cash_sales_session_idx').on(t.sessionId).where(sql`${t.sessionId} is not null`),
   /** «ملخص اليوم»: a cashier's walk-in sales of a day */
   index('inv_cash_sales_received_by_created_idx').on(t.receivedBy, t.createdAt),
   check('inv_cash_sales_kind_chk', appIn('"inv_cash_sales"."kind"', INV_CASH_SALE_KINDS)),
@@ -2567,3 +2586,246 @@ export const invMoves = pgTable('inv_moves', {
   check('inv_moves_kind_chk', appIn('"inv_moves"."kind"', INV_MOVE_KINDS)),
   check('inv_moves_qty_chk', sql`${t.qty} <> 0`),
 ]);
+
+/* ------------------------------------------------------------------ «الحسابات» (docs/ACCOUNTING.md; tenant migration 0025) */
+
+/** «شجرة الحسابات»: the chart (seeded from ACC_CHART; `system_key` accounts are the posting service's). */
+export const accAccounts = pgTable('acc_accounts', {
+  id: id(),
+  code: text().notNull().unique(),
+  nameAr: text().notNull(),
+  nameEn: text(),
+  type: text().$type<AccType>().notNull(),
+  parentId: integer().references((): AnyPgColumn => accAccounts.id, { onDelete: 'restrict' }),
+  /** a heading: never posted to */
+  isGroup: boolean().notNull().default(false),
+  systemKey: text().$type<AccKey>().unique(),
+  treasuryKind: text().$type<TreasuryKind>(),
+  category: text().$type<AccCategory>(),
+  posVisible: boolean().notNull().default(false),
+  active: boolean().notNull().default(true),
+  ...std,
+}, (t) => [
+  index('acc_accounts_parent_idx').on(t.parentId),
+  check('acc_accounts_type_chk', appIn('"acc_accounts"."type"', ACC_TYPES)),
+  check('acc_accounts_treasury_chk', sql`${t.treasuryKind} is null or (${appIn('"acc_accounts"."treasury_kind"', TREASURY_KINDS)} and ${t.type} = 'asset' and not ${t.isGroup})`),
+  check('acc_accounts_category_chk', sql`${t.category} is null or (${appIn('"acc_accounts"."category"', ACC_CATEGORIES)} and not ${t.isGroup})`),
+]);
+
+/** A journal entry «قيد» (append-only; balanced at commit: docs/ACCOUNTING.md §1). */
+export const accEntries = pgTable('acc_entries', {
+  id: id(),
+  entryDate: day().notNull(),
+  kind: text().$type<AccEntryKind>().notNull(),
+  sourceType: text().notNull(),
+  sourceId: bigint({ mode: 'number' }).notNull(),
+  purpose: text().notNull(),
+  /** the document's number (RC-…, EX-…) */
+  sourceRef: text(),
+  memo: text(),
+  reversalOf: integer().references((): AnyPgColumn => accEntries.id, { onDelete: 'restrict' }),
+  total: money().notNull(),
+  /** the transaction that created it: only it may add lines */
+  txId: bigint({ mode: 'number' }).notNull().default(sql`txid_current()`),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  uniqueIndex('acc_entries_source_uq').on(t.sourceType, t.sourceId, t.purpose).where(sql`${t.kind} <> 'sync'`),
+  index('acc_entries_source_idx').on(t.sourceType, t.sourceId),
+  index('acc_entries_date_idx').on(t.entryDate),
+  uniqueIndex('acc_entries_reversal_uq').on(t.reversalOf).where(sql`${t.reversalOf} is not null`),
+  check('acc_entries_kind_chk', sql`${t.kind} in ('auto','sync','manual','reversal')`),
+  check('acc_entries_total_chk', sql`${t.total} >= 0`),
+]);
+
+export const accLines = pgTable('acc_lines', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  entryId: integer().notNull().references(() => accEntries.id, { onDelete: 'restrict' }),
+  accountId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  /** the entry's date (copied: the ledgers read lines only) */
+  entryDate: day().notNull(),
+  debit: money().notNull().default(0),
+  credit: money().notNull().default(0),
+  partyType: text().$type<AccPartyType>(),
+  partyId: integer(),
+  groupId: integer(),
+  teacherId: integer(),
+  sessionId: integer(),
+  itemId: integer(),
+  memo: text(),
+}, (t) => [
+  index('acc_lines_entry_idx').on(t.entryId),
+  index('acc_lines_account_date_idx').on(t.accountId, t.entryDate),
+  index('acc_lines_party_idx').on(t.partyType, t.partyId).where(sql`${t.partyId} is not null`),
+  index('acc_lines_session_idx').on(t.sessionId).where(sql`${t.sessionId} is not null`),
+  check('acc_lines_amount_chk', sql`${t.debit} >= 0 and ${t.credit} >= 0 and (${t.debit} = 0) <> (${t.credit} = 0)`),
+]);
+
+/** Per charge: the revenue recognised and the part settled from the student's money (syncStudents' state). */
+export const accChargeState = pgTable('acc_charge_state', {
+  installmentId: integer().primaryKey(),
+  studentId: integer().notNull(),
+  accrued: money().notNull().default(0),
+  applied: money().notNull().default(0),
+  revenueAccountId: integer().notNull(),
+  groupId: integer(),
+  teacherId: integer(),
+  accruedOn: day(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [index('acc_charge_state_student_idx').on(t.studentId)]);
+
+/** Per item × location: the inventory value in the ledger and the last move posted (syncItems' state). */
+export const accStockState = pgTable('acc_stock_state', {
+  itemId: integer().notNull(),
+  locationId: integer().notNull(),
+  value: money().notNull().default(0),
+  lastMoveId: bigint({ mode: 'number' }).notNull().default(0),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.itemId, t.locationId] })]);
+
+/** The posting outbox: filled by triggers in the business transaction, drained by the flusher / sweep. */
+export const accQueue = pgTable('acc_queue', {
+  kind: text().notNull(),
+  refId: bigint({ mode: 'number' }).notNull(),
+  txId: bigint({ mode: 'number' }).notNull().default(sql`txid_current()`),
+  queuedAt: ts().notNull().defaultNow(),
+  tries: integer().notNull().default(0),
+  lastError: text(),
+}, (t) => [primaryKey({ columns: [t.kind, t.refId] }), index('acc_queue_tx_idx').on(t.txId), index('acc_queue_queued_idx').on(t.queuedAt)]);
+
+/** The accounting settings (singleton). */
+export const accSettings = pgTable('acc_settings', {
+  id: smallint().primaryKey().default(1),
+  requireShift: boolean().notNull().default(false),
+  expenseLimit: money().notNull().default(1000),
+  /** payment method → treasury account id */
+  methodAccounts: jsonb().$type<Record<string, number>>().notNull().default({}),
+  lockDate: day(),
+  /** the history is posted: the flusher and the sweep post */
+  live: boolean().notNull().default(true),
+  backfill: jsonb().$type<AccBackfillStatus>(),
+  /** the backfill's resumable cursor per step */
+  backfillCursor: jsonb().$type<Record<string, number>>().notNull().default({}),
+  lastAccrualOn: day(),
+  /** the history is posted (the backfill finished): the go-live step may run */
+  backfilledAt: ts(),
+  /** the go-live step: the treasuries' real balances entered, the center live */
+  wentLiveAt: ts(),
+  wentLiveBy: integer(),
+  /** the last stored reconciliation (AccReconciliation: the daily pass or POST API.acc.reconcile) and when */
+  reconcile: jsonb().$type<AccReconciliation>(),
+  reconcileAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [check('acc_settings_singleton', sql`${t.id} = 1`), check('acc_settings_limit_chk', sql`${t.expenseLimit} >= 0`)]);
+
+/** «وردية الصندوق» SH-…: one open shift per drawer and per user. */
+export const cashSessions = pgTable('cash_sessions', {
+  id: id(),
+  shiftNo: text().notNull().unique(),
+  drawerId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  userId: integer().notNull(),
+  state: text().$type<ShiftState>().notNull().default('open'),
+  openedAt: ts().notNull().defaultNow(),
+  openingFloat: money().notNull().default(0),
+  openNote: text(),
+  closedAt: ts(),
+  closedBy: integer(),
+  counted: money(),
+  expected: money(),
+  pendingExpenses: money(),
+  variance: money(),
+  varianceReason: text(),
+  handover: money(),
+  /** the cash figures at the close (ShiftCash) */
+  closeSnapshot: jsonb().$type<Record<string, number>>(),
+}, (t) => [
+  uniqueIndex('cash_sessions_open_drawer_uq').on(t.drawerId).where(sql`${t.state} = 'open'`),
+  uniqueIndex('cash_sessions_open_user_uq').on(t.userId).where(sql`${t.state} = 'open'`),
+  index('cash_sessions_opened_idx').on(t.openedAt),
+  check('cash_sessions_state_chk', sql`${t.state} in ('open','closed')`),
+  check('cash_sessions_float_chk', sql`${t.openingFloat} >= 0`),
+  check('cash_sessions_closed_chk', sql`(${t.state} = 'closed') = (${t.closedAt} is not null and ${t.counted} is not null)`),
+]);
+
+const cashDoc = () => ({
+  date: day().notNull(),
+  amount: money().notNull(),
+  state: text().$type<CashDocState>().notNull().default('posted'),
+  note: text(),
+  sessionId: integer().references(() => cashSessions.id, { onDelete: 'restrict' }),
+  idempotencyKey: text().unique(),
+  voidReason: text(),
+  voidedBy: integer(),
+  voidedAt: ts(),
+  ...std,
+});
+
+/** «مصروف» EX-YYYY-NNNNNN. */
+export const accExpenses = pgTable('acc_expenses', {
+  id: id(),
+  expenseNo: text().notNull().unique(),
+  categoryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  treasuryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  payee: text(),
+  attachmentId: integer().references((): AnyPgColumn => accAttachments.id, { onDelete: 'restrict' }),
+  approvedBy: integer(),
+  approvedAt: ts(),
+  ...cashDoc(),
+}, (t) => [
+  index('acc_expenses_date_idx').on(t.date),
+  index('acc_expenses_pending_idx').on(t.state).where(sql`${t.state} = 'pending'`),
+  uniqueIndex('acc_expenses_attachment_uq').on(t.attachmentId).where(sql`${t.attachmentId} is not null`),
+  index('acc_expenses_user_day_idx').on(t.createdBy, t.createdAt),
+  check('acc_expenses_amount_chk', sql`${t.amount} > 0`),
+  check('acc_expenses_state_chk', sql`${t.state} in ('pending','posted','void')`),
+]);
+
+/** «إيراد متنوع» OI-YYYY-NNNNNN. */
+export const accOtherIncome = pgTable('acc_other_income', {
+  id: id(),
+  incomeNo: text().notNull().unique(),
+  categoryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  treasuryId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  payer: text(),
+  ...cashDoc(),
+}, (t) => [
+  index('acc_other_income_date_idx').on(t.date),
+  check('acc_other_income_amount_chk', sql`${t.amount} > 0`),
+  check('acc_other_income_state_chk', sql`${t.state} in ('posted','void')`),
+]);
+
+/** «إيداع نقدية» / «سحب نقدية» / «تحويل» CT-YYYY-NNNNNN. */
+export const accCashTransfers = pgTable('acc_cash_transfers', {
+  id: id(),
+  transferNo: text().notNull().unique(),
+  kind: text().$type<'in' | 'out' | 'transfer'>().notNull(),
+  fromId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  toId: integer().notNull().references(() => accAccounts.id, { onDelete: 'restrict' }),
+  ...cashDoc(),
+}, (t) => [
+  index('acc_cash_transfers_date_idx').on(t.date),
+  check('acc_cash_transfers_amount_chk', sql`${t.amount} > 0`),
+  check('acc_cash_transfers_kind_chk', sql`${t.kind} in ('in','out','transfer')`),
+  check('acc_cash_transfers_state_chk', sql`${t.state} in ('posted','void')`),
+  check('acc_cash_transfers_diff_chk', sql`${t.fromId} <> ${t.toId}`),
+]);
+
+/** A manual journal's Idempotency-Key (a concurrent replay finds the winner's entry; acc_entries is append-only). */
+export const accJournalKeys = pgTable('acc_journal_keys', {
+  key: text().primaryKey(),
+  entryId: integer().notNull().references(() => accEntries.id, { onDelete: 'restrict' }),
+  /** the request's body (a replay with another body under the key is 409) */
+  fingerprint: jsonb().$type<Record<string, unknown>>(),
+  createdAt: ts().notNull().defaultNow(),
+});
+
+/** An expense's photo or receipt (bytes checked by their magic numbers; ACC_LIMITS). */
+export const accAttachments = pgTable('acc_attachments', {
+  id: id(),
+  mime: text().notNull(),
+  size: integer().notNull(),
+  data: bytea().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [check('acc_attachments_mime_chk', sql`${t.mime} in ('image/png','image/jpeg','image/webp','application/pdf')`)]);

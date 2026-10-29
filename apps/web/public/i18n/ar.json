@@ -131,7 +131,14 @@
     "invOrders": "الطلبات",
     "invMoves": "حركة المخزون",
     "invSuppliers": "الموردون",
-    "invReports": "التقارير"
+    "invReports": "التقارير",
+    "expenses": "المصروفات",
+    "otherIncome": "الإيرادات المتنوعة",
+    "treasuries": "الخزائن والورديات",
+    "journal": "القيود",
+    "chartOfAccounts": "شجرة الحسابات",
+    "financialReports": "التقارير المالية",
+    "accSettings": "إعدادات الحسابات"
   },
   "shell": {
     "navigation": "القائمة الرئيسية",

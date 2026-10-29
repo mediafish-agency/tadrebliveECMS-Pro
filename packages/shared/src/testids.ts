@@ -247,8 +247,8 @@ export const TID = {
     due: 'pos-due', credit: 'pos-credit',
     /** a tab: 'collect' | 'attendance' | 'marks' | 'exams' */
     tab: (key: string) => `pos-tab-${key}`,
-    /** «تحصيل»: the amount, the keypad, a quick-amount chip (by position), a method button (by value), the reference */
-    amount: 'pos-amount', keypad: 'pos-keypad', quick: (i: number) => `pos-quick-${i}`, method: (method: string) => `pos-method-${method}`,
+    /** «تحصيل»: the whole area (amount to «تحصيل وطباعة»), the amount, the keypad, a quick-amount chip (by position), a method button (by value), the reference */
+    collectArea: 'pos-collect-area', amount: 'pos-amount', keypad: 'pos-keypad', quick: (i: number) => `pos-quick-${i}`, method: (method: string) => `pos-method-${method}`,
     reference: 'pos-reference',
     /** «تحصيل وطباعة» (the red button), the result line (receipt number) and «إعادة طباعة الإيصال» */
     collect: 'pos-collect', collected: 'pos-collected', reprint: 'pos-reprint',
@@ -300,6 +300,37 @@ export const TID = {
       reference: 'pos-books-reference', quickClose: 'pos-quick-close', clear: 'pos-books-clear',
       /** «مسح بالكاميرا» beside the catalog search (a camera read goes where a scanner's would) */
       camera: 'pos-books-camera',
+    },
+    /**
+     * «وردية الصندوق» (accounting.ts): the header chip (data-shift = none | open | closed), the require-shift banner and its
+     * button; «فتح وردية» (a drawer by account id, the float, confirm); «إغلاق الوردية» (a cash row by ShiftCash key, the
+     * expected / pending / target figures, counted, the live variance, the reason, the handover, confirm); the shift
+     * report in «ملخص اليوم» (a line by kind and id, print).
+     */
+    shift: {
+      chip: 'pos-shift', banner: 'pos-shift-required', bannerOpen: 'pos-shift-required-open',
+      openDialog: 'pos-shift-open-dialog', drawer: (accountId: number) => `pos-shift-drawer-${accountId}`, float: 'pos-shift-float',
+      openConfirm: 'pos-shift-open-confirm',
+      closeDialog: 'pos-shift-close-dialog', cashRow: (key: string) => `pos-shift-cash-${key}`, expected: 'pos-shift-expected',
+      pending: 'pos-shift-pending', target: 'pos-shift-target', counted: 'pos-shift-counted', variance: 'pos-shift-variance',
+      reason: 'pos-shift-reason', handover: 'pos-shift-handover', closeConfirm: 'pos-shift-close-confirm',
+      report: 'pos-shift-report', reportLine: (kind: string, id: number) => `pos-shift-line-${kind}-${id}`, reportPrint: 'pos-shift-report-print',
+      /** accounting has not started (the go-live step): no chip, no panel, this notice */
+      notLive: 'pos-acc-not-live',
+      /** «فتح وردية»: the expected float, the gap (زيادة / عجز) and its reason */
+      floatExpected: 'pos-shift-float-expected', floatGap: 'pos-shift-float-gap', floatReason: 'pos-shift-float-reason',
+    },
+    /**
+     * «إيرادات ومصروفات أخرى»: the header button, the dialog, an action tab ('income' | 'expense' | 'in' | 'out'), the
+     * category list and one category (by account id), amount, payer / payee, note, the photo input and its removal, the other side of a cash in / out ('main' |
+     * 'owner'), the approval notice, «تسجيل», the result (its number and state), «طباعة الإذن», «عملية أخرى».
+     */
+    cash: {
+      button: 'pos-cash', dialog: 'pos-cash-dialog', action: (kind: string) => `pos-cash-action-${kind}`, category: 'pos-cash-category',
+      categoryOption: (accountId: number) => `pos-cash-category-${accountId}`,
+      amount: 'pos-cash-amount', party: 'pos-cash-party', note: 'pos-cash-note', photo: 'pos-cash-photo', photoRemove: 'pos-cash-photo-remove',
+      side: (side: string) => `pos-cash-side-${side}`, approval: 'pos-cash-approval', submit: 'pos-cash-submit', result: 'pos-cash-result',
+      state: 'pos-cash-state', print: 'pos-cash-print', another: 'pos-cash-another',
     },
   },
   /** the self check-in device «جهاز الحضور الذاتي» (/kiosk) */
@@ -721,6 +752,59 @@ export const TID = {
     preorderSearch: 'inv-preorder-search', preorderResult: (itemId: number) => `inv-preorder-result-${itemId}`,
     preorderLine: (itemId: number) => `inv-preorder-line-${itemId}`, preorderQty: (itemId: number) => `inv-preorder-qty-${itemId}`,
     preorderFree: (itemId: number) => `inv-preorder-free-${itemId}`, preorderNote: 'inv-preorder-note',
+  },
+  /**
+   * «الحسابات» back office (accounting.ts, features/accounting): reports, the chart, treasuries and shifts, the journal,
+   * the cash documents' forms / record panel / vouchers, the settings; the goods receipt's «تم الدفع من».
+   */
+  acc: {
+    notAllowed: 'acc-not-allowed', notLive: 'acc-not-live',
+    reports: 'acc-reports', reportTab: (kind: string) => `acc-report-tab-${kind}`, reportFrom: 'acc-report-from', reportTo: 'acc-report-to',
+    reportDate: 'acc-report-date', reportAccount: 'acc-report-account', reportBy: 'acc-report-by', reportApply: 'acc-report-apply',
+    reportExport: 'acc-report-export', reportPrint: 'acc-report-print', reportRow: (i: number) => `acc-report-row-${i}`, reportTotal: 'acc-report-total',
+    reportBalanced: 'acc-report-balanced', reportNet: 'acc-report-net', reconcileCheck: (key: string) => `acc-reconcile-${key}`,
+    chart: 'acc-chart', chartRow: (id: number) => `acc-chart-row-${id}`, chartAdd: (id: number) => `acc-chart-add-${id}`,
+    chartEdit: (id: number) => `acc-chart-edit-${id}`, chartArchive: (id: number) => `acc-chart-archive-${id}`, chartDelete: (id: number) => `acc-chart-delete-${id}`,
+    chartInactive: 'acc-chart-inactive', accountDialog: 'acc-account-dialog', accountCode: 'acc-account-code', accountNameAr: 'acc-account-name-ar',
+    accountNameEn: 'acc-account-name-en', accountGroup: 'acc-account-group', accountTreasury: 'acc-account-treasury', accountCategory: 'acc-account-category',
+    accountPos: 'acc-account-pos', accountSave: 'acc-account-save',
+    treasuries: 'acc-treasuries', treasury: (id: number) => `acc-treasury-${id}`, cashTotal: 'acc-cash-total', openShift: (id: number) => `acc-open-shift-${id}`,
+    newTransfer: 'acc-new-transfer', allShifts: 'acc-all-shifts',
+    transfer: 'acc-transfer', transferFrom: 'acc-transfer-from', transferTo: 'acc-transfer-to', transferAmount: 'acc-transfer-amount',
+    transferDate: 'acc-transfer-date', transferNote: 'acc-transfer-note', transferSave: 'acc-transfer-save',
+    shift: 'acc-shift', shiftState: 'acc-shift-state', shiftExpected: 'acc-shift-expected', shiftLine: (i: number) => `acc-shift-line-${i}`,
+    shiftPrint: 'acc-shift-print', shiftClose: 'acc-shift-close', shiftCounted: 'acc-shift-counted', shiftReason: 'acc-shift-reason',
+    shiftHandover: 'acc-shift-handover', shiftCloseSave: 'acc-shift-close-save', shiftVariance: 'acc-shift-variance',
+    journal: 'acc-journal', journalNew: 'acc-journal-new', journalList: 'acc-journal-list', journalEntry: (id: number) => `acc-journal-entry-${id}`,
+    entry: 'acc-entry', entryLine: (i: number) => `acc-entry-line-${i}`, entrySource: 'acc-entry-source', entryReverse: 'acc-entry-reverse',
+    entryReversal: 'acc-entry-reversal', reverseReason: 'acc-reverse-reason', reverseSave: 'acc-reverse-save',
+    manual: 'acc-manual', manualDate: 'acc-manual-date', manualMemo: 'acc-manual-memo', manualLine: (i: number) => `acc-manual-line-${i}`,
+    manualAccount: (i: number) => `acc-manual-account-${i}`, manualDebit: (i: number) => `acc-manual-debit-${i}`, manualCredit: (i: number) => `acc-manual-credit-${i}`,
+    manualAddLine: 'acc-manual-add-line', manualRemove: (i: number) => `acc-manual-remove-${i}`, manualTotals: 'acc-manual-totals', manualSave: 'acc-manual-save',
+    docNew: (kind: string) => `acc-new-${kind}`, docCategory: 'acc-doc-category', docAmount: 'acc-doc-amount', docDate: 'acc-doc-date',
+    docTreasury: 'acc-doc-treasury', docParty: 'acc-doc-party', docNote: 'acc-doc-note', docAttach: 'acc-doc-attach', docSave: 'acc-doc-save',
+    docDone: 'acc-doc-done', docPending: 'acc-doc-pending',
+    docPanel: 'acc-doc-panel', docState: 'acc-doc-state', docApprove: 'acc-doc-approve', docVoid: 'acc-doc-void', docVoidReason: 'acc-doc-void-reason',
+    docVoidCashReturned: 'acc-doc-void-cash-returned', docVoidSave: 'acc-doc-void-save', docPrint: 'acc-doc-print', docAttachment: 'acc-doc-attachment',
+    docEntry: 'acc-doc-entry', shiftPanel: 'acc-shift-panel',
+    voucher: 'acc-voucher', voucherTitle: 'acc-voucher-title', voucherNo: 'acc-voucher-no', voucherPrint: 'acc-voucher-print',
+    settings: 'acc-settings', settingsMethod: (method: string) => `acc-settings-method-${method}`, settingsRequireShift: 'acc-settings-require-shift',
+    settingsLimit: 'acc-settings-limit', settingsSave: 'acc-settings-save', settingsBackfill: 'acc-settings-backfill',
+    receivePaidFrom: 'acc-receive-paid-from',
+    /**
+     * the go-live step «بدء الحسابات» (/accounting/settings): a treasury's real balance, its difference, the total, the note,
+     * confirm; the last reconciliation and its checks, «أوقفت التحصيل النقدي أثناء العد», «أبدأ رغم الفروق»
+     */
+    goLive: 'acc-go-live', goLiveStage: 'acc-go-live-stage', goLiveBalance: (accountId: number) => `acc-go-live-balance-${accountId}`,
+    goLiveDiff: (accountId: number) => `acc-go-live-diff-${accountId}`, goLiveTotal: 'acc-go-live-total', goLiveNote: 'acc-go-live-note',
+    goLiveSubmit: 'acc-go-live-submit', goLiveConfirm: 'acc-go-live-confirm', goLiveRecon: 'acc-go-live-recon',
+    goLiveCheck: (key: string) => `acc-go-live-check-${key}`, goLiveCashStopped: 'acc-go-live-cash-stopped', goLiveAcknowledge: 'acc-go-live-acknowledge',
+    /** a cashier's form: the drawer of their open shift, today (no pickers), or the hint without a shift */
+    docOwnShift: 'acc-doc-own-shift', docNoShift: 'acc-doc-no-shift',
+    /** the reconciliation tab: when it last ran, «تشغيل المطابقة الآن» */
+    reconcileAt: 'acc-reconcile-at', reconcileRun: 'acc-reconcile-run',
+    /** an approver's own pending expense: no «اعتماد» (no self-approval) */
+    docSelfApproval: 'acc-doc-self-approval',
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's
