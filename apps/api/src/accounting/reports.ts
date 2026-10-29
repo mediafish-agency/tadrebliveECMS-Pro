@@ -18,7 +18,6 @@ import { HEADER_FILL, HEADER_FONT, sheetViews, safeSheetName, workbookBuffer } f
 import { one, rows } from '../modules/billing/sql.js';
 import { listAccounts } from './accounts.js';
 import { entryDto, sourceRef } from './journals.js';
-import { reconcile } from './reconcile.js';
 import { loadShift, shiftCash } from './shifts.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
@@ -270,7 +269,8 @@ export async function runReport(conn: TenantConn, kind: AccReportKind, q: Report
     case 'income-statement': return incomeStatement(conn, p, lang);
     case 'expenses-by-category': return expensesByCategory(conn, p, lang);
     case 'revenue-by-source': return revenueBySource(conn, p, q.by ?? 'group', lang);
-    case 'reconciliation': return reconcile(conn);
+    // the last stored run (POST API.acc.reconcile or the daily pass); never run by a GET
+    case 'reconciliation': return (await one<{ r: AccReconciliation | null }>(conn, sql`select reconcile as r from acc_settings where id = 1`))?.r ?? null;
   }
 }
 
@@ -380,7 +380,7 @@ export async function reportWorkbook(kind: AccReportKind, data: unknown, lang: L
       break;
     }
     case 'reconciliation': {
-      const d = data as AccReconciliation;
+      const d = (data as AccReconciliation | null) ?? { checks: [] as AccReconciliation['checks'] };
       head([{ header: T(lang, 'البند', 'Check'), key: 'key', width: 20 }, { header: T(lang, 'الدفاتر', 'Ledger'), key: 'ledger', width: 16 },
         { header: T(lang, 'السجلات', 'Subledger'), key: 'subledger', width: 16 }, { header: T(lang, 'الفرق', 'Difference'), key: 'diff', width: 14 },
         { header: T(lang, 'مطابق', 'OK'), key: 'ok', width: 8 }]);

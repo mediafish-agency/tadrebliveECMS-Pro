@@ -2668,7 +2668,7 @@ export const accQueue = pgTable('acc_queue', {
 export const accSettings = pgTable('acc_settings', {
   id: smallint().primaryKey().default(1),
   requireShift: boolean().notNull().default(false),
-  expenseLimit: money().notNull().default(500),
+  expenseLimit: money().notNull().default(1000),
   /** payment method → treasury account id */
   methodAccounts: jsonb().$type<Record<string, number>>().notNull().default({}),
   lockDate: day(),
@@ -2678,8 +2678,14 @@ export const accSettings = pgTable('acc_settings', {
   /** the backfill's resumable cursor per step */
   backfillCursor: jsonb().$type<Record<string, number>>().notNull().default({}),
   lastAccrualOn: day(),
-  /** the daily pass's last reconciliation (AccReconciliation) */
+  /** the history is posted (the backfill finished): the go-live step may run */
+  backfilledAt: ts(),
+  /** the go-live step: the treasuries' real balances entered, the center live */
+  wentLiveAt: ts(),
+  wentLiveBy: integer(),
+  /** the last stored reconciliation (AccReconciliation: the daily pass or POST API.acc.reconcile) and when */
   reconcile: jsonb().$type<AccReconciliation>(),
+  reconcileAt: ts(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
 }, (t) => [check('acc_settings_singleton', sql`${t.id} = 1`), check('acc_settings_limit_chk', sql`${t.expenseLimit} >= 0`)]);
@@ -2773,6 +2779,13 @@ export const accCashTransfers = pgTable('acc_cash_transfers', {
   check('acc_cash_transfers_state_chk', sql`${t.state} in ('posted','void')`),
   check('acc_cash_transfers_diff_chk', sql`${t.fromId} <> ${t.toId}`),
 ]);
+
+/** A manual journal's Idempotency-Key (a concurrent replay finds the winner's entry; acc_entries is append-only). */
+export const accJournalKeys = pgTable('acc_journal_keys', {
+  key: text().primaryKey(),
+  entryId: integer().notNull().references(() => accEntries.id, { onDelete: 'restrict' }),
+  createdAt: ts().notNull().defaultNow(),
+});
 
 /** An expense's photo or receipt (bytes checked by their magic numbers; ACC_LIMITS). */
 export const accAttachments = pgTable('acc_attachments', {

@@ -11,7 +11,7 @@ import {
 import { tableError } from '../core/http/errors.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
-import { isUniqueViolation, one, rows } from '../modules/billing/sql.js';
+import { isUniqueViolation, one, rows, toIso } from '../modules/billing/sql.js';
 import type { AccActor } from './shifts.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
@@ -94,6 +94,7 @@ export async function updateAccount(tx: TenantConn, id: number, req: Partial<Acc
   if (!isGroup && a.isGroup && (await one(tx, sql`select 1 from acc_accounts where parent_id = ${id} limit 1`))) throw err('acc_account_used');
   const treasuryKind = req.treasuryKind !== undefined ? req.treasuryKind : a.treasuryKind;
   const category = req.category !== undefined ? req.category : a.category;
+  if (treasuryKind !== a.treasuryKind || type !== a.type || isGroup !== a.isGroup) await assertNotInMethodMap(tx, id);
   checkKinds(type, isGroup, treasuryKind, category);
   try {
     await tx.execute(sql`
@@ -116,6 +117,7 @@ export async function updateAccount(tx: TenantConn, id: number, req: Partial<Acc
 export async function archiveAccount(tx: TenantConn, id: number, active: boolean, actor: AccActor): Promise<AccAccountDto> {
   const a = await loadAccount(tx, id);
   if (a.systemKey && !active) throw err('acc_account_system');
+  if (!active) await assertNotInMethodMap(tx, id);
   await tx.execute(sql`update acc_accounts set active = ${active}, updated_at = now(), updated_by = ${actor.userId} where id = ${id}`);
   await audit(tx, { userId: actor.userId, model: 'acc-account', recordId: id, action: active ? 'restore' : 'archive', ip: actor.ip });
   return (await listAccounts(tx, false)).find((x) => x.id === id)!;
@@ -125,6 +127,7 @@ export async function archiveAccount(tx: TenantConn, id: number, active: boolean
 export async function deleteAccount(tx: TenantConn, id: number, actor: AccActor): Promise<void> {
   const a = await loadAccount(tx, id);
   if (a.systemKey) throw err('acc_account_system');
+  await assertNotInMethodMap(tx, id);
   const used = await one(tx, sql`
     select 1 where exists (select 1 from acc_lines where account_id = ${id}) or exists (select 1 from acc_accounts where parent_id = ${id})
       or exists (select 1 from acc_expenses where category_id = ${id} or treasury_id = ${id}) or exists (select 1 from acc_other_income where category_id = ${id} or treasury_id = ${id})
@@ -142,7 +145,7 @@ export async function accOptions(conn: TenantConn, lang: Lang): Promise<AccOptio
     select id, code, name_ar as "nameAr", name_en as "nameEn", treasury_kind as "treasuryKind", category, pos_visible as "posVisible", system_key as "systemKey"
     from acc_accounts where active and not is_group and (treasury_kind is not null or category is not null or system_key = 'owner_current')
     order by code`);
-  const s = await one<{ limit: number; requireShift: boolean }>(conn, sql`select expense_limit::float8 as limit, require_shift as "requireShift" from acc_settings where id = 1`);
+  const s = await one<{ limit: number; requireShift: boolean; live: boolean }>(conn, sql`select expense_limit::float8 as limit, require_shift as "requireShift", live from acc_settings where id = 1`);
   const opt = (a: (typeof r)[number]): AccOption => ({ id: a.id, code: a.code, name: { ar: a.nameAr, en: a.nameEn ?? a.nameAr }, treasuryKind: a.treasuryKind ?? null });
   return {
     treasuries: r.filter((a) => a.treasuryKind).map(opt),
@@ -153,15 +156,35 @@ export async function accOptions(conn: TenantConn, lang: Lang): Promise<AccOptio
     mainTreasuryId: r.find((a) => a.systemKey === 'cash_main')?.id ?? null,
     expenseLimit: s?.limit ?? 0,
     requireShift: s?.requireShift ?? false,
+    live: s?.live ?? false,
   };
 }
 
 /** GET API.acc.settings. */
 export async function loadSettings(conn: TenantConn): Promise<AccSettings> {
-  const s = await one<AccSettings>(conn, sql`
+  const s = await one<Omit<AccSettings, 'stage' | 'backfilledAt' | 'wentLiveAt'> & { backfilledAt: Date | null; wentLiveAt: Date | null }>(conn, sql`
     select require_shift as "requireShift", expense_limit::float8 as "expenseLimit", method_accounts as "methodAccounts", lock_date as "lockDate",
-      live, backfill from acc_settings where id = 1`);
-  return s ?? { requireShift: false, expenseLimit: ACC_LIMITS.defaultExpenseLimit, methodAccounts: {}, lockDate: null, live: true, backfill: null };
+      live, backfill, backfilled_at as "backfilledAt", went_live_at as "wentLiveAt", reconcile as "lastReconcile" from acc_settings where id = 1`);
+  if (!s) {
+    return {
+      stage: 'live', backfilledAt: null, wentLiveAt: null, lastReconcile: null, requireShift: false, expenseLimit: ACC_LIMITS.defaultExpenseLimit,
+      methodAccounts: {}, lockDate: null, live: true, backfill: null,
+    };
+  }
+  return {
+    ...s, stage: s.live ? 'live' : s.backfilledAt ? 'opening' : 'history',
+    backfilledAt: s.backfilledAt ? toIso(s.backfilledAt) : null, wentLiveAt: s.wentLiveAt ? toIso(s.wentLiveAt) : null,
+  };
+}
+
+/** The payment methods whose money goes to this account (the method map): it is never deleted, archived or retyped. */
+async function methodsUsing(conn: TenantConn, id: number): Promise<string[]> {
+  const s = await one<{ map: Record<string, number> }>(conn, sql`select method_accounts as map from acc_settings where id = 1`);
+  return Object.entries(s?.map ?? {}).filter(([, a]) => a === id).map(([m]) => m);
+}
+async function assertNotInMethodMap(conn: TenantConn, id: number): Promise<void> {
+  const methods = await methodsUsing(conn, id);
+  if (methods.length) throw err('acc_method_account', { methods });
 }
 
 /** PUT API.acc.settings (acc:journal | settings:center). */

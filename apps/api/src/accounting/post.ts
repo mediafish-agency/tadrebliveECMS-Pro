@@ -17,6 +17,8 @@ import { one, pgArray, rows } from '../modules/billing/sql.js';
 /** What a posting batch needs to know once: the system accounts, the lock date, the method map, `live`. */
 export interface PostingContext {
   keys: ReadonlyMap<AccKey, number>;
+  /** the active treasuries and their kinds */
+  treasuries: ReadonlyMap<number, string>;
   lockDate: string | null;
   methodAccounts: Readonly<Record<string, number>>;
   live: boolean;
@@ -30,14 +32,36 @@ export async function postingContext(conn: TenantConn, today: string = cairoToda
     select lock_date as "lockDate", method_accounts as "methodAccounts", live from acc_settings where id = 1`);
   const keys = new Map(accounts.map((a) => [a.key, a.id]));
   for (const k of ACC_KEYS) if (!keys.has(k)) throw new Error(`accounting: system account '${k}' is missing (tenant migration 0025 seeds it)`);
-  return { keys, lockDate: s?.lockDate ?? null, methodAccounts: s?.methodAccounts ?? {}, live: s?.live ?? true, today };
+  const t = await rows<{ id: number; kind: string }>(conn, sql`select id, treasury_kind as kind from acc_accounts where treasury_kind is not null and active`);
+  return {
+    keys, treasuries: new Map(t.map((x) => [x.id, x.kind])), lockDate: s?.lockDate ?? null, methodAccounts: s?.methodAccounts ?? {},
+    live: s?.live ?? true, today,
+  };
 }
 
 export const acct = (pc: PostingContext, key: AccKey): number => pc.keys.get(key)!;
 
-/** The treasury a method's money goes to (the center's map; else the main treasury). */
-export function methodTreasury(pc: PostingContext, method: string): number {
-  return pc.methodAccounts[method] ?? acct(pc, 'cash_main');
+/**
+ * The treasury a method's money goes to: the center's map — or the main treasury when the map names nothing, or an
+ * account that is no longer an active treasury (then an alert is recorded: audit_log `acc-alert` / `method_fallback`).
+ */
+export async function methodTreasury(tx: TenantConn, pc: PostingContext, method: string): Promise<number> {
+  const mapped = pc.methodAccounts[method];
+  if (mapped && pc.treasuries.has(mapped)) return mapped;
+  if (mapped) {
+    await tx.execute(sql`
+      insert into audit_log (user_id, model, record_id, action, changes)
+      values (null, 'acc-alert', ${mapped}, 'method_fallback', ${JSON.stringify({ method, accountId: mapped })}::jsonb)`);
+  }
+  return acct(pc, 'cash_main');
+}
+
+/** A method whose money is cash at the desk (its treasury is a cash box): `cash`, and `other` by default. */
+export function isCashMethod(pc: PostingContext, method: string): boolean {
+  if (method === 'cash') return true;
+  const mapped = pc.methodAccounts[method];
+  const kind = mapped ? pc.treasuries.get(mapped) : 'cash';
+  return kind === 'cash' || kind === 'drawer';
 }
 
 export interface Dims {
@@ -142,6 +166,11 @@ async function insertLines(tx: TenantConn, entryId: number, date: string, lines:
     order by u.n`);
 }
 
+/** postEntry, or the id of the entry that already holds this key (a replay); null when there was nothing to post. */
+export async function postOrFind(tx: TenantConn, pc: PostingContext, e: EntryInput): Promise<number | null> {
+  return (await postEntry(tx, pc, e)) ?? (e.kind === 'sync' ? null : entryOf(tx, e.source));
+}
+
 /** The id of a document entry, or null. */
 export async function entryOf(conn: TenantConn, source: Omit<EntrySource, 'ref'>): Promise<number | null> {
   const r = await one<{ id: number }>(conn, sql`
@@ -167,13 +196,38 @@ export async function linesOf(conn: TenantConn, entryId: number): Promise<Line[]
  */
 export async function reverseEntry(
   tx: TenantConn, pc: PostingContext, entryId: number,
-  r: { date: string; source: EntrySource; memo?: string | null; createdBy?: number | null; kind?: AccEntryKind },
+  r: { date: string; source: EntrySource; memo?: string | null; createdBy?: number | null; kind?: AccEntryKind; remap?: (l: Line) => Promise<Line> | Line },
 ): Promise<number | null> {
-  const lines = await linesOf(tx, entryId);
+  const lines = (await linesOf(tx, entryId)).map((l) => ({ ...l, amount: -l.amount }));
+  const mapped = r.remap ? await Promise.all(lines.map((l) => r.remap!(l))) : lines;
   return postEntry(tx, pc, {
     date: r.date, kind: r.kind ?? 'reversal', source: r.source, memo: r.memo ?? null, reversalOf: entryId, createdBy: r.createdBy ?? null,
-    lines: lines.map((l) => ({ ...l, amount: -l.amount })), dating: 'clamp',
+    lines: mapped, dating: 'clamp',
   });
+}
+
+/**
+ * The cash side of a void (docs/ACCOUNTING.md §5): a line on a drawer goes back into that drawer only while the shift it
+ * belongs to is still open; otherwise into the voiding user's open shift at the reception (its drawer and id), else into
+ * `fallback` (the method's treasury, the main one for cash) — never into a closed shift. Other lines are kept as they are.
+ */
+export function voidCashSide(
+  tx: TenantConn, pc: PostingContext, voider: { userId: number | null; atPos: boolean }, fallback: number,
+): (l: Line) => Promise<Line> {
+  let voiderShift: { id: number; drawerId: number } | null | undefined;
+  return async (l) => {
+    if (pc.treasuries.get(l.account) !== 'drawer') return l;
+    if (l.sessionId) {
+      const open = await one(tx, sql`select 1 from cash_sessions where id = ${l.sessionId} and state = 'open'`);
+      if (open) return l;
+    }
+    if (voiderShift === undefined) {
+      voiderShift = voider.atPos && voider.userId != null
+        ? (await one<{ id: number; drawerId: number }>(tx, sql`select id, drawer_id as "drawerId" from cash_sessions where user_id = ${voider.userId} and state = 'open' for share`)) ?? null
+        : null;
+    }
+    return voiderShift ? { ...l, account: voiderShift.drawerId, sessionId: voiderShift.id } : { ...l, account: fallback, sessionId: null };
+  };
 }
 
 /** A timestamp's Cairo date. */

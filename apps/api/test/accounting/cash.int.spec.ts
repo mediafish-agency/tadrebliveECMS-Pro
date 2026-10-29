@@ -1,24 +1,33 @@
 /**
  * Shifts and the cash documents (docs/ACCOUNTING.md §5–§6, §11 example 10), on the domain test DB (a drawer of its own
- * per run: never a center-wide setting): the shift fixture (open with a float → receipts, an expense under the limit,
- * other income, cash out, an expense over the limit → pending → close with a variance → approve) and its expected cash =
- * the counted one; the approval limit; voids (the reversal; a pending expense paid out: «عُهد وسلف»); the races (two
- * cashiers on one drawer, a close racing a receipt — both orders); manual journals.
+ * per test: never a center-wide setting):
+ *   - the shift fixture at the reception: open with the drawer's float, «إيداع نقدية», receipts, an expense under the
+ *     limit, other income, «سحب نقدية», an expense over the limit (pending: its cash leaves at once as the recorder's advance
+ *     1107), the close with a variance; then the NEXT shift opens on the same drawer and the pending expense is approved —
+ *     the variance, 1101, 5209, 1107 and the drawer all right; a second pending expense rejected after the next shift opened
+ *     stays the recorder's advance, and one whose cash came back is reversed into the shift open now;
+ *   - the opening float's gap is an over / short with its reason, never a main-treasury transfer;
+ *   - a void after the shift closed goes into the voider's open shift (at the reception) or the method's treasury — never
+ *     the old drawer and shift;
+ *   - the cashier's rules: their own open drawer and today only, a per-shift cumulative cap, no self-approval, POS in / out
+ *     to the main treasury or «جاري المالك» only, a back-office document never on another user's open drawer;
+ *   - the races (two cashiers / one drawer; a close vs a receipt, both orders), a concurrent same-key replay;
+ *   - manual journals (never a control account or an open drawer; concurrent same key → one journal).
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { round2 } from '@ecms/shared';
+import { addDays, round2 } from '@ecms/shared';
 import { tdb } from '../../src/core/tenancy/tenant-context.js';
 import { installments } from '../../src/db/tenant.schema.js';
 import type { TenantConn } from '../../src/db/types.js';
-import { collectPayment } from '../../src/modules/billing/payments.js';
+import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
 import { one } from '../../src/modules/billing/sql.js';
 import { createAccount } from '../../src/accounting/accounts.js';
 import { approveExpense, createExpense, createIncome, createTransfer, voidCashDoc, type CashActor } from '../../src/accounting/cash-docs.js';
-import { createJournal, reverseJournal } from '../../src/accounting/journals.js';
-import { closeShift, openShift, shiftCash, shiftReport } from '../../src/accounting/shifts.js';
+import { createJournal, JournalReplay, reverseJournal } from '../../src/accounting/journals.js';
+import { closeShift, openShift, shiftCash } from '../../src/accounting/shifts.js';
 import {
-  balance, entriesOf, expectLedgerBalanced, expectStudentReconciled, keys, lines, makeGroup, makeStudent, makeUser, net, shared as w, tag, today,
+  actor, balance, entriesOf, expectLedgerBalanced, expectStudentReconciled, keys, lines, makeGroup, makeStudent, makeUser, net, shared as w, tag, today,
 } from './fixtures.js';
 
 const need = (t: TestContext) => { if (!w.up) t.skip(); };
@@ -27,23 +36,26 @@ let k: Awaited<ReturnType<typeof keys>>;
 let n = 0;
 const key = () => `acc-cash-${tag()}-${++n}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** the accountant / approver of these specs (never the recorder) */
+let boss: CashActor;
 
 beforeAll(async () => {
   if (!w.up) return;
   world = await makeGroup(w);
   k = await keys(w);
+  boss = { userId: await makeUser(w, 'المحاسب'), ip: null, canApprove: true, canTransfer: true };
 });
 afterAll(async () => {
   await w.end();
 });
 
-/** A drawer of this run (the shared DB's «صندوق الاستقبال» may hold another run's shift). */
+/** A drawer of this test (the shared DB's «صندوق الاستقبال» may hold another run's shift). */
 async function newDrawer(): Promise<number> {
-  const a = await w.inTx((tx) => createAccount(tx, { code: `1102${String(Date.now() % 100000).padStart(5, '0')}${++n}`.slice(0, 12), nameAr: `صندوق ${tag()}`, parentId: k.drawers, treasuryKind: 'drawer' }, { userId: 1 }));
+  const a = await w.inTx((tx) => createAccount(tx, { code: `1102${String(Date.now() % 100000).padStart(5, '0')}${++n}`.slice(0, 12), nameAr: `صندوق ${tag()}`, parentId: k.drawers, treasuryKind: 'drawer' }, { userId: actor.userId }));
   return a.id;
 }
 
-const cashier = (userId: number, o: Partial<CashActor> = {}): CashActor => ({ userId, ip: null, canApprove: false, canTransfer: false, ...o });
+const cashier = (userId: number, o: Partial<CashActor> = {}): CashActor => ({ userId, ip: null, canApprove: false, canTransfer: false, atPos: true, ...o });
 
 async function studentOwing(amount: number): Promise<number> {
   const s = await makeStudent(w, world.gradeId);
@@ -62,101 +74,170 @@ async function failure(p: Promise<unknown>): Promise<{ status?: number; code?: s
   throw new Error('expected a failure');
 }
 
+const open = (u: number, drawer: number, float = 0, floatReason?: string) =>
+  w.atPos((tx) => openShift(tx, { drawerId: drawer, openingFloat: float, floatReason }, { userId: u }, 'ar'));
+const close = (u: number, id: number, counted: number, o: { reason?: string; handover?: number } = {}) =>
+  w.atPos((tx) => closeShift(tx, id, { counted, varianceReason: o.reason, handover: o.handover }, { userId: u, canCloseOthers: false }, 'ar'));
+
 describe('a shift at the reception', () => {
-  it('open → receipts → expense → other income → cash out → pending expense → close with a variance → approve: expected = counted', async (t) => {
+  it('the fixture: expected = counted; the next shift opens; the pending expense approved / rejected / returned — every account right', async (t) => {
     need(t);
     const drawer = await newDrawer();
     const u = await makeUser(w, 'كاشير');
-    const shift = await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 500 }, { userId: u }, 'ar'));
-    expect(shift.state).toBe('open');
-    expect(net(await entriesOf(w, 'cash_session', shift.id))).toEqual({ [`${(await w.inTenant(() => one<{ c: string }>(tdb(), sql`select code as c from acc_accounts where id = ${drawer}`)))!.c}`]: 500, cash_main: -500 });
-    expect(await balance(w, drawer)).toBe(500);
+    const me = cashier(u);
+    const sh = await open(u, drawer, 0);
+    expect(await entriesOf(w, 'cash_session', sh.id)).toEqual([]); // the float = the drawer's balance: nothing to post
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: 500 }, key(), me)); // the top-up is a document
 
-    // receipts in the shift: 1,200 cash (the drawer), 100 vodafone cash (the wallet: not the drawer)
+    // receipts at the reception: 1,200 cash (the drawer), 100 vodafone cash (the wallet)
     const s = await studentOwing(1300);
-    const p1 = await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 1200, method: 'cash' }, null, { userId: u, ip: null }));
-    const p2 = await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 100, method: 'vodafone_cash' }, null, { userId: u, ip: null }));
+    const p1 = await w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 1200, method: 'cash' }, null, { userId: u, ip: null }));
+    const p2 = await w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 100, method: 'vodafone_cash' }, null, { userId: u, ip: null }));
     const sess = await w.inTenant(() => one<{ a: number | null; b: number | null }>(tdb(), sql`
       select (select session_id from payments where id = ${p1.paymentId}) as a, (select session_id from payments where id = ${p2.paymentId}) as b`));
-    expect(sess).toEqual({ a: shift.id, b: null });
-    expect(await balance(w, drawer)).toBe(1700);
+    expect(sess).toEqual({ a: sh.id, b: null });
 
-    const me = cashier(u);
-    const ex1 = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_utilities, amount: 150, payee: 'شركة الكهرباء' }, key(), me));
+    const ex1 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_utilities, amount: 150, payee: 'شركة الكهرباء' }, key(), me));
     expect(ex1.state).toBe('posted');
-    const oi = await w.inTx((tx) => createIncome(tx, { categoryId: k.misc_income_other, amount: 50, payer: 'تصوير مستندات' }, key(), me));
-    const out = await w.inTx((tx) => createTransfer(tx, { kind: 'out', amount: 400 }, key(), me));
-    const ex2 = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_maintenance, amount: 800, payee: 'فني تكييف' }, key(), me));
+    await w.atPos((tx) => createIncome(tx, { categoryId: k.misc_income_other, amount: 50, payer: 'تصوير مستندات' }, key(), me));
+    await w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 400 }, key(), me));
+    // over the limit (1,000 by default; 150 already auto-approved this shift): pending — its cash leaves now as an advance
+    const limit = (await w.inTenant(() => one<{ v: number }>(tdb(), sql`select expense_limit::float8 as v from acc_settings where id = 1`)))!.v;
+    const ex2 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_maintenance, amount: round2(limit - 100), payee: 'فني تكييف' }, key(), me));
     expect(ex2.state).toBe('pending');
-    expect(ex2.entryId).toBeNull();
-    expect(lines((await entriesOf(w, 'expense', ex1.id))[0]!)).toEqual([{ account: 'exp_utilities', debit: 150, credit: 0 }, { account: expect.any(String), debit: 0, credit: 150 }]);
-    expect(net(await entriesOf(w, 'cash_transfer', out.id))).toMatchObject({ cash_main: 400 });
-    void oi;
+    expect(lines((await entriesOf(w, 'expense', ex2.id))[0]!)).toEqual([
+      { account: 'advances', debit: round2(limit - 100), credit: 0 }, { account: expect.any(String), debit: 0, credit: round2(limit - 100) },
+    ]);
+    expect(await balance(w, 'advances', { user: u })).toBe(round2(limit - 100));
 
-    const cash = await w.inTenant(() => shiftCash(tdb() as TenantConn, shift.id));
-    expect(cash).toMatchObject({ openingFloat: 500, receipts: 1200, expenses: 150, otherIncome: 50, cashOut: 400, pendingExpenses: 800, other: 0, expected: 1200 });
-    expect(await balance(w, drawer)).toBe(1200); // the drawer's balance = the expected cash (pending not posted)
+    const cash = await w.inTenant(() => shiftCash(tdb() as TenantConn, sh.id));
+    const expected = round2(500 + 1200 - 150 + 50 - 400 - (limit - 100));
+    expect(cash).toMatchObject({ openingFloat: 0, cashIn: 500, receipts: 1200, expenses: 150, otherIncome: 50, cashOut: 400, pendingExpenses: round2(limit - 100), other: 0, expected });
+    expect(await balance(w, drawer)).toBe(expected); // the drawer's ledger = the expected cash (pending included)
 
-    // close: counted 390 against 1,200 − 800 pending → short 10; a reason is required
-    expect(await failure(w.inTx((tx) => closeShift(tx, shift.id, { counted: 390 }, { userId: u, canCloseOthers: false }, 'ar')))).toEqual({ status: 422, code: 'acc_variance_reason' });
-    const rep = await w.inTx((tx) => closeShift(tx, shift.id, { counted: 390, varianceReason: 'عملة ناقصة' }, { userId: u, canCloseOthers: false }, 'ar'));
-    expect(rep.shift).toMatchObject({ state: 'closed', counted: 390, expected: 1200, pendingExpenses: 800, variance: -10 });
-    expect(rep.lines.map((l) => l.kind).sort()).toEqual(['cash_out', 'expense', 'expense', 'income', 'payment', 'payment']);
-    expect(rep.methods.find((m) => m.method === 'vodafone_cash')?.collected).toBe(100);
+    // close short by 10 (a reason required)
+    expect(await failure(close(u, sh.id, expected - 10))).toEqual({ status: 422, code: 'acc_variance_reason' });
+    const rep = await close(u, sh.id, expected - 10, { reason: 'عملة ناقصة' });
+    expect(rep.shift).toMatchObject({ state: 'closed', counted: expected - 10, expected, variance: -10 });
+    expect(await balance(w, drawer)).toBe(expected - 10);
+
+    // the NEXT shift on the same drawer opens with what it holds (no gap), then the approval: nothing moves in the drawer
+    const sh2 = await open(u, drawer, expected - 10);
+    expect(await entriesOf(w, 'cash_session', sh2.id)).toEqual([]);
+    expect(await failure(w.inTx((tx) => approveExpense(tx, ex2.id, cashier(u, { canApprove: true }))))).toEqual({ status: 403, code: 'acc_self_approval' });
+    await w.inTx((tx) => approveExpense(tx, ex2.id, boss));
+    expect(net(await entriesOf(w, 'expense', ex2.id))).toEqual({ exp_maintenance: round2(limit - 100), [`${(await w.inTenant(() => one<{ c: string }>(tdb(), sql`select code as c from acc_accounts where id = ${drawer}`)))!.c}`]: -round2(limit - 100) });
+    expect(await balance(w, drawer)).toBe(expected - 10);
+    expect(await balance(w, 'advances', { user: u })).toBe(0);
     expect(await balance(w, 'cash_over_short', { user: u })).toBe(10);
-    expect(await balance(w, drawer)).toBe(1190);
+    expect(await balance(w, 'cash_main', { session: sh.id })).toBe(-100); // 500 in, 400 out
 
-    // the approval posts the pending expense on its date: the drawer = what was counted
-    const ap = await w.inTx((tx) => approveExpense(tx, ex2.id, cashier(1, { canApprove: true })));
-    expect(ap.state).toBe('posted');
-    expect(await balance(w, drawer)).toBe(390);
-    expect(await failure(w.inTx((tx) => approveExpense(tx, ex2.id, cashier(1, { canApprove: true }))))).toEqual({ status: 409, code: 'acc_not_pending' });
+    // shift 2: cash in, two more pending expenses; shift 3 opens; one rejected (stays an advance), one whose cash came back
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: 3000 }, key(), me));
+    const ex3 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: round2(limit + 1) }, key(), me));
+    const ex4 = await w.atPos((tx) => createExpense(tx, { categoryId: k.exp_misc, amount: round2(limit + 2) }, key(), me));
+    expect([ex3.state, ex4.state]).toEqual(['pending', 'pending']);
+    const held = round2(expected - 10 + 3000 - (limit + 1) - (limit + 2));
+    await close(u, sh2.id, held);
+    const sh3 = await open(u, drawer, held);
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', ex3.id, { reason: 'غير معتمد' }, boss));
+    // rejected: it stays the cashier's advance (with ex4, still pending)
+    expect(await balance(w, 'advances', { user: u })).toBe(round2(limit + 1 + limit + 2));
+    expect(await balance(w, drawer)).toBe(held);
+    // the cash of ex4 came back to the desk: reversed into the shift open now (the voider is at the reception there)
+    await w.atPos((tx) => voidCashDoc(tx, 'expense', ex4.id, { reason: 'رجعت النقدية', cashReturned: true }, cashier(u, { canApprove: true, atPos: true })));
+    expect(await balance(w, drawer, { session: sh3.id })).toBe(round2(limit + 2));
+    expect(await balance(w, drawer, { session: sh2.id })).toBe(round2(3000 - (limit + 1) - (limit + 2)));
+    expect(await balance(w, 'advances', { user: u })).toBe(round2(limit + 1));
+    await close(u, sh3.id, round2(held + limit + 2));
     await expectStudentReconciled(w, s);
     await expectLedgerBalanced(w);
   });
 
-  it('a handover at the close moves cash to the main treasury; the next float adjusts the drawer', async (t) => {
+  it('the opening float: a gap is an over / short with its reason (5209), never a main-treasury transfer', async (t) => {
     need(t);
     const drawer = await newDrawer();
     const u = await makeUser(w, 'كاشير');
-    const sh = await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 200 }, { userId: u }, 'ar'));
-    await w.inTx((tx) => closeShift(tx, sh.id, { counted: 200, handover: 150 }, { userId: u, canCloseOthers: false }, 'ar'));
+    expect(await failure(open(u, drawer, 200))).toEqual({ status: 422, code: 'acc_float_reason' });
+    const sh = await open(u, drawer, 200, 'وُجد في الدرج');
+    const e = net(await entriesOf(w, 'cash_session', sh.id));
+    expect(e).toMatchObject({ cash_over_short: -200 });
+    expect(e['cash_main']).toBeUndefined(); // never a main-treasury transfer
+    await close(u, sh.id, 200, { handover: 150 });
     expect(await balance(w, drawer)).toBe(50);
-    const sh2 = await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 50 }, { userId: u }, 'ar'));
-    expect(await entriesOf(w, 'cash_session', sh2.id)).toEqual([]); // the float = the balance: no entry
-    expect(await failure(w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 0 }, { userId: u }, 'ar')))).toEqual({ status: 409, code: 'acc_shift_open' });
-    await w.inTx((tx) => closeShift(tx, sh2.id, { counted: 50 }, { userId: u, canCloseOthers: false }, 'ar'));
+    expect(await failure(open(u, drawer, 40))).toEqual({ status: 422, code: 'acc_float_reason' }); // 50 expected
+    const sh2 = await open(u, drawer, 50);
+    expect(await failure(open(u, drawer, 0))).toEqual({ status: 409, code: 'acc_shift_open' });
+    await close(u, sh2.id, 50);
+  });
+
+  it('a receipt voided after its shift closed goes into the voider\'s open shift at the reception, else the main treasury', async (t) => {
+    need(t);
+    const drawer = await newDrawer();
+    const u = await makeUser(w, 'كاشير');
+    const s = await studentOwing(1000);
+    const sh1 = await open(u, drawer, 0);
+    const pa = await w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 100, method: 'cash' }, null, { userId: u, ip: null }));
+    const pb = await w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 70, method: 'cash' }, null, { userId: u, ip: null }));
+    await close(u, sh1.id, 170);
+    const sh2 = await open(u, drawer, 170);
+    // at the reception, the voider's open shift
+    await w.atPos((tx) => voidPayment(tx, pa.paymentId, 'خطأ', { userId: u, ip: null }));
+    const va = (await entriesOf(w, 'payment', pa.paymentId)).find((e) => e.purpose === 'void')!;
+    const vaLines = await w.inTenant(() => one<{ s: number | null; a: number }>(tdb(), sql`
+      select l.session_id as s, l.account_id as a from acc_lines l where l.entry_id = ${va.id} and l.credit > 0`));
+    expect(vaLines).toEqual({ s: sh2.id, a: drawer });
+    // in the back office, the method's treasury (the main one for cash): never the closed shift 1
+    await w.inTx((tx) => voidPayment(tx, pb.paymentId, 'خطأ', { userId: boss.userId, ip: null }));
+    const vb = (await entriesOf(w, 'payment', pb.paymentId)).find((e) => e.purpose === 'void')!;
+    expect(lines(vb).find((l) => l.credit > 0)!.account).toBe('cash_main');
+    expect(await balance(w, drawer, { session: sh1.id })).toBe(170);
+    expect(await balance(w, drawer)).toBe(70);
+    await close(u, sh2.id, 70);
+    await expectStudentReconciled(w, s);
   });
 });
 
-describe('the expense limit and voids', () => {
-  it('under the limit posts at once; over it waits; an approver posts any amount; voids reverse or charge «عُهد وسلف»', async (t) => {
+describe('the cashier\'s rules', () => {
+  it('own open drawer and today only; a per-shift cap; POS in / out sides; back office never on another user\'s open drawer', async (t) => {
     need(t);
     const limit = (await w.inTenant(() => one<{ v: number }>(tdb(), sql`select expense_limit::float8 as v from acc_settings where id = 1`)))!.v;
-    const sec = cashier(await makeUser(w, 'سكرتيرة'));
-    const boss = cashier(1, { canApprove: true });
-    const under = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: limit, treasuryId: k.cash_main }, key(), sec));
-    const over = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit + 1), treasuryId: k.cash_main }, key(), sec));
-    const big = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 10 + 1), treasuryId: k.cash_main }, key(), boss));
-    expect([under.state, over.state, big.state]).toEqual(['posted', 'pending', 'posted']);
-    // the same key replays the recorded document; another body under it is refused
-    const k1 = key();
-    const a = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, treasuryId: k.cash_main }, k1, sec));
-    expect(await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, treasuryId: k.cash_main }, k1, sec))).toEqual(a);
-    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 11, treasuryId: k.cash_main }, k1, sec)))).toMatchObject({ code: 'acc_idempotency_mismatch' });
-    // a category that is not an expense category, a heading, a non-treasury
-    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.rev_books, amount: 10 }, key(), sec)))).toMatchObject({ code: 'acc_not_category' });
-    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, treasuryId: k.students_ar }, key(), sec)))).toMatchObject({ code: 'acc_not_treasury' });
+    const u = await makeUser(w, 'سكرتيرة');
+    const me = cashier(u, { atPos: false });
+    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10 }, key(), me)))).toMatchObject({ code: 'acc_no_shift' });
+    const drawer = await newDrawer();
+    const sh = await open(u, drawer, 0);
+    await w.atPos((tx) => createTransfer(tx, { kind: 'in', amount: 2000 }, key(), cashier(u)));
+    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, treasuryId: k.cash_main }, key(), me)))).toMatchObject({ code: 'acc_own_drawer_only' });
+    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 10, date: addDays(today, -1) }, key(), me)))).toMatchObject({ code: 'acc_today_only' });
+    // the cap per shift: 0.6 × limit twice → the second one waits
+    const a = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.6) }, key(), me));
+    const b = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 0.6) }, key(), me));
+    expect([a.state, b.state]).toEqual(['posted', 'pending']);
+    // POS in / out: the main treasury or «جاري المالك» only
+    expect(await failure(w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.bank_main }, key(), cashier(u))))).toMatchObject({ code: 'acc_pos_side' });
+    await w.atPos((tx) => createTransfer(tx, { kind: 'out', amount: 1, toId: k.owner_current }, key(), cashier(u)));
+    // the back office never touches a drawer another user's shift is counting
+    expect(await failure(w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: 5, treasuryId: drawer }, key(), boss)))).toMatchObject({ code: 'acc_drawer_in_shift' });
+    expect(await failure(w.inTx((tx) => createTransfer(tx, { kind: 'transfer', amount: 5, fromId: drawer, toId: k.cash_main }, key(), boss)))).toMatchObject({ code: 'acc_drawer_in_shift' });
+    // an approver records any amount at once, back office, any treasury and date
+    const big = await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_supplies, amount: round2(limit * 10), treasuryId: k.cash_main, date: addDays(today, -1) }, key(), boss));
+    expect(big.state).toBe('posted');
+    await w.inTx((tx) => voidCashDoc(tx, 'expense', b.id, { reason: 'إلغاء', cashReturned: true }, boss));
+    const held = await balance(w, drawer);
+    await close(u, sh.id, held);
+  });
 
-    // void a posted one: the reversal
-    await w.inTx((tx) => voidCashDoc(tx, 'expense', under.id, { reason: 'سُجّل مرتين' }, boss));
-    expect(net(await entriesOf(w, 'expense', under.id))).toEqual({});
-    // void a pending one whose money left: the user who paid it owes it
-    const before = await balance(w, 'advances', { user: sec.userId });
-    await w.inTx((tx) => voidCashDoc(tx, 'expense', over.id, { reason: 'غير معتمد', cashOut: true }, boss));
-    expect(round2((await balance(w, 'advances', { user: sec.userId })) - before)).toBe(round2(limit + 1));
-    expect(await failure(w.inTx((tx) => voidCashDoc(tx, 'expense', over.id, { reason: 'مرة أخرى' }, boss)))).toMatchObject({ code: 'acc_doc_void' });
-    await expectLedgerBalanced(w);
+  it('the same key at once: one document, the other a replay; another body under it: 409', async (t) => {
+    need(t);
+    const k1 = key();
+    const req = { categoryId: k.exp_supplies, amount: 7, treasuryId: k.cash_main };
+    const [r1, r2] = await Promise.all([
+      w.inTx((tx) => createExpense(tx, req, k1, boss)),
+      w.inTx((tx) => createExpense(tx, req, k1, boss)),
+    ]);
+    expect(r1.id).toBe(r2.id);
+    expect(await failure(w.inTx((tx) => createExpense(tx, { ...req, amount: 8 }, k1, boss)))).toMatchObject({ code: 'acc_idempotency_mismatch' });
   });
 });
 
@@ -165,15 +246,12 @@ describe('races', () => {
     need(t);
     const drawer = await newDrawer();
     const [a, b] = [await makeUser(w, 'أ'), await makeUser(w, 'ب')];
-    const r = await Promise.allSettled([
-      w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 0 }, { userId: a }, 'ar')),
-      w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 0 }, { userId: b }, 'ar')),
-    ]);
+    const r = await Promise.allSettled([open(a, drawer, 0), open(b, drawer, 0)]);
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
     const lost = r.find((x) => x.status === 'rejected') as PromiseRejectedResult;
     expect((lost.reason as { getResponse: () => { code: string } }).getResponse().code).toBe('acc_drawer_busy');
-    const open = await w.inTenant(() => one<{ id: number; userId: number }>(tdb(), sql`select id, user_id as "userId" from cash_sessions where drawer_id = ${drawer} and state = 'open'`));
-    await w.inTx((tx) => closeShift(tx, open!.id, { counted: 0 }, { userId: open!.userId, canCloseOthers: false }, 'ar'));
+    const o = await w.inTenant(() => one<{ id: number; userId: number }>(tdb(), sql`select id, user_id as "userId" from cash_sessions where drawer_id = ${drawer} and state = 'open'`));
+    await close(o!.userId, o!.id, 0);
   });
 
   it('a close racing a receipt: the receipt that holds the shift first is counted; one after the close is not in it', async (t) => {
@@ -181,28 +259,25 @@ describe('races', () => {
     const drawer = await newDrawer();
     const u = await makeUser(w, 'كاشير');
     const s = await studentOwing(1000);
-    const sh = await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 0 }, { userId: u }, 'ar'));
-    // 1) the receipt locks the shift (FOR SHARE) and commits late: the close waits for it and counts it
-    const pay = w.inTx(async (tx) => {
+    const sh = await open(u, drawer, 0);
+    const pay = w.atPos(async (tx) => {
       const r = await collectPayment(tx, { studentId: s, amount: 100, method: 'cash' }, null, { userId: u, ip: null });
       await sleep(400);
       return r;
     });
     await sleep(100);
-    const close = w.inTx((tx) => closeShift(tx, sh.id, { counted: 100 }, { userId: u, canCloseOthers: false }, 'ar'));
-    const [p, c] = await Promise.all([pay, close]);
+    const [p, c] = await Promise.all([pay, close(u, sh.id, 100)]);
     expect(c.shift).toMatchObject({ expected: 100, variance: 0 });
     expect((await w.inTenant(() => one<{ s: number }>(tdb(), sql`select session_id as s from payments where id = ${p.paymentId}`)))!.s).toBe(sh.id);
 
-    // 2) the close holds the shift and commits late: the receipt waits, then finds it closed (the main treasury)
-    const sh2 = await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 100 }, { userId: u }, 'ar'));
-    const close2 = w.inTx(async (tx) => {
+    const sh2 = await open(u, drawer, 100);
+    const close2 = w.atPos(async (tx) => {
       const r = await closeShift(tx, sh2.id, { counted: 100 }, { userId: u, canCloseOthers: false }, 'ar');
       await sleep(400);
       return r;
     });
     await sleep(100);
-    const pay2 = w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 50, method: 'cash' }, null, { userId: u, ip: null }));
+    const pay2 = w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 50, method: 'cash' }, null, { userId: u, ip: null }));
     const [c2, p2] = await Promise.all([close2, pay2]);
     expect(c2.shift).toMatchObject({ expected: 100, variance: 0 });
     expect((await w.inTenant(() => one<{ s: number | null }>(tdb(), sql`select session_id as s from payments where id = ${p2.paymentId}`)))!.s).toBeNull();
@@ -212,27 +287,36 @@ describe('races', () => {
 });
 
 describe('manual journals', () => {
-  it('a balanced journal posts; unbalanced, a heading or a one-sided line is refused; a reversal once', async (t) => {
+  it('balanced posts; unbalanced, a heading, a one-sided line, a control account or an open drawer refused; a reversal once', async (t) => {
     need(t);
     const j = await w.inTx((tx) => createJournal(tx, {
       date: today, memo: 'سحب المالك من الخزينة', lines: [{ accountId: k.owner_current, debit: 2000 }, { accountId: k.cash_main, credit: 2000 }],
-    }, key(), { userId: 1 }, 'ar'));
+    }, key(), { userId: actor.userId }, 'ar'));
     expect(j.kind).toBe('manual');
     expect(j.source.ref).toMatch(/^MJ-/);
-    expect(j.lines.map((l) => [l.accountId, l.debit, l.credit])).toEqual([[k.owner_current, 2000, 0], [k.cash_main, 0, 2000]]);
-    const bad = (lines: { accountId: number; debit?: number; credit?: number }[]) =>
-      failure(w.inTx((tx) => createJournal(tx, { date: today, memo: 'خطأ', lines }, key(), { userId: 1 }, 'ar')));
+    const bad = (ls: { accountId: number; debit?: number; credit?: number }[]) =>
+      failure(w.inTx((tx) => createJournal(tx, { date: today, memo: 'خطأ', lines: ls }, key(), { userId: actor.userId }, 'ar')));
     expect(await bad([{ accountId: k.owner_current, debit: 10 }, { accountId: k.cash_main, credit: 9 }])).toMatchObject({ code: 'acc_journal_unbalanced' });
     expect(await bad([{ accountId: k.revenue, debit: 10 }, { accountId: k.cash_main, credit: 10 }])).toMatchObject({ code: 'acc_account_group' });
     expect(await bad([{ accountId: k.owner_current, debit: 10, credit: 10 }, { accountId: k.cash_main, credit: 0 }])).toMatchObject({ code: 'acc_journal_lines' });
-    const rev = await w.inTx((tx) => reverseJournal(tx, j.id, 'قيد خاطئ', { userId: 1 }, 'ar'));
+    for (const c of [k.students_ar, k.student_credit, k.inventory, k.grni, k.ap_vendors, k.ap_teachers]) {
+      expect(await bad([{ accountId: c, debit: 10 }, { accountId: k.cash_main, credit: 10 }])).toMatchObject({ code: 'acc_control_account' });
+    }
+    const drawer = await newDrawer();
+    const u = await makeUser(w, 'كاشير');
+    const sh = await open(u, drawer, 0);
+    expect(await bad([{ accountId: drawer, debit: 10 }, { accountId: k.cash_main, credit: 10 }])).toMatchObject({ code: 'acc_control_account' });
+    await close(u, sh.id, 0);
+    const rev = await w.inTx((tx) => reverseJournal(tx, j.id, 'قيد خاطئ', { userId: actor.userId }, 'ar'));
     expect(rev.reversalOf).toBe(j.id);
-    expect(rev.lines.map((l) => [l.accountId, l.debit, l.credit])).toEqual([[k.cash_main, 2000, 0], [k.owner_current, 0, 2000]]);
-    expect(await failure(w.inTx((tx) => reverseJournal(tx, j.id, 'مرة أخرى', { userId: 1 }, 'ar')))).toMatchObject({ code: 'acc_entry_reversed' });
-    const auto = (await entriesOf(w, 'cash_session', 0)).length; // none
-    void auto;
+    expect(await failure(w.inTx((tx) => reverseJournal(tx, j.id, 'مرة أخرى', { userId: actor.userId }, 'ar')))).toMatchObject({ code: 'acc_entry_reversed' });
+    // the same key at once: one journal (the loser rolls back and answers the winner's entry)
+    const k2 = key();
+    const body = { date: today, memo: 'قيد مكرر', lines: [{ accountId: k.owner_current, debit: 3 }, { accountId: k.cash_main, credit: 3 }] };
+    const r = await Promise.allSettled([0, 1].map(() => w.inTx((tx) => createJournal(tx, body, k2, { userId: actor.userId }, 'ar'))));
+    const ids = r.map((x) => (x.status === 'fulfilled' ? x.value.id : (x.reason instanceof JournalReplay ? x.reason.entryId : -1)));
+    expect(ids[0]).toBe(ids[1]);
+    expect((await w.inTenant(() => one<{ n: number }>(tdb(), sql`select count(*)::int as n from acc_entries where kind = 'manual' and memo = 'قيد مكرر' and id = any(${`{${ids.join(',')}}`}::int[])`)))!.n).toBe(1);
     await expectLedgerBalanced(w);
   });
 });
-
-void shiftReport;

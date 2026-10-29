@@ -65,11 +65,15 @@ export async function entryDto(conn: TenantConn, id: number, lang: Lang): Promis
 }
 
 /** POST API.acc.journals (acc:journal). */
+/**
+ * Accounts no manual journal may touch: the control accounts whose balance is their subledger's (students, their credit,
+ * the stock, goods received, vendors, teachers) and a drawer an open shift is counting.
+ */
+const CONTROL_KEYS = ['students_ar', 'student_credit', 'inventory', 'grni', 'ap_vendors', 'ap_teachers'];
+
 export async function createJournal(tx: TenantConn, req: ManualJournalRequest, key: string | null, actor: AccActor, lang: Lang): Promise<AccEntryDto> {
   if (key) {
-    const prev = await one<{ id: number }>(tx, sql`
-      select e.id from acc_entries e join audit_log a on a.model = 'acc-journal' and a.record_id = e.id and a.action = 'create'
-      where e.kind = 'manual' and a.changes ->> 'key' = ${key} limit 1`);
+    const prev = await one<{ id: number }>(tx, sql`select entry_id as id from acc_journal_keys where key = ${key}`);
     if (prev) return entryDto(tx, prev.id, lang);
   }
   const pc = await postingContext(tx);
@@ -86,13 +90,16 @@ export async function createJournal(tx: TenantConn, req: ManualJournalRequest, k
     });
   }
   if (round2(lines.reduce((s, l) => s + l.amount, 0)) !== 0) throw err('acc_journal_unbalanced');
-  const accounts = await rows<{ id: number; isGroup: boolean; active: boolean }>(tx, sql`
-    select id, is_group as "isGroup", active from acc_accounts where id = any(${pgArray([...new Set(lines.map((l) => l.account))])}::int[])`);
+  const accounts = await rows<{ id: number; isGroup: boolean; active: boolean; key: string | null; inShift: boolean }>(tx, sql`
+    select a.id, a.is_group as "isGroup", a.active, a.system_key as key,
+      exists (select 1 from cash_sessions s where s.drawer_id = a.id and s.state = 'open') as "inShift"
+    from acc_accounts a where a.id = any(${pgArray([...new Set(lines.map((l) => l.account))])}::int[])`);
   for (const l of lines) {
     const a = accounts.find((x) => x.id === l.account);
     if (!a) throw err('acc_account_not_found', { accountId: l.account });
     if (a.isGroup) throw err('acc_account_group', { accountId: l.account });
     if (!a.active) throw err('acc_account_inactive', { accountId: l.account });
+    if ((a.key && CONTROL_KEYS.includes(a.key)) || a.inShift) throw err('acc_control_account', { accountId: l.account });
   }
   const [no] = await nextSequence(tx, 'acc_journal');
   const seq = Number(no!.split('-').at(-1));
@@ -102,8 +109,30 @@ export async function createJournal(tx: TenantConn, req: ManualJournalRequest, k
     createdBy: actor.userId, lines, dating: 'strict',
   });
   if (!id) throw err('acc_journal_lines');
+  if (key) {
+    // a concurrent request with the same key that committed first: this one is its replay (never a second journal)
+    try {
+      await tx.transaction(async (sp) => {
+        await sp.execute(sql`insert into acc_journal_keys (key, entry_id) values (${key}, ${id})`);
+      });
+    } catch (e) {
+      const prev = await one<{ id: number }>(tx, sql`select entry_id as id from acc_journal_keys where key = ${key}`);
+      if (prev) throw new JournalReplay(prev.id);
+      throw e;
+    }
+  }
   await audit(tx, { userId: actor.userId, model: 'acc-journal', recordId: id, action: 'create', ip: actor.ip, changes: { no, date: req.date, lines: req.lines.length, key } });
   return entryDto(tx, id, lang);
+}
+
+/**
+ * Thrown when a concurrent request with the same Idempotency-Key won: the caller rolls this transaction back (the journal
+ * it wrote goes with it) and answers the winner's entry (accounting.controller.ts).
+ */
+export class JournalReplay extends Error {
+  constructor(readonly entryId: number) {
+    super('manual journal: replay of a concurrent request');
+  }
 }
 
 /** POST API.acc.reverseJournal(id) (acc:journal): a manual journal's reversal, dated today. */

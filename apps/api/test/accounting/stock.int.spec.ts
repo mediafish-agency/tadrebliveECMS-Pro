@@ -66,6 +66,11 @@ describe('books in the ledger', () => {
     expect(e.map((x) => x.purpose.replace(/:\d+$/, '')).sort()).toEqual(['paid', 'stock']);
     expect(net(e)).toEqual({ inventory: 330, cash_main: -330 });
     expect(await expectItemReconciled(item)).toBe(630);
+    // without cash:transfer a receipt is paid from the main treasury only (never a drawer or the bank)
+    const refused = await w.inTx((tx) => receiveGoods(tx, { lines: [{ itemId: item, qty: 1, unitCost: 30 }], paidFromId: k.bank_main }, actor, { anyTreasury: false }))
+      .then(() => null, (e: { getResponse?: () => { code?: string } }) => e.getResponse?.().code);
+    expect(refused).toBe('acc_own_drawer_only');
+    await w.inTx((tx) => receiveGoods(tx, { lines: [{ itemId: item, qty: 1, unitCost: 30 }], paidFromId: k.cash_main }, actor, { anyTreasury: false }));
     await expectLedgerBalanced(w);
   });
 

@@ -60,9 +60,12 @@ export async function syncItems(
     where s.item_id = any(${pgArray(ids)}::int[])
     order by s.item_id, s.location_id
     ${opts.lock === false ? sql`` : sql`for update of s`} ${opts.skipLocked ? sql`skip locked` : sql``}`);
-  const lockedItems = new Set(locked.map((s) => s.itemId));
-  const existing = new Set((await rows<{ id: number }>(tx, sql`select item_id as id from inv_stock where item_id = any(${pgArray(ids)}::int[])`)).map((r) => r.id));
-  const done = ids.filter((id) => lockedItems.has(id) || !existing.has(id));
+  // an item is done only when EVERY location of it was locked (a location another transaction holds keeps it queued)
+  const lockedPer = new Map<number, number>();
+  for (const s of locked) lockedPer.set(s.itemId, (lockedPer.get(s.itemId) ?? 0) + 1);
+  const allPer = new Map((await rows<{ id: number; n: number }>(tx, sql`
+    select item_id as id, count(*)::int as n from inv_stock where item_id = any(${pgArray(ids)}::int[]) group by item_id`)).map((r) => [r.id, r.n]));
+  const done = ids.filter((id) => !allPer.has(id) || lockedPer.get(id) === allPer.get(id));
   if (!locked.length) return done;
 
   const moves = await rows<MoveRow>(tx, sql`

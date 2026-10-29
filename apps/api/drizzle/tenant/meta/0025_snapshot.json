@@ -1,5 +1,5 @@
 {
-  "id": "dca877ec-d6f5-43dd-9117-d2e38debaf99",
+  "id": "ef2c2edb-fe48-49a9-8046-8cb3b42c63bd",
   "prevId": "050f3cf7-78e8-485a-85b7-8222aacb65fc",
   "version": "7",
   "dialect": "postgresql",
@@ -1019,6 +1019,52 @@
       },
       "isRLSEnabled": false
     },
+    "public.acc_journal_keys": {
+      "name": "acc_journal_keys",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "acc_journal_keys_entry_id_acc_entries_id_fk": {
+          "name": "acc_journal_keys_entry_id_acc_entries_id_fk",
+          "tableFrom": "acc_journal_keys",
+          "tableTo": "acc_entries",
+          "columnsFrom": [
+            "entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.acc_lines": {
       "name": "acc_lines",
       "schema": "",
@@ -1559,7 +1605,7 @@
           "type": "numeric(12, 2)",
           "primaryKey": false,
           "notNull": true,
-          "default": 500
+          "default": 1000
         },
         "method_accounts": {
           "name": "method_accounts",
@@ -1600,9 +1646,33 @@
           "primaryKey": false,
           "notNull": false
         },
+        "backfilled_at": {
+          "name": "backfilled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "went_live_at": {
+          "name": "went_live_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "went_live_by": {
+          "name": "went_live_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reconcile": {
           "name": "reconcile",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconcile_at": {
+          "name": "reconcile_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -16186,14 +16256,14 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"الصفحة التي تبحث عنها غير موجودة. تأكد من الرابط أو ارجع إلى الصفحة الرئيسية.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
+          "default": "'{\"ar\":\"\u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u062a\u064a \u062a\u0628\u062d\u062b \u0639\u0646\u0647\u0627 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f\u0629. \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0631\u0627\u0628\u0637 \u0623\u0648 \u0627\u0631\u062c\u0639 \u0625\u0644\u0649 \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
         },
         "unavailable_text": {
           "name": "unavailable_text",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"موقع المركز غير متاح الآن. حاول مرة أخرى لاحقًا.\",\"en\":\"The center’s website is not available right now. Please try again later.\"}'::jsonb"
+          "default": "'{\"ar\":\"\u0645\u0648\u0642\u0639 \u0627\u0644\u0645\u0631\u0643\u0632 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d \u0627\u0644\u0622\u0646. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0644\u0627\u062d\u0642\u064b\u0627.\",\"en\":\"The center\u2019s website is not available right now. Please try again later.\"}'::jsonb"
         },
         "show_fees": {
           "name": "show_fees",

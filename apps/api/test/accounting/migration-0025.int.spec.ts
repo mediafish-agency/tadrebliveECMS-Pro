@@ -26,8 +26,8 @@ const TENANT_DB = `ecms_t_acc_m0025_${SUFFIX}`;
 const EMPTY_DB = `ecms_t_acc_m0025e_${SUFFIX}`;
 const conn = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD };
 const TABLES = [
-  'acc_accounts', 'acc_attachments', 'acc_cash_transfers', 'acc_charge_state', 'acc_entries', 'acc_expenses', 'acc_lines', 'acc_other_income', 'acc_queue',
-  'acc_settings', 'acc_stock_state', 'cash_sessions',
+  'acc_accounts', 'acc_attachments', 'acc_cash_transfers', 'acc_charge_state', 'acc_entries', 'acc_expenses', 'acc_journal_keys', 'acc_lines',
+  'acc_other_income', 'acc_queue', 'acc_settings', 'acc_stock_state', 'cash_sessions',
 ];
 const ACC_MODELS = ['acc-account', 'acc-entry', 'acc-line', 'expense', 'income', 'cash-transfer', 'cash-session'];
 const ACC_SPECIALS = ['acc:read', 'acc:journal', 'acc:close', 'cash:shift', 'cash:transfer', 'expense:approve'];
@@ -130,7 +130,7 @@ describe.skipIf(!up)('tenant migration 0025_accounting (integration)', () => {
     expect(first.triggers.map((t) => t['tgname'])).toEqual(expect.arrayContaining([
       'acc_entries_append_only', 'acc_entries_balanced', 'acc_entries_lock', 'acc_lines_append_only', 'acc_lines_insert', 'acc_q_allocations',
       'acc_q_cash_sales', 'acc_q_installments', 'acc_q_installments_upd', 'acc_q_moves', 'acc_q_payments', 'acc_q_payments_state', 'acc_q_receipts',
-      'acc_q_refunds', 'acc_q_refunds_state',
+      'acc_q_refunds', 'acc_q_refunds_state', 'acc_entries_no_truncate', 'acc_lines_no_truncate',
     ]));
     // the chart = ACC_CHART: codes, keys, parents, kinds
     const chart = await q<{ code: string; key: string; parent: string | null; type: string; grp: boolean; treasury: string | null; category: string | null; pos: boolean }>(`
@@ -143,7 +143,7 @@ describe.skipIf(!up)('tenant migration 0025_accounting (integration)', () => {
     const s = await one<{ live: boolean; map: Record<string, number>; limit: string; require: boolean }>(`select live, method_accounts as map, expense_limit as limit, require_shift as require from acc_settings`);
     expect(s.live).toBe(false);
     expect(s.require).toBe(false);
-    expect(Number(s.limit)).toBe(500);
+    expect(Number(s.limit)).toBe(1000); // owner decision 2026-10-29
     const byKey = Object.fromEntries((await q<{ key: string; id: number }>(`select system_key as key, id from acc_accounts where system_key is not null`)).map((r) => [r.key, r.id]));
     expect(s.map).toEqual(Object.fromEntries(Object.entries(DEFAULT_METHOD_KEYS).map(([m, k]) => [m, byKey[k]])));
     const seqs = await q<{ code: string; prefix: string; padding: number; next_value: number; reset: string }>(`select code, prefix, padding, next_value, reset from sequences where code like 'acc_%' order by code`);
@@ -191,6 +191,7 @@ describe.skipIf(!up)('tenant migration 0025_accounting (integration)', () => {
     await expect(q(`update acc_lines set debit = 11 where entry_id = $1 and debit > 0`, [ok])).rejects.toMatchObject({ code: '23001' });
     await expect(q(`delete from acc_entries where id = $1`, [ok])).rejects.toMatchObject({ code: '23001' });
     await expect(q(`insert into acc_lines (entry_id, account_id, entry_date, debit) values ($1, $2, current_date, 1)`, [ok, cash])).rejects.toMatchObject({ code: '23001' });
+    await expect(q(`truncate acc_lines, acc_entries cascade`)).rejects.toMatchObject({ code: '23001' });
   });
 
   it('a new center (no history) starts live', async () => {

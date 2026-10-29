@@ -164,8 +164,16 @@ export const ACC_LIMITS = {
   reasonMax: 300,
   nameMax: 120,
   codeMax: 12,
-  /** the default POS expense limit (EGP) */
-  defaultExpenseLimit: 500,
+  /** the default cashier expense limit (EGP; owner decision 2026-10-29) */
+  defaultExpenseLimit: 1000,
+  /** one attachment (bytes) */
+  attachmentMax: 3 * 1024 * 1024,
+  /** every attachment of a center together (bytes) */
+  attachmentsTotalMax: 300 * 1024 * 1024,
+  /** an attachment no expense uses is deleted by the daily pass after this many hours */
+  attachmentOrphanHours: 24,
+  /** the reconciliation's run (POST API.acc.reconcile): statement timeout (ms) */
+  reconcileTimeoutMs: 60_000,
   /** rows of one report / ledger page */
   reportRowsMax: 5000,
   /** a report's period (days) */
@@ -211,6 +219,21 @@ export const ACC_ERRORS = {
   acc_variance_reason: { status: 422, message: { ar: 'اكتب سبب الفرق بين المعدود والمتوقع.', en: 'Give the reason for the difference.' } },
   acc_handover_exceeds: { status: 422, message: { ar: 'المبلغ المسلَّم أكبر من النقدية المعدودة.', en: 'The handover is more than the counted cash.' } },
   acc_not_ready: { status: 409, message: { ar: 'ترحيل البيانات السابقة لم يكتمل بعد لهذا المركز.', en: "This center's history has not been posted yet." } },
+  acc_not_live: { status: 422, message: { ar: 'لم تبدأ الحسابات بعد في هذا المركز: يُدخل المالك أو المحاسب أرصدة الخزائن الفعلية من «إعدادات الحسابات» أولًا.', en: "Accounting has not started in this center yet: the owner or accountant enters the treasuries' real balances in Accounting settings first." } },
+  acc_already_live: { status: 409, message: { ar: 'بدأت الحسابات في هذا المركز من قبل.', en: 'Accounting has already started in this center.' } },
+  /** details {accountId} */
+  acc_control_account: { status: 422, message: { ar: 'لا يُرحَّل على هذا الحساب بقيد يدوي: رصيده يأتي من المستندات نفسها.', en: 'This account takes no manual journal: its balance comes from the documents themselves.' } },
+  acc_self_approval: { status: 403, message: { ar: 'لا يعتمد أحد مصروفًا سجّله بنفسه.', en: 'No one approves an expense they recorded.' } },
+  acc_drawer_in_shift: { status: 409, message: { ar: 'هذا الصندوق عليه وردية مفتوحة: سجّل العملية من الوردية نفسها أو بعد إغلاقها.', en: 'This drawer has an open shift: record it in that shift or after it closes.' } },
+  acc_own_drawer_only: { status: 403, message: { ar: 'تسجل العملية على صندوق ورديتك المفتوحة فقط.', en: 'You can only use your own open shift\'s drawer.' } },
+  acc_today_only: { status: 422, message: { ar: 'تاريخ العملية هو اليوم فقط.', en: "The date can only be today." } },
+  acc_pos_side: { status: 422, message: { ar: 'الإيداع والسحب من شاشة الاستقبال يكونان من الخزينة الرئيسية أو جاري المالك فقط.', en: 'Cash in / out at the reception is from or to the main treasury or the owner\'s current account only.' } },
+  /** details {gap} */
+  acc_float_reason: { status: 422, message: { ar: 'رصيد البداية يختلف عن المتوقع في الصندوق: اكتب السبب.', en: 'The opening float differs from what the drawer should hold: give the reason.' } },
+  /** details {methods} */
+  acc_method_account: { status: 409, message: { ar: 'هذا الحساب مربوط بطريقة دفع في «إعدادات الحسابات». غيّر الربط أولًا.', en: 'A payment method uses this account in Accounting settings; change that first.' } },
+  acc_attachment_not_yours: { status: 403, message: { ar: 'هذا المرفق ليس لك.', en: 'This attachment is not yours.' } },
+  acc_attachment_quota: { status: 413, message: { ar: 'امتلأت مساحة مرفقات المصروفات في المركز.', en: "The center's expense attachments are full." } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type AccErrorCode = keyof typeof ACC_ERRORS;
 
@@ -231,7 +254,18 @@ export interface AccBackfillStatus {
 }
 
 /** GET / PUT API.acc.settings */
+/**
+ * Where a center stands (docs/ACCOUNTING.md §10): `history` = its history is being backfilled (operations queue);
+ * `opening` = backfilled, waiting for the go-live step (the treasuries' real balances); `live` = posting at once.
+ */
+export type AccStage = 'history' | 'opening' | 'live';
+
 export interface AccSettings {
+  stage: AccStage;
+  backfilledAt: string | null;
+  wentLiveAt: string | null;
+  /** the last stored reconciliation (the daily pass or POST API.acc.reconcile) */
+  lastReconcile: AccReconciliation | null;
   requireShift: boolean;
   expenseLimit: number;
   /** method → treasury account id */
@@ -247,6 +281,22 @@ export interface AccSettingsUpdate {
   expenseLimit?: number;
   methodAccounts?: Record<string, number>;
 }
+
+/** GET API.acc.goLive: the treasuries with their ledger balances (what the books say), for the go-live step. */
+export interface AccGoLiveState {
+  stage: AccStage;
+  backfill: AccBackfillStatus | null;
+  treasuries: { id: number; code: string; name: L; kind: TreasuryKind; ledger: number }[];
+}
+/** POST API.acc.goLive (acc:journal): the real balance of every treasury; each difference posts against 3102 «جاري المالك». */
+export interface AccGoLiveRequest {
+  balances: { accountId: number; amount: number }[];
+  note?: string | null;
+}
+
+/** The request header the reception screen sends with its money calls (require-shift and the shift apply there only). */
+export const ACC_STATION_HEADER = 'x-ecms-station';
+export const ACC_STATION_POS = 'pos';
 
 /* ------------------------------------------------------------------ accounts */
 
@@ -297,6 +347,8 @@ export interface AccOptions {
   mainTreasuryId: number | null;
   expenseLimit: number;
   requireShift: boolean;
+  /** accounting has started (the go-live step is done): the cash panel and the shift work only then */
+  live: boolean;
 }
 
 /* ------------------------------------------------------------------ shifts */
@@ -326,6 +378,8 @@ export interface ShiftDto {
 export interface ShiftOpenRequest {
   drawerId?: number | null;
   openingFloat: number;
+  /** required when the float differs from what the drawer should hold (its last close's counted − handover, plus what was posted to it since) */
+  floatReason?: string | null;
   note?: string | null;
 }
 export interface ShiftCloseRequest {
@@ -348,9 +402,9 @@ export interface ShiftCash {
   cashOut: number;
   /** other movements of the drawer while the shift was open (e.g. an earlier shift's receipt voided now) */
   other: number;
-  /** float + receipts − refunds + walk-ins − returns + other income − expenses + in − out + other */
+  /** float + receipts − refunds + walk-ins − returns + other income − expenses − pending expenses + in − out + other */
   expected: number;
-  /** pending expenses paid from the drawer (listed separately) */
+  /** pending expenses paid from the drawer: already out of the drawer (counted in `expected`), waiting for approval */
   pendingExpenses: number;
 }
 
@@ -381,9 +435,11 @@ export interface ShiftReport {
 export interface CurrentShift {
   shift: ShiftDto | null;
   cash: ShiftCash | null;
-  /** the drawers the user may open a shift on (free ones first) */
+  /** the drawers the user may open a shift on (free ones first); `balance` = the float the drawer should hold */
   drawers: (AccOption & { busyBy: string | null; balance: number | null })[];
   requireShift: boolean;
+  /** accounting has started: shifts and the cash panel work only then (422 acc_not_live before) */
+  live: boolean;
 }
 
 /* ------------------------------------------------------------------ cash documents */
@@ -423,8 +479,11 @@ export interface TransferRequest {
 }
 export interface VoidDocRequest {
   reason: string;
-  /** a PENDING expense whose money had already left the treasury: Dr «عُهد وسلف» / Cr treasury */
-  cashOut?: boolean;
+  /**
+   * A PENDING expense: its cash left the drawer when it was recorded (Dr 1107 «عُهد وسلف», the recorder as the party). Rejected,
+   * it stays the recorder's advance — unless the cash came back (`cashReturned`): then that entry is reversed.
+   */
+  cashReturned?: boolean;
 }
 
 export interface CashDocResponse {

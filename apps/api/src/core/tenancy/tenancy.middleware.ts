@@ -44,6 +44,8 @@ export class TenancyMiddleware implements NestMiddleware {
     const c: ReqCtx = {
       kind, surface, tenant: null, db: null, platformDb: platformDb(),
       lang: langFromHeader(req.headers['accept-language']), host: host ?? '', ip: req.ip, requestId,
+      // «الحسابات»: the reception screen's money calls (the shift and require-shift apply there only)
+      station: req.headers['x-ecms-station'] === 'pos' ? 'pos' : null,
     };
     attachRequestLog(req, res, c);
 

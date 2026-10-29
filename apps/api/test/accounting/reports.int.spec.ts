@@ -19,7 +19,7 @@ import { accOptions, archiveAccount, createAccount, deleteAccount, listAccounts,
 import { cashVoucher, createExpense, createIncome, createTransfer } from '../../src/accounting/cash-docs.js';
 import { dashboard, reportWorkbook, runReport } from '../../src/accounting/reports.js';
 import { closeShift, currentShift, openShift } from '../../src/accounting/shifts.js';
-import { balance, keys, makeGroup, makeStudent, makeUser, shared as w, tag, today } from './fixtures.js';
+import { actor, balance, keys, makeGroup, makeStudent, makeUser, shared as w, tag, today } from './fixtures.js';
 
 const need = (t: TestContext) => { if (!w.up) t.skip(); };
 let world: Awaited<ReturnType<typeof makeGroup>>;
@@ -43,9 +43,9 @@ beforeAll(async () => {
   const s = await makeStudent(w, world.gradeId);
   await w.inTx((tx) => tx.insert(installments).values({ studentId: s, kind: 'monthly', dueDate: today, amount: 400, groupId: world.groupId }));
   const u = await makeUser(w, 'كاشير التقارير');
-  const drawer = (await w.inTx((tx) => createAccount(tx, { code: `1102${Date.now() % 10_000_000}`.slice(0, 12), nameAr: `صندوق ${tag()}`, parentId: k.drawers, treasuryKind: 'drawer' }, { userId: 1 }))).id;
+  const drawer = (await w.inTx((tx) => createAccount(tx, { code: `1102${Date.now() % 10_000_000}`.slice(0, 12), nameAr: `صندوق ${tag()}`, parentId: k.drawers, treasuryKind: 'drawer' }, { userId: actor.userId }))).id;
   shiftId = (await w.inTx((tx) => openShift(tx, { drawerId: drawer, openingFloat: 0 }, { userId: u }, 'ar'))).id;
-  await w.inTx((tx) => collectPayment(tx, { studentId: s, amount: 400, method: 'cash' }, null, { userId: u, ip: null }));
+  await w.atPos((tx) => collectPayment(tx, { studentId: s, amount: 400, method: 'cash' }, null, { userId: u, ip: null }));
   const me = { userId: u, ip: null, canApprove: false, canTransfer: false };
   expenseId = (await w.inTx((tx) => createExpense(tx, { categoryId: k.exp_rent, amount: 100, payee: 'المالك' }, `rep-${tag()}`, me))).id;
   await w.inTx((tx) => createIncome(tx, { categoryId: k.misc_income_other, amount: 30 }, `rep-${tag()}`, me));
@@ -103,23 +103,23 @@ describe('the chart, the options, the settings', () => {
   it('adds, edits, archives and deletes the center\'s own accounts; system accounts are renamed only', async (t) => {
     need(t);
     const code = `5210${Date.now() % 10_000_000}`.slice(0, 12);
-    const cat = await w.inTx((tx) => createAccount(tx, { code, nameAr: `بند ${tag()}`, parentId: k.expenses, category: 'expense', posVisible: true }, { userId: 1 }));
+    const cat = await w.inTx((tx) => createAccount(tx, { code, nameAr: `بند ${tag()}`, parentId: k.expenses, category: 'expense', posVisible: true }, { userId: actor.userId }));
     expect(cat).toMatchObject({ type: 'expense', category: 'expense', posVisible: true, isGroup: false });
-    expect(await failure(w.inTx((tx) => createAccount(tx, { code, nameAr: 'مكرر', parentId: k.expenses }, { userId: 1 })))).toBe('acc_code_taken');
-    expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}9`.slice(0, 12), nameAr: 'تحت حساب فرعي', parentId: k.exp_rent }, { userId: 1 })))).toBe('acc_parent_invalid');
-    expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}8`.slice(0, 12), nameAr: 'خزينة مصروفات', parentId: k.expenses, treasuryKind: 'cash' }, { userId: 1 })))).toBe('acc_parent_invalid');
+    expect(await failure(w.inTx((tx) => createAccount(tx, { code, nameAr: 'مكرر', parentId: k.expenses }, { userId: actor.userId })))).toBe('acc_code_taken');
+    expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}9`.slice(0, 12), nameAr: 'تحت حساب فرعي', parentId: k.exp_rent }, { userId: actor.userId })))).toBe('acc_parent_invalid');
+    expect(await failure(w.inTx((tx) => createAccount(tx, { code: `${code}8`.slice(0, 12), nameAr: 'خزينة مصروفات', parentId: k.expenses, treasuryKind: 'cash' }, { userId: actor.userId })))).toBe('acc_parent_invalid');
     const opts = await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar'));
     expect(opts.expenseCategories.find((o) => o.id === cat.id)?.pos).toBe(true);
-    await w.inTx((tx) => updateAccount(tx, cat.id, { nameAr: 'بند معدل' }, { userId: 1 }));
-    await w.inTx((tx) => archiveAccount(tx, cat.id, false, { userId: 1 }));
+    await w.inTx((tx) => updateAccount(tx, cat.id, { nameAr: 'بند معدل' }, { userId: actor.userId }));
+    await w.inTx((tx) => archiveAccount(tx, cat.id, false, { userId: actor.userId }));
     expect((await w.inTenant(() => accOptions(tdb() as TenantConn, 'ar'))).expenseCategories.find((o) => o.id === cat.id)).toBeUndefined();
-    await w.inTx((tx) => deleteAccount(tx, cat.id, { userId: 1 }));
+    await w.inTx((tx) => deleteAccount(tx, cat.id, { userId: actor.userId }));
     expect((await w.inTenant(() => listAccounts(tdb() as TenantConn, false))).find((a) => a.id === cat.id)).toBeUndefined();
     // the system accounts
-    await w.inTx((tx) => updateAccount(tx, k.exp_rent, { nameAr: 'الإيجار' }, { userId: 1 }));
-    expect(await failure(w.inTx((tx) => updateAccount(tx, k.exp_rent, { parentId: k.revenue }, { userId: 1 })))).toBe('acc_account_system');
-    expect(await failure(w.inTx((tx) => archiveAccount(tx, k.exp_rent, false, { userId: 1 })))).toBe('acc_account_system');
-    expect(await failure(w.inTx((tx) => deleteAccount(tx, k.exp_rent, { userId: 1 })))).toBe('acc_account_system');
+    await w.inTx((tx) => updateAccount(tx, k.exp_rent, { nameAr: 'الإيجار' }, { userId: actor.userId }));
+    expect(await failure(w.inTx((tx) => updateAccount(tx, k.exp_rent, { parentId: k.revenue }, { userId: actor.userId })))).toBe('acc_account_system');
+    expect(await failure(w.inTx((tx) => archiveAccount(tx, k.exp_rent, false, { userId: actor.userId })))).toBe('acc_account_system');
+    expect(await failure(w.inTx((tx) => deleteAccount(tx, k.exp_rent, { userId: actor.userId })))).toBe('acc_account_system');
     const s = await w.inTenant(() => loadSettings(tdb() as TenantConn));
     expect(s.methodAccounts['vodafone_cash']).toBe(k.wallet_main);
     const tree = await w.inTenant(() => listAccounts(tdb() as TenantConn, true));

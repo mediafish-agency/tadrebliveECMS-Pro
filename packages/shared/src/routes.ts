@@ -207,6 +207,10 @@ export const API = {
     report: (kind: string) => `/api/acc/reports/${kind}`,
     /** GET (AccDashboard); acc:read */
     dashboard: '/api/acc/dashboard',
+    /** GET (AccGoLiveState): acc:read | acc:journal · POST AccGoLiveRequest (AccSettings): acc:journal — the go-live step */
+    goLive: '/api/acc/go-live',
+    /** POST (AccReconciliation): run the reconciliation now and store it; acc:journal (GET report('reconciliation') reads the stored one) */
+    reconcile: '/api/acc/reconcile',
   },
   /** the self check-in device «جهاز الحضور الذاتي» (pos.ts) */
   kiosk: {

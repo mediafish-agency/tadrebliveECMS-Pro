@@ -10,7 +10,7 @@
 import { expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { ACC_KEYS, addDays, cairoToday, round2, type AccKey } from '@ecms/shared';
-import { runInTx, tdb, type AuthUser } from '../../src/core/tenancy/tenant-context.js';
+import { ctx, runInTx, tdb, type AuthUser } from '../../src/core/tenancy/tenant-context.js';
 import { groups, paymentPlans, students, subjects, teachers } from '../../src/db/tenant.schema.js';
 import type { TenantConn, TenantDb } from '../../src/db/types.js';
 import { one, pgArray, rows } from '../../src/modules/billing/sql.js';
@@ -18,7 +18,8 @@ import { drainQueue } from '../../src/accounting/queue.js';
 import { devTenantDb, testOwner, withTenant } from '../helpers/tenant-ctx.js';
 
 export const today = cairoToday();
-export const actor = { userId: 1, ip: null };
+/** a user id no real row has (a fresh DB's first user is 1: a shift of theirs would take this actor's cash) */
+export const actor = { userId: 990_001, ip: null };
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 let seq = 0;
 export const tag = (): string => `${run}${++seq}`;
@@ -28,6 +29,8 @@ export interface AccWorld {
   up: boolean;
   inTenant: <T>(fn: () => Promise<T>, user?: AuthUser) => Promise<T>;
   inTx: <T>(fn: (tx: TenantConn) => Promise<T>, user?: AuthUser) => Promise<T>;
+  /** a transaction of a request from the reception screen (station `pos`: the shift and require-shift apply) */
+  atPos: <T>(fn: (tx: TenantConn) => Promise<T>, user?: AuthUser) => Promise<T>;
   end: () => Promise<void>;
 }
 
@@ -38,6 +41,10 @@ export async function openWorld(name: string): Promise<AccWorld> {
     db, up,
     inTenant: (fn, user = testOwner) => withTenant(db, fn, user),
     inTx: (fn, user = testOwner) => withTenant(db, () => runInTx(fn), user),
+    atPos: (fn, user = testOwner) => withTenant(db, () => {
+      ctx().station = 'pos';
+      return runInTx(fn);
+    }, user),
     end: () => pool.end(),
   };
 }

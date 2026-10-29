@@ -27,6 +27,9 @@ export interface QueueRow {
   refId: number;
 }
 
+/** Specs only: faults injected into the flusher's probe and into a row's posting (docs/ACCOUNTING.md §3: the business write must still commit). */
+export const accFlushTestHooks: { probeFault: (() => void) | null; rowFault: ((rows: readonly QueueRow[]) => void) | null } = { probeFault: null, rowFault: null };
+
 const DOCS: readonly QueueKind[] = ['payment', 'refund', 'cash_sale', 'receipt'];
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
@@ -37,6 +40,7 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
 export async function processRows(
   tx: TenantConn, pc: PostingContext, list: readonly QueueRow[], opts: { mode: SyncMode; skipLocked: boolean; asOf?: string },
 ): Promise<QueueRow[]> {
+  accFlushTestHooks.rowFault?.(list);
   const done: QueueRow[] = [];
   const asOf = opts.asOf ?? pc.today;
   const of = (k: QueueKind) => [...new Set(list.filter((r) => r.kind === k).map((r) => r.refId))].sort((a, b) => a - b);
@@ -77,14 +81,24 @@ export async function flushOwn(tx: TenantConn, asOf?: string): Promise<number> {
 /** Center databases known to have the queue (tenant migration 0025): checked once per database and process. */
 const migrated = new Set<string>();
 
-/** The before-commit flusher (core/tenancy/tenant-context.ts): always runs, its own savepoint only when there is work. */
+
+/** The deferred balance check of the entries written so far, now (so a bad posting fails inside its savepoint). */
+export async function checkBalancedNow(tx: TenantConn): Promise<void> {
+  await tx.execute(sql`set constraints acc_entries_balanced immediate`);
+  await tx.execute(sql`set constraints acc_entries_balanced deferred`);
+}
+
+/**
+ * The before-commit flusher (core/tenancy/tenant-context.ts): always runs, always inside the core's savepoint — the probe
+ * included — so whatever fails here (the probe, a posting, the balance check made immediate before the savepoint is
+ * released) rolls back to it: the business write commits and its queue rows stay for the sweep.
+ */
 const flusher = {
   always: true,
-  hasDbWork: (): boolean => false,
+  hasDbWork: (c: ReqCtx): boolean => c.kind === 'tenant',
   async flush(tx: TenantConn, c: ReqCtx): Promise<void> {
     if (c.kind !== 'tenant') return;
-    // never a statement that could fail outside a savepoint (it would abort the business transaction): a center not
-    // migrated to 0025 yet has no queue and nothing to post
+    accFlushTestHooks.probeFault?.();
     const dbName = c.tenant?.dbName ?? '';
     if (!migrated.has(dbName)) {
       const t = await one<{ ok: boolean }>(tx, sql`select to_regclass('public.acc_queue') is not null and to_regclass('public.acc_settings') is not null as ok`);
@@ -95,11 +109,11 @@ const flusher = {
       select exists (select 1 from acc_queue where tx_id = txid_current_if_assigned()) and coalesce((select live from acc_settings where id = 1), false) as n`);
     if (!has?.n) return;
     try {
-      await tx.transaction(async (sp) => {
-        await flushOwn(sp as unknown as TenantConn);
-      });
+      await flushOwn(tx);
+      await checkBalancedNow(tx);
     } catch (e) {
       log.warn(`posting left to the sweep (the business write is kept): ${errText(e)}`);
+      throw e; // the core rolls back to its savepoint
     }
   },
 };
@@ -138,22 +152,28 @@ export async function drainQueue(
       let failed = 0;
       // one savepoint per kind: a failing kind never blocks the others
       const kinds = [...new Set(claimed.map((c) => c.kind))];
+      const attempt = async (part: QueueRow[]): Promise<number> => t.transaction(async (sp) => {
+        const s = sp as unknown as TenantConn;
+        const d = await processRows(s, pc, part, { mode: opts.mode ?? 'live', skipLocked: true, asOf: opts.asOf });
+        await deleteRows(s, d, false);
+        await checkBalancedNow(s);
+        return d.length;
+      });
       for (const k of kinds) {
         const part = claimed.filter((c) => c.kind === k);
         try {
-          const ok = await t.transaction(async (sp) => {
-            const s = sp as unknown as TenantConn;
-            const d = await processRows(s, pc, part, { mode: opts.mode ?? 'live', skipLocked: true, asOf: opts.asOf });
-            await deleteRows(s, d, false);
-            return d.length;
-          });
-          done += ok;
-        } catch (e) {
-          failed += part.length;
-          await t.execute(sql`
-            update acc_queue set tries = tries + 1, last_error = ${errText(e)}
-            where kind = ${k} and ref_id = any(${pgArray(part.map((p) => p.refId))}::bigint[])`);
-          log.warn(`posting ${k} failed for ${part.length} row(s), retried later: ${errText(e)}`);
+          done += await attempt(part);
+        } catch {
+          // a failing kind: row by row, so one bad row never holds back the others
+          for (const row of part) {
+            try {
+              done += await attempt([row]);
+            } catch (e) {
+              failed++;
+              await t.execute(sql`update acc_queue set tries = tries + 1, last_error = ${errText(e)} where kind = ${row.kind} and ref_id = ${row.refId}`);
+              log.warn(`posting ${row.kind} #${row.refId} failed, retried later: ${errText(e)}`);
+            }
+          }
         }
       }
       return { done, failed, claimed: claimed.length };

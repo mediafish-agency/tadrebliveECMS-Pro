@@ -23,10 +23,10 @@ import multer from 'multer';
 import type { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import {
-  ACC_ERRORS, canApproveExpense, canCreateExpense, canCreateIncome, canPostJournal, canReadAccounts, canSeeAccounting, canTransferCash, canUseCashPanel,
+  ACC_ERRORS, ACC_LIMITS, canApproveExpense, canCreateExpense, canCreateIncome, canPostJournal, canReadAccounts, canSeeAccounting, canTransferCash, canUseCashPanel,
   cairoToday, canUseShift, isTeacherLimited, userCan,
   type AccAccountDto, type AccDashboard, type AccEntryDto, type AccOptions, type AccReportKind, type AccSettings, type CashDocKind, type CashDocResponse,
-  type CashVoucherData, type CurrentShift, type ShiftDto, type ShiftReport,
+  type AccGoLiveState, type AccReconciliation, type CashVoucherData, type CurrentShift, type ShiftDto, type ShiftReport,
 } from '@ecms/shared';
 import { Can } from '../auth/decorators.js';
 import { tableError } from '../core/http/errors.js';
@@ -36,13 +36,14 @@ import { attachmentDisposition, XLSX_MIME } from '../import-export/xlsx/styles.j
 import { actor } from '../modules/billing/access.js';
 import { one } from '../modules/billing/sql.js';
 import {
-  AccountPatchSchema, AccountSchema, ArchiveSchema, ExpenseSchema, IncomeSchema, JournalSchema, KeySchema, ReasonSchema, ReportKindSchema,
+  AccountPatchSchema, AccountSchema, ArchiveSchema, ExpenseSchema, GoLiveSchema, IncomeSchema, JournalSchema, KeySchema, ReasonSchema, ReportKindSchema,
   ReportQuerySchema, SettingsSchema, ShiftCloseSchema, ShiftOpenSchema, TransferSchema, VoidSchema,
 } from './accounting.schemas.js';
 import { accOptions, archiveAccount, createAccount, deleteAccount, listAccounts, loadSettings, saveSettings, updateAccount } from './accounts.js';
 import { approveExpense, cashVoucher, createExpense, createIncome, createTransfer, docOwner, voidCashDoc, type CashActor } from './cash-docs.js';
-import { accountingDaily } from './jobs.js';
-import { createJournal, entryDto, reverseJournal } from './journals.js';
+import { goLive, goLiveState } from './golive.js';
+import { runReconcile } from './jobs.js';
+import { createJournal, entryDto, JournalReplay, reverseJournal } from './journals.js';
 import { dashboard, reportWorkbook, runReport } from './reports.js';
 import { closeShift, currentShift, openShift, shiftReport } from './shifts.js';
 
@@ -61,7 +62,7 @@ function key(raw: string | undefined): string {
 function cashActor(): CashActor {
   const u = currentUser();
   const a = actor();
-  return { userId: u.id, ip: a.ip, canApprove: canApproveExpense(u), canTransfer: canTransferCash(u) };
+  return { userId: u.id, ip: a.ip, canApprove: canApproveExpense(u), canTransfer: canTransferCash(u), atPos: ctx().station === 'pos' };
 }
 
 const KINDS: readonly CashDocKind[] = ['expense', 'income', 'transfer'];
@@ -70,7 +71,7 @@ const parseKind = (k: string): CashDocKind => {
   return k as CashDocKind;
 };
 
-const ATTACHMENT_MAX = 3 * 1024 * 1024;
+const ATTACHMENT_MAX = ACC_LIMITS.attachmentMax;
 
 /** The bytes of an attachment: PNG / JPEG / WebP / PDF by their magic numbers. */
 function sniff(b: Buffer): string | null {
@@ -269,16 +270,27 @@ export class AccountingController {
     if (!file?.buffer?.length) throw new BadRequestException({ code: 'acc_attachment_required', message: { ar: 'اختر صورة أو ملف PDF.', en: 'Choose an image or a PDF.' } });
     const mime = sniff(file.buffer);
     if (!mime) throw new BadRequestException({ code: 'acc_attachment_type', message: { ar: 'الملف يجب أن يكون صورة (PNG أو JPEG أو WebP) أو PDF.', en: 'The file must be a PNG, JPEG or WebP image or a PDF.' } });
-    return runInTx(async (tx) => (await one<{ id: number }>(tx, sql`
-      insert into acc_attachments (mime, size, data, created_by) values (${mime}, ${file.buffer.length}, ${file.buffer}, ${u.id}) returning id`))!);
+    return runInTx(async (tx) => {
+      // the center's quota (serialized: the lock on the settings row)
+      await tx.execute(sql`select 1 from acc_settings where id = 1 for update`);
+      const used = await one<{ n: number }>(tx, sql`select coalesce(sum(size), 0)::bigint as n from acc_attachments`);
+      if (Number(used?.n ?? 0) + file.buffer.length > ACC_LIMITS.attachmentsTotalMax) throw tableError(ACC_ERRORS, 'acc_attachment_quota');
+      return (await one<{ id: number }>(tx, sql`
+        insert into acc_attachments (mime, size, data, created_by) values (${mime}, ${file.buffer.length}, ${file.buffer}, ${u.id}) returning id`))!;
+    });
   }
 
   @Get('attachments/:id')
   async attachment(@Param('id', ParseIntPipe) id: number, @Res() res: Response): Promise<void> {
     const u = currentUser();
     need(!isTeacherLimited(u) && (userCan(u, 'expense:read') || canReadAccounts(u) || canApproveExpense(u)), 'expense:read');
-    const a = await one<{ mime: string; data: Buffer }>(tdb(), sql`select mime, data from acc_attachments where id = ${id}`);
+    // through the expense that holds it: its recorder, acc:read or expense:approve; one no expense holds yet: its uploader
+    const a = await one<{ mime: string; data: Buffer; by: number | null; recorder: number | null; held: boolean }>(tdb(), sql`
+      select a.mime, a.data, a.created_by as by, e.created_by as recorder, e.id is not null as held
+      from acc_attachments a left join acc_expenses e on e.attachment_id = a.id where a.id = ${id} limit 1`);
     if (!a) throw tableError(ACC_ERRORS, 'acc_doc_not_found');
+    const mayAll = canReadAccounts(u) || canApproveExpense(u);
+    if (a.held ? !(mayAll || a.recorder === u.id) : a.by !== u.id) throw tableError(ACC_ERRORS, 'acc_attachment_not_yours');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -296,11 +308,17 @@ export class AccountingController {
 
   @Post('journals')
   @Can('acc:journal')
-  journal(@Body(new ZodPipe(JournalSchema)) body: z.infer<typeof JournalSchema>, @Headers('idempotency-key') rawKey?: string): Promise<AccEntryDto> {
+  async journal(@Body(new ZodPipe(JournalSchema)) body: z.infer<typeof JournalSchema>, @Headers('idempotency-key') rawKey?: string): Promise<AccEntryDto> {
     need(canPostJournal(currentUser()), 'acc:journal');
     const k = key(rawKey);
     const who = actor();
-    return runInTx((tx) => createJournal(tx, body, k, who, ctx().lang));
+    try {
+      return await runInTx((tx) => createJournal(tx, body, k, who, ctx().lang));
+    } catch (e) {
+      // a concurrent request with the same key won: its journal is the answer (this one's was rolled back)
+      if (e instanceof JournalReplay) return entryDto(tdb(), e.entryId, ctx().lang);
+      throw e;
+    }
   }
 
   @Post('journals/:id/reverse')
@@ -316,12 +334,38 @@ export class AccountingController {
   @Can('acc:read')
   async reportOf(@Param('kind', new ZodPipe(ReportKindSchema)) kind: AccReportKind, @Query(new ZodPipe(ReportQuerySchema)) q: z.infer<typeof ReportQuerySchema>): Promise<unknown> {
     need(canReadAccounts(currentUser()), 'acc:read');
-    // the reconciliation compares with what is due now: what fell due today is recognised first (idempotent)
-    if (kind === 'reconciliation') await accountingDaily(tdb(), cairoToday()).catch(() => null);
     const data = await runReport(tdb(), kind, q, ctx().lang);
     if (q.format !== 'xlsx') return data;
     const f = await reportWorkbook(kind, data, ctx().lang);
     return new StreamableFile(f.buffer, { type: XLSX_MIME, disposition: attachmentDisposition(f.fileName), length: f.buffer.length });
+  }
+
+  /** POST /api/acc/reconcile — run the reconciliation now (bounded by a statement timeout) and store it. */
+  @Post('reconcile')
+  @HttpCode(200)
+  @Can('acc:journal')
+  reconcileNow(): Promise<AccReconciliation> {
+    need(canPostJournal(currentUser()), 'acc:journal');
+    return runReconcile(tdb(), cairoToday());
+  }
+
+  /** GET /api/acc/go-live — the stage and every treasury's ledger balance (the go-live step). */
+  @Get('go-live')
+  goLiveState(): Promise<AccGoLiveState> {
+    const u = currentUser();
+    need(canReadAccounts(u) || canPostJournal(u), 'acc:read');
+    return goLiveState(tdb());
+  }
+
+  /** POST /api/acc/go-live — the treasuries' real balances; the differences against «جاري المالك»; the center goes live. */
+  @Post('go-live')
+  @HttpCode(200)
+  @Can('acc:journal')
+  async goLive(@Body(new ZodPipe(GoLiveSchema)) body: z.infer<typeof GoLiveSchema>): Promise<AccSettings> {
+    need(canPostJournal(currentUser()), 'acc:journal');
+    const who = actor();
+    await runInTx((tx) => goLive(tx, body, who));
+    return loadSettings(tdb());
   }
 
   @Get('dashboard')

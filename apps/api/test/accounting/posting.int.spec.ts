@@ -24,7 +24,7 @@ import { postingContext } from '../../src/accounting/post.js';
 import { syncStudents } from '../../src/accounting/sync-students.js';
 import { flushOwn } from '../../src/accounting/queue.js';
 import {
-  actor, balance, drain, entriesOf, entryCount, expectLedgerBalanced, expectStudentReconciled, keys, lines, makeGroup, makeStudent as mkStudent, net, queued,
+  actor, balance, drain, entriesOf, expectLedgerBalanced, expectStudentReconciled, keys, lines, makeGroup, makeStudent as mkStudent, net, queued,
   shared as w, today,
 } from './fixtures.js';
 
@@ -174,7 +174,8 @@ describe('posting: replays and the lock date', () => {
     const { s } = await studentWithCharges([{ due: today, amount: 300 }]);
     const r = await pay(s, 300);
     await drain(w);
-    const before = await entryCount(w);
+    const mine = async () => (await entriesOf(w, 'student', s)).length + (await entriesOf(w, 'payment', r.paymentId)).length;
+    const before = await mine();
     await drain(w);
     await inTx(async (tx) => {
       // re-queue them by hand: a replay of the same rows
@@ -185,7 +186,7 @@ describe('posting: replays and the lock date', () => {
       const pc = await postingContext(tx);
       await syncStudents(tx, pc, [s], { asOf: today, mode: 'live' });
     });
-    expect(await entryCount(w)).toBe(before);
+    expect(await mine()).toBe(before);
     await expectStudentReconciled(w, s);
   });
 

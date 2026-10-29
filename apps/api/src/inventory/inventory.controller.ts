@@ -15,7 +15,7 @@
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import {
-  INV_ERRORS, canManageStock, canRefund, canReturnBooks, canSeeBookSales, canSeeCosts, canSeeInventory, canSellBooks, canSellPaidBooks, isTeacherLimited,
+  INV_ERRORS, canManageStock, canTransferCash, canRefund, canReturnBooks, canSeeBookSales, canSeeCosts, canSeeInventory, canSellBooks, canSellPaidBooks, isTeacherLimited,
   type BookSlipData, type CheckoutResponse, type GoodsReceiptResponse, type InvCountDto, type InvOrderDto, type InvReport, type ItemStockCard,
   type LabelItem, type PosBookItem, type PosBooksCard, type ReturnResponse, type StudentBooks,
 } from '@ecms/shared';
@@ -163,7 +163,9 @@ export class InventoryController {
   receive(@Body(new ZodPipe(GoodsReceiptSchema)) body: z.infer<typeof GoodsReceiptSchema>): Promise<GoodsReceiptResponse> {
     assertStock();
     const who = actor();
-    return runInTx((tx) => receiveGoods(tx, body, who));
+    // «الحسابات»: paying a receipt from a treasury is a cash movement — any treasury with cash:transfer, else the main one only
+    const anyTreasury = canTransferCash(currentUser());
+    return runInTx((tx) => receiveGoods(tx, body, who, { anyTreasury }));
   }
 
   /** POST /api/inventory/adjustments — «تسوية» / «إعدام تالف»; answers the item's new card. */

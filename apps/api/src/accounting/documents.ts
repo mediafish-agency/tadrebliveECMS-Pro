@@ -10,8 +10,12 @@
 import { sql } from 'drizzle-orm';
 import { round2 } from '@ecms/shared';
 import type { TenantConn } from '../db/types.js';
+import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { one } from '../modules/billing/sql.js';
-import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, reverseEntry, type PostingContext } from './post.js';
+import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, postOrFind, reverseEntry, voidCashSide, type PostingContext } from './post.js';
+
+/** Whether this posting runs inside a request from the reception screen (a void there goes back into the voider's shift). */
+const atPos = (): boolean => maybeCtx()?.station === 'pos';
 
 async function drawerOf(conn: TenantConn, sessionId: number | null): Promise<number | null> {
   if (!sessionId) return null;
@@ -21,48 +25,50 @@ async function drawerOf(conn: TenantConn, sessionId: number | null): Promise<num
 
 /** A receipt: its collect entry, and its void entry once it is void. */
 export async function postPayment(tx: TenantConn, pc: PostingContext, paymentId: number): Promise<void> {
-  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null }>(tx, sql`
+  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null }>(tx, sql`
     select id, receipt_no as no, student_id as "studentId", payment_date as date, amount::float8 as amount, method, state,
-      session_id as "sessionId", voided_at as "voidedAt", received_by as by
+      session_id as "sessionId", voided_at as "voidedAt", received_by as by, voided_by as "voidedBy"
     from payments where id = ${paymentId}`);
   if (!p) return;
   const source = { type: 'payment', id: p.id, ref: p.no };
   let collect = await entryOf(tx, { type: 'payment', id: p.id, purpose: 'collect' });
   if (!collect) {
-    const treasury = (await drawerOf(tx, p.sessionId)) ?? methodTreasury(pc, p.method);
+    const treasury = (await drawerOf(tx, p.sessionId)) ?? (await methodTreasury(tx, pc, p.method));
     const party = { type: 'student' as const, id: p.studentId };
-    collect = await postEntry(tx, pc, {
+    collect = await postOrFind(tx, pc, {
       date: p.date, kind: 'auto', source: { ...source, purpose: 'collect' }, memo: `إيصال تحصيل ${p.no}`, createdBy: p.by, dating: 'clamp',
       lines: [dr(treasury, p.amount, { party, sessionId: p.sessionId }), cr(acct(pc, 'student_credit'), p.amount, { party })],
     });
   }
   if (p.state === 'void' && collect) {
     await reverseEntry(tx, pc, collect, {
-      date: p.voidedAt ? cairoDateOf(p.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء إيصال ${p.no}`,
+      date: p.voidedAt ? cairoDateOf(p.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء إيصال ${p.no}`, createdBy: p.voidedBy,
+      remap: voidCashSide(tx, pc, { userId: p.voidedBy, atPos: atPos() }, await methodTreasury(tx, pc, p.method)),
     });
   }
 }
 
 /** A refund: its entry, and its void entry once it is void. */
 export async function postRefund(tx: TenantConn, pc: PostingContext, refundId: number): Promise<void> {
-  const r = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null }>(tx, sql`
+  const r = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null }>(tx, sql`
     select id, refund_no as no, student_id as "studentId", refund_date as date, amount::float8 as amount, method, state,
-      session_id as "sessionId", voided_at as "voidedAt", paid_by as by
+      session_id as "sessionId", voided_at as "voidedAt", paid_by as by, voided_by as "voidedBy"
     from refunds where id = ${refundId}`);
   if (!r) return;
   const source = { type: 'refund', id: r.id, ref: r.no };
   let main = await entryOf(tx, { type: 'refund', id: r.id, purpose: 'refund' });
   if (!main) {
-    const treasury = (await drawerOf(tx, r.sessionId)) ?? methodTreasury(pc, r.method);
+    const treasury = (await drawerOf(tx, r.sessionId)) ?? (await methodTreasury(tx, pc, r.method));
     const party = { type: 'student' as const, id: r.studentId };
-    main = await postEntry(tx, pc, {
+    main = await postOrFind(tx, pc, {
       date: r.date, kind: 'auto', source: { ...source, purpose: 'refund' }, memo: `استرداد ${r.no}`, createdBy: r.by, dating: 'clamp',
       lines: [dr(acct(pc, 'student_credit'), r.amount, { party }), cr(treasury, r.amount, { party, sessionId: r.sessionId })],
     });
   }
   if (r.state === 'void' && main) {
     await reverseEntry(tx, pc, main, {
-      date: r.voidedAt ? cairoDateOf(r.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء الاسترداد ${r.no}`,
+      date: r.voidedAt ? cairoDateOf(r.voidedAt) : pc.today, source: { ...source, purpose: 'void' }, memo: `إلغاء الاسترداد ${r.no}`, createdBy: r.voidedBy,
+      remap: voidCashSide(tx, pc, { userId: r.voidedBy, atPos: atPos() }, await methodTreasury(tx, pc, r.method)),
     });
   }
 }
@@ -73,7 +79,7 @@ export async function postCashSale(tx: TenantConn, pc: PostingContext, saleId: n
     select id, sale_no as no, kind, amount::float8 as amount, method, session_id as "sessionId", created_at as "createdAt", received_by as by
     from inv_cash_sales where id = ${saleId}`);
   if (!s) return;
-  const treasury = (await drawerOf(tx, s.sessionId)) ?? methodTreasury(pc, s.method);
+  const treasury = (await drawerOf(tx, s.sessionId)) ?? (await methodTreasury(tx, pc, s.method));
   // a sale is positive (cash in), a return negative (cash out): Dr treasury amount / Cr 4104 amount, signs included
   await postEntry(tx, pc, {
     date: cairoDateOf(s.createdAt), kind: 'auto', source: { type: 'cash_sale', id: s.id, purpose: 'sale', ref: s.no },

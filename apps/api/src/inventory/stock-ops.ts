@@ -35,7 +35,7 @@ async function assertItems(conn: TenantConn, itemIds: readonly number[]): Promis
  * the portal push `book.ready` «طلبك جاهز للاستلام». Locks: the waiting orders, then every stock row of the receipt and
  * of those orders at once, in item-id order (sales.ts lockOrdersThenStock).
  */
-export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, actor: Actor): Promise<GoodsReceiptResponse> {
+export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, actor: Actor, rights: { anyTreasury?: boolean } = { anyTreasury: true }): Promise<GoodsReceiptResponse> {
   const date = req.receiptDate ?? cairoToday();
   if (date > cairoToday()) throw err('inv_date_future');
   if (!req.lines.length) throw err('inv_lines_empty');
@@ -47,8 +47,11 @@ export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, act
   const totalQty = req.lines.reduce((s, l) => s + l.qty, 0);
   const totalCost = round2(req.lines.reduce((s, l) => s + l.qty * (l.unitCost ?? 0), 0));
   // «الحسابات»: paid at once from a treasury (else on account until the vendor's bill)
-  if (req.paidFromId && !(await one(tx, sql`select 1 from acc_accounts where id = ${req.paidFromId} and treasury_kind is not null and active`))) {
-    throw tableError(ACC_ERRORS, 'acc_not_treasury', { accountId: req.paidFromId });
+  if (req.paidFromId) {
+    const t = await one<{ key: string | null }>(tx, sql`select system_key as key from acc_accounts where id = ${req.paidFromId} and treasury_kind is not null and active`);
+    if (!t) throw tableError(ACC_ERRORS, 'acc_not_treasury', { accountId: req.paidFromId });
+    // a user without cash:transfer pays from the main treasury only (never a drawer or the bank)
+    if (!rights.anyTreasury && t.key !== 'cash_main') throw tableError(ACC_ERRORS, 'acc_own_drawer_only', { accountId: req.paidFromId });
   }
   const [receiptNo] = await nextSequence(tx, 'inv_receipt');
   const r = await one<{ id: number }>(tx, sql`

@@ -16,20 +16,61 @@ import { tenants } from '../db/platform.schema.js';
 import { tenantPools } from '../db/tenant-pools.js';
 import type { TenantConn, TenantDb, TenantRecord } from '../db/types.js';
 import { monthlyBillingJobEnabled } from '../modules/billing/monthly-billing.job.js';
-import { one } from '../modules/billing/sql.js';
+import { one, rows } from '../modules/billing/sql.js';
+import { ACC_LIMITS, type AccReconciliation } from '@ecms/shared';
+import { runBackfill } from './backfill.js';
 import { drainQueue, queueDueStudents } from './queue.js';
 import { reconcile } from './reconcile.js';
 
 export const ACC_SWEEP_MS = 60_000;
 
-/** The daily pass of one center: accrue what fell due, drain, reconcile (stored). */
-export async function accountingDaily(db: TenantDb | TenantConn, asOf: string): Promise<{ queued: number; drained: number; ok: boolean } | null> {
-  const s = await one<{ live: boolean }>(db as TenantConn, sql`select live from acc_settings where id = 1`).catch(() => null);
-  if (!s?.live) return null;
-  const queued = await queueDueStudents(db as TenantConn, asOf);
-  const d = await drainQueue(db as TenantConn, { asOf, maxRounds: 500 });
-  const r = await reconcile(db as TenantConn, asOf);
-  await (db as TenantConn).execute(sql`update acc_settings set last_accrual_on = ${asOf}, reconcile = ${JSON.stringify(r)}::jsonb where id = 1`);
+/**
+ * Run the reconciliation now and store it (POST API.acc.reconcile, the daily pass): what fell due today is recognised
+ * first when the center is live; the checks themselves run in one transaction under a statement timeout.
+ */
+export async function runReconcile(db: TenantDb | TenantConn, asOf: string): Promise<AccReconciliation> {
+  const conn = db as TenantConn;
+  const s = await one<{ live: boolean }>(conn, sql`select live from acc_settings where id = 1`);
+  if (s?.live) {
+    await queueDueStudents(conn, asOf);
+    await drainQueue(conn, { asOf, maxRounds: 200 });
+  }
+  return conn.transaction(async (t) => {
+    const tx = t as unknown as TenantConn;
+    await tx.execute(sql.raw(`set local statement_timeout = ${ACC_LIMITS.reconcileTimeoutMs}`));
+    const r = await reconcile(tx, asOf);
+    await tx.execute(sql`update acc_settings set reconcile = ${JSON.stringify(r)}::jsonb, reconcile_at = now() where id = 1`);
+    return r;
+  });
+}
+
+/** Attachments no expense uses, older than ACC_LIMITS.attachmentOrphanHours (a photo uploaded, the form abandoned). */
+export async function deleteOrphanAttachments(db: TenantDb | TenantConn): Promise<number> {
+  const r = await rows<{ id: number }>(db as TenantConn, sql`
+    delete from acc_attachments a
+    where a.created_at < now() - make_interval(hours => ${ACC_LIMITS.attachmentOrphanHours})
+      and not exists (select 1 from acc_expenses e where e.attachment_id = a.id)
+    returning a.id`);
+  return r.length;
+}
+
+/**
+ * The daily pass of one center: orphan attachments; a center not live yet backfills its history (a time budget, resumed
+ * the next day; the CLI does it at once); a live one recognises what fell due, drains, and stores the reconciliation.
+ */
+export async function accountingDaily(db: TenantDb | TenantConn, asOf: string, opts: { backfillMs?: number } = {}): Promise<{ queued: number; drained: number; ok: boolean } | null> {
+  const conn = db as TenantConn;
+  const s = await one<{ live: boolean; backfilledAt: Date | null }>(conn, sql`select live, backfilled_at as "backfilledAt" from acc_settings where id = 1`).catch(() => null);
+  if (!s) return null;
+  await deleteOrphanAttachments(conn);
+  if (!s.live) {
+    if (!s.backfilledAt) await runBackfill(conn, { asOf, maxMs: opts.backfillMs ?? 5 * 60_000 });
+    return null;
+  }
+  const queued = await queueDueStudents(conn, asOf);
+  const d = await drainQueue(conn, { asOf, maxRounds: 500 });
+  const r = await runReconcile(conn, asOf);
+  await conn.execute(sql`update acc_settings set last_accrual_on = ${asOf} where id = 1`);
   return { queued, drained: d.done, ok: r.ok };
 }
 

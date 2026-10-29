@@ -1,10 +1,14 @@
 /**
  * The history backfill (docs/ACCOUNTING.md §10): post what happened before accounting existed, dated on the real dates,
- * in resumable steps. Each chunk is one transaction that also saves its cursor (acc_settings.backfill_cursor) and the
- * progress (acc_settings.backfill): a crash resumes where it stopped; a second run posts nothing new (document keys and
- * the diff state). Steps: students (charges, their applications, the opening debt) → payments → refunds → walk-in sales →
- * paid goods receipts → stock → live (the queue drained) → verify (the reconciliation, stored and returned).
- * `dryRun`: everything runs in transactions that are rolled back, and the result tells what would be posted.
+ * in resumable steps — students (charges and their applications, the opening debt) → payments → refunds → walk-in sales →
+ * paid goods receipts → stock → the queue (what was recorded meanwhile, as history). Each chunk is one transaction that
+ * also saves its cursor (acc_settings.backfill_cursor) and the progress (acc_settings.backfill): a crash or a time budget
+ * resumes where it stopped; a second run posts nothing new. The end marks the center `backfilled` (stage `opening`): it
+ * goes live only with the go-live step (golive.ts). It runs by itself in the daily pass (a time budget per center) and
+ * with the CLI (`acc-backfill --all --apply` right after the deploy).
+ * `dryRun`: one transaction, every chunk in a savepoint rolled back once counted (no row lock on students or stock), plus
+ * the subledger's own identities (a receipt's amount = Σ allocations + unallocated + refunded, a refund = Σ its sources):
+ * what would be posted, and what would not reconcile.
  */
 import { sql } from 'drizzle-orm';
 import { cairoToday, type AccBackfillStatus, type AccReconciliation } from '@ecms/shared';
@@ -32,14 +36,40 @@ const STEP_SQL: Record<Step, { list: (after: number, limit: number) => ReturnTyp
   stock: { list: (a, l) => sql`select distinct item_id as id from inv_stock where item_id > ${a} order by item_id limit ${l}`, count: sql`select count(distinct item_id)::int as n from inv_stock` },
 };
 
+/**
+ * The read-only identities the reconciliation depends on (docs/ACCOUNTING.md §9, the SQL given there for production): a
+ * posted receipt whose amount ≠ Σ allocations + unallocated + refunded, a posted refund whose amount ≠ Σ its sources.
+ */
+export const INVARIANT_SQL = sql`
+  select 'payment' as kind, p.id, p.receipt_no as no, p.amount::float8 as amount,
+    (p.unallocated_amount + p.refunded_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0))::float8 as parts
+  from payments p
+  where p.state = 'posted'
+    and p.amount <> p.unallocated_amount + p.refunded_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)
+  union all
+  select 'refund', r.id, r.refund_no, r.amount::float8, coalesce((select sum(s.amount) from refund_sources s where s.refund_id = r.id), 0)::float8
+  from refunds r
+  where r.state = 'posted' and r.amount <> coalesce((select sum(s.amount) from refund_sources s where s.refund_id = r.id), 0)
+  order by 1, 2
+  limit 200`;
+
+export interface InvariantBreak {
+  kind: 'payment' | 'refund';
+  id: number;
+  no: string;
+  amount: number;
+  parts: number;
+}
+
 export interface BackfillOptions {
-  /** roll every transaction back: report what would be posted */
+  /** count in rolled-back savepoints: nothing is written */
   dryRun?: boolean;
-  /** rows per transaction */
+  /** rows per chunk */
   chunk?: number;
   /** the Cairo day (default today) */
   asOf?: string;
-  /** progress callback (the CLI prints it) */
+  /** stop between chunks after this long (the daily pass); the next run resumes */
+  maxMs?: number;
   onProgress?: (s: AccBackfillStatus) => void;
 }
 
@@ -48,14 +78,17 @@ export interface BackfillResult {
   /** entries and lines written (in a dry run: that would be) */
   entries: number;
   lines: number;
-  reconciliation: AccReconciliation;
+  /** the reconciliation after an apply that finished (null: a dry run, or stopped by the time budget) */
+  reconciliation: AccReconciliation | null;
+  /** the subledger identities that do not hold (each one is a mismatch the reconciliation will show) */
+  invariants: InvariantBreak[];
+  /** dry run: the chunks that failed (none = the apply would run) */
+  errors: { step: string; after: number; error: string }[];
+  /** the verdict: finished, no failing chunk, every check but the queue ok (apply) / no identity broken (dry run) */
+  ok: boolean;
 }
 
-class DryRunRollback extends Error {
-  constructor(readonly payload: unknown) {
-    super('dry run rolled back');
-  }
-}
+const counts = (conn: TenantConn) => one<{ e: number; l: number }>(conn, sql`select (select count(*) from acc_entries)::int as e, (select count(*) from acc_lines)::int as l`);
 
 async function saveStatus(tx: TenantConn, s: AccBackfillStatus, cursor: Record<string, number> | null): Promise<void> {
   await tx.execute(sql`
@@ -63,92 +96,128 @@ async function saveStatus(tx: TenantConn, s: AccBackfillStatus, cursor: Record<s
     where id = 1`);
 }
 
-/**
- * Run the backfill of one center on `db` (a pool handle, not a transaction). Safe to run again; a center already live
- * gets its missing history only (nothing when complete).
- */
+async function runChunk(tx: TenantConn, step: Step, ids: number[], asOf: string, lock: boolean): Promise<void> {
+  const pc = await postingContext(tx, asOf);
+  switch (step) {
+    case 'students': await syncStudents(tx, pc, ids, { asOf, mode: 'backfill', lock }); break;
+    case 'payments': for (const id of ids) await postPayment(tx, pc, id); break;
+    case 'refunds': for (const id of ids) await postRefund(tx, pc, id); break;
+    case 'cash_sales': for (const id of ids) await postCashSale(tx, pc, id); break;
+    case 'receipts': for (const id of ids) await postReceiptPaid(tx, pc, id); break;
+    case 'stock': await syncItems(tx, pc, ids, { asOf, mode: 'backfill', lock }); break;
+  }
+}
+
+/** Run the backfill of one center on `db` (a pool handle, not a transaction). */
 export async function runBackfill(db: TenantConn, opts: BackfillOptions = {}): Promise<BackfillResult> {
+  return opts.dryRun ? dryRun(db, opts) : apply(db, opts);
+}
+
+async function dryRun(db: TenantConn, opts: BackfillOptions): Promise<BackfillResult> {
   const asOf = opts.asOf ?? cairoToday();
   const chunk = opts.chunk ?? 100;
-  const dry = !!opts.dryRun;
-  const before = await one<{ e: number; l: number }>(db, sql`select (select count(*) from acc_entries)::int as e, (select count(*) from acc_lines)::int as l`);
-  const settings = await one<{ cursor: Record<string, number> }>(db, sql`select backfill_cursor as cursor from acc_settings where id = 1`);
-  const cursor: Record<string, number> = dry ? {} : { ...(settings?.cursor ?? {}) };
   const status: AccBackfillStatus = { state: 'running', step: null, done: 0, total: 0, startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null };
-  let written = { e: 0, l: 0 };
-
-  // in a dry run every step runs inside ONE transaction that is rolled back at the end (the counts come from it)
-  const inTx = async <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => db.transaction(async (tx) => fn(tx as unknown as TenantConn));
-
-  const work = async (tx0: TenantConn | null): Promise<AccReconciliation> => {
-    const run = <T>(fn: (tx: TenantConn) => Promise<T>) => (tx0 ? fn(tx0) : inTx(fn));
-    if (!dry) await run((tx) => saveStatus(tx, status, null));
+  const errors: BackfillResult['errors'] = [];
+  let entries = 0;
+  let lines = 0;
+  // one READ COMMITTED transaction; each chunk in a savepoint that is rolled back once its writes are counted
+  const invariants = await db.transaction(async (t) => {
+    const tx = t as unknown as TenantConn;
     for (const step of BACKFILL_STEPS) {
       status.step = step;
       status.done = 0;
-      status.total = (await one<{ n: number }>(tx0 ?? db, STEP_SQL[step].count))?.n ?? 0;
+      status.total = (await one<{ n: number }>(tx, STEP_SQL[step].count))?.n ?? 0;
+      let after = 0;
       for (;;) {
-        const n = await run(async (tx) => {
+        const ids = (await rows<{ id: number }>(tx, STEP_SQL[step].list(after, chunk))).map((r) => r.id);
+        if (!ids.length) break;
+        try {
+          await tx.transaction(async (sp) => {
+            const s = sp as unknown as TenantConn;
+            const before = await counts(s);
+            await runChunk(s, step, ids, asOf, false);
+            const now = await counts(s);
+            entries += now!.e - before!.e;
+            lines += now!.l - before!.l;
+            throw new RollbackChunk();
+          });
+        } catch (e) {
+          if (!(e instanceof RollbackChunk)) errors.push({ step, after, error: e instanceof Error ? e.message : String(e) });
+        }
+        after = ids.at(-1)!;
+        status.done += ids.length;
+        opts.onProgress?.({ ...status });
+        if (ids.length < chunk) break;
+      }
+    }
+    return rows<InvariantBreak>(tx, INVARIANT_SQL);
+  });
+  status.state = 'done';
+  status.finishedAt = new Date().toISOString();
+  return { status, entries, lines, reconciliation: null, invariants, errors, ok: !errors.length && !invariants.length };
+}
+
+class RollbackChunk extends Error {}
+
+async function apply(db: TenantConn, opts: BackfillOptions): Promise<BackfillResult> {
+  const asOf = opts.asOf ?? cairoToday();
+  const chunk = opts.chunk ?? 100;
+  const started = Date.now();
+  const before = await counts(db);
+  const settings = await one<{ cursor: Record<string, number> }>(db, sql`select backfill_cursor as cursor from acc_settings where id = 1`);
+  const cursor: Record<string, number> = Object.assign({}, settings?.cursor);
+  const status: AccBackfillStatus = { state: 'running', step: null, done: 0, total: 0, startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null };
+  const inTx = <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => db.transaction(async (tx) => fn(tx as unknown as TenantConn));
+  const written = async () => {
+    const now = await counts(db);
+    return { e: (now?.e ?? 0) - (before?.e ?? 0), l: (now?.l ?? 0) - (before?.l ?? 0) };
+  };
+  try {
+    await inTx((tx) => saveStatus(tx, status, null));
+    for (const step of BACKFILL_STEPS) {
+      status.step = step;
+      status.done = 0;
+      status.total = (await one<{ n: number }>(db, STEP_SQL[step].count))?.n ?? 0;
+      for (;;) {
+        if (opts.maxMs && Date.now() - started > opts.maxMs) {
+          // the time budget: stop between chunks, the next run resumes from the cursor
+          await inTx((tx) => saveStatus(tx, status, cursor));
+          const w = await written();
+          return { status, entries: w.e, lines: w.l, reconciliation: null, invariants: [], errors: [], ok: false };
+        }
+        const n = await inTx(async (tx) => {
           const ids = (await rows<{ id: number }>(tx, STEP_SQL[step].list(cursor[step] ?? 0, chunk))).map((r) => r.id);
           if (!ids.length) return 0;
-          const pc = await postingContext(tx, asOf);
-          switch (step) {
-            case 'students': await syncStudents(tx, pc, ids, { asOf, mode: 'backfill', lock: !dry }); break;
-            case 'payments': for (const id of ids) await postPayment(tx, pc, id); break;
-            case 'refunds': for (const id of ids) await postRefund(tx, pc, id); break;
-            case 'cash_sales': for (const id of ids) await postCashSale(tx, pc, id); break;
-            case 'receipts': for (const id of ids) await postReceiptPaid(tx, pc, id); break;
-            case 'stock': await syncItems(tx, pc, ids, { asOf, mode: 'backfill', lock: !dry }); break;
-          }
+          await runChunk(tx, step, ids, asOf, true);
           cursor[step] = ids.at(-1)!;
           status.done += ids.length;
-          if (!dry) await saveStatus(tx, status, cursor);
+          await saveStatus(tx, status, cursor);
           return ids.length;
         });
         opts.onProgress?.({ ...status });
         if (n < chunk) break;
       }
     }
-    // live: what was recorded meanwhile posts now (dated today), then the check
-    status.step = 'live';
-    await run(async (tx) => {
-      await tx.execute(sql`update acc_settings set live = true where id = 1`);
-    });
-    if (!tx0) await drainQueue(db, { force: true, mode: 'live', maxRounds: 1000, asOf });
+    // what was recorded meanwhile (queued: the center is not live), as history
+    status.step = 'queue';
+    await drainQueue(db, { force: true, mode: 'backfill', maxRounds: 1000, asOf });
     status.step = 'verify';
-    return reconcile(tx0 ?? db, asOf);
-  };
-
-  try {
-    let reconciliation: AccReconciliation;
-    if (dry) {
-      try {
-        await inTx(async (tx) => {
-          const r = await work(tx);
-          const after = await one<{ e: number; l: number }>(tx, sql`select (select count(*) from acc_entries)::int as e, (select count(*) from acc_lines)::int as l`);
-          throw new DryRunRollback({ r, after });
-        });
-        throw new Error('backfill dry run: not rolled back');
-      } catch (e) {
-        if (!(e instanceof DryRunRollback)) throw e;
-        const p = e.payload as { r: AccReconciliation; after: { e: number; l: number } };
-        reconciliation = p.r;
-        written = { e: p.after.e - (before?.e ?? 0), l: p.after.l - (before?.l ?? 0) };
-      }
-    } else {
-      reconciliation = await work(null);
-      const after = await one<{ e: number; l: number }>(db, sql`select (select count(*) from acc_entries)::int as e, (select count(*) from acc_lines)::int as l`);
-      written = { e: (after?.e ?? 0) - (before?.e ?? 0), l: (after?.l ?? 0) - (before?.l ?? 0) };
-    }
+    const reconciliation = await reconcile(db, asOf);
+    const invariants = await rows<InvariantBreak>(db, INVARIANT_SQL);
     status.state = 'done';
     status.finishedAt = new Date().toISOString();
     status.result = reconciliation;
-    if (!dry) await inTx((tx) => saveStatus(tx, status, null));
-    return { status, entries: written.e, lines: written.l, reconciliation };
+    await inTx(async (tx) => {
+      await saveStatus(tx, status, null);
+      await tx.execute(sql`update acc_settings set backfilled_at = coalesce(backfilled_at, now()), reconcile = ${JSON.stringify(reconciliation)}::jsonb, reconcile_at = now() where id = 1`);
+    });
+    const w = await written();
+    const ok = reconciliation.checks.filter((c) => c.key !== 'queue').every((c) => c.ok);
+    return { status, entries: w.e, lines: w.l, reconciliation, invariants, errors: [], ok };
   } catch (e) {
     status.state = 'failed';
     status.error = e instanceof Error ? e.message : String(e);
-    if (!dry) await inTx((tx) => saveStatus(tx, status, null)).catch(() => undefined);
+    await inTx((tx) => saveStatus(tx, status, null)).catch(() => undefined);
     throw e;
   }
 }

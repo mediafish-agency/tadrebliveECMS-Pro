@@ -15,7 +15,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { API, type CashDocResponse, type RecordData } from '@ecms/shared';
+import { ACC_LIMITS, API, type CashDocResponse, type RecordData } from '@ecms/shared';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
@@ -40,12 +40,12 @@ let app: NestExpressApplication | undefined;
 let base = '';
 const need = (t: TestContext) => { if (!app) t.skip(); };
 
-async function call(method: string, path: string, o: { token?: string; body?: unknown; key?: boolean } = {}): Promise<{ status: number; json: unknown; type: string }> {
+async function call(method: string, path: string, o: { token?: string; body?: unknown; key?: boolean; form?: FormData } = {}): Promise<{ status: number; json: unknown; type: string }> {
   const headers: Record<string, string> = {};
   if (o.token) headers['authorization'] = `Bearer ${o.token}`;
   if (o.body !== undefined) headers['content-type'] = 'application/json';
   if (o.key) headers['idempotency-key'] = `acc-http-${RUN}-${Math.random().toString(36).slice(2)}`;
-  const res = await fetch(base + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  const res = await fetch(base + path, { method, headers, body: o.form ?? (o.body === undefined ? undefined : JSON.stringify(o.body)) });
   const type = res.headers.get('content-type') ?? '';
   const text = type.includes('json') ? await res.text() : '';
   return { status: res.status, json: type.includes('json') && text ? JSON.parse(text) : null, type };
@@ -84,9 +84,17 @@ beforeAll(async () => {
   configureApp(app);
   await app.listen(0, '127.0.0.1');
   base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
+  // the secretary's shift on a drawer of this run (her expenses go on her own open drawer only)
+  const drawers = ((await db.execute(sql`select id from acc_accounts where system_key = 'drawers'`)).rows[0] as { id: number }).id;
+  const drawer = (await call('POST', API.acc.accounts, { token: tok['accountant'], body: { code: `1102${RUN.replace(/\D/g, '').slice(-7)}`, nameAr: `صندوق ${RUN}`, parentId: drawers, treasuryKind: 'drawer' } })).json as { id: number };
+  const sh = await call('POST', API.acc.openShift, { token: tok['secretary'], body: { drawerId: drawer.id, openingFloat: 0 } });
+  if (sh.status !== 201) throw new Error(`the secretary's shift: ${sh.status} ${JSON.stringify(sh.json)}`);
+  shiftId = (sh.json as { id: number }).id;
 });
+let shiftId = 0;
 
 afterAll(async () => {
+  if (app && shiftId) await call('POST', API.acc.closeShift(shiftId), { token: tok['secretary'], body: { counted: 0, varianceReason: 'نهاية الاختبار' } }).catch(() => undefined);
   if (up) await db.execute(sql`update users set active = false where id = any(${pgArray(Object.values(users).map((u) => u.id))}::int[])`);
   await app?.close().catch(() => undefined);
   await pool.end();
@@ -114,6 +122,12 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     expect(await matrix('GET', API.acc.dashboard)).toEqual(only(readers, 200));
     expect(await matrix('GET', API.acc.accounts)).toEqual(only(readers, 200));
     expect(await matrix('GET', API.acc.settings)).toEqual(only(readers, 200));
+    expect(await matrix('GET', API.acc.goLive)).toEqual(only(readers, 200));
+    expect(await matrix('POST', API.acc.goLive, { body: { balances: [] } })).toEqual({ ...only(readers, 409), }); // live already: acc_already_live
+    // the reconciliation: GET reads the stored run; POST runs it (acc:journal)
+    expect(await matrix('POST', API.acc.reconcile)).toEqual(only(readers, 200));
+    const stored = await call('GET', API.acc.report('reconciliation'), { token: tok['accountant'] });
+    expect((stored.json as { checks: unknown[] }).checks.length).toBeGreaterThan(0);
     expect(await matrix('POST', '/api/m/acc-entry/search', { body: { limit: 1 } })).toEqual(only(readers, 200));
     expect((await call('GET', API.acc.report('trial-balance'))).status).toBe(401);
     const x = await call('GET', `${API.acc.report('income-statement')}?format=xlsx`, { token: tok['accountant'] });
@@ -126,6 +140,7 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     const desk = ['owner', 'admin', 'accountant', 'secretary'] as const;
     expect(await matrix('GET', API.acc.options)).toEqual(only(desk, 200));
     expect(await matrix('GET', API.acc.currentShift)).toEqual(only(desk, 200));
+    // the back office (no shift) for those who may choose a treasury; the secretary on her own open drawer
     const created = await matrix('POST', API.acc.expenses, { body: { categoryId: cat, amount: 1 }, key: true });
     expect(created).toEqual(only(desk, 201));
     // an expense category is not an income one: 422 for those allowed past the permission check
@@ -139,6 +154,9 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['secretary'] })).status).toBe(403);
     expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['teacherAcc'] })).status).toBe(403);
     expect((await call('POST', API.acc.approveExpense(big.id), { token: tok['accountant'] })).status).toBe(200);
+    // no one approves their own: the accountant's pending… never pending (an approver posts at once), so the rule is in the
+    // service (cash.int.spec.ts); here: the secretary may not void it either
+    expect((await call('POST', API.acc.voidDoc('expense', big.id), { token: tok['secretary'], body: { reason: 'إلغاء' } })).status).toBe(403);
     const cash = ((await db.execute(sql`select id from acc_accounts where system_key = 'cash_main'`)).rows[0] as { id: number }).id;
     const owner = ((await db.execute(sql`select id from acc_accounts where system_key = 'owner_current'`)).rows[0] as { id: number }).id;
     const journal = { date: new Date().toISOString().slice(0, 10), memo: 'قيد تجربة الصلاحيات', lines: [{ accountId: owner, debit: 1 }, { accountId: cash, credit: 1 }] };
@@ -159,6 +177,22 @@ describe('«الحسابات» over HTTP: who may do what', () => {
     for (const m of ['expense', 'income', 'cash-transfer', 'cash-session', 'acc-entry', 'acc-line', 'acc-account']) {
       expect((await call('POST', `/api/m/${m}/search`, { token: tok['teacherAcc'], body: { limit: 1 } })).status, m).toBe(403);
     }
+    // attachments: bound to their uploader until an expense holds them, then readable through it
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])], { type: 'image/png' }), 'r.png');
+    const att = (await call('POST', API.acc.attachments, { token: tok['secretary'], form })).json as { id: number };
+    expect((await call('GET', API.acc.attachment(att.id), { token: tok['accountant'] })).status).toBe(403);
+    expect((await call('GET', API.acc.attachment(att.id), { token: tok['secretary'] })).status).toBe(200);
+    const withPhoto = (await call('POST', API.acc.expenses, { token: tok['secretary'], body: { categoryId: cat, amount: 4, attachmentId: att.id }, key: true })).json as CashDocResponse;
+    expect(withPhoto.id).toBeGreaterThan(0);
+    expect((await call('GET', API.acc.attachment(att.id), { token: tok['accountant'] })).status).toBe(200);
+    expect((await call('GET', API.acc.attachment(att.id), { token: tok['teacherAcc'] })).status).toBe(403);
+    // the center's quota
+    const filler = ((await db.execute(sql`insert into acc_attachments (mime, size, data, created_by) values ('image/png', ${ACC_LIMITS.attachmentsTotalMax}, '\\x00'::bytea, ${users['secretary']!.id}) returning id`)).rows[0] as { id: number }).id;
+    const form2 = new FormData();
+    form2.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])], { type: 'image/png' }), 'r.png');
+    expect((await call('POST', API.acc.attachments, { token: tok['secretary'], form: form2 })).status).toBe(413);
+    await db.execute(sql`delete from acc_attachments where id = ${filler}`);
     // the voucher: the secretary her own only
     expect((await call('GET', API.acc.voucher('expense', mine.id), { token: tok['secretary'] })).status).toBe(200);
     expect((await call('GET', API.acc.voucher('expense', theirs.id), { token: tok['secretary'] })).status).toBe(403);

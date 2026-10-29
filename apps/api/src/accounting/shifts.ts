@@ -8,16 +8,17 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  ACC_ERRORS, round2,
+  ACC_ERRORS, cairoToday, round2,
   type AccOption, type CurrentShift, type Lang, type ShiftCash, type ShiftCloseRequest, type ShiftDto, type ShiftLine, type ShiftOpenRequest, type ShiftReport,
 } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
+import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { nextSequence } from '../db/sequences.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
 import { isUniqueViolation, one, rows, toIso } from '../modules/billing/sql.js';
 import { acct, cr, dr, postEntry, postingContext } from './post.js';
-import { flushOwn } from './queue.js';
+import { flushOwn, processRows, type QueueRow } from './queue.js';
 
 const err = (code: keyof typeof ACC_ERRORS, details?: Record<string, unknown>) => tableError(ACC_ERRORS, code, details);
 
@@ -27,18 +28,32 @@ export interface AccActor {
 }
 
 /**
- * The open shift a cash document of `userId` belongs to (FOR SHARE: a close waits for it), or null. When the center
- * requires a shift for cash and the user has none: 409 acc_shift_required. Non-cash methods: null.
+ * The open shift a cash document of `userId` belongs to (FOR SHARE: a close waits for it), or null. Only at the reception
+ * screen (the request's station `pos`; owner decision 2026-10-29: back-office cash goes to «الخزينة الرئيسية» without a
+ * shift) and only once the center is live. A cash-like method there (`cash`, or one whose treasury is a cash box — `other`
+ * by default) needs an open shift when the center requires one: 409 acc_shift_required.
  */
 export async function cashShiftFor(tx: TenantConn, userId: number | null, method: string): Promise<number | null> {
-  if (method !== 'cash') return null;
+  if (maybeCtx()?.station !== 'pos') return null;
+  const settings = await one<{ requireShift: boolean; live: boolean; kind: string | null }>(tx, sql`
+    select require_shift as "requireShift", live,
+      (select a.treasury_kind from acc_accounts a where a.id = (method_accounts ->> ${method})::int and a.active) as kind
+    from acc_settings where id = 1`);
+  if (!settings?.live) return null;
+  const cashLike = method === 'cash' || (settings.kind ?? 'cash') === 'cash' || settings.kind === 'drawer';
+  if (!cashLike) return null;
   if (userId != null) {
     const s = await one<{ id: number }>(tx, sql`select id from cash_sessions where user_id = ${userId} and state = 'open' for share`);
     if (s) return s.id;
   }
-  const settings = await one<{ requireShift: boolean }>(tx, sql`select require_shift as "requireShift" from acc_settings where id = 1`);
-  if (settings?.requireShift) throw err('acc_shift_required');
+  if (settings.requireShift) throw err('acc_shift_required');
   return null;
+}
+
+/** 422 acc_not_live until the go-live step (docs/ACCOUNTING.md §10): shifts and cash documents wait for it. */
+export async function assertLive(conn: TenantConn): Promise<void> {
+  const s = await one<{ live: boolean }>(conn, sql`select live from acc_settings where id = 1`);
+  if (!s?.live) throw err('acc_not_live');
 }
 
 /** The balance of an account (debit − credit) over every posted line. */
@@ -76,12 +91,24 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
       coalesce((select sum(e.amount) from acc_expenses e where e.session_id = s.id and e.state = 'pending'), 0)::float8 as "pendingExpenses",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.to_id = s.drawer_id), 0)::float8 as "cashIn",
       coalesce((select sum(t.amount) from acc_cash_transfers t where t.session_id = s.id and t.state = 'posted' and t.from_id = s.drawer_id), 0)::float8 as "cashOut",
+      -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
+      -- their voids), e.g. an earlier shift's receipt voided at the desk now
       coalesce((select sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
         where l.account_id = s.drawer_id and e.created_at >= s.opened_at and (s.closed_at is null or e.created_at <= s.closed_at)
-          and l.session_id is distinct from s.id and not (e.source_type = 'cash_session' and e.source_id = s.id)), 0)::float8 as other
+          and not (e.source_type = 'cash_session' and e.source_id = s.id)
+          and not (case e.source_type
+            when 'payment' then exists (select 1 from payments d where d.id = e.source_id and d.session_id = s.id)
+            when 'refund' then exists (select 1 from refunds d where d.id = e.source_id and d.session_id = s.id)
+            when 'cash_sale' then exists (select 1 from inv_cash_sales d where d.id = e.source_id and d.session_id = s.id)
+            when 'expense' then exists (select 1 from acc_expenses d where d.id = e.source_id and d.session_id = s.id)
+            when 'other_income' then exists (select 1 from acc_other_income d where d.id = e.source_id and d.session_id = s.id)
+            when 'cash_transfer' then exists (select 1 from acc_cash_transfers d where d.id = e.source_id and d.session_id = s.id)
+            else false end)), 0)::float8 as other
     from s`);
   if (!r) throw err('acc_shift_not_found');
-  const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - r.expenses + r.cashIn - r.cashOut + r.other);
+  // a pending expense's cash left the drawer when it was recorded (Dr 1107 / Cr drawer): it is out of the expected cash
+  const expected = round2(r.openingFloat + r.receipts - r.refunds + r.walkIns - r.walkInReturns + r.otherIncome - r.expenses - r.pendingExpenses
+    + r.cashIn - r.cashOut + r.other);
   return { ...r, expected };
 }
 
@@ -100,14 +127,15 @@ async function drawers(conn: TenantConn, lang: Lang): Promise<CurrentShift['draw
 /** GET API.acc.currentShift: the user's open shift (else their last one opened today), its cash, the drawers. */
 export async function currentShift(conn: TenantConn, userId: number, lang: Lang): Promise<CurrentShift> {
   const s = await one<ShiftRow>(conn, sql`${shiftSql(lang)}
-    where s.user_id = ${userId} and (s.state = 'open' or s.opened_at >= (current_date::timestamp at time zone 'Africa/Cairo'))
+    where s.user_id = ${userId} and (s.state = 'open' or s.opened_at >= (${cairoToday()}::date::timestamp at time zone 'Africa/Cairo'))
     order by (s.state = 'open') desc, s.opened_at desc limit 1`);
-  const settings = await one<{ requireShift: boolean }>(conn, sql`select require_shift as "requireShift" from acc_settings where id = 1`);
+  const settings = await one<{ requireShift: boolean; live: boolean }>(conn, sql`select require_shift as "requireShift", live from acc_settings where id = 1`);
   return {
     shift: s ? toDto(s) : null,
     cash: s ? (s.state === 'open' ? await shiftCash(conn, s.id) : await closedCash(conn, s.id)) : null,
     drawers: await drawers(conn, lang),
     requireShift: settings?.requireShift ?? false,
+    live: settings?.live ?? false,
   };
 }
 
@@ -118,6 +146,7 @@ async function closedCash(conn: TenantConn, id: number): Promise<ShiftCash> {
 
 /** POST API.acc.openShift (cash:shift). */
 export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: AccActor & { userId: number }, lang: Lang): Promise<ShiftDto> {
+  await assertLive(tx);
   const pc = await postingContext(tx);
   const drawerId = req.drawerId ?? (await one<{ id: number }>(tx, sql`
     select a.id from acc_accounts a where a.treasury_kind = 'drawer' and a.active
@@ -130,6 +159,10 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
   const float = round2(req.openingFloat);
   if (float < 0) throw err('acc_amount_positive');
   if (await one(tx, sql`select 1 from cash_sessions where user_id = ${actor.userId} and state = 'open'`)) throw err('acc_shift_open');
+  // what the drawer should hold: its ledger balance (its last close's counted − handover, plus what was posted to it since)
+  const gap = round2(float - (await accountBalance(tx, drawerId)));
+  const floatReason = req.floatReason?.trim() || null;
+  if (gap !== 0 && !floatReason) throw err('acc_float_reason', { gap });
   const [shiftNo] = await nextSequence(tx, 'acc_shift');
   let id: number;
   try {
@@ -142,16 +175,16 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
     if (isUniqueViolation(e, 'cash_sessions_open_drawer_uq')) throw err('acc_drawer_busy');
     throw e;
   }
-  // the drawer now holds the float: a difference from its balance comes from (or goes back to) the main treasury
-  const diff = round2(float - (await accountBalance(tx, drawerId)));
-  if (diff !== 0) {
+  // a float that differs from what the drawer should hold is an over / short (5209) with its reason — never a transfer
+  // from the main treasury (topping up is an explicit «إيداع نقدية» after opening)
+  if (gap !== 0) {
     await postEntry(tx, pc, {
       date: pc.today, kind: 'auto', source: { type: 'cash_session', id, purpose: 'open', ref: shiftNo }, createdBy: actor.userId, dating: 'clamp',
-      memo: diff > 0 ? `تغذية الصندوق برصيد بداية الوردية ${shiftNo}` : `توريد زيادة الصندوق للخزينة الرئيسية — ${shiftNo}`,
-      lines: [dr(drawerId, diff, { sessionId: id }), cr(acct(pc, 'cash_main'), diff)],
+      memo: `${gap > 0 ? 'زيادة' : 'عجز'} في رصيد بداية الوردية ${shiftNo}: ${floatReason}`,
+      lines: [dr(drawerId, gap, { sessionId: id }), cr(acct(pc, 'cash_over_short'), gap, { party: { type: 'user', id: actor.userId } })],
     });
   }
-  await audit(tx, { userId: actor.userId, model: 'cash-session', recordId: id, action: 'open', ip: actor.ip, changes: { shiftNo, drawerId, openingFloat: float } });
+  await audit(tx, { userId: actor.userId, model: 'cash-session', recordId: id, action: 'open', ip: actor.ip, changes: { shiftNo, drawerId, openingFloat: float, gap, floatReason } });
   return (await loadShift(tx, id, lang))!;
 }
 
@@ -164,12 +197,25 @@ export async function closeShift(
   if (!s) throw err('acc_shift_not_found');
   if (s.state !== 'open') throw err('acc_shift_closed');
   if (s.userId !== actor.userId && !actor.canCloseOthers) throw err('acc_shift_not_yours');
-  // this transaction's own queued postings first (none expected), so the drawer's movements are all in the ledger
+  // every queued posting of this shift's documents first (a failed flush of another transaction, and this one's own), so
+  // the drawer's movements are all in the ledger before it is counted
   await flushOwn(tx);
+  const waiting = await rows<QueueRow>(tx, sql`
+    select q.kind, q.ref_id as "refId" from acc_queue q
+    where (q.kind = 'payment' and q.ref_id in (select id from payments where session_id = ${id}))
+       or (q.kind = 'refund' and q.ref_id in (select id from refunds where session_id = ${id}))
+       or (q.kind = 'cash_sale' and q.ref_id in (select id from inv_cash_sales where session_id = ${id}))
+    for update skip locked`);
+  if (waiting.length) {
+    await processRows(tx, await postingContext(tx), waiting, { mode: 'live', skipLocked: true });
+    await tx.execute(sql`
+      delete from acc_queue q using unnest(${sql.param(waiting.map((w) => w.kind))}::text[], ${sql.param(waiting.map((w) => w.refId))}::bigint[]) as d(kind, ref_id)
+      where q.kind = d.kind and q.ref_id = d.ref_id`);
+  }
   const cash = await shiftCash(tx, id);
   const counted = round2(req.counted);
   if (counted < 0) throw err('acc_amount_positive');
-  const variance = round2(counted - (cash.expected - cash.pendingExpenses));
+  const variance = round2(counted - cash.expected);
   const reason = req.varianceReason?.trim() || null;
   if (variance !== 0 && !reason) throw err('acc_variance_reason', { variance });
   const handover = round2(req.handover ?? 0);

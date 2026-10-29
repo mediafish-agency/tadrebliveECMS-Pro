@@ -13,10 +13,13 @@ GET     /api/acc/dashboard                                    tenant -       -  
 GET     /api/acc/entries/:id                                  tenant -       -    -     tenant
 POST    /api/acc/expense/:id/approve                          tenant -       -    -     tenant
 POST    /api/acc/expenses                                     tenant -       -    -     tenant
+GET     /api/acc/go-live                                      tenant -       -    -     tenant
+POST    /api/acc/go-live                                      tenant -       -    -     tenant
 POST    /api/acc/income                                       tenant -       -    -     tenant
 POST    /api/acc/journals                                     tenant -       -    -     tenant
 POST    /api/acc/journals/:id/reverse                         tenant -       -    -     tenant
 GET     /api/acc/options                                      tenant -       -    -     tenant
+POST    /api/acc/reconcile                                    tenant -       -    -     tenant
 GET     /api/acc/reports/:kind                                tenant -       -    -     tenant
 GET     /api/acc/settings                                     tenant -       -    -     tenant
 PUT     /api/acc/settings                                     tenant -       -    -     tenant

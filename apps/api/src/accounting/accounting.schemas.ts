@@ -28,7 +28,9 @@ export const AccountSchema = z.object({
 export const AccountPatchSchema = AccountSchema.partial();
 export const ArchiveSchema = z.object({ active: z.boolean() });
 
-export const ShiftOpenSchema = z.object({ drawerId: id.nullish(), openingFloat: z.number().min(0).max(ACC_LIMITS.amountMax), note });
+export const ShiftOpenSchema = z.object({
+  drawerId: id.nullish(), openingFloat: z.number().min(0).max(ACC_LIMITS.amountMax), floatReason: z.string().trim().max(ACC_LIMITS.reasonMax).nullish(), note,
+});
 export const ShiftCloseSchema = z.object({
   counted: z.number().min(0).max(ACC_LIMITS.amountMax),
   varianceReason: z.string().trim().max(ACC_LIMITS.reasonMax).nullish(),
@@ -45,7 +47,7 @@ export const IncomeSchema = z.object({
 export const TransferSchema = z.object({
   kind: z.enum(['in', 'out', 'transfer']), amount, fromId: id.nullish(), toId: id.nullish(), date: ymdSchema.nullish(), note,
 });
-export const VoidSchema = z.object({ reason, cashOut: z.boolean().optional() });
+export const VoidSchema = z.object({ reason, cashReturned: z.boolean().optional() });
 export const ReasonSchema = z.object({ reason });
 
 export const JournalSchema = z.object({
@@ -69,4 +71,9 @@ export const ReportQuerySchema = z.object({
   accountId: z.coerce.number().int().positive().optional(),
   by: z.enum(['group', 'teacher', 'subject']).optional(),
   format: z.enum(['json', 'xlsx']).optional(),
+});
+
+export const GoLiveSchema = z.object({
+  balances: z.array(z.object({ accountId: id, amount: z.number().min(-ACC_LIMITS.amountMax).max(ACC_LIMITS.amountMax) })).max(200),
+  note: z.string().trim().max(ACC_LIMITS.noteMax).nullish(),
 });

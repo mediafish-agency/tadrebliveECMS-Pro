@@ -67,6 +67,11 @@ export interface ReqCtx {
   device?: { kind: 'staff' | 'portal'; id: number; publicId: string; mode: DeviceMode | null; familyId: string };
   lang: Lang;
   host: string;
+  /**
+   * «الحسابات» (accounting.ts ACC_STATION_HEADER): `pos` when the request came from the reception screen — the cash shift
+   * attaches and «تتطلب التحصيل النقدي وردية مفتوحة» applies to those requests only. Absent / null elsewhere (jobs, CLIs).
+   */
+  station?: 'pos' | null;
   ip?: string;
   requestId?: string;
   /** notification bus state of this request / job (modules/notifications/bus.ts owns the contents) */
@@ -166,6 +171,12 @@ export function registerBeforeCommit(flusher: BeforeCommitFlusher): void {
   if (!flushers.includes(flusher)) flushers.push(flusher);
 }
 
+/** Remove a flusher (specs only). */
+export function unregisterBeforeCommit(flusher: BeforeCommitFlusher): void {
+  const i = flushers.indexOf(flusher);
+  if (i >= 0) flushers.splice(i, 1);
+}
+
 const logFlushError = (what: string, e: unknown): void =>
   console.warn(JSON.stringify({ level: 'warn', msg: what, err: e instanceof Error ? e.message : String(e) }));
 
@@ -184,10 +195,17 @@ async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Pr
   if (!pending && !flushers.some((f) => f.always)) return;
   for (const f of flushers) {
     if (!pending && !f.always) continue;
+    const savepoint = f.hasDbWork(c);
     try {
-      const done = f.hasDbWork(c) ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
+      const done = savepoint ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
       if (done) after.push(done);
     } catch (e) {
+      // without a savepoint a failed flusher may have left the transaction aborted: fail closed (the request fails loudly,
+      // nothing commits) — never a silent rollback after the caller printed a receipt
+      if (!savepoint) {
+        discardPending(c);
+        throw e;
+      }
       logFlushError('before-commit flush failed (business write kept)', e);
     }
   }

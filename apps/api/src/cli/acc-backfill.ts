@@ -6,12 +6,14 @@
  *
  *   node --env-file=.env dist/cli/acc-backfill.js --tenant <slug> | --all | --db <database>  [--dry-run (default) | --apply] [--chunk 100]
  *
- * --dry-run: everything in one transaction that is rolled back (no row lock taken on the students or the stock): prints
- *   the entries and lines it would write and the reconciliation it would end with. Exit 1 when that reconciliation fails.
+ * --dry-run: one transaction, every chunk in a savepoint rolled back once counted (no row lock on the students or the
+ *   stock): prints the entries and lines it would write, any chunk that fails, and the subledger identities that do not
+ *   hold (each would be a reconciliation mismatch). Exit 1 when a chunk fails or an identity is broken.
  * --apply: resumable steps, each chunk one transaction with its cursor (acc_settings.backfill_cursor): a crash or a
  *   Ctrl-C resumes where it stopped; a second run posts nothing new. Prints the progress, the counts and the
  *   reconciliation per center; a mismatch is reported (per check: ledger, subledger, the students / items behind it),
- *   never guessed away. Exit 1 when a center fails or does not reconcile.
+ *   never guessed away (the queue check is left out of the verdict: a center not live keeps queueing). The center is then
+ *   `backfilled` and waits for the go-live step. Exit 1 when a center fails or does not reconcile.
  * One short pool per center (max 2 connections), centers one at a time; only centers on this code's schema.
  * --db: a database by name (local / test runs, no platform lookup).
  */
@@ -57,9 +59,12 @@ async function oneCenter(label: string, dbName: string, apply: boolean, chunk: n
         last = line;
       },
     });
-    console.log(`${label}: ${apply ? 'posted' : 'would post'} ${r.entries} entries (${r.lines} lines); reconciliation ${r.reconciliation.ok ? 'OK' : 'MISMATCH'}`);
-    printReconciliation(r.reconciliation);
-    return r.reconciliation.ok;
+    console.log(`${label}: ${apply ? 'posted' : 'would post'} ${r.entries} entries (${r.lines} lines); ${r.ok ? 'OK' : 'NOT OK'}`);
+    if (r.reconciliation) printReconciliation(r.reconciliation);
+    for (const e of r.errors) console.log(`    chunk failed: ${e.step} after #${e.after}: ${e.error}`);
+    for (const b of r.invariants) console.log(`    subledger identity broken: ${b.kind} ${b.no} (#${b.id}) amount ${b.amount} ≠ its parts ${b.parts}`);
+    if (apply && r.status.state === 'done') console.log(`    history posted: the center waits for the go-live step («إعدادات الحسابات» → «بدء الحسابات»)`);
+    return r.ok;
   } catch (e) {
     console.log(`${label}: failed — ${errorText(e).split('\n')[0]}`);
     return false;
