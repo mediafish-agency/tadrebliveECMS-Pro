@@ -213,3 +213,11 @@ and revenue-by-teacher reports and the statements.
 - **Teachers' pay stays a POS/back-office expense category until ACC-3.** The lead decided this.
 - **4106 «رسوم ومبالغ أخرى» is accepted** for refund deductions and other `extra` charges. The lead decided this.
 - **The limit is a daily running total per cashier** (owner, 2026-10-29): up to 1,000 EGP of expenses per cashier per Cairo day go through; any expense that takes the day's total over the limit waits for approval, so splitting doesn't get around it.
+
+## Owner decisions on ACC-2 (2026-10-29, after the build; the built defaults confirmed)
+- **Paying suppliers:** owner, admin and accountant by default; the secretary does not (a center can grant it in its roles).
+- **A supplier bill's due date** defaults to the bill date; the user can pick another date on the bill.
+- **«إقفال الفترة»:** owner and admin can lock; reopening (moving the date back or clearing it) is the owner's only, with a reason, audited.
+- Lead's defaults, unchanged: an invoice price that differs from the goods received goes to 5104 «فروق أسعار المشتريات»;
+  fiscal year January–December; a vendor's advance at opening is an asset line (e.g. 1107); a new bill takes the vendor's
+  advances automatically; old goods receipts stay in 2105 until a bill is recorded for them.
