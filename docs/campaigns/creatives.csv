@@ -119,6 +119,16 @@ images/allinone/allinone_en_1080x1350.png,image,allinone,en,1080x1350,,meta,Meta
 images/allinone/allinone_en_1080x1920.png,image,allinone,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en
 images/allinone/allinone_en_1200x628.png,image,allinone,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en
 images/allinone/allinone_en_1200x1200.png,image,allinone,en,1200x1200,,google,Google Search image assets and display 1:1,/en
+images/books/books_ar_1080x1080.png,image,books,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/p/books
+images/books/books_ar_1080x1350.png,image,books,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/p/books
+images/books/books_ar_1080x1920.png,image,books,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/p/books
+images/books/books_ar_1200x628.png,image,books,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/p/books
+images/books/books_ar_1200x1200.png,image,books,ar,1200x1200,,google,Google Search image assets and display 1:1,/p/books
+images/books/books_en_1080x1080.png,image,books,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/p/books
+images/books/books_en_1080x1350.png,image,books,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/p/books
+images/books/books_en_1080x1920.png,image,books,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/p/books
+images/books/books_en_1200x628.png,image,books,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/p/books
+images/books/books_en_1200x1200.png,image,books,en,1200x1200,,google,Google Search image assets and display 1:1,/en/p/books
 videos/whatsapp/whatsapp_ar_1080x1920_15s.mp4,video,whatsapp,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1920_30s.mp4,video,whatsapp,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1080_15s.mp4,video,whatsapp,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/whatsapp-messages
@@ -167,6 +177,10 @@ videos/allinone/allinone_ar_1080x1920_15s.mp4,video,allinone,ar,1080x1920,15,met
 videos/allinone/allinone_ar_1080x1920_30s.mp4,video,allinone,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/
 videos/allinone/allinone_ar_1080x1080_15s.mp4,video,allinone,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/
 videos/allinone/allinone_ar_1920x1080_30s.mp4,video,allinone,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/
+videos/books/books_ar_1080x1920_15s.mp4,video,books,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/books
+videos/books/books_ar_1080x1920_30s.mp4,video,books,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/books
+videos/books/books_ar_1080x1080_15s.mp4,video,books,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/books
+videos/books/books_ar_1920x1080_30s.mp4,video,books,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/p/books
 videos/whatsapp/whatsapp_en_1080x1920_15s.mp4,video,whatsapp,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1920_30s.mp4,video,whatsapp,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1080_15s.mp4,video,whatsapp,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/whatsapp-messages
@@ -215,5 +229,9 @@ videos/allinone/allinone_en_1080x1920_15s.mp4,video,allinone,en,1080x1920,15,met
 videos/allinone/allinone_en_1080x1920_30s.mp4,video,allinone,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en
 videos/allinone/allinone_en_1080x1080_15s.mp4,video,allinone,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en
 videos/allinone/allinone_en_1920x1080_30s.mp4,video,allinone,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en
+videos/books/books_en_1080x1920_15s.mp4,video,books,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/p/books
+videos/books/books_en_1080x1920_30s.mp4,video,books,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/books
+videos/books/books_en_1080x1080_15s.mp4,video,books,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/books
+videos/books/books_en_1920x1080_30s.mp4,video,books,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/p/books
 logos/ecms-pro_logo_1200x1200.png,logo,logo,,1200x1200,,google,Google business logo (1:1),
 logos/ecms-pro_logo_1200x300.png,logo,logo,,1200x300,,google,Google business logo (4:1),

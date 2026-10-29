@@ -42,7 +42,7 @@ export const BOOK_STATUS_TONE: Readonly<Record<InvOrderStatus, string>> = {
           @if (d && (d.orders.length || d.given.length)) {
             @if (d.orders.length) {
               <h3 class="sub-head">{{ t('portal.books.orders') }}</h3>
-              <ul class="box rows" role="list">
+              <ul class="box rows" role="list" [attr.data-testid]="TID.portal.bookOrders">
                 @for (o of d.orders; track o.orderNo) {
                   <li class="row order" [attr.data-testid]="TID.portal.bookOrder(o.orderNo)">
                     <div class="row-main">

@@ -30,7 +30,7 @@ excerpt_en: The student’s and the guardian’s guide to “Learning”: the PI
 - بعد محاولات خاطئة كثيرة يتوقف الدخول بالكود مؤقتًا: «تم إيقاف الدخول مؤقتًا بعد محاولات كثيرة. حاول بعد ساعة.»
 - إذا نسيت الرقم السري، فاطلب من المركز إعادة ضبطه، فتصلك ورقة جديدة.
 
-عند أول دخول يظهر «إشعار خصوصية التعلّم»: اقرأه، ثم اضغط «موافق». ولا تظهر أي بيانات قبل ذلك.
+عند أول دخول يظهر «إشعار خصوصية التعلّم»: اقرأه، ثم اضغط «موافق». ولا تظهر أي بيانات قبل ذلك. وتشرح جولة قصيرة كل صفحة أول مرة تفتحها، وتعيدها متى شئت من زر «المساعدة» في أعلى البوابة (أيقونة «؟» على الهاتف) ← «جولة في هذه الصفحة».
 
 ![«الدخول بكود الطالب»: كود الطالب والرقم السري من الورقة، وزر «تسجيل الدخول»](media:help.learning-for-students-and-guardians.step3.phone.ar "phone: الخطوة 3: «تسجيل الدخول»")
 
@@ -108,7 +108,7 @@ Enter the “Student code” and the “PIN” written on the slip, then press �
 - After many wrong tries, signing in with the code stops for a while: “Sign-in is paused after too many attempts. Try again in an hour.”
 - If you forget the PIN, ask the center to reset it: you get a new slip.
 
-At the first sign-in, the “Learning privacy notice” appears: read it, then press “I agree”. No data shows before that.
+At the first sign-in, the “Learning privacy notice” appears: read it, then press “I agree”. No data shows before that. A short tour explains each page the first time you open it; replay it whenever you like from the “Help” button at the top of the portal (a “?” icon on a phone) → “Tour of this page”.
 
 ![Sign in with a student code: the student code and PIN from the slip, and the Sign in button](media:help.learning-for-students-and-guardians.step3.phone.en "phone: Step 3: “Sign in”")
 

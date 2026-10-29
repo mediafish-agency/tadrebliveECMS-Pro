@@ -45,6 +45,11 @@ CSVs and `music/`; rendered in the `s-p11-k` worktree from `SHOWCASE_DIR=~/ecms-
 `s-p7d`'s; handed to the owner in the project root): every video with its licensed music bed (§3.1), −14.4…−13.7 LUFS
 and ≤ −1.6 dBTP measured in each file (`manifest.csv`). The tour (§3.4) of the same render: `.tmp/campaign/tour/`. It
 replaces `ECMS-Pro-campaign-kit-2026-10-23.zip` (S7: the Phase 10 prices and the «التعلّم» concept; silent videos).
+**2026-10-29: «الكتب والمذكرات»** (branch `books-content`): the `books` concept as an add-on archive,
+`ECMS-Pro-campaign-kit-books-2026-10-29.zip` (44 entries, 61.0 MB: 10 pictures and 8 videos, Arabic and English, by
+platform, the copy CSVs, this file and `music/`; `render.ts --only books`, `check.ts --kit --concept books`, `zip.ts
+--concept books`), rendered from the showcase's `feat.books.*` (its own run, then `s-p11-int`'s showcase-kit); every
+video on «Close Up» (ads-b) from 20 s, −14.3…−14.2 LUFS and ≤ −1.8 dBTP measured. Its two Meta ads: §13.5.
 
 ## 2. Rules every word and picture follows
 
@@ -87,9 +92,10 @@ replaces `ECMS-Pro-campaign-kit-2026-10-23.zip` (S7: the Phase 10 prices and the
 
 ## 3. The creatives
 
-Twelve concepts (Phase 11 added the portal's videos and five concepts: marks, groups, team, chat, all-in-one), each
-in Arabic and English: five image sizes and four video formats (15 s and 30 s) in both languages — 120 pictures, 2
-logos and 96 videos. Every picture is a real screenshot or clip of the app in a clean device frame (a browser window, a
+Thirteen concepts (Phase 11 added the portal's videos and five concepts: marks, groups, team, chat, all-in-one;
+2026-10-29 «الكتب والمذكرات», `books`), each in Arabic and English: five image sizes and four video formats (15 s and
+30 s) in both languages — 130 pictures, 2 logos and 104 videos. The books concept ships as its own archive
+(`ECMS-Pro-campaign-kit-books-2026-10-29.zip`, `zip.ts --concept books`) beside the released kit of 2026-10-24. Every picture is a real screenshot or clip of the app in a clean device frame (a browser window, a
 phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge «ابدأ تجربتك
 المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concepts add the price. A concept on a feature page
 lands there (`/features/<slug>`, read from the CMS seed by `scripts/campaign/pages.ts`).
@@ -108,6 +114,7 @@ lands there (`/features/<slug>`, read from the CMS seed by `scripts/campaign/pag
 | Roles, import, the address (Phase 11) | `team_*` | `/features/roles` | the roles and permissions on a computer, the students list on a phone; the Excel import, the domain |
 | WhatsApp chats (Phase 11) | `chat_*` | `/features/whatsapp-chat` | the inbox on a computer, the chat list on a phone; the chat-reply clip |
 | Every feature (Phase 11) | `allinone_*` | `/` | today's sessions on a computer, the portal on a phone, the price sticker; the videos a montage of every feature but «التعلّم» (the price is the Basic plan's) |
+| Books and handouts (2026-10-29) | `books_*` | `/p/books` | the reception screen's «الكتب» tab after a card scan (free copies due, a book in the basket) on a computer, the portal's «كتبي» on a phone; the videos the items, the labels, a goods receipt, the «الكتب» tab and the sales report (screenshots in both languages) |
 
 <!-- gen:creatives -->
 | Format | Size | Ratio | Platforms | Use |
@@ -151,7 +158,7 @@ without credit), with a licence record beside the kit. It replaced the silent vi
 |---|---|---|---|---|---|---|
 | tour | «Your Breath» | Eugenio Mininni | Mixkit #634 | the tour (docs/design/copy/tour.md) | 3:56 | 2026-10-24 |
 | ads-a | «Pop Track 03» | Lily J | Mixkit #729 | wa (8), fees (20), marks (32), team (44) | 1:37 | 2026-10-24 |
-| ads-b | «Close Up» | Michael Ramir C. | Mixkit #1167 | attend (0), site (5), chat (10), groups (15) | 1:35 | 2026-10-24 |
+| ads-b | «Close Up» | Michael Ramir C. | Mixkit #1167 | attend (0), site (5), chat (10), groups (15), books (20) | 1:35 | 2026-10-24 |
 | ads-c | «Uplifting Bass» | Lily J | Mixkit #726 | portal (16), trial (26), learn (36), allinone (46) | 1:36 | 2026-10-24 |
 <!-- /gen:music -->
 
@@ -273,6 +280,10 @@ and 47.9 MB (EN) at −14.0 LUFS, −3.3 dBTP; the site's copies 16.2 MB (AR) an
 | allinone | en | 15 s | 2: «From attendance to the parent’s message» → 2.2: feat.attendance.cards · «Card attendance» → 2.2: feat.reception.card · «Fees and receipts» → 2.2: feat.marks.results-phone · «Marks and results» → 2.2: feat.whatsapp-chat.inbox · «WhatsApp from your number» → 4.2: end card + price |
 | allinone | ar | 30 s | 2.5: «من الحضور حتى رسالة ولي الأمر» → 2.8: feat.attendance.cards · «بطاقات الطلاب والحضور الذاتي» → 2.8: feat.reception.card · «التحصيل وطباعة الإيصال» → 2.8: feat.payments.student · «خطط الدفع والأقساط» → 2.8: feat.marks.scores · «التسميع والواجب والاختبارات» → 2.8: feat.whatsapp-business.ticks · «رسائل واتساب من رقم مركزك» → 2.8: feat.center-website.public · «موقع لمركزك» → 2.8: feat.portal.student-phone · «بوابة لأولياء الأمور» → 2.8: feat.roles.roles · «الأدوار والصلاحيات» → 5.1: end card + price |
 | allinone | en | 30 s | 2.5: «From attendance to the parent’s message» → 2.8: feat.attendance.cards · «Student cards and self check-in» → 2.8: feat.reception.card · «Collect and print the receipt» → 2.8: feat.payments.student · «Payment plans and installments» → 2.8: feat.marks.scores · «Recitation, homework and exams» → 2.8: feat.whatsapp-business.ticks · «WhatsApp from your center’s number» → 2.8: feat.center-website.public · «A website for your center» → 2.8: feat.portal.student-phone · «A portal for parents» → 2.8: feat.roles.roles · «Roles and permissions» → 5.1: end card + price |
+| books | ar | 15 s | 2.4: «الكتب والمذكرات من شاشة الاستقبال» → 4.6: feat.books.pos · «امسح بطاقة الطالب فتظهر نسخه المجانية» → 4: feat.books.items · «والمخزون محسوب لكل صنف» → 4: end card |
+| books | en | 15 s | 2.4: «Books and handouts at your front desk» → 4.6: feat.books.pos · «Scan the card: their free copies show» → 4: feat.books.items · «And the stock is kept for every item» → 4: end card |
+| books | ar | 30 s | 2.5: «الكتب والمذكرات من شاشة الاستقبال» → 5: feat.books.items · «أصناف برموزها الشريطية» → 4: feat.books.labels · «وملصقات تطبعها بنفسك» → 4.5: feat.books.receive · «استلام البضاعة بتكلفتها» → 5.5: feat.books.pos · «النسخ المجانية والبيع من شاشة الاستقبال» «ثم «تحصيل وطباعة»» → 4: feat.books.reports · «وتقارير المخزون والمبيعات» → 4.5: end card |
+| books | en | 30 s | 2.5: «Books and handouts at your front desk» → 5: feat.books.items · «Items with their barcodes» → 4: feat.books.labels · «And labels you print yourself» → 4.5: feat.books.receive · «Receive goods with their cost» → 5.5: feat.books.pos · «Free copies and sales at the front desk» «Then “Collect and print”» → 4: feat.books.reports · «And stock and sales reports» → 4.5: end card |
 <!-- /gen:storyboards -->
 
 ## 4. Ad copy
@@ -315,6 +326,8 @@ Click-to-WhatsApp.
 | WhatsApp chats: every reply in one inbox | EN | Parents’ replies in one inbox | Replies from parents and students to your center’s number reach one inbox inside the system: your team sees the student linked to each number, assigns the chat to a colleague and answers with the center’s number, with no personal phones. Teachers never see the chats. Try ECMS Pro free for 14 days. | One inbox for your team | /en/features/whatsapp-chat |
 | Every feature in one system, 14 days free | AR | من الحضور حتى رسالة ولي الأمر | الحضور بالبطاقة والحضور الذاتي، والتحصيل والإيصالات، والدرجات والنتائج، ورسائل واتساب والمحادثات، وموقع المركز وبوابة أولياء الأمور، والأدوار والاستيراد من إكسل: كلها في نظام واحد يعمل في المتصفح. الباقة الأساسية: 1,140 ج.م شهريًا، شاملة الضريبة. جرّب كل المزايا مجانًا 14 يومًا، دون بيانات دفع. | كل المزايا 14 يومًا مجانًا | / |
 | Every feature in one system, 14 days free | EN | From attendance to the parent’s message | Card attendance and self check-in, fees and receipts, marks and results, WhatsApp messages and chats, a center website and a parent portal, roles and Excel import: all in one system that runs in the browser. The Basic plan: EGP 1,140 a month, VAT included. Try every feature free for 14 days, no payment details. | Every feature, 14 days free | /en |
+| Books and handouts: stock, sales and free copies at the reception | AR | الكتب والمذكرات من شاشة الاستقبال | سجّل كتب مركزك ومذكراته برموزها الشريطية، واستلمها في المخزن، ثم بِعها أو سلّم النسخ المجانية لطلاب المجموعات من شاشة الاستقبال بمسح بطاقة الطالب. يسدد المبلغ الكتب وحدها، والمخزون والتقارير أمامك. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | نسخة مجانية لكل طالب مشترك | /p/books |
+| Books and handouts: stock, sales and free copies at the reception | EN | Books and handouts at your front desk | Add your center’s books and handouts with their barcodes, receive them into stock, then sell them or hand free copies to your groups’ students at the reception screen with a card scan. The money pays the books only, and the stock and reports stay in view. Try ECMS Pro free for 14 days, no payment details. | Free copies for your students | /en/p/books |
 | Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
 | Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
 <!-- /gen:meta-copy -->
@@ -356,6 +369,9 @@ Ads by campaign (the ad's name is its `utm_content`):
 | groups-img_4x5_v1 | p7_leads_owners_202612 | month 2 | groups (ar) | Sign up | groups_ar_1080x1350.png, groups_ar_1080x1920.png, groups_ar_1080x1080.png, groups_ar_1200x628.png | /features/groups-schedules |
 | team-img_4x5_v1 | p7_leads_owners_202612 | month 2 | team (ar) | Sign up | team_ar_1080x1350.png, team_ar_1080x1920.png, team_ar_1080x1080.png, team_ar_1200x628.png | /features/roles |
 | all-v15-en_1x1_v1 | p7_leads_owners-en_202612 | month 2 | allinone (en) | Sign up | allinone_en_1080x1080_15s.mp4, allinone_en_1080x1920_15s.mp4 | /en |
+| books-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | books (ar) | Sign up | books_ar_1080x1080_15s.mp4, books_ar_1080x1920_15s.mp4 | /p/books |
+| books-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | books (ar) | Sign up | books_ar_1080x1350.png, books_ar_1080x1920.png, books_ar_1080x1080.png, books_ar_1200x628.png | /p/books |
+| books-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | books (en) | Sign up | books_en_1080x1350.png, books_en_1080x1920.png, books_en_1080x1080.png, books_en_1200x628.png | /en/p/books |
 <!-- /gen:meta-ads -->
 
 **Click-to-WhatsApp (optional, month 2, inside the retargeting share):** objective Engagement or Leads with the
@@ -381,6 +397,7 @@ One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display path
 | marks | ar | /features/marks | الدرجات / النتائج | 15 | 27 | 4 | 80 |
 | groups | ar | /features/groups-schedules | المجموعات / المواعيد | 15 | 26 | 4 | 84 |
 | chat | ar | /features/whatsapp-chat | محادثات-واتساب / الفريق | 15 | 26 | 4 | 79 |
+| books | ar | /p/books | الكتب / المذكرات | 15 | 29 | 4 | 81 |
 | en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
 <!-- /gen:rsa -->
 
@@ -494,6 +511,7 @@ month 2, in one ad group at a time). The full list with the editor format (`"phr
 | en-software | /en | 8 | 0 / 8 | 0 | "education center management software", "tuition center software", "tuition centre management system", "coaching center management software" |
 | marks | /features/marks | 6 | 0 / 6 | 1 | "برنامج درجات الطلاب", "برنامج رصد الدرجات", "برنامج رصد درجات الطلاب", "برنامج نتائج الطلاب" |
 | groups | /features/groups-schedules | 5 | 0 / 5 | 0 | "برنامج جدول الحصص", "برنامج مواعيد المجموعات", "برنامج مواعيد الدروس الخصوصية", "برنامج تنظيم مجموعات الدروس" |
+| books | /p/books | 8 | 0 / 8 | 4 | "برنامج مخزن كتب", "برنامج مخزن الكتب والمذكرات", "برنامج بيع الكتب والمذكرات", "برنامج جرد الكتب" |
 | chat | /features/whatsapp-chat | 4 | 0 / 4 | 3 | "واتساب بيزنس لاكثر من موظف", "واتساب لاكثر من مستخدم", "واتساب بيزنس متعدد المستخدمين", "صندوق وارد واتساب" |
 <!-- /gen:keywords -->
 
@@ -582,6 +600,8 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | meta | trial-v15_1x1_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-v15_1x1_v1 |
 | meta | wa-img_4x5_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=wa-img_4x5_v1 |
 | meta | learn-img_4x5_v1 | https://ecms.tadreb.live/p/learning-video?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=learn-img_4x5_v1 |
+| meta | books-v15_1x1_v1 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-v15_1x1_v1 |
+| meta | books-img_4x5_v1 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-img_4x5_v1 |
 | google | software | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-software_text_v1&utm_term={keyword} |
 | google | attendance | https://ecms.tadreb.live/p/attendance-reception?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-attendance_text_v1&utm_term={keyword} |
 | google | fees | https://ecms.tadreb.live/p/fees-receipts?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-fees_text_v1&utm_term={keyword} |
@@ -592,6 +612,7 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | google | marks | https://ecms.tadreb.live/features/marks?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-marks_text_v1&utm_term={keyword} |
 | google | groups | https://ecms.tadreb.live/features/groups-schedules?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-groups_text_v1&utm_term={keyword} |
 | google | chat | https://ecms.tadreb.live/features/whatsapp-chat?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-chat_text_v1&utm_term={keyword} |
+| google | books | https://ecms.tadreb.live/p/books?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-books_text_v1&utm_term={keyword} |
 | google | en-software | https://ecms.tadreb.live/en?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-en-software_text_v1&utm_term={keyword} |
 | tiktok | wa-v15_9x16_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_9x16_v1 |
 | tiktok | fees-v15_9x16_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=fees-v15_9x16_v1 |
@@ -1404,3 +1425,77 @@ levers matter as much as budget:
 |---|---|---|---|---|---|---|---|
 | 2026-10-24 20:20 | 0 (reports lag) | 0 | 0 | 2 / 2 / 0 | 0 | — | none (learning) |
 | 2026-10-24 20:31 | 128 | 1,608 | 15 | 2 / 2 / 1 | 0 | 128 | none (watch-only); 6 of 24 ads delivering; the log continues on the VPS (`log.md`) |
+
+### 13.5 «الكتب والمذكرات» (2026-10-29, the books concept; for the lead to publish)
+
+Two ads in the running ad set (`M-A1_eg_broad_signup_img+vid`, campaign `p7_leads_owners_202611_lifetime`), the §13.2
+pattern: the **video ad** places the 1:1 15 s video in the feeds and the 9:16 15 s video in Facebook / Instagram Stories
+and Reels, with text 1; the **image ad** places the 4:5 picture in the feeds and the 9:16 picture in Stories and Reels,
+with text 2. Each on an uploaded creative (by `creative_id`, never inline: §13's lesson). The ad names follow §7
+(`<creative>_<ratio>_v<n>` = `utm_content`); §13.2's `*-vid15_v3` / `*-img_v3` names predate the convention, so the
+funnel query (§13.4) groups these two by `utm_content` like the others. Everything here is phase 1 of «الكتب والمذكرات»
+(docs/INVENTORY.md, `/features/books`, help 35–38): **nothing about shipping, the reception camera or a notification to
+parents** — check.ts lints these texts with every visible text of the kit.
+
+<!-- gen:meta-live-books -->
+| Ad (= utm_content) | Kind | Feeds | Stories / Reels | Copy | Final URL |
+|---|---|---|---|---|---|
+| books-v15_1x1_v1 | video ad | books_ar_1080x1080_15s.mp4 | books_ar_1080x1920_15s.mp4 | text 1, headline 1, description 1 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-v15_1x1_v1 |
+| books-img_4x5_v1 | image ad | books_ar_1080x1350.png | books_ar_1080x1920.png | text 2, headline 2, description 2 | https://ecms.tadreb.live/p/books?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=books-img_4x5_v1 |
+
+CTA «Sign up» (SIGN_UP), display link `ecms.tadreb.live`, landing `/p/books` (`/en/p/books` for the English copy).
+
+**Arabic** — text 1 (the video ad), headline «الكتب والمذكرات من شاشة الاستقبال», description «تجربة مجانية 14 يومًا»:
+
+> هل تُباع كتب المركز ومذكراته من دفتر، ولا تعرف كم بقي منها في المخزن؟
+>
+> «الكتب والمذكرات» في ECMS Pro:
+> ✔ أصناف برموزها الشريطية، وملصقات تطبعها بنفسك
+> ✔ البيع من شاشة الاستقبال بمسح بطاقة الطالب
+> ✔ نسخة مجانية لكل طالب مشترك، مرة واحدة فقط
+> ✔ «بيع سريع» لمن يشتري من خارج المركز
+> ✔ استلام البضاعة والجرد وتقارير المخزون والمبيعات
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+Text 2 (the image ad), headline «مذكراتك ونسخها المجانية في نظام واحد», description «دون بيانات دفع»:
+
+> مدرس دروس خصوصية ولديك مذكرات لطلابك؟
+>
+> سجّل مذكراتك وكتبك، وسلّم كل طالب مشترك نسخته المجانية مرة واحدة، وبِع الباقي بإيصال، واعرف المتبقي في المخزن في أي وقت.
+>
+> جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.
+
+**English** — text 1 (the video ad), headline «Books and handouts at your front desk», description «14-day free trial»:
+
+> Are your center’s books and handouts sold from a notebook, with no idea how many are left?
+>
+> “Books and handouts” in ECMS Pro:
+> ✔ Items with their barcodes, and labels you print yourself
+> ✔ Sales at the reception screen with a card scan
+> ✔ One free copy for every enrolled student, once
+> ✔ A quick sale for buyers from outside the center
+> ✔ Goods receipts, stock counts, and stock and sales reports
+>
+> Try ECMS Pro free for 14 days, no payment details.
+
+Text 2 (the image ad), headline «Handouts and free copies in one place», description «No payment details»:
+
+> A private tutor with handouts for your students?
+>
+> Record your handouts and books, give every enrolled student their free copy once, sell the rest with a receipt, and know what is left in stock at any time.
+>
+> Try ECMS Pro free for 14 days, no payment details.
+<!-- /gen:meta-live-books -->
+
+**Live 2026-10-29 (owner: «update running campaign on meta with new ads»):** both Arabic ads published into ad set
+`120250303497180430` (campaign budget unchanged), placement-customized like §13.2, CTA SIGN_UP, display link
+`ecms.tadreb.live`, Advantage+ creative enhancements off.
+
+| Ad | Ad id | Creative | Media |
+|---|---|---|---|
+| `books-v15_1x1_v1` (text 1) | `120250376816520430` | `1003555596125157` | videos `1706937011439920` (1:1, fallback) / `1783236209399048` (9:16: FB story + reels, IG story + reels) |
+| `books-img_4x5_v1` (text 2) | `120250376817950430` | `4423509487866138` | images `ced0c852859c80ddd379b42a9a012e74` (4:5, fallback) / `352254936ad3f12bb93d552aa8760a12` (9:16) |
+
+Media went to Meta through the public bucket (`campaign-upload/books/…`, deleted afterwards: 403). The VPS bot's
+`guard.mjs` CREATIVES and its CLAUDE.md now include both creatives (26 ads); judge them from 2026-11-05.

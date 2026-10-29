@@ -39,6 +39,11 @@
                 "inject": false
               },
               {
+                "input": "src/site/site-mocks.scss",
+                "bundleName": "site-mocks",
+                "inject": false
+              },
+              {
                 "input": "src/site/center.scss",
                 "bundleName": "center",
                 "inject": false

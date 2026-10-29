@@ -116,6 +116,20 @@ export interface SeedFacts {
   /** Phase 10: «التعلّم» of the center (scripts/showcase/learning.ts) */
   learning?: LearningFacts;
   /**
+   * «الكتب والمذكرات» (scripts/showcase/seed.ts, the books step): the items by key, the supplier, the goods receipt, the
+   * open stock count, the orders the shots open (a free-copies-only hand-over, a paid sale, the ready and the waiting
+   * pre-orders, the returned sale, the walk-in sale) and the students they belong to (`pos`: due both free handouts,
+   * with the ready pre-order — the reception shots' student)
+   */
+  books?: {
+    items: Record<string, number>;
+    supplierId: number;
+    receiptId: number;
+    countId: number;
+    orders: Record<'handover' | 'sale' | 'ready' | 'awaiting' | 'returned' | 'walkIn', number>;
+    students: Record<'pos' | 'sale' | 'awaiting', number>;
+  };
+  /**
    * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from
    * 08:40 + 6 i minutes on, so the times shown depend on the step, not on how long the run took
    */

@@ -93,7 +93,7 @@ describe.skipIf(!up)('tenant migration 0021_user_avatars (integration)', () => {
     await db?.end();
   });
 
-  it('is in the journal right after 0020 (later migrations follow it: 0022_inventory)', () => {
+  it('is in the journal right after 0020 (later migrations follow it: 0022_inventory, 0023_user_tours)', () => {
     const e = journal().entries;
     const i = e.findIndex((x) => x.tag === '0021_user_avatars');
     expect(e[i - 1]!.tag).toBe('0020_learning_storage_full');

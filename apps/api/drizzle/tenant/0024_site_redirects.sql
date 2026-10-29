@@ -1,7 +1,6 @@
 -- SEO-B «ظهور موقع المركز في محركات البحث» (plan «professional SEO» 2026-10-29; @ecms/shared site/center-seo.ts): the
--- center website keeps old addresses alive and lets a course / teacher page carry its own SEO. Tenant migration 0023
--- (numbered for now: tours and accounting also hold a 0023 on their branches — the lead renumbers at merge, this file,
--- its snapshot and its journal entry move together). EXPAND-ONLY: one new table and two new nullable columns — the
+-- center website keeps old addresses alive and lets a course / teacher page carry its own SEO. Tenant migration 0024
+-- (after tours' 0023_user_tours; accounting takes 0025). EXPAND-ONLY: one new table and two new nullable columns — the
 -- previous release reads none of them, so a rollback is the symlink switch (old links 404 again, the item SEO is ignored).
 --   site_redirects: `from_path → to_path` of a renamed custom page (/p/<slug>), course (/courses/<slug>) or teacher
 --     (/teachers/<slug>), written by the API on the slug change (cms/center/redirects.ts: chains collapsed, a path that

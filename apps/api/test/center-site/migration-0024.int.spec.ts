@@ -1,10 +1,9 @@
 /**
- * Tenant migration 0023_site_redirects (SEO-B; integration, local docker Postgres, a throw-away `ecms_t_seob_m0023_*`
- * database): a center at 0022 with a published course (group_public) and teacher profile. Then 0023: the table
+ * Tenant migration 0024_site_redirects (SEO-B; integration, local docker Postgres, a throw-away `ecms_t_seob_m0024_*`
+ * database): a center at 0023 (tours') with a published course (group_public) and teacher profile. Then 0024: the table
  * site_redirects with its checks and unique old path, `seo` on group_public and teacher_profiles (null for every row —
  * nothing rewritten); run again — twice — it changes nothing, and a later `migrate` is a no-op. The checks refuse a
  * loop, a cross-kind row and a path of another shape; the rows of before keep their values.
- * (The number is provisional: the lead renumbers it at merge with tours' and accounting's 0023.)
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +18,9 @@ import { migrateDb, migrationsFolder } from '../../src/db/migrator.js';
 
 const ADMIN_DB = process.env.PLATFORM_DB ?? 'ecms_platform';
 const SUFFIX = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
-const TENANT_DB = `ecms_t_seob_m0023_${SUFFIX}`;
+const TENANT_DB = `ecms_t_seob_m0024_${SUFFIX}`;
 const conn = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD };
-const TAG = '0023_site_redirects';
+const TAG = '0024_site_redirects';
 
 const journal = () => JSON.parse(readFileSync(fileURLToPath(new URL('../../drizzle/tenant/meta/_journal.json', import.meta.url)), 'utf8')) as { entries: { tag: string }[] };
 const STATEMENTS = readFileSync(fileURLToPath(new URL(`../../drizzle/tenant/${TAG}.sql`, import.meta.url)), 'utf8')
@@ -40,14 +39,14 @@ const up = await client(ADMIN_DB).then(async (c) => {
   return true;
 }, () => false);
 
-/** The tenant migrations before 0023 only (production before this release). */
+/** The tenant migrations before 0024 only (production before this release: tours' 0023 included). */
 async function migrateBefore(db: pg.Client): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'ecms-m0023-'));
+  const dir = mkdtempSync(join(tmpdir(), 'ecms-m0024-'));
   try {
     const src = migrationsFolder('tenant');
     cpSync(join(src, 'meta'), join(dir, 'meta'), { recursive: true });
     const j = journal();
-    j.entries = j.entries.filter((e) => e.tag < '0023');
+    j.entries = j.entries.filter((e) => e.tag < '0024');
     for (const e of j.entries) cpSync(join(src, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
     writeFileSync(join(dir, 'meta/_journal.json'), JSON.stringify(j));
     await migrate(drizzle({ client: db }), { migrationsFolder: dir });
@@ -58,7 +57,7 @@ async function migrateBefore(db: pg.Client): Promise<void> {
 
 type Row = Record<string, unknown>;
 
-describe.skipIf(!up)('tenant migration 0023_site_redirects (integration)', () => {
+describe.skipIf(!up)('tenant migration 0024_site_redirects (integration)', () => {
   let db: pg.Client;
   const q = async <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> => (await db.query(text, params)).rows as T[];
   const schema = async () => ({
@@ -93,8 +92,11 @@ describe.skipIf(!up)('tenant migration 0023_site_redirects (integration)', () =>
   }, 60_000);
 
   it('the table and the columns; the rows of before untouched; again — twice — and a later migrate change nothing', async () => {
-    expect(journal().entries.at(-1)!.tag).toBe(TAG);
+    // after tours' 0023 (accounting's 0025 comes after it)
+    expect(journal().entries.map((e) => e.tag).indexOf(TAG)).toBe(journal().entries.map((e) => e.tag).indexOf('0023_user_tours') + 1);
     expect(await q(`select 1 from information_schema.tables where table_name = 'site_redirects'`)).toHaveLength(0);
+    // tours' 0023 is there before
+    expect(await q(`select 1 from information_schema.columns where table_name = 'user_settings' and column_name = 'tours'`)).toHaveLength(1);
     await migrateDb(TENANT_DB, 'tenant');
     const first = await schema();
     expect(first.table.map((r) => r['column_name'])).toEqual(['created_at', 'created_by', 'from_path', 'id', 'to_path']);

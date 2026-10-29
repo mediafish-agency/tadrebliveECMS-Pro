@@ -96,7 +96,7 @@ interface Draft {
             @if (dirty()) { <span role="status">{{ 'learning.access.unsaved' | transloco }}</span> }
           </span>
           <span class="actions">
-            <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
+            <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']" [attr.data-testid]="TID.quiz.attemptsLink">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
             @if (qz.publication) {
               <a tuiButton size="s" appearance="flat" iconStart="@tui.clipboard-check" [routerLink]="['/learning/grading']" [queryParams]="{ quizId: qz.id }" [attr.data-testid]="Q2.quiz.gradingLink">{{ 'learning.grading.link' | transloco }}</a>
               <a tuiButton size="s" appearance="flat" iconStart="@tui.chart-column" [routerLink]="['/learning/quizzes', qz.id, 'analysis']" [attr.data-testid]="Q2.quiz.analysisLink">{{ 'learning.analysis.link' | transloco }}</a>
@@ -322,7 +322,7 @@ interface Draft {
         </section>
 
         @if (canEdit()) {
-        <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-exams'">
+        <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-exams'" [attr.data-testid]="TID.quiz.exams">
           <div class="lrn-head">
             <h2 class="lrn-title" id="lrn-quiz-exams">{{ 'learning.quiz.exams' | transloco }}</h2>
             <p class="hint">{{ 'learning.quiz.examsHint' | transloco }}</p>

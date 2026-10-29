@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1793274134367,
-      "tag": "0023_site_redirects",
+      "when": 1793127816263,
+      "tag": "0023_user_tours",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793279846745,
+      "tag": "0024_site_redirects",
       "breakpoints": true
     }
   ]

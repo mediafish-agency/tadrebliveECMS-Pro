@@ -95,6 +95,8 @@ excerpt_en: Guardians sign in with their mobile number to follow attendance, mar
 
 يبقى ولي الأمر مسجّلًا على جهازه، ويمكنه إضافة البوابة إلى الشاشة الرئيسية للهاتف. ومن «الأجهزة» يرى الأجهزة التي دخل منها، ويضغط «تسجيل الخروج من الأجهزة الأخرى» إن أراد.
 
+وتعرّفه جولة قصيرة بالبوابة عند أول دخول، ثم بكل تبويب أول مرة يفتحه. ومن زر «المساعدة» في أعلى البوابة (أيقونة «؟» على الهاتف) يعيد جولة الصفحة أو «الجولة الترحيبية»، ويفتح «دليل هذه الصفحة» (انظر [الجولة الإرشادية وقائمة البدء](/help/getting-started/guided-tours)).
+
 > **رقم غير مسجّل:** لا يصل الرمز إلا إلى رقم مرتبط بطالب لدى المركز. فإذا لم يصل الرمز، فتأكد أن الرقم مسجّل في بيانات الطالب.
 
 ### إيقاف البوابة
@@ -188,6 +190,8 @@ The tab opens for users with “Manage portal access for students and guardians�
 ![The portal’s Schedule on a parent’s phone: the student’s two groups, each teacher’s photo beside their name, shown with their consent](media:help.portal.step10.phone.en "phone: the teacher’s photo, with their consent")
 
 The guardian stays signed in on their device and can add the portal to the phone’s home screen. Under “Devices” they see the devices they signed in on, and can press “Sign out of other devices”.
+
+A short tour introduces the portal at the first sign-in, then each tab the first time it is opened. The “Help” button at the top of the portal (a “?” icon on a phone) replays the page’s tour or the “Welcome tour”, and opens “This page’s guide” (see [Guided tours and the start checklist](/help/getting-started/guided-tours)).
 
 > **A number that is not on record:** a code only reaches a number linked to a student at the center. If no code arrives, make sure the number is on the student’s record.
 

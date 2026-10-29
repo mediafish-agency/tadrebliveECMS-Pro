@@ -20,7 +20,7 @@
  * Pure: the caller loads what links and media resolve against (LinkContext).
  */
 import {
-  CMS_LIMITS, LEGACY_CONSOLE_PATHS, MEDIA_LIMITS, SITE_BLOCKS, SPA_ROOT_PATHS, isAllowedImageSrc, isSafeHref, isSiteBlockType, matchesAnyPath, missingRequired,
+  CMS_LIMITS, LEGACY_CONSOLE_PATHS, MEDIA_LIMITS, SITE_BLOCKS, SPA_ROOT_PATHS, isAllowedImageSrc, isSafeHref, isSiteBlockType, matchesAnyPath, missingRequired, seoTitle,
   type BlockDef, type BlockField, type CmsGlobalKey, type CmsMediaKind, type CmsMediaVariant, type CmsPageKind, type CmsPublishIssue, type L, type Lang,
   type SitePageDoc, type SiteSection, type SiteSeo,
 } from '@ecms/shared';
@@ -63,7 +63,12 @@ export interface LinkContext {
   paths: ReadonlySet<string>;
   /** media items that exist (not deleted), by id */
   media: ReadonlyMap<number, MediaInfo>;
+  /** SEO-A: the brand's product name per language (platform_settings.brand) — what the `<title>` appends; absent = «ECMS Pro» */
+  product?: L;
 }
+
+/** The product name the site renders when platform_settings has none (the renderer's own fallback). */
+const DEFAULT_PRODUCT = 'ECMS Pro';
 
 /** Routes ecms-site serves from other data than CMS pages (always there). */
 const FIXED_SITE_PATHS = new Set(['/signin', '/blog', '/help', '/robots.txt', '/sitemap.xml', '/.well-known/security.txt']);
@@ -147,17 +152,25 @@ export function markdownIssues(md: string, lang: Lang, ctx: LinkContext, section
   return out;
 }
 
-/** SEO lengths per offered language, and the OG image. */
-export function seoIssues(seo: SiteSeo, langs: readonly Lang[], ctx: LinkContext, path = 'seo'): CmsPublishIssue[] {
+/**
+ * SEO lengths per offered language, and the OG image(s). SEO-A: the title limit counts the `<title>` the site renders —
+ * the SEO title, else the page's / post's own title (`fallbackTitle`), plus « | <product>» (seoTitle(), the rule of
+ * docs/design/copy/seo.py and the seed spec) — not the stored part alone.
+ */
+export function seoIssues(seo: SiteSeo, langs: readonly Lang[], ctx: LinkContext, path = 'seo', fallbackTitle: L | null = null): CmsPublishIssue[] {
   const out: CmsPublishIssue[] = [];
   for (const lang of langs) {
-    if (seo.title[lang].length > CMS_LIMITS.seoTitleMax) out.push(issue(null, `${path}.title`, lang, 'seo_title_long'));
+    const part = seo.title[lang].trim() || fallbackTitle?.[lang]?.trim() || '';
+    const product = ctx.product?.[lang]?.trim() || ctx.product?.ar?.trim() || DEFAULT_PRODUCT;
+    if (part && seoTitle(part, product).length > CMS_LIMITS.seoTitleMax) out.push(issue(null, `${path}.title`, lang, 'seo_title_long'));
     if (seo.description[lang].length > CMS_LIMITS.seoDescriptionMax) out.push(issue(null, `${path}.description`, lang, 'seo_description_long'));
   }
-  if (seo.ogImageMediaId !== null) {
-    const og = ctx.media.get(seo.ogImageMediaId);
-    if (!og) out.push(issue(null, `${path}.ogImageMediaId`, null, 'link_broken'));
-    else if (kindOf(og) !== 'image') out.push(issue(null, `${path}.ogImageMediaId`, null, 'media_kind'));
+  for (const key of ['ogImageMediaId', 'ogImageMediaIdEn'] as const) {
+    const id = seo[key];
+    if (id === null || id === undefined) continue;
+    const og = ctx.media.get(id);
+    if (!og) out.push(issue(null, `${path}.${key}`, null, 'link_broken'));
+    else if (kindOf(og) !== 'image') out.push(issue(null, `${path}.${key}`, null, 'media_kind'));
   }
   return out;
 }
@@ -261,7 +274,8 @@ export function pageIssues(doc: SitePageDoc, page: { title: L; langs: readonly L
       for (const lang of shown) out.push(...markdownIssues(md.value[lang] ?? '', lang, ctx, section.id, md.path, anchors));
     }
   }
-  out.push(...seoIssues(doc.seo, page.langs, ctx));
+  // the home page's <title> without an SEO title is the product alone (api.ts): no fallback to count there
+  out.push(...seoIssues(doc.seo, page.langs, ctx, 'seo', page.kind === 'home' ? null : page.title));
   return dedupe(out);
 }
 
@@ -301,7 +315,7 @@ export function postIssues(
     else if (kindOf(cover) !== 'image') out.push(issue(null, 'coverMediaId', null, 'media_kind'));
     else for (const lang of post.langs) if (blank(cover.alt[lang])) out.push(issue(null, 'coverMediaId', lang, 'alt_missing'));
   }
-  out.push(...seoIssues(post.seo, post.langs, ctx));
+  out.push(...seoIssues(post.seo, post.langs, ctx, 'seo', post.title));
   return dedupe(out);
 }
 

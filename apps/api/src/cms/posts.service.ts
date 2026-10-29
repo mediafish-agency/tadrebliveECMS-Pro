@@ -23,11 +23,24 @@ import { freePaths, loadLinkContext, movePost, postPathOf } from './links.js';
 import { bothLangPaths } from './paths.js';
 import { postIssues } from './publish-check.js';
 import type { PublishInput, SavePostDraftInput } from './schemas.js';
+import { platformOrigin, postUrls, queueIndexNow } from './indexnow.js';
 import { bumpSiteEpoch } from './site-purge.js';
 
 export type PostRow = typeof cmsPosts.$inferSelect;
 
 const SCHEDULE_MIN_AHEAD_MS = 5_000;
+
+/** Deep equality of two JSON values whatever their keys' order (jsonb reorders keys). */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return (a ?? null) === (b ?? null);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === (b as unknown[]).length && a.every((x, i) => sameValue(x, (b as unknown[])[i]));
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
 
 const seoOf = (raw: unknown): SiteSeo => {
   const r = siteSeoSchema.safeParse(raw);
@@ -94,10 +107,13 @@ export class PostsService {
     if (isPostLive(post)) {
       await movePost(tx, post, { kind: post.kind, slug: input.slug ?? post.slug, categoryId: input.categoryId !== undefined ? input.categoryId : post.categoryId });
     }
+    // SEO-A: `updated_at` is when the LIVE post last changed (its `dateModified`, the sitemap's `lastmod`): a save moves it
+    // only when the post is live and a field the site shows changed — never a draft body, never a save that changed nothing
+    const liveChanged = isPostLive(post) && Object.entries(input).some(([k, v]) => k !== 'bodyMd' && v !== undefined && !sameValue(v, (post as Record<string, unknown>)[k]));
     const [row] = await tx.update(cmsPosts)
-      .set({ ...input, draftRev: sql`${cmsPosts.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: by })
+      .set({ ...input, draftRev: sql`${cmsPosts.draftRev} + 1`, ...(liveChanged ? { updatedAt: sql`now()` } : {}), updatedBy: by })
       .where(eq(cmsPosts.id, post.id))
-      .returning({ draftRev: cmsPosts.draftRev, updatedAt: cmsPosts.updatedAt })
+      .returning({ draftRev: cmsPosts.draftRev })
       .catch((e: unknown) => {
         if (pgError(e)?.code === '23505') throw cmsError('cms_slug_taken', { slug: input.slug });
         throw e;
@@ -105,7 +121,8 @@ export class PostsService {
     // the live post shows every field but the Markdown draft
     const liveFields = isPostLive(post) ? Object.keys(input).filter((k) => k !== 'bodyMd') : [];
     if (liveFields.length) await bumpSiteEpoch(tx);
-    return { ...row!, liveFields };
+    // the draft's save time (the editor's «حُفظ»): now, whatever updated_at says
+    return { ...row!, updatedAt: new Date(), liveFields };
   }
 
   /** POST API.platform.cms.postPublish */
@@ -118,7 +135,8 @@ export class PostsService {
       if (post.draftRev !== input.draftRev) throw cmsError('cms_stale_draft', { draftRev: post.draftRev });
       await this.checkPublishable(tx, post);
       if (scheduled) {
-        await tx.update(cmsPosts).set({ publishAt: at, status: isPostLive(post) ? 'published' : 'scheduled', updatedAt: sql`now()` }).where(eq(cmsPosts.id, id));
+        // scheduling changes nothing the site shows yet: updated_at stays (SEO-A)
+        await tx.update(cmsPosts).set({ publishAt: at, status: isPostLive(post) ? 'published' : 'scheduled' }).where(eq(cmsPosts.id, id));
         return { versionId: null, versionNo: null, publishedAt: null, publishAt: at.toISOString(), epoch: null } satisfies CmsPublishResponse;
       }
       return this.publishNow(tx, post);
@@ -140,11 +158,15 @@ export class PostsService {
   /** Copy the body live (inside the caller's transaction, the row locked). */
   async publishNow(tx: PlatformConn, post: PostRow): Promise<CmsPublishResponse> {
     const [row] = await tx.update(cmsPosts).set({
-      bodyPublished: post.bodyMd, status: 'published', publishedAt: sql`coalesce(${cmsPosts.publishedAt}, now())`, publishAt: null, updatedAt: sql`now()`,
+      bodyPublished: post.bodyMd, status: 'published', publishedAt: sql`coalesce(${cmsPosts.publishedAt}, now())`, publishAt: null,
+      // SEO-A: only a first publish or a new body moves the post's `dateModified` (a re-publish of the same text does not)
+      updatedAt: sql`case when ${cmsPosts.publishedAt} is null or ${cmsPosts.bodyPublished} is distinct from ${cmsPosts.bodyMd} then now() else ${cmsPosts.updatedAt} end`,
     }).where(eq(cmsPosts.id, post.id)).returning({ publishedAt: cmsPosts.publishedAt });
     const path = await postPathOf(tx, post);
     if (path) await freePaths(tx, bothLangPaths(path));
     const epoch = await bumpSiteEpoch(tx);
+    // SEO-A: IndexNow after the commit (a noindex post never)
+    if (!seoOf(post.seo).noindex) queueIndexNow(postUrls(platformOrigin(), path, post.langs as Lang[]));
     return { versionId: null, versionNo: null, publishedAt: row!.publishedAt!.toISOString(), publishAt: null, epoch };
   }
 }

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { TuiButton } from '@taiga-ui/core';
 import { TuiStepper } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
+import { TID } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -41,7 +42,7 @@ import { ImportStepUpload } from './step-upload';
         } @else if (!canImport()) {
           <div class="panel"><ecms-empty-state icon="lock" [title]="t('import.noPerm')" [message]="''" /></div>
         } @else {
-          <tui-stepper class="stepper" [activeItemIndex]="store.step()" (activeItemIndexChange)="go($event)">
+          <tui-stepper class="stepper" [activeItemIndex]="store.step()" (activeItemIndexChange)="go($event)" [attr.data-testid]="TID.import.stepper">
             @for (s of steps; track s; let i = $index) {
               <button tuiStep type="button" [stepState]="i < reachable() || (i === 3 && !!store.result()) ? 'pass' : 'normal'"
                       [disabled]="!canOpen(i)">{{ t('import.steps.' + s) }}</button>
@@ -93,6 +94,7 @@ export class ImportWizardPage {
   protected store = inject(ImportStore);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
+  protected readonly TID = TID;
   protected readonly steps = ['upload', 'mapping', 'review', 'done'] as const;
 
   /** route param */

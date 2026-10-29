@@ -130,7 +130,7 @@
     }
 
     @if (store.rows().length) {
-      <ol class="rows">
+      <ol class="rows" [attr.data-testid]="TID.attendance.rows">
         @for (row of store.rows(); track row.studentId; let i = $index) {
           @let st = store.display()[row.studentId] ?? null;
           @let msgs = msgItems().get(row.studentId);
@@ -236,7 +236,8 @@
             </div>
             <!-- «تسميع» / «واجب»: saved with the statuses; typing on an unmarked row checks the student in -->
             @if (scoreFields().length) {
-              <div class="scores" role="group" [attr.aria-label]="t('attendance.marks.group', { name: row.name })">
+              <div class="scores" role="group" [attr.aria-label]="t('attendance.marks.group', { name: row.name })"
+                   [attr.data-testid]="i === 0 ? TID.attendance.scores : null">
                 @for (f of scoreFields(); track f) {
                   <ecms-score-box [value]="store.score(row.studentId, f)"
                                   [max]="store.scoreMax(row.studentId, f)" [label]="scoreLabel(f)"
@@ -329,7 +330,7 @@
       </div>
     }
 
-    <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite">
+    <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite" [attr.data-testid]="TID.attendance.savebar">
       @switch (store.state()) {
         @case ('saving') {
           <tui-loader size="s" [inheritColor]="true" /><span>{{ t('attendance.sheet.saving') }}</span>

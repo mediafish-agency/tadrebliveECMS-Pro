@@ -91,6 +91,7 @@ import {
   type SeedCategory, type SeedGates, type SeedMedia, type SeedMediaContext, type SeedMediaItem, type SeedMediaLoad, type SeedPage, type SeedPost,
 } from '../cms/seed/index.js';
 import { seedPostSeo } from '../cms/seed/posts.js';
+import { indexNow, indexNowConfig } from '../cms/indexnow.js';
 import { bumpSiteEpoch, purgeTarget, sitePurgeStats, type SitePurgeStats } from '../cms/site-purge.js';
 import { getSetting } from '../commerce/settings/platform-settings.js';
 import { env } from '../config/env.js';
@@ -126,6 +127,9 @@ const CMS_WRITE_LOCK = 727102;
 const SINGLETON_KINDS: readonly CmsPageKind[] = ['home', 'system_404', 'system_500'];
 const LINE_MAX = 240;
 const EXCERPT_MAX = 36;
+/** SEO-A: how long the CLI waits for the IndexNow pings of its publishes (cms/indexnow.ts) before it exits. */
+const INDEXNOW_CLI_WAIT_MS = 20_000;
+
 /** How long the CLI waits for ecms-site's answer to the purge (site-purge.ts gives up after 2 s). */
 const PURGE_WAIT_MS = 3_000;
 
@@ -1475,6 +1479,14 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
     epoch: { from: result.epochBefore, to: epochAfter }, purge,
   });
   out('audit: cms.sync');
+  // SEO-A: the publishes queued their URLs for IndexNow (cms/indexnow.ts); a CLI waits for the pings (bounded) before
+  // it exits — never failing the run. Nothing is printed while IndexNow is off (no INDEXNOW_KEY, or not production).
+  if (indexNowConfig()) {
+    const before = indexNow.stats.sent;
+    const done = await indexNow.idle(INDEXNOW_CLI_WAIT_MS);
+    const sent = indexNow.stats.sent - before;
+    out(`indexnow: ${sent} URL(s) announced${done ? '' : ' (a ping still waits for a retry: it is dropped when this run exits; the sitemap covers it)'}`);
+  }
   return { code: 0, items, applied: true, epoch: { before: result.epochBefore, after: epochAfter }, purge };
 }
 

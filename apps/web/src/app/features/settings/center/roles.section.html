@@ -1,11 +1,11 @@
 <ecms-settings-section icon="shield-user" [title]="'settings.center.sections.roles' | transloco"
                        [hint]="'settings.center.hints.roles' | transloco" [savable]="!readOnly()"
                        [dirty]="dirty()" [saving]="saving()" (save)="save()" (discard)="discard()">
-  <button sectionActions tuiButton type="button" appearance="secondary" iconStart="@tui.plus" (click)="create()" data-testid="role-add">
+  <button sectionActions tuiButton type="button" appearance="secondary" iconStart="@tui.plus" (click)="create()" [attr.data-testid]="PTID.add">
     {{ 'settings.center.roles.add' | transloco }}
   </button>
 
-  <div class="role-tabs" role="tablist" [attr.aria-label]="'settings.center.sections.roles' | transloco">
+  <div class="role-tabs" role="tablist" [attr.aria-label]="'settings.center.sections.roles' | transloco" [attr.data-testid]="PTID.list">
     @if (loading() && !roles().length) {
       @for (i of [1, 2, 3, 4]; track i) { <span tuiChip class="role-tab" [tuiSkeleton]="true">دور المستخدم</span> }
     }
@@ -24,7 +24,7 @@
       <div class="notice muted"><tui-icon icon="@tui.lock" /><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
     } @else {
       <div class="table-wrap matrix-wrap">
-        <table class="simple matrix" data-testid="perm-matrix">
+        <table class="simple matrix" [attr.data-testid]="PTID.matrix">
           <thead>
             <tr>
               <th class="model-col">{{ 'settings.center.roles.model' | transloco }}</th>
@@ -66,7 +66,7 @@
       </div>
 
       <h3 class="special-title">{{ 'settings.center.roles.special' | transloco }}</h3>
-      <div class="special">
+      <div class="special" [attr.data-testid]="PTID.special">
         @for (p of special(); track p.key) {
           <label class="special-item">
             <input tuiCheckbox type="checkbox" [ngModel]="has(p.key)" [ngModelOptions]="{ standalone: true }" (ngModelChange)="toggle(p.key, $event)"

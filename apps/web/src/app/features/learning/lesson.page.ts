@@ -40,7 +40,7 @@ const EMBED_CHECK_MS = 400;
 
 /** The test ids of the pasted frame (web-local: LRN_TID is step 0's). */
 export const LRN_EMBED_TID = {
-  section: 'lrn-lesson-embed', input: 'lrn-lesson-embed-input', platform: 'lrn-lesson-embed-platform', aspect: 'lrn-lesson-embed-aspect', preview: 'lrn-lesson-embed-preview',
+  section: LRN_TID.lesson.embed, input: 'lrn-lesson-embed-input', platform: 'lrn-lesson-embed-platform', aspect: 'lrn-lesson-embed-aspect', preview: 'lrn-lesson-embed-preview',
 } as const;
 
 /** The shapes staff may choose for a video from another platform (21:9 and the audio strips come from the paste). */
@@ -273,13 +273,13 @@ const ASPECT_KEYS: Readonly<Record<string, string>> = { '16:9': 'wide', '4:3': '
             <section class="card stack">
               <h2 class="lrn-title">{{ 'learning.lesson.release' | transloco }}</h2>
               <tui-segmented size="s" class="lrn-seg" [activeItemIndex]="form().release.type === 'date' ? 1 : 0" (activeItemIndexChange)="setRelease($event === 1 ? 'date' : 'now')">
-                <button type="button" [attr.data-testid]="TID.lesson.release + '-now'">{{ 'learning.release.now' | transloco }}</button>
-                <button type="button" [attr.data-testid]="TID.lesson.release + '-date'">{{ 'learning.release.date' | transloco }}</button>
+                <button type="button" [attr.data-testid]="TID.lesson.releaseOf('now')">{{ 'learning.release.now' | transloco }}</button>
+                <button type="button" [attr.data-testid]="TID.lesson.releaseOf('date')">{{ 'learning.release.date' | transloco }}</button>
               </tui-segmented>
               @if (form().release.type === 'date') {
                 <tui-textfield>
                   <label tuiLabel for="lrn-lesson-release-at">{{ 'learning.release.dateLabel' | transloco }}</label>
-                  <input tuiInputDate id="lrn-lesson-release-at" [ngModel]="releaseDate() || null" (ngModelChange)="setReleaseDate($event)" [attr.data-testid]="TID.lesson.release + '-at'" />
+                  <input tuiInputDate id="lrn-lesson-release-at" [ngModel]="releaseDate() || null" (ngModelChange)="setReleaseDate($event)" [attr.data-testid]="TID.lesson.releaseOf('at')" />
                   <tui-calendar *tuiDropdown />
                 </tui-textfield>
               }

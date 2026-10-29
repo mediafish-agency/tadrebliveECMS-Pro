@@ -45,7 +45,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
               <p class="sub">{{ t('portal.learn.quiz.kind') }}</p>
             </header>
 
-            <ul class="card rules" role="list">
+            <ul class="card rules" role="list" [attr.data-testid]="TID.quiz.rules">
               <li><tui-icon icon="@tui.list-ordered" aria-hidden="true" />{{ t('portal.learn.quiz.questions', { n: (q.questions | num) }) }}</li>
               <li><tui-icon icon="@tui.timer" aria-hidden="true" />
                 @if (minutes(q.timeLimitSec); as m) { {{ t('portal.learn.quiz.time', { n: (m | num) }) }} } @else { {{ t('portal.learn.quiz.noTime') }} }

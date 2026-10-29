@@ -29,7 +29,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   APP_LINKS_MARKER, CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP,
-  SPA_HEADER_MARKERS, adapt, withApiBodyAsBefore, withoutCenterLearnCsp, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
+  SPA_HEADER_MARKERS, adapt, withApiBodyAsBefore, withoutCenterLearnCsp, withoutSpaNoindex, SPA_NOINDEX_HANDLER, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
   snippet, spaRoutePaths, waitFor, withCenters, withPlatform, withoutConsoleBlock, withoutRoutes, writeConfDir, type Adapted, type CenterWord, type PlatformState, type Running,
 } from './fixtures/caddy-harness.js';
 
@@ -60,6 +60,21 @@ function filesUnder(dir: string): string[] {
 }
 
 describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
+  it('SEO-A: every handle that serves the SPA\'s index.html imports spa_noindex (X-Robots-Tag on its HTML answers only)', () => {
+    expect(snippet('spa_noindex').trim()).toBe('header {\n\t\tX-Robots-Tag "noindex, nofollow"\n\t\tmatch {\n\t\t\theader Content-Type text/html*\n\t\t}\n\t}');
+    let serving = 0;
+    let imports = 0;
+    for (const [name, text] of SNIPPETS) {
+      const rules = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+      const n = (rules.match(/rewrite \* \/index\.html|try_files \{path\} \/index\.html/g) ?? []).length;
+      const i = (rules.match(/import spa_noindex/g) ?? []).length;
+      expect(i, name).toBe(n);
+      serving += n;
+      imports += i;
+    }
+    expect([serving, imports]).toEqual([4, 4]); // (spa), (spa_paths), the marketing host's SPA paths, the centers' fail-open
+  });
+
   it('marks every content-hashed Angular file immutable (the old [0-9A-Z]{8} missed most chunks)', () => {
     const patterns = assetPatterns();
     expect(patterns).toHaveLength(4); // spa: hashed / other; assets: hashed / other
@@ -542,7 +557,8 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // the SPA's own handle (center.caddy (center_spa)) — apart (caddy-learning.spec.ts checks them); never on the
     // platform host
     // — and the local learning store's bigger bodies on /api/* folded back (withApiBodyAsBefore)
-    const nowRoutes = (host: string | null) => withApiBodyAsBefore(host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host));
+    // — and SEO-A's noindex on the SPA's HTML answers (a response-matched header handler; checked on its own below)
+    const nowRoutes = (host: string | null) => withoutSpaNoindex(withApiBodyAsBefore(host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host)));
     for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), nowRoutes(host), `${host}`);
     expect(hostRoutes(now, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(6);
     expect(hostRoutes(now, 'ecms.tadreb.live').join('\n')).not.toContain(LEARN_CSP_MARKER);
@@ -820,7 +836,14 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
         for (const path of ['/portal', '/portal/', '/portal/s/12', '/portal/devices']) {
           expect((await get(r.port, host, path)).headers['x-robots-tag'], `${centers} ${host}${path}`).toBe('noindex, nofollow');
         }
-        for (const path of ['/portalx', '/login', '/admin/students']) expect((await get(r.port, host, path)).headers['x-robots-tag'], `${centers} ${host}${path}`).toBeUndefined();
+        // SEO-A: every other HTML answer of the SPA is noindex too (spa.caddy `spa_noindex`), a file of the build never;
+        // the platform host answers these paths with the site (its own robots) or a 308 once the site is on
+        for (const path of ['/portalx', '/login', '/admin/students']) {
+          const res = await get(r.port, host, path);
+          const spa = res.status === 200 && !res.headers['x-ecms-renderer'] && /^text\/html/.test(String(res.headers['content-type']));
+          expect(res.headers['x-robots-tag'], `${centers} ${host}${path} (${res.status}${spa ? ', the SPA' : ''})`).toBe(spa ? 'noindex, nofollow' : undefined);
+        }
+        expect((await get(r.port, host, '/main-44L3RM36.js')).headers['x-robots-tag'], `${centers} ${host} a script`).toBeUndefined();
       }
       // the other portal pages stay logged (they carry no secret), as does a Referer from them
       await get(r.port, 'uidemo.ecms.localhost', '/portal/s/kept-pl-1');
@@ -1203,7 +1226,10 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
           const what = `${state} ${centers} ${host ?? 'centers'}`;
           if (host === 'www.ecms.tadreb.live') expect(blocks(now, host), what).toEqual(was); // no (common): no invoke
           else expect(blocks(now, host).filter((b) => b.includes(APP_LINKS_MARKER)), what).toHaveLength(1);
-          if (host !== 'ecms.tadreb.live' || state === 'platform_spa') {
+          // SEO-A: center_site's IndexNow key route (a path_regexp handle, not path-sortable) makes the invoke move the
+          // centers' preview after the /__site rules too — exactly the platform's move below (their paths never overlap)
+          const moves = (host === 'ecms.tadreb.live' && state !== 'platform_spa') || (host === null && centers === 'center_site');
+          if (!moves) {
             expect(is, what).toEqual(was);
             continue;
           }

@@ -808,8 +808,8 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
   },
   // Phase 11 (W1): the new pages' screens (e2e/showcase/shots/features-b.ts) and their help guides' tours (17, 19, 27)
   dashboard: {
-    subtitle: ['الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك في خمس خطوات»، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro.',
-      'The home page on a computer and a phone, the five-step start list, notifications and announcements, and what a teacher sees, as they look in ECMS Pro.'],
+    subtitle: ['الصفحة الرئيسية على الكمبيوتر والهاتف، وقائمة «ابدأ مركزك خطوة بخطوة» والجولة الإرشادية، والإشعارات والإعلانات، وما يراه المدرس، كما تظهر في ECMS Pro.',
+      'The home page on a computer and a phone, the step-by-step start list and the guided tours, notifications and announcements, and what a teacher sees, as they look in ECMS Pro.'],
     rows: [
       {
         shot: 'feat.dashboard.home', device: 'desk', path: A(''), clip: 'clip.dashboard',
@@ -823,9 +823,16 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
       },
       {
         shot: 'help.create-your-center.step4', device: 'desk', path: A(''),
-        title: ['ابدأ مركزك في خمس خطوات', 'Start your center in five steps'],
-        text: ['على الصفحة الرئيسية لمركز جديد: الشعار، والطلاب، والمجموعة وحصصها، والبطاقات، وأول حضور. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها.',
-          'On a new center’s home page: the logo, the students, a group and its sessions, the cards and the first attendance. Each step ticks itself once the system finds its data.'],
+        title: ['ابدأ مركزك خطوة بخطوة', 'Set up your center step by step'],
+        text: ['على الصفحة الرئيسية لمركز جديد سبع خطوات: الشعار، وأول مدرس، والمجموعة وحصصها، والطلاب، والبطاقات، وأول حضور، وأول تحصيل. وتكتمل كل خطوة وحدها حين يجد النظام بياناتها، وبجوار كل خطوة «أرني كيف».',
+          'Seven steps on a new center’s home page: the logo, the first teacher, a group and its sessions, the students, the cards, the first attendance and the first payment. Each step ticks itself once the system finds its data, with “Show me how” beside it.'],
+      },
+      // «الجولة الإرشادية» (tour-int): a screen's own tour, the first time it is opened (help 39's picture)
+      {
+        shot: 'help.guided-tours.step2', device: 'desk', path: A('/m/student'),
+        title: ['جولة في كل شاشة', 'A tour of every screen'],
+        text: ['أول مرة تفتح شاشة تشرحها جولة قصيرة خطوة بخطوة، وزر «؟» في أعلى الصفحة يعيدها متى شئت.',
+          'The first time you open a screen, a short tour explains it step by step, and the “?” button at the top replays it whenever you like.'],
       },
       {
         shot: 'feat.dashboard.bell', device: 'desk', path: A(''),
@@ -991,6 +998,79 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         { shot: 'help.student-page.step8', path: A('/m/student/3'), label: ['8. البوابة', '8. Portal'],
           title: ['الأرقام التي تدخل البوابة', 'The numbers that sign in to the portal'],
           text: ['رقما ولي الأمر والطالب، و«إضافة رقم محمول إضافي» حتى 4، و«إرسال رابط الدخول» لكل رقم.', 'The guardian’s and the student’s mobile, “Add an extra mobile number” (up to 4), and “Send login link” for each.'] },
+      ],
+    },
+  },
+
+  // 2026-10-29: «الكتب والمذكرات» (e2e/showcase/shots/books.ts; the seed's books step); the tour is help 35's
+  books: {
+    subtitle: ['الأصناف وملصقاتها، واستلام البضاعة، وتبويب «الكتب» والبيع السريع في شاشة الاستقبال، والطلبات والتقارير، و«كتبي» في البوابة، كما تظهر في ECMS Pro.',
+      'The items and their labels, receiving goods, the reception screen’s Books tab and quick sales, orders and reports, and “My books” in the portal, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.books.items', device: 'desk', path: A('/m/inv-item'),
+        title: ['كل الأصناف في قائمة', 'Every item in one list'],
+        text: ['الكتب والمذكرات بأكوادها وأنواعها ورموزها الشريطية وأسعارها وأرصدتها، والمجاني منها للمشتركين، مع البحث والتصفية والتصدير.',
+          'Books and handouts with their codes, kinds, barcodes, prices and stock, and which are free for enrolled students, with search, filters and export.'],
+      },
+      {
+        shot: 'feat.books.labels', device: 'desk', path: '/print/labels',
+        title: ['ملصقات برموزها الشريطية', 'Labels with their barcodes'],
+        text: ['ورقة A4 من 24 ملصقًا، أو ملصق واحد على طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي.',
+          'An A4 sheet of 24 labels, or one label at a time on a label printer, with the item’s name, price and barcode.'],
+      },
+      {
+        shot: 'feat.books.receive', device: 'desk', path: A('/books/receive'),
+        title: ['استلام بضاعة', 'Receive goods'],
+        text: ['امسح كل نسخة أو ابحث عن الصنف، واكتب الكمية وتكلفة الوحدة ورقم فاتورة المورد، ثم احفظ الإذن فيزيد الرصيد فورًا.',
+          'Scan each copy or search for the item, enter the quantity, the unit cost and the supplier invoice number, then save the receipt and the stock goes up at once.'],
+      },
+      {
+        shot: 'feat.books.pos', device: 'desk', path: '/pos',
+        title: ['تبويب «الكتب» في شاشة الاستقبال', 'The Books tab of the reception screen'],
+        text: ['بعد مسح بطاقة الطالب: نسخه المجانية المستحقة، وطلباته الجاهزة بزر «تسليم»، وأصناف مجموعاته بأسعارها والمتاح منها، ثم «تحصيل وطباعة».',
+          'After the card scan: the student’s free copies due, their ready orders with a Hand over button, and their groups’ items with prices and stock, then “Collect and print”.'],
+      },
+      {
+        shot: 'feat.books.quick-sale', device: 'desk', path: '/pos',
+        title: ['بيع سريع', 'Quick sale'],
+        text: ['لمن يشتري من خارج المركز: اسمه ورقم محموله اختياريان، والأصناف الممسوحة، وإيصال بيع خاص.',
+          'For a buyer from outside the center: their name and mobile are optional, the scanned items, and a sale receipt of its own.'],
+      },
+      {
+        shot: 'feat.books.order', device: 'desk', path: A('/m/inv-order/20'),
+        title: ['طلب جاهز للاستلام', 'An order ready for pickup'],
+        text: ['طلب مسبق حُجز له الصنف، و«إبلاغ بجاهزية الطلب» برسالة واتساب جاهزة لولي الأمر، و«تسليم» يُحصَّل عنده الثمن.',
+          'A pre-order with its item reserved, “Notify: order ready” with a ready WhatsApp message to the guardian, and “Deliver”, where the price is collected.'],
+      },
+      {
+        shot: 'feat.books.reports', device: 'desk', path: A('/books/reports'),
+        title: ['تقارير المبيعات والمخزون', 'Sales and stock reports'],
+        text: ['المباع والمجاني والمرتجع من كل صنف، والإيرادات والتكلفة وهامش الربح لمن يرى التقارير المالية، والمخزون وقيمته.',
+          'The sold, free and returned copies of each item, the revenue, cost and margin for users who see the finance reports, and the stock and its value.'],
+      },
+      {
+        shot: 'feat.books.portal', device: 'phone',
+        title: ['«كتبي» على هاتف ولي الأمر', '“My books” on a parent’s phone'],
+        text: ['طلبات الطالب بحالاتها والنسخ المجانية المستلمة، والأسعار فقط إذا أظهر المركز المستحقات.',
+          'The student’s orders and their status and the free copies received, with prices only when the center shows dues.'],
+      },
+    ],
+    how: {
+      guide: ['الكتب والمذكرات: الأصناف والرموز الشريطية والملصقات', 'Books and handouts: items, barcodes and labels'], href: '/help/books/books-and-handouts',
+      steps: [
+        { shot: 'help.books-and-handouts.step1', path: A('/m/inv-item'), label: ['1. الأصناف', '1. Items'],
+          title: ['«جديد» في «الأصناف»', '“New” on “Items”'],
+          text: ['تعرض القائمة كل صنف بنوعه ورمزه الشريطي وسعره ورصيده.', 'Each item with its kind, barcode, price and stock.'] },
+        { shot: 'help.books-and-handouts.step2', path: A('/m/inv-item/1'), label: ['2. الرمز الشريطي', '2. The barcode'],
+          title: ['رقم ISBN أو EAN، أو رمز داخلي', 'An ISBN or EAN, or an internal code'],
+          text: ['اسم الصنف ونوعه وسعره، ثم الرمز الشريطي المطبوع عليه إن وُجد.', 'The item’s name, kind and price, then the barcode printed on it, if any.'] },
+        { shot: 'help.books-and-handouts.step3', path: A('/m/inv-item/2'), label: ['3. النسخة المجانية', '3. The free copy'],
+          title: ['«نسخة مجانية للمشتركين»', '“Free copy for enrolled students”'],
+          text: ['واربط الصنف بمجموعة أو مادة أو صف أو مدرس: نسخة واحدة لكل طالب مشترك.', 'Link it to a group, subject, grade or teacher: one copy for every enrolled student.'] },
+        { shot: 'help.books-and-handouts.step6', path: A('/m/inv-item/1'), label: ['6. الملصقات', '6. Labels'],
+          title: ['«طباعة الملصقات» من «المخزون»', '“Print labels” from “Stock”'],
+          text: ['على ورق A4 أو طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي.', 'On A4 or a label printer, with the item’s name, price and barcode.'] },
       ],
     },
   },

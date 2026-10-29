@@ -9,7 +9,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 
 | # | Feature (UI name) | Site page | Help article(s) | Kit concept | Tour ch. | Status |
 |---|---|---|---|---|---|---|
-| 1 | Dashboard and onboarding («الرئيسية»، «ابدأ مركزك في خمس خطوات») | `/features/dashboard` **new** | 19, 01 have | `trial`, `allinone` | 1 | closed |
+| 1 | Dashboard and onboarding («الرئيسية»، «ابدأ مركزك خطوة بخطوة»: seven steps with «أرني كيف» since the guided tours, five before) | `/features/dashboard` **new** (the list's row reworded with the tours) | 19, 01 have (01 step 4 re-shot and 19 updated with the tours) | `trial`, `allinone` | 1 (its caption reworded in tour.md; the video still shows the five steps) | closed |
 | 2 | Notifications and announcements («الإشعارات»، «الإعلانات») | `dashboard` new, `reminders` have | 18 have | `allinone` | 8 | closed |
 | 3 | Groups, schedules, sessions («المجموعات»، «الحصص») | `/features/groups-schedules` **new** | 17 have | `groups` **new** | 2 | closed |
 | 4 | Master data («المدرسون»، «المواد»، «الصفوف»، «القاعات») | `groups-schedules` new | 26 `master-data` have (W2) | `groups` | 2 | closed |
@@ -25,7 +25,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 14 | WhatsApp messages (absences, dues) | `reminders` have | 09 have | `whatsapp` | 8 | closed |
 | 15 | WhatsApp Business | `whatsapp-business` have | 12 have | `whatsapp`, `chat` | 9 | closed |
 | 16 | WhatsApp chats | `whatsapp-chat` have | 15 have | `chat` **new** | 9 | closed |
-| 17 | Center website (and its `/learn` catalog) | `center-website` **expand** (`/learn`) | 13 have; SEO-B: 13 **expand** (a pointer), 49 `center-website-google` **new** («جاهزية محركات البحث», the courses' and teachers' «محركات البحث», verification codes, Search Console, Bing, Google Business Profile; no pictures yet) | `website` | 10 | closed (SEO-B's 13 and 49: pending on `seo-centers`) |
+| 17 | Center website (and its `/learn` catalog) | `center-website` **expand** (`/learn`) | 13 have; SEO-B: 13 **expand** (a pointer), 49 `center-website-google` **new** («جاهزية محركات البحث», the courses' and teachers' «محركات البحث», verification codes, Search Console, Bing, Google Business Profile; no pictures yet) | `website` | 10 | closed (SEO-B's 13 and 49 on `seo-centers`: 40 articles, 52 posts with the books' 35–38 and the tours' 39) |
 | 18 | Center address and custom domain | `center-address` **expand** (+ help tour) | 01 have, 31 `center-domain` have (W2) | `team` | 10 | closed |
 | 19 | Student and guardian portal | `portal` **expand** (the «التعلّم» tab) | 14 have, 33 have (W2) | `portal` (videos **new**) | 11 | closed |
 | 20 | «التعلّم», staff side (courses, question bank, quizzes, grading, item analysis, lesson tools) | `learning` **expand** | 21, 24, 25 have (steps and pictures, W2), category `learning` have (W2: 301s from `/help/portal/…`) | `learning` | 12 | closed |
@@ -43,8 +43,9 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 32 | «تعديل جماعي» on enrollments (the start date «من» on the selection or every match, ≤ 500; an active enrollment's unpaid dues re-planned) | `students` **expand** (one line) | 28 **expand** (steps 7–8), 27 and 07 **expand** | — (R6: site and help only) | — | closes with R6 (`site-help-r6`) |
 | 33 | Staff name and profile photo («إعداداتي»، «الملف الشخصي»، avatars; the teacher's photo in the portal only with consent, never on `/s/<token>`) | `roles` **expand** (FAQ), `portal` **expand** (one line) | 32 **expand** (step 7; steps 8–9 re-shot), 10, 14, 33 **expand** | — | — | closes with R6 (`site-help-r6`) |
 | 34 | The owner's «إعادة تهيئة بيانات المركز» (`centerReset.owner`) | `import-export` **expand** (FAQ) | 34 `center-reset` **new**, 20 **expand** (link) | — | — | closes with R6 (`site-help-r6`) |
-| 35 | «الكتب والمذكرات» (inventory, phase 1: items and barcodes, «استلام بضاعة»، «الجرد»، the POS «الكتب» tab and «بيع سريع»، returns, «التقارير»، the portal «كتبي») | — (no site page in `inventory-p1`: the lead decides the site copy) | 35 `books-and-handouts` **new** (category `reception`; no pictures yet) | — | — | pending (`inventory-p1`: help 35 in the seed; the app's pages `/m/inv-item`, `/books/receive`, `/books/counts`, `/m/inv-order`, `/books/reports`, `/pos` «الكتب», `/print/labels`, the portal «كتبي»; docs/INVENTORY.md) |
+| 35 | «الكتب والمذكرات» (inventory, phase 1: items and barcodes, labels, «استلام بضاعة»، «تسوية»، «الجرد»، the POS «الكتب» tab and «بيع سريع»، pre-orders, returns → «استرداد»، «التقارير»، the portal «كتبي») | `/features/books` **new** («جديد»: rows, real screens, help 35's tour), its «جديد» card on `/features`, the home bento tile (the reminders tile's place), the footer link, `/pricing`'s reception line, the Basic plan's line (fresh installs; production's in `/admin/plans`), `/p/books` **new** (the ads' landing) | category `books` **new**; 35 `books-and-handouts` **moved** from `reception` (301s by cms-sync) and rewritten; 36 `books-receiving-and-counts`, 37 `books-at-the-reception`, 38 `books-orders-and-returns` **new**; every step with its picture (`e2e/showcase/shots/books.ts`) | `books` **new** (AR + EN, 5 pictures, 4 videos 15 s / 30 s, music; Meta §13.5) | — (the tour is unchanged) | closes with `books-content` (2026-10-29; phase 1 only: no shipping, no POS camera, no guardian notification) |
 | 36 | «الشحن (بوسطة)» (inventory, phase 2) | with phase 2 | with phase 2 | — | — | pending (phase 2) |
+| 37 | «الجولة الإرشادية» (the welcome tour, each screen's tour the first time — the books screens' included —, «؟», «تشغيل الجولات تلقائيًا», the older accounts' invitation, «أرني كيف», the portal's tours) | `dashboard` **expand** (a row with a picture, an FAQ), `/pricing` (the dashboard group's last line) | 39 `guided-tours` **new**; 01, 19, 14, 33 **expand** | — (the kit is not re-rendered) | — (the tour video is not re-rendered) | closes with the tours release (`tour-int`) |
 
 ## K: the kit and tour columns (package K, 2026-10-24)
 
@@ -67,6 +68,7 @@ pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND Engli
 | `website` | 17 | `/p/center-website` |
 | `portal` (videos **new**) | 19 | `/features/portal` |
 | `learning` | 20, 21, 22 | `/p/learning-video` |
+| `books` **new** (2026-10-29) | 35 | `/p/books` |
 | price chips | 27 | — |
 
 Tour chapters 0–15 cover rows 1–22 and 24, 27, 28 as the «Tour ch.» column says (23, 25, 26 and 29–31 stay out by
@@ -76,7 +78,15 @@ design). After the merge with `p11-int` the kit and the tour use W1's and W2's n
 
 Rows 32–34 close when the branch `site-help-r6` is deployed (the seed, the manifest's 30 new pictures, cms-sync). Rows
 35–36 stay **pending**: inventory («الكتب والمذكرات») brings its own site page and help category with its release, and
-shipping (Bosta) comes in phase 2. Not covered on purpose (internal or behavioural, nothing for a visitor or a staff guide):
+shipping (Bosta) comes in phase 2. **2026-10-29:** row 35 closes with the branch `books-content` (its site page and
+landing, the help category with 35–38, 65 new pictures in the manifest — 662 → 727 —, the kit's `books` concept); row 36
+stays pending until phase 2 ships. Not covered on purpose (internal or behavioural, nothing for a visitor or a staff guide):
 the cookie choice asked before signup, the new-trial alert to the sales phone, the centers' activation tracking, the
 console's «حذف المركز», and Cloudflare in front of the platform.
 
+## The guided tours (tour-int, 2026-10-29)
+
+Row 37 and the rewording of row 1 close when the tours release is deployed (the seed, the manifest's new pictures —
+`help.guided-tours.*`, the re-shot `help.create-your-center.step4` and `og.help.getting-started` — and cms-sync). The
+product tour video and the campaign kit are not re-rendered: chapter 1 of the video still shows and says the five steps
+(tour.md carries the new caption for the next render).

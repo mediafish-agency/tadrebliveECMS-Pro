@@ -6,7 +6,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 /**
  * Drag & drop (or click/Enter) file picker.
  *   <ecms-file-drop accept=".xlsx,.csv" [maxSizeMb]="5" [testId]="TID.import.file" (file)="upload($event)" />
- * testId goes on the hidden <input type=file> (Playwright setInputFiles).
+ * testId goes on the hidden <input type=file> (Playwright setInputFiles); the visible zone gets `<testId>-zone`.
  */
 @Component({
   selector: 'ecms-file-drop',
@@ -35,7 +35,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
   `,
   template: `
     <!-- named by its content (the title, then the accepted files and the size): the visible words are the name -->
-    <div class="zone" role="button" tabindex="0" [class.over]="over()" [class.disabled]="disabled()"
+    <div class="zone" role="button" tabindex="0" [class.over]="over()" [class.disabled]="disabled()" [attr.data-testid]="testId() ? testId() + '-zone' : null"
       (click)="browse()" (keydown.enter)="browse()" (keydown.space)="$event.preventDefault(); browse()"
       (dragover)="onDragOver($event)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
       <span class="badge" aria-hidden="true"><tui-icon icon="@tui.file-up" /></span>

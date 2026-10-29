@@ -48,7 +48,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
   template: `
     <section class="student enter" *transloco="let t">
       @if (others().length) {
-        <nav class="switcher" [attr.aria-label]="t('portal.home.title')">
+        <nav class="switcher" [attr.aria-label]="t('portal.home.title')" [attr.data-testid]="TID.portal.switcher">
           <a class="back" routerLink="/portal"><tui-icon icon="@tui.chevron-right" class="back-ico" aria-hidden="true" />{{ t('portal.home.title') }}</a>
           <ul role="list">
             @for (c of children(); track c.id) {
@@ -74,7 +74,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
         }
         @default {
           @let o = overview()!;
-          <header class="head box">
+          <header class="head box" [attr.data-testid]="TID.portal.head">
             <span class="avatar" aria-hidden="true">{{ initialsOf(o.student.name) }}</span>
             <div class="grow">
               <h1>{{ o.student.name }}</h1>
@@ -85,7 +85,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
             </div>
           </header>
 
-          <div #tabbar class="tabbar" role="tablist" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)" (scroll)="measureEdges()"
+          <div #tabbar class="tabbar" role="tablist" [attr.data-testid]="TID.portal.tabs" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)" (scroll)="measureEdges()"
                [class.fade-start]="edges().start" [class.fade-end]="edges().end">
             @for (k of tabs(); track k) {
               <button type="button" role="tab" class="tab" [class.active]="tab() === k" [id]="'portal-tab-' + k" [attr.aria-selected]="tab() === k"

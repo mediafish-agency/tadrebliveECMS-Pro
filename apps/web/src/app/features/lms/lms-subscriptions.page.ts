@@ -36,7 +36,7 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
         <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.refresh-cw" (click)="refresh()"
                 [tuiHint]="t('lms.subs.refresh')">{{ t('lms.subs.refresh') }}</button>
         @if (lms.canManage()) {
-          <a tuiButton appearance="flat" size="s" iconStart="@tui.link-2" routerLink="/lms/courses">{{ t('lms.subs.mapping') }}</a>
+          <a tuiButton appearance="flat" size="s" iconStart="@tui.link-2" routerLink="/lms/courses" [attr.data-testid]="TID.lms.subscriptions.mappingLink">{{ t('lms.subs.mapping') }}</a>
         }
         @if (lms.canSync()) {
           <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.rotate-cw" [loading]="retrying()" (click)="retryStuck()"
@@ -63,7 +63,7 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
           }
         }
 
-        <div class="chips" role="radiogroup" [attr.aria-label]="t('lms.subs.summaryLabel')">
+        <div class="chips" role="radiogroup" [attr.aria-label]="t('lms.subs.summaryLabel')" [attr.data-testid]="TID.lms.subscriptions.chips">
           @if (lms.status() || lms.failed()) {
             @for (c of chips(); track c.key) {
               <button tuiChip type="button" size="s" role="radio" class="chip" [class.on]="c.key === key()" [attr.aria-checked]="c.key === key()"

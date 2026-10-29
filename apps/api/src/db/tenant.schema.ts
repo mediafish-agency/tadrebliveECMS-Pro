@@ -23,7 +23,7 @@ import {
   type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type AnyQuestionAnswer,
   type AnyQuestionResponse, type AnyQuestionType, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuizSettings, type QuizStatus,
   DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
-  type PortalPushKind, type PortalPushPrefs,
+  type PortalPushKind, type PortalPushPrefs, type TourState,
   INV_BARCODE_TYPES, INV_CASH_SALE_KINDS, INV_COUNT_STATES, INV_GRANT_STATES, INV_ITEM_KINDS, INV_MOVE_KINDS, INV_ORDER_CHANNELS, INV_ORDER_STATUSES,
   INV_PAY_MODES, type InvBarcodeType, type InvCashSaleKind, type InvCountState, type InvGrantState, type InvItemKind, type InvMoveKind,
   type InvOrderChannel, type InvOrderStatus, type InvPayMode,
@@ -129,6 +129,12 @@ export const userSettings = pgTable('user_settings', {
   /** side menu { open, pins }; '{}' = defaults (normalizeUserSettings) */
   nav: jsonb().$type<Partial<NavPrefs>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
+  /**
+   * «الجولة الإرشادية» (tenant migration 0023 user_tours; @ecms/shared tours.ts TourState): `{}` = the defaults (automatic
+   * tours on). The migration gave accounts older than 30 days `{auto: false, invite: 'pending'}` (a row inserted for those
+   * without one). Bounded by normalizeTourState (known ids only, at most 300).
+   */
+  tours: jsonb().$type<Partial<TourState>>().notNull().default({}),
 });
 
 export const savedFilters = pgTable('saved_filters', {
@@ -1047,7 +1053,7 @@ export const teacherProfiles = pgTable('teacher_profiles', {
   qualifications: jsonb().$type<L[]>().notNull().default(sql`'[]'::jsonb`),
   yearsExperience: smallint(),
   sort: integer().notNull().default(0),
-  /** SEO-B (0023): the teacher page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
+  /** SEO-B (0024): the teacher page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
   seo: jsonb().$type<CenterItemSeo>(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
@@ -1067,14 +1073,14 @@ export const groupPublic = pgTable('group_public', {
   /** null = inherit site_settings.show_fees */
   showFee: boolean(),
   sort: integer().notNull().default(0),
-  /** SEO-B (0023): the course page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
+  /** SEO-B (0024): the course page's SEO title / description / noindex (@ecms/shared CenterItemSeo); null = none */
   seo: jsonb().$type<CenterItemSeo>(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
 }, (t) => [check('group_public_slug_chk', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 60`)]);
 
 /**
- * SEO-B (0023) «تحويل الروابط القديمة»: a page, course or teacher whose public slug changed keeps its old address — the
+ * SEO-B (0024) «تحويل الروابط القديمة»: a page, course or teacher whose public slug changed keeps its old address — the
  * API writes `from → to` (Arabic-site paths, `/p/<slug>`, `/courses/<slug>`, `/teachers/<slug>`) on the change,
  * collapsing chains (every `x → from` becomes `x → to`) and dropping a row whose old path is live again; the snapshot
  * publishes the newest CENTER_SEO_LIMITS.redirectsMax and ecms-site answers them with a 301 before its 404.
@@ -1196,6 +1202,8 @@ export const portalIdentities = pgTable('portal_identities', {
   updatedAt: ts().notNull().defaultNow(),
   /** Phase 8 (0018): the app's push preferences (PortalPushPrefs; `{}` = the defaults: @ecms/shared portalPushPrefs) */
   pushPrefs: jsonb().$type<Partial<PortalPushPrefs>>().notNull().default({}),
+  /** «الجولة الإرشادية» (0023 user_tours): the portal tours' state (TourState; `{}` = automatic tours on) */
+  tours: jsonb().$type<Partial<TourState>>().notNull().default({}),
 }, (t) => [
   check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" is null or "portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
   check('portal_identities_kind_chk', sql`(${t.kind} = 'phone' and ${t.phoneE164} is not null and ${t.studentId} is null) or (${t.kind} = 'code' and ${t.phoneE164} is null and ${t.studentId} is not null)`),

@@ -1,5 +1,5 @@
 /**
- * SEO-B «تحويل الروابط القديمة»: a center site's old addresses stay alive (tenant `site_redirects`, migration 0023). When
+ * SEO-B «تحويل الروابط القديمة»: a center site's old addresses stay alive (tenant `site_redirects`, migration 0024). When
  * the public slug of a custom page (`/p/<slug>`, at its publish), a course (`/courses/<slug>`, group_public) or a teacher
  * (`/teachers/<slug>`, teacher_profiles) changes, the API writes `old → new` in the caller's transaction:
  *  - the new address is live: a redirect that started there is dropped (a slug given back to an item, or taken by another);

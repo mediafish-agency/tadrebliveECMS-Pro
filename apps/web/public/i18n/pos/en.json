@@ -10,6 +10,7 @@
     "logoutTitle": "Sign out of the reception screen?",
     "logoutBody": "This device will need to sign in again.",
     "operator": "User",
+    "tour": "Tour of this screen",
     "quickSale": "Quick sale"
   },
   "scan": {

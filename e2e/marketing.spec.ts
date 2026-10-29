@@ -30,9 +30,15 @@ const PROD_ORIGIN = `https://${new URL(DOOR.url).hostname}`;
 function jsonLdTypesFor(path: string): string[] {
   const p = path.replace(/^\/en(?=\/|$)/, '') || '/';
   if (p === '/') return ['Organization', 'WebSite', 'SoftwareApplication'];
-  if (p === '/pricing') return ['SoftwareApplication'];
+  if (p === '/pricing') return ['SoftwareApplication', 'BreadcrumbList'];
   if (/^\/blog\/(?!tag\/)[^/]+$/.test(p)) return ['BlogPosting', 'BreadcrumbList'];
-  if (/^\/help\/[^/]+\/[^/]+$/.test(p)) return ['BreadcrumbList'];
+  if (/^\/help\/[^/]+\/[^/]+$/.test(p)) return ['Article', 'BreadcrumbList'];
+  // SEO-A: the listings and the company pages say what they are
+  if (p === '/features' || p === '/blog' || p === '/help') return ['CollectionPage'];
+  if (/^\/help\/[^/]+$/.test(p)) return ['CollectionPage', 'BreadcrumbList'];
+  if (/^\/features\/[^/]+$/.test(p)) return ['BreadcrumbList'];
+  if (p === '/about') return ['AboutPage'];
+  if (p === '/contact') return ['ContactPage'];
   return [];
 }
 
@@ -67,6 +73,7 @@ test('every sitemap URL, Arabic and English: 200 from ecms-site, the production 
   const { page, ctx, w } = await freshPage(browser);
   watches.push(w);
   const failures: string[] = [];
+  const hreflangOf = new Map<string, string[]>();
   for (const loc of locs) {
     const path = new URL(loc).pathname;
     const before = w.errors.length;
@@ -86,6 +93,7 @@ test('every sitemap URL, Arabic and English: 200 from ecms-site, the production 
       jsonld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent ?? ''),
       title: document.title,
       description: document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content ?? '',
+      robots: document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content ?? null,
       // a template placeholder left in what a visitor reads, hidden panels included (the forms' success texts)
       placeholders: [...document.body.querySelectorAll('*:not(script):not(style):not(template)')].flatMap((el) => [...el.childNodes])
         .filter((n) => n.nodeType === 3 && /\{\{\s*\w+\s*\}\}/.test(n.textContent ?? '')).map((n) => (n.textContent ?? '').trim().slice(0, 80)),
@@ -93,9 +101,16 @@ test('every sitemap URL, Arabic and English: 200 from ecms-site, the production 
     if (seo.placeholders.length) problems.push(`unfilled placeholders: ${seo.placeholders.join(' | ')}`);
     if (seo.lang !== (en ? 'en' : 'ar') || seo.dir !== (en ? 'ltr' : 'rtl')) problems.push(`html lang=${seo.lang} dir=${seo.dir}`);
     if (seo.canonical !== loc) problems.push(`canonical ${seo.canonical}`);
+    // SEO-A: hreflang is all three or none (a page offered in one language), and reciprocal (checked after the loop)
     const langs = seo.alternates.map((a) => a.split(' ')[0]);
-    for (const l of ['ar-EG', 'en', 'x-default']) if (!langs.includes(l)) problems.push(`no hreflang ${l}`);
-    if (!seo.alternates.some((a) => a === `${en ? 'en' : 'ar-EG'} ${loc}`)) problems.push(`no hreflang naming the page itself (${seo.alternates.join(' | ')})`);
+    if (langs.length) {
+      for (const l of ['ar-EG', 'en', 'x-default']) if (!langs.includes(l)) problems.push(`no hreflang ${l}`);
+      if (!seo.alternates.some((a) => a === `${en ? 'en' : 'ar-EG'} ${loc}`)) problems.push(`no hreflang naming the page itself (${seo.alternates.join(' | ')})`);
+      hreflangOf.set(loc, [...seo.alternates].sort());
+    }
+    // SEO-A: a sitemap URL is never noindex — neither the header nor the meta — and asks for large image previews
+    if (h['x-robots-tag']) problems.push(`X-Robots-Tag ${h['x-robots-tag']}`);
+    if (seo.robots !== 'max-image-preview:large') problems.push(`robots meta «${seo.robots}»`);
     if (!seo.title.trim() || !seo.description.trim()) problems.push('empty title or description');
     const types: string[] = [];
     for (const block of seo.jsonld) {
@@ -110,6 +125,14 @@ test('every sitemap URL, Arabic and English: 200 from ecms-site, the production 
     for (const t of jsonLdTypesFor(path)) if (!types.includes(t)) problems.push(`no JSON-LD ${t} (has ${types.join(', ') || 'none'})`);
     if (w.errors.length > before) problems.push(`console: ${w.errors.slice(before).join(' / ')}`);
     if (problems.length) failures.push(`${path}: ${problems.join('; ')}`);
+  }
+  // SEO-A: reciprocal hreflang — every alternate is a sitemap URL that names the same three alternates
+  for (const [loc, alts] of hreflangOf) {
+    for (const a of alts.filter((x) => !x.startsWith('x-default '))) {
+      const href = a.split(' ')[1]!;
+      if (!locs.includes(href)) failures.push(`${loc}: hreflang ${href} is not a sitemap URL`);
+      else if (JSON.stringify(hreflangOf.get(href)) !== JSON.stringify(alts)) failures.push(`${loc}: ${href} does not point back`);
+    }
   }
   expect(failures, `${failures.length} of ${locs.length} sitemap pages`).toEqual([]);
   expect(w.thirdParty, 'third-party requests').toEqual([]);
@@ -146,8 +169,22 @@ test('real 404s, a trailing slash → 301, www → 308; robots.txt keeps the con
     expect(sitemap, `${path} not in the sitemap`).not.toContain(`<loc>${PROD_ORIGIN}${path}</loc>`);
   }
   const robots = await (await request.get(`${DOOR.url}/robots.txt`)).text();
-  for (const line of ['Disallow: /admin', 'Disallow: /signup', 'Disallow: /api', 'Disallow: /__preview']) expect(robots).toContain(line);
+  for (const line of ['Disallow: /admin', 'Disallow: /signup', 'Disallow: /download', 'Disallow: /downloads', 'Disallow: /app', 'Disallow: /api', 'Disallow: /__preview']) expect(robots).toContain(line);
   expect(robots).toContain(`Sitemap: ${PROD_ORIGIN}/sitemap.xml`);
+  // SEO-A: the app's pages are never indexed (Caddy's X-Robots-Tag on every SPA answer), the site's own files answer
+  for (const path of ['/signup', '/download']) {
+    const res = await request.get(`${DOOR.url}${path}`);
+    expect([res.status(), res.headers()['x-robots-tag']], path).toEqual([200, 'noindex, nofollow']);
+  }
+  const llms = await request.get(`${DOOR.url}/llms.txt`);
+  expect(llms.status()).toBe(200);
+  expect(await llms.text()).toMatch(/^# .+\n[\s\S]*## Features · المزايا[\s\S]*## Help center · مركز المساعدة/);
+  const manifest = await request.get(`${DOOR.url}/site.webmanifest`);
+  expect(manifest.headers()['content-type']).toContain('application/manifest+json');
+  expect(sitemap).toContain('<image:image><image:loc>');
+  // the edge cache: an indexable page may sit a minute in a shared cache; a noindex one never
+  expect((await request.get(`${DOOR.url}/pricing`)).headers()['cache-control']).toBe('public, max-age=0, s-maxage=60, stale-while-revalidate=600');
+  expect((await request.get(`${DOOR.url}/signin?find=1`)).headers()['cache-control']).toBe('public, max-age=0, must-revalidate');
 });
 
 /** R5 (2026-10-22): the seed publishes the consent texts version 2 (the vendors named); a stored choice names its version. */

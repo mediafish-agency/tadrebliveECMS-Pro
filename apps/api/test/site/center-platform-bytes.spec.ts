@@ -24,46 +24,53 @@ import { platformFingerprints } from './center-platform-renders.js';
  * «اشتراك المركز» mock screen names the Basic plan («الباقة الأساسية» / "Basic plan", site-kit/mocks/screens-p6.ts) —
  * page 2 and its preview only (with the mock's old name these renders give the previous hashes); then the owner's consent
  * decision of 2026-10-25: «قبول الكل» the primary button, the banner's hidden asking line and its tabindex — every live
- * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash). Re-record with
+ * render (the previews have no banner and never moved; those three changes undone reproduce every previous hash); then the
+ * owner's report of 2026-10-29: each plan feature shows its own icon from /admin/plans (`<li class="has-icon">`) — page 0
+ * (the plan cards) and its preview only, AR and EN (with the icon branch off these renders give the previous hashes); then
+ * SEO-A (docs/SITE.md §12), on purpose, every render: the robots meta (`max-image-preview:large` / `noindex, follow`),
+ * og:image:alt, the web manifest link (on every live render, the 404 / 500 views included), the views' own SEO titles and
+ * descriptions, the listings' CollectionPage JSON-LD, the help category's BreadcrumbList, hreflang only where both
+ * languages answer, the hero's `.sr-only` h1. Merged (seo-tech × main df60b7e5): the two together move only page 0 and its
+ * preview from SEO-A's own recording (with the icon branch off, the merged renders give SEO-A's 34 hashes). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': 'bed33c3646d72a27',
-  'preview-0-ar': 'c5adf2604de8554b',
-  'page-0-en': 'ffc7f8e6536fcfce',
-  'preview-0-en': '7913cd5b6c143ca8',
-  'page-1-ar': '0429d4cb058733ea',
-  'preview-1-ar': '5da988ae0742aa31',
-  'page-1-en': 'aae9f94ebce31a85',
-  'preview-1-en': 'df0f8a57aaa0ce09',
-  'page-2-ar': '7e8f5109c40586ec',
-  'preview-2-ar': '62e0d299eaa34299',
-  'page-2-en': '18a36cfe8310fd50',
-  'preview-2-en': '5f49b94c4f29cf0e',
-  'view-blog-index-ar': '5ef03ae2da6c974b',
-  'view-blog-index-en': '34ced13b92b7bfa2',
-  'view-blog-tag-ar': '867c948cdb00d46c',
-  'view-blog-tag-en': '4a5024a4eb353248',
-  'view-blog-post-ar': '9beda06c66fb5d22',
-  'view-blog-post-en': 'b691f954c37e54ca',
-  'view-help-hub-ar': '4f3b552e97dcaf3f',
-  'view-help-hub-en': '51dc25bef8c49f6a',
-  'view-help-category-ar': '2bc65eb769e1aa51',
-  'view-help-category-en': '6a67cd7227330bb0',
-  'view-help-article-ar': 'dad23b53645fb159',
-  'view-help-article-en': '9d0c6069598e425d',
-  'view-help-search-ar': '8ae9a094a7ad33a2',
-  'view-help-search-en': 'abc5c648ffdbdce8',
+  'page-0-ar': '2afbc266709a2f60',
+  'preview-0-ar': '3869ff0bc93727d0',
+  'page-0-en': '51c7cdb86543b684',
+  'preview-0-en': '1c0d8a8969504b94',
+  'page-1-ar': '2910a00d4ed8ba30',
+  'preview-1-ar': '653f9d3eb4d98c64',
+  'page-1-en': '3f113fef40f6c41c',
+  'preview-1-en': '724d28e321b3cb79',
+  'page-2-ar': '7c32d3385908315e',
+  'preview-2-ar': '8adee2acc91c166a',
+  'page-2-en': '561599a2fbe898e4',
+  'preview-2-en': 'dfda4e95f3f8699e',
+  'view-blog-index-ar': 'c805171ea5075025',
+  'view-blog-index-en': '0f11b66193856597',
+  'view-blog-tag-ar': '33462e25c4c8b53a',
+  'view-blog-tag-en': 'd9cae6c0e14ac37b',
+  'view-blog-post-ar': '0325534e881590d4',
+  'view-blog-post-en': '89d235d7b3962120',
+  'view-help-hub-ar': '4db04e489b50e6a1',
+  'view-help-hub-en': '44a12879bbc2a654',
+  'view-help-category-ar': '1101c7b6995f379b',
+  'view-help-category-en': 'b747885299727aa9',
+  'view-help-article-ar': '6f6444e68fc232d8',
+  'view-help-article-en': '6deb368418cbff5a',
+  'view-help-search-ar': '73c71c814fd0662f',
+  'view-help-search-en': '2739ff385c728b4d',
   // Phase 7 (P7-A): /signin no longer links the platform team's sign-in (the console moved to its own host)
-  'view-signin-ar': '7b656b9a2bd16b21',
-  'view-signin-en': 'c32c7d76dc4ec11b',
-  'view-signin-find-ar': 'de448dc3330623c1',
-  'view-signin-find-en': '8e3e8964530484b5',
-  'view-not-found-ar': '8a79697f4de9cb8b',
-  'view-not-found-en': '57f43663bbb98dd6',
-  'view-error-ar': 'ff12bc5af773727f',
-  'view-error-en': '9a588acec67444b2',
+  'view-signin-ar': 'f17ddfa072b747f8',
+  'view-signin-en': '6c28ed15829615dd',
+  'view-signin-find-ar': 'f508f45a439c1876',
+  'view-signin-find-en': '2df0abd390e8377a',
+  'view-not-found-ar': '7ae567994177caf0',
+  'view-not-found-en': '21508b0fc2b1b3ba',
+  'view-error-ar': '01e11d6de09b90da',
+  'view-error-en': 'f21311504387bf06',
 };
 
 describe('the platform marketing renders are byte-identical to the base of S2', () => {

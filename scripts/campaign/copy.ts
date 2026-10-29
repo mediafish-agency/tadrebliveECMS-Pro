@@ -236,6 +236,20 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
       description: 'Every feature, 14 days free',
     },
   },
+  // 2026-10-29: «الكتب والمذكرات» → /p/books; every sentence is /features/books' own (phase 1: no shipping, no camera,
+  // no guardian notification)
+  books: {
+    ar: {
+      primary: 'سجّل كتب مركزك ومذكراته برموزها الشريطية، واستلمها في المخزن، ثم بِعها أو سلّم النسخ المجانية لطلاب المجموعات من شاشة الاستقبال بمسح بطاقة الطالب. يسدد المبلغ الكتب وحدها، والمخزون والتقارير أمامك. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'الكتب والمذكرات من شاشة الاستقبال',
+      description: 'نسخة مجانية لكل طالب مشترك',
+    },
+    en: {
+      primary: 'Add your center’s books and handouts with their barcodes, receive them into stock, then sell them or hand free copies to your groups’ students at the reception screen with a card scan. The money pays the books only, and the stock and reports stay in view. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Books and handouts at your front desk',
+      description: 'Free copies for your students',
+    },
+  },
   retarget: {
     ar: {
       primary: 'هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.',
@@ -271,7 +285,7 @@ export interface MetaAd {
   source: Source;
 }
 
-const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn', marks: 'marks', groups: 'groups', team: 'team', chat: 'chat', allinone: 'all' };
+const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn', marks: 'marks', groups: 'groups', team: 'team', chat: 'chat', allinone: 'all', books: 'books' };
 const fileBase = (c: ConceptId) => CONCEPTS.find((x) => x.id === c)!.name;
 
 function metaAssets(c: ConceptId, lang: Lang, kind: Kind): string[] {
@@ -320,7 +334,40 @@ export const META_ADS: MetaAd[] = [
   ...(['portal', 'marks', 'chat', 'allinone'] as const).map((c) => metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', c, 'ar', 'v15', 'Sign up')),
   ...(['groups', 'team'] as const).map((c) => metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', c, 'ar', 'img', 'Sign up')),
   metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'allinone', 'en', 'v15', 'Sign up'),
+  // 2026-10-29: «الكتب والمذكرات» → /p/books, in the leads campaign that runs now (§13.5: the image and the video ad), the
+  // English picture with month 2's English test (inside the same shares, no new budget line)
+  metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'books', 'ar', 'v15', 'Sign up'),
+  metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'books', 'ar', 'img', 'Sign up'),
+  metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'books', 'en', 'img', 'Sign up'),
 ];
+
+/**
+ * The live Meta ads' copy (docs/CAMPAIGNS.md §13.2–13.3: one video ad and one image ad per concept): text 1 = the video
+ * ad's primary text (the center's angle), text 2 = the image ad's (the tutor's angle), each with its headline and
+ * description. check.ts lints them with every visible text; docs.ts prints them into §13.5 (gen:meta-live-books).
+ */
+export interface MetaLiveCopy { text1: string; headline1: string; description1: string; text2: string; headline2: string; description2: string }
+
+export const META_LIVE_COPY: Partial<Record<ConceptId, Record<Lang, MetaLiveCopy>>> = {
+  books: {
+    ar: {
+      text1: 'هل تُباع كتب المركز ومذكراته من دفتر، ولا تعرف كم بقي منها في المخزن؟\n\n«الكتب والمذكرات» في ECMS Pro:\n✔ أصناف برموزها الشريطية، وملصقات تطبعها بنفسك\n✔ البيع من شاشة الاستقبال بمسح بطاقة الطالب\n✔ نسخة مجانية لكل طالب مشترك، مرة واحدة فقط\n✔ «بيع سريع» لمن يشتري من خارج المركز\n✔ استلام البضاعة والجرد وتقارير المخزون والمبيعات\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline1: 'الكتب والمذكرات من شاشة الاستقبال',
+      description1: 'تجربة مجانية 14 يومًا',
+      text2: 'مدرس دروس خصوصية ولديك مذكرات لطلابك؟\n\nسجّل مذكراتك وكتبك، وسلّم كل طالب مشترك نسخته المجانية مرة واحدة، وبِع الباقي بإيصال، واعرف المتبقي في المخزن في أي وقت.\n\nجرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline2: 'مذكراتك ونسخها المجانية في نظام واحد',
+      description2: 'دون بيانات دفع',
+    },
+    en: {
+      text1: 'Are your center’s books and handouts sold from a notebook, with no idea how many are left?\n\n“Books and handouts” in ECMS Pro:\n✔ Items with their barcodes, and labels you print yourself\n✔ Sales at the reception screen with a card scan\n✔ One free copy for every enrolled student, once\n✔ A quick sale for buyers from outside the center\n✔ Goods receipts, stock counts, and stock and sales reports\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline1: 'Books and handouts at your front desk',
+      description1: '14-day free trial',
+      text2: 'A private tutor with handouts for your students?\n\nRecord your handouts and books, give every enrolled student their free copy once, sell the rest with a receipt, and know what is left in stock at any time.\n\nTry ECMS Pro free for 14 days, no payment details.',
+      headline2: 'Handouts and free copies in one place',
+      description2: 'No payment details',
+    },
+  },
+};
 
 /* ------------------------------------------------------------------------------------------------ TikTok */
 
@@ -524,6 +571,21 @@ export const AD_GROUPS: AdGroup[] = [
       'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
     ],
   },
+  // 2026-10-29: «الكتب والمذكرات» → /p/books (phase 1's claims only)
+  {
+    id: 'books', lang: 'ar', intent: 'books and handouts: stock, sales and free copies', path: '/p/books', paths: ['الكتب', 'المذكرات'],
+    headlines: [
+      'برنامج مخزن الكتب والمذكرات', 'بيع الكتب من شاشة الاستقبال', 'نسخة مجانية لكل طالب مشترك', 'أصناف برموزها الشريطية', 'ملصقات تطبعها بنفسك',
+      'استلام البضاعة والجرد', 'تقارير المخزون والمبيعات', 'بيع سريع لمن يشتري من الخارج', 'ثمن الكتب لا يختلط بالمستحقات', 'طلبات مسبقة للكتب الناقصة',
+      'المرتجعات تعود إلى المخزن', 'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', '«كتبي» في بوابة ولي الأمر', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'سجّل كتبك ومذكراتك برموزها الشريطية، واطبع ملصقاتها، واستلمها في المخزن بتكلفتها.',
+      'امسح بطاقة الطالب فتظهر نسخه المجانية، ثم بِع الكتب بإيصال من شاشة الاستقبال.',
+      'تقارير المخزون وقيمته والمبيعات والنسخ المجانية لكل مجموعة، والجرد والمرتجعات.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
   {
     id: 'en-software', lang: 'en', intent: 'English searches for center software', path: '/en', paths: ['center-software', 'free-trial'],
     headlines: [
@@ -547,6 +609,7 @@ export const GOOGLE_ASSETS: { kind: 'sitelink' | 'callout' | 'snippet' | 'price'
   { kind: 'sitelink', lang: 'ar', text: 'الحضور والاستقبال', line1: 'بمسح بطاقة الطالب', line2: 'وجهاز حضور ذاتي عند الباب', path: '/p/attendance-reception', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'الرسوم والإيصالات', line1: 'إيصال حراري برمز QR', line2: 'الأقساط والمتأخرات لكل طالب', path: '/p/fees-receipts', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'موقع المركز', line1: 'أربعة تصميمات جاهزة', line2: 'مشمول في الباقة', path: '/p/center-website', limit: 25 },
+  { kind: 'sitelink', lang: 'ar', text: 'الكتب والمذكرات', line1: 'البيع والنسخ المجانية', line2: 'من شاشة الاستقبال', path: '/p/books', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'احجز عرضًا توضيحيًا', line1: 'اطلب عرضًا للنظام', line2: 'ويتواصل معك فريقنا', path: '/demo', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'Pricing', line1: 'Two plans, flat prices', line2: 'VAT included', path: '/en/pricing', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'WhatsApp messages', line1: 'From your center’s number', line2: 'With delivered and read ticks', path: '/en/p/whatsapp-messages', limit: 25 },
@@ -602,6 +665,9 @@ export const KEYWORDS: Keyword[] = [
   P('marks', 'برنامج متابعة درجات الطلاب'), P('marks', 'ارسال نتائج الطلاب واتساب', true),
   P('groups', 'برنامج جدول الحصص'), P('groups', 'برنامج مواعيد المجموعات'), P('groups', 'برنامج مواعيد الدروس الخصوصية'), P('groups', 'برنامج تنظيم مجموعات الدروس'),
   P('groups', 'برنامج جدول مواعيد الحصص'),
+  // 2026-10-29: «الكتب والمذكرات»
+  P('books', 'برنامج مخزن كتب'), P('books', 'برنامج مخزن الكتب والمذكرات'), P('books', 'برنامج بيع الكتب والمذكرات'), P('books', 'برنامج جرد الكتب'),
+  P('books', 'برنامج بيع مذكرات سنتر', true), P('books', 'برنامج باركود كتب', true), P('books', 'برنامج تسليم الملازم', true), P('books', 'برنامج مكتبة سنتر', true),
   P('chat', 'واتساب بيزنس لاكثر من موظف', true), P('chat', 'واتساب لاكثر من مستخدم', true), P('chat', 'واتساب بيزنس متعدد المستخدمين', true), P('chat', 'صندوق وارد واتساب'),
 ];
 

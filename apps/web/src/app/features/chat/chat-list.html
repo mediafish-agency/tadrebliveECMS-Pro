@@ -6,7 +6,7 @@
              [attr.aria-label]="'chat.search.label' | transloco" [attr.data-testid]="TID.search" />
     </tui-textfield>
     @if (tooShort()) { <p class="hint" role="status">{{ 'chat.search.min' | transloco }}</p> }
-    <div class="filters" role="radiogroup" [attr.aria-label]="'chat.filters.label' | transloco">
+    <div class="filters" role="radiogroup" [attr.aria-label]="'chat.filters.label' | transloco" [attr.data-testid]="TID.filters">
       @for (f of filters; track f) {
         <button tuiChip type="button" size="s" role="radio" class="chip" [attr.aria-checked]="f === store.filter()"
                 [appearance]="f === store.filter() ? 'primary' : 'neutral'" (click)="pick(f)" [attr.data-testid]="TID.filter(f)">

@@ -26,9 +26,9 @@ import { SECTION_STYLES } from './section-styles';
         }
         @case ('failed') { <div class="box"><ecms-portal-problem [problem]="load.problem()" (retry)="reload()" /></div> }
         @default {
-          <div class="panel-head"><h2>{{ t('portal.tabs.exams') }}</h2></div>
+          <div class="panel-head" [attr.data-testid]="TID.portal.panelHead"><h2>{{ t('portal.tabs.exams') }}</h2></div>
           @if (load.data()?.rows?.length) {
-            <ul class="box rows" role="list">
+            <ul class="box rows" role="list" [attr.data-testid]="TID.portal.rows">
               @for (x of load.data()!.rows; track $index) {
                 <li class="row">
                   <div class="row-main">
@@ -39,7 +39,7 @@ import { SECTION_STYLES } from './section-styles';
                       @if (x.teacher) { <span>{{ x.teacher }}</span> }
                     </span>
                   </div>
-                  <div class="row-end">
+                  <div class="row-end" [attr.data-testid]="TID.portal.score">
                     @if (x.absent) {
                       <span class="chip tone-muted">{{ t('portal.exams.absent') }}</span>
                     } @else {

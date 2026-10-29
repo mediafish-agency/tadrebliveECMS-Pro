@@ -1,7 +1,7 @@
 <div class="page narrow enter">
   <ecms-page-header [title]="'settings.me.title' | transloco" [subtitle]="'settings.me.subtitle' | transloco" />
 
-  <section class="card profile">
+  <section class="card profile" [attr.data-testid]="PTID.me.profile">
     @if (profile(); as p) {
       <!-- «الصورة الشخصية» and the name (center hosts: API.me.*); the login, mobile and roles stay with the owner / admins -->
       <ecms-avatar-editor class="editor" [profile]="p" [endpoints]="avatarApi" mode="self" (changed)="onProfile($event)">
@@ -38,13 +38,13 @@
         <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login | login }}</bdi></span>
       </div>
     }
-    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.key-round" class="pwd" (click)="changePassword()" data-testid="change-password">
+    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.key-round" class="pwd" (click)="changePassword()" [attr.data-testid]="PTID.me.password">
       {{ 'settings.me.changePassword' | transloco }}
     </button>
   </section>
 
   <form [formGroup]="form" (ngSubmit)="save()" class="stack">
-    <section class="card">
+    <section class="card" [attr.data-testid]="PTID.me.language">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.languages" /></span>
         <h2>{{ 'settings.me.language' | transloco }}</h2>
@@ -68,7 +68,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" [attr.data-testid]="PTID.me.appearance">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.palette" /></span>
         <h2>{{ 'settings.me.appearance' | transloco }}</h2>
@@ -94,7 +94,7 @@
       </label>
     </section>
 
-    <section class="card">
+    <section class="card" [attr.data-testid]="PTID.me.lists">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.list" /></span>
         <h2>{{ 'settings.me.lists' | transloco }}</h2>
@@ -118,7 +118,7 @@
     </section>
 
     @if (!ctx.isPlatform()) {
-      <section class="card" formGroupName="notif">
+      <section class="card" formGroupName="notif" [attr.data-testid]="PTID.me.notif">
         <header class="section-header">
           <span class="section-icon"><tui-icon icon="@tui.bell" /></span>
           <div class="heads">

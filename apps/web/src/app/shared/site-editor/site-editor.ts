@@ -109,7 +109,7 @@ type Pane = 'outline' | 'preview' | 'inspector';
       }
 
       @if (narrow()) {
-        <tui-segmented size="s" class="panes" [activeItemIndex]="paneOrder.indexOf(pane())" (activeItemIndexChange)="pane.set(paneOrder[$event]!)">
+        <tui-segmented size="s" class="panes" [attr.data-testid]="TID.cms.panes" [activeItemIndex]="paneOrder.indexOf(pane())" (activeItemIndexChange)="pane.set(paneOrder[$event]!)">
           @for (p of paneOrder; track p) { <button type="button">{{ ('cms.editor.pane.' + p) | transloco }}</button> }
         </tui-segmented>
       }

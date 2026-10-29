@@ -107,7 +107,10 @@ describe('the video block', () => {
   it('a click-to-play file video: the native player, its VideoObject, media-src (through the CDN when there is one)', () => {
     const r = render([video({})]);
     // never muted (Phase 11): pressing play plays its sound (the tour's music)
-    expect(r.html).toContain('<figure class="video video-file"><div class="vid" data-video><video playsinline preload="none"');
+    // SEO-A: its still is the lazy responsive picture under the player (no `poster` attribute: nothing fetched at load)
+    expect(r.html).toContain('<figure class="video video-file"><div class="vid has-still" data-video><img class="vid-still" src=');
+    expect(r.html).toMatch(/<img class="vid-still" [^>]*loading="lazy"[^>]*><video playsinline preload="none"/);
+    expect(r.html).not.toContain('poster=');
     expect(r.html).toContain('controls data-play="click"');
     expect(r.html).not.toMatch(/<video[^>]* muted/);
     expect(r.html).not.toContain('vid-toggle');
@@ -119,7 +122,7 @@ describe('the video block', () => {
     expect(r.headers['Content-Security-Policy']).toContain("media-src 'self';");
     const cdn = render([video({})], { mediaBase: CDN });
     expect(cdn.html).toContain(`<source src="${CDN}/files/p/bb/${sha('b')}-1280.mp4"`);
-    expect(cdn.html).toContain(`poster="${CDN}/files/p/aa/`);
+    expect(cdn.html).toContain(`<img class="vid-still" src="${CDN}/files/p/aa/`);
     expect(cdn.headers['Content-Security-Policy']).toContain(`img-src 'self' data: ${CDN}; media-src 'self' ${CDN}; font-src 'self'`);
   });
 
@@ -135,17 +138,19 @@ describe('the video block', () => {
   });
 
   it('Phase 11: a loop is muted (a silent clip), a click-to-play video never is — the tour plays its music once pressed', () => {
-    // the tour: click-to-play, its poster eager (a `poster` attribute) and nothing else fetched before play, no `muted`
+    // the tour: click-to-play, nothing fetched before play — SEO-A: not even its poster, now the lazy still under the
+    // player (the narrowest variant the screen needs) — no `muted`
     const tour = render([video({ file: { mediaId: 24 }, title: l('جولة في النظام', 'Product tour') })]);
     const tag = /<video[^>]*>/.exec(tour.html)![0];
-    expect(tag).toBe(`<video playsinline preload="none" poster="/files/p/cc/${sha('c')}-1280.webp" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="جولة في ECMS Pro قسمًا قسمًا">`);
+    expect(tag).toBe(`<video playsinline preload="none" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="جولة في ECMS Pro قسمًا قسمًا">`);
+    expect(tour.html).toMatch(new RegExp(`<img class="vid-still" src="/files/p/cc/${sha('c')}-1280\\.webp" srcset="[^"]+" sizes="[^"]+" width="\\d+" height="\\d+" alt="" loading="lazy" decoding="async"><video`));
     expect(tour.html).toContain(`<source src="/files/p/ee/${sha('e')}-1280.mp4" type="video/mp4; codecs=&quot;avc1.640020&quot;"></video>`);
     expect(tour.html).not.toContain('vid-toggle');
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(tour.html)![1]!.replace(/\\u003c/g, '<'));
     expect(ld['@graph']).toContainEqual(expect.objectContaining({ '@type': 'VideoObject', name: 'جولة في النظام', duration: 'PT2M50S' }));
     // the same in English
     const en = /<video[^>]*>/.exec(render([video({ file: { mediaId: 24 }, title: l('جولة في النظام', 'Product tour') })], { lang: 'en', path: '/en' }).html)![0];
-    expect(en).toMatch(/^<video playsinline preload="none" poster="[^"]+" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="A tour of ECMS Pro, section by section">$/);
+    expect(en).toMatch(/^<video playsinline preload="none" width="1280" height="720" controls data-play="click" disableremoteplayback aria-label="A tour of ECMS Pro, section by section">$/);
     // every loop — a block's or an item's clip — keeps `muted` (and site.js mutes it again): it may start by itself
     for (const html of [render([video({ playback: 'loop' })]).html, render([rows({ media: { mediaId: 20 }, clip: { mediaId: 21 } })]).html]) {
       const loop = /<video[^>]*>/.exec(html)![0];

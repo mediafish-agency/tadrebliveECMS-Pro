@@ -98,6 +98,7 @@ Category leads (one line under the category name; the names and slugs are in `he
 | `getting-started` | إنشاء حسابك، والصفحة الرئيسية، والبيانات الأساسية، والمجموعات ومواعيدها، وصفحة الطالب، واستيراد بياناتك. | Creating your account, the home page, master data, groups and their schedules, the student page, and importing your data. |
 | `attendance` | كشف الحصة، وجهاز الحضور الذاتي، وبطاقات الطلاب. | The session register, the self check-in device and student cards. |
 | `reception` | شاشة الاستقبال وتبويباتها، والطابعة الحرارية، وقارئ الرموز، والإيصالات. | The reception screen and its tabs, the thermal printer, the scanner and receipts. |
+| `books` | الأصناف ورموزها الشريطية وملصقاتها، واستلام البضاعة والجرد والتقارير، والبيع والنسخ المجانية في شاشة الاستقبال، والطلبات والمرتجعات. | Items, their barcodes and labels, receiving goods, stock counts and reports, sales and free copies at the reception, orders and returns. |
 | `payments` | خطط الدفع، والمستحقات، والرصيد، والاسترداد. | Payment plans, dues, credit and refunds. |
 | `marks` | التسميع والواجب، والاختبارات، ورابط النتائج. | Recitation and homework, exams and the results link. |
 | `messages` | رسائل واتساب لأولياء الأمور، وربط رقم المركز على واتساب للأعمال، ومحادثات واتساب. | WhatsApp messages to parents, connecting the center’s WhatsApp Business number, and WhatsApp chats. |

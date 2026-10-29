@@ -118,7 +118,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
           </section>
 
           <!-- the switch and the portal's link -->
-          <section class="block" aria-labelledby="pa-enable-title">
+          <section class="block" aria-labelledby="pa-enable-title" [attr.data-testid]="TID.portalAdmin.part('enable')">
             <h3 class="sr-only" id="pa-enable-title">{{ 'portalAdmin.enable.label' | transloco }}</h3>
             <label class="enable" [class.on]="v().enabled" [class.locked]="form.controls.enabled.disabled">
               <input tuiSwitch type="checkbox" formControlName="enabled" [attr.data-testid]="TID.portalAdmin.enable" />
@@ -140,7 +140,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
           </section>
 
           <!-- who signs in -->
-          <section class="block" aria-labelledby="pa-who-title">
+          <section class="block" aria-labelledby="pa-who-title" [attr.data-testid]="TID.portalAdmin.part('who')">
             <h3 class="block-title" id="pa-who-title"><tui-icon icon="@tui.users-round" />{{ 'portalAdmin.who.title' | transloco }}</h3>
             <p class="block-hint">{{ 'portalAdmin.who.hint' | transloco }}</p>
             <div class="switches">
@@ -169,7 +169,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
           </section>
 
           <!-- what shows -->
-          <section class="block" aria-labelledby="pa-show-title">
+          <section class="block" aria-labelledby="pa-show-title" [attr.data-testid]="TID.portalAdmin.part('show')">
             <h3 class="block-title" id="pa-show-title"><tui-icon icon="@tui.layout-grid" />{{ 'portalAdmin.show.title' | transloco }}</h3>
             <p class="block-hint">{{ 'portalAdmin.show.hint' | transloco }}</p>
             <div class="switches sections" formGroupName="sections">
@@ -193,7 +193,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
           </section>
 
           <!-- the code -->
-          <section class="block" aria-labelledby="pa-otp-title">
+          <section class="block" aria-labelledby="pa-otp-title" [attr.data-testid]="TID.portalAdmin.part('otp')">
             <h3 class="block-title" id="pa-otp-title"><tui-icon icon="@tui.message-square-lock" />{{ 'portalAdmin.otp.title' | transloco }}</h3>
             <p class="block-hint">{{ 'portalAdmin.otp.hint' | transloco }}</p>
             <label class="switch">
@@ -227,7 +227,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
           </section>
 
           <!-- every session of the center -->
-          <section class="block" aria-labelledby="pa-devices-title">
+          <section class="block" aria-labelledby="pa-devices-title" [attr.data-testid]="TID.portalAdmin.part('devices')">
             <h3 class="block-title" id="pa-devices-title"><tui-icon icon="@tui.monitor-smartphone" />{{ 'portalAdmin.devices.title' | transloco }}</h3>
             <p class="block-hint">{{ 'portalAdmin.devices.hint' | transloco }}</p>
             <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.log-out" class="end-all" [loading]="store.endingAll()"

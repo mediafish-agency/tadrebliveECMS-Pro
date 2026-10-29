@@ -43,7 +43,7 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
         <span class="section-icon"><tui-icon icon="@tui.users" /></span>
         <div class="heads"><h2>{{ 'website.nav.groups' | transloco }}</h2><div class="hint">{{ 'website.groups.hint' | transloco }}</div></div>
       </header>
-      <div class="explain">
+      <div class="explain" [attr.data-testid]="TID.website.area('groups-rules')">
         <p><tui-icon icon="@tui.wallet" /><span>{{ (settings()?.showFees ? 'website.groups.feesOn' : 'website.groups.feesOff') | transloco }}</span></p>
         <p><tui-icon icon="@tui.armchair" /><span>{{ (settings()?.showSeats ? 'website.groups.seatsOn' : 'website.groups.seatsOff') | transloco }}</span></p>
         @if (settings()?.autoPublishGroups) { <p><tui-icon icon="@tui.zap" /><span>{{ 'website.groups.autoOn' | transloco }}</span></p> }
@@ -56,7 +56,7 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
         } @else if (!loading() && !rows().length) {
           <ecms-empty-state icon="users" [title]="'website.groups.empty' | transloco" [message]="'website.groups.emptyHint' | transloco" />
         } @else {
-          <ul class="list" role="list">
+          <ul class="list" role="list" [attr.data-testid]="TID.website.area('groups')">
             @for (r of rows(); track r.g.groupId) {
               <li class="row" [attr.data-testid]="TID.website.groupRow(r.g.groupId)">
                 <div class="what">
@@ -73,12 +73,12 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
                     @if (r.seats; as s) { <span tuiBadge tuiStatus size="s" [appearance]="seatLook[s.bucket]">{{ s.label | l }}</span> }
                   </span>
                 </div>
-                <label class="vis">
+                <label class="vis" [attr.data-testid]="TID.website.rowShow">
                   <input tuiSwitch type="checkbox" [ngModel]="shown(r.g)" [disabled]="busy() === r.g.groupId" (ngModelChange)="setVisible(r.g, !!$event)"
                          [attr.data-testid]="TID.website.groupVisible(r.g.groupId)" />
                   <span>{{ (r.g.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
-                <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="edit(r.g, r.info.name)">{{ 'common.edit' | transloco }}</button>
+                <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="edit(r.g, r.info.name)" [attr.data-testid]="TID.website.rowEdit">{{ 'common.edit' | transloco }}</button>
               </li>
             }
           </ul>
