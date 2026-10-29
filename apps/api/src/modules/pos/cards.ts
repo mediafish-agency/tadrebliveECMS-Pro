@@ -1,7 +1,9 @@
 /**
  * GET /api/students/cards?ids=|groupId= — what the student cards «بطاقة الطالب» print (pos.ts StudentCardsResponse): the
  * center's name, logo and phone, and per student the code (the QR and the barcode hold it), the names and the grade.
- * A group prints its members today (the sheet's member rule), in Arabic name order; ids print in the order given
+ * A group prints the students with an ACTIVE enrollment that has not ended — today's members AND those starting later
+ * (cards are printed before a group's first session; the attendance sheet's rule `membersOn` would leave them out), in
+ * Arabic name order; ids print in the order given
  * (unknown ids are left out). A teacher-limited user: their own groups only — another group is 404, and of the ids only
  * students with an open enrollment (active, waitlist or suspended) in one of their groups: a student who left their
  * groups is no longer theirs to print.
@@ -11,7 +13,12 @@ import { cairoToday, renderableLogo, type StudentCardData, type StudentCardsResp
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
-import { membersOn } from '../marks/roster.js';
+
+/** A group's card holders: an active enrollment not ended by `today` (a future start included; waitlist, suspended,
+ *  finished and cancelled enrollments print no card). */
+const cardHolders = (groupId: number, today: string) => sql`
+  select e.student_id from enrollments e
+  where e.group_id = ${groupId} and e.state = 'active' and (e.end_date is null or e.end_date >= ${today}::date)`;
 
 export const groupNotFound = () => apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
 
@@ -31,7 +38,7 @@ export async function studentCardsData(
     if (!group) throw groupNotFound();
     const students = await rows<StudentCardData>(conn, sql`
       select ${CARD_COLS} from students st left join grades gr on gr.id = st.grade_id
-      where st.id in (${membersOn(group.id, cairoToday())})
+      where st.id in (${cardHolders(group.id, cairoToday())})
       order by st.name_ar, st.id`);
     return { ...head, group, students };
   }

@@ -196,6 +196,24 @@ describe('POS / kiosk / cards over HTTP', () => {
     expect((await call('GET', `${API.cards}?ids=${student}`)).status).toBe(401);
   });
 
+  it('a group\'s cards: today\'s members AND those enrolled from a later date; not an ended, waitlisted or suspended enrollment', async (t) => {
+    need(t);
+    const group = ((await db.execute(sql`
+      insert into groups (code, name, subject_id, grade_id, teacher_id, capacity, state, start_date, schedule, default_plan_id)
+      select ${`GC-${RUN}`}, ${`مجموعة البطاقات ${RUN}`}, subject_id, grade_id, teacher_id, 20, 'active', ${cairoToday()}::date, '[]'::jsonb, default_plan_id
+      from groups where id = ${ownGroup} returning id`)).rows[0] as { id: number }).id;
+    const [now, later, ended, waiting, held] = [await mkStudent(db), await mkStudent(db), await mkStudent(db), await mkStudent(db), await mkStudent(db)];
+    await db.execute(sql`insert into enrollments (student_id, group_id, state, start_date, end_date) values
+      (${now}, ${group}, 'active', ${cairoToday()}::date, null),
+      (${later}, ${group}, 'active', ${cairoToday()}::date + 3, null),
+      (${ended}, ${group}, 'active', ${cairoToday()}::date - 30, ${cairoToday()}::date - 1),
+      (${waiting}, ${group}, 'waitlist', ${cairoToday()}::date, null),
+      (${held}, ${group}, 'suspended', ${cairoToday()}::date, null)`);
+    const res = await call('GET', `${API.cards}?groupId=${group}`, { token: tok['secretary'] });
+    expect(res.status).toBe(200);
+    expect((res.json as StudentCardsResponse).students.map((x) => x.id).sort((a, b) => a - b)).toEqual([now, later].sort((a, b) => a - b));
+  });
+
   it('the kiosk device gets no dashboard (403); cards: a teacher\'s former student is not printed; an id past int4 is 422', async (t) => {
     need(t);
     expect((await call('GET', API.dashboard, { token: tok['kiosk'] })).status).toBe(403);
