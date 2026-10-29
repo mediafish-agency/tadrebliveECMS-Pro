@@ -261,7 +261,8 @@ export const LEARNING_ANALYSIS_TOUR = defineTour({
   ready: LRN_Q2_TID.analysis.figures,
   steps: [
     { id: 'approximate', anchors: [LRN_Q2_TID.analysis.approximate], placement: 'bottom' },
-    { id: 'figures', anchors: [LRN_Q2_TID.analysis.figures], placement: 'bottom' },
+    // no submitted attempt yet: the page shows only «لا توجد محاولات مسلّمة بعد», and «؟» still explains it
+    { id: 'figures', anchors: [LRN_Q2_TID.analysis.figures], orCenter: true, placement: 'bottom' },
     { id: 'item', anchors: [LRN_Q2_TID.analysis.item], placement: 'auto' },
     { id: 'legend', anchors: [LRN_Q2_TID.analysis.legend], placement: 'top' },
   ],
