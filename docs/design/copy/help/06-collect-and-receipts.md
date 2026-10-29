@@ -72,6 +72,8 @@ excerpt_en: Collect at the reception screen or from the student’s page, print 
 
 إن سُجِّلت دفعة بالخطأ، ألغِها من صفحة الدفعة (لمن لديه الصلاحية). يبقى الإيصال مرقّمًا ومعلّمًا «هذا الإيصال ملغى»، ويعود المبلغ مستحقًا على الطالب.
 
+تعرّف على [شاشة الاستقبال والإيصالات](/features/reception) في صفحة المزايا.
+
 ## English
 
 The pictures carry the same step numbers: from the card scan to today’s summary at closing.
@@ -136,3 +138,5 @@ Choose what your center accepts under “Center settings” → “Finance” �
 ### Voiding a payment
 
 If a payment was recorded by mistake, void it from the payment’s page (with the permission). The receipt keeps its number and is marked void, and the amount becomes due again.
+
+Learn more about [the reception screen and receipts](/features/reception) on the features page.

@@ -89,6 +89,8 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط. ويُحذف تقدّم الطالب وإجاباته ونتائجه بعد 3 سنوات من آخر نشاط له في «التعلّم».
 
+تعرّف على [التعلّم الإلكتروني](/features/learning) في صفحة المزايا.
+
 ## English
 
 “Learning” is a part of your center’s system and of the student and guardian portal: you build your courses with their units and lessons, and your online quizzes from a question bank; your students study them in the portal on a phone or a computer, and guardians follow their children’s progress and results.
@@ -170,3 +172,5 @@ If the space fills up, nothing is deleted: lessons stay as they are, and a new u
 ### Privacy
 
 The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses. A student’s progress, answers and results are deleted 3 years after their last activity in “Learning”.
+
+Learn more about [online learning](/features/learning) on the features page.

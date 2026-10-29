@@ -68,6 +68,8 @@ excerpt_en: The four statuses, keyboard shortcuts, card scans, students from oth
 
 ![حصة ملغاة: يظهر في رأس الكشف «تم إلغاء هذه الحصة، ولا يمكن تسجيل الحضور فيها»](media:help.take-attendance.step8.desk.ar "browser: الخطوة 8: لا حضور في حصة ملغاة")
 
+تعرّف على [الحضور والحضور الذاتي](/features/attendance) في صفحة المزايا.
+
 ## English
 
 ### 1. Open the session
@@ -128,3 +130,5 @@ If marks are switched on, each row has “Recitation” and “Homework” boxes
 Attendance cannot be taken on a cancelled session. Cancel or move a session from its own page.
 
 ![A cancelled session: the top of the register says this session was cancelled](media:help.take-attendance.step8.desk.en "browser: Step 8: no attendance on a cancelled session")
+
+Learn more about [attendance and self check-in](/features/attendance) on the features page.

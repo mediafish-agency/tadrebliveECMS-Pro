@@ -61,6 +61,8 @@ excerpt_en: Move your students over from an Excel or CSV file in four steps, rev
 - يقرأ النظام الأرقام العربية (٠١٢…) والأرقام الإنجليزية.
 - للتصدير: افتح أي قائمة، وطبّق التصفية التي تريدها، ثم اختر «تصدير».
 
+تعرّف على [الاستيراد والتصدير](/features/import-export) في صفحة المزايا.
+
 ## English
 
 You can import students, and other data that supports importing, from an Excel (.xlsx) or CSV file of up to 5 MB and
@@ -112,3 +114,5 @@ Nothing is saved before this step. After the import you see the result: added, u
 - Mobile numbers are accepted in any common Egyptian format and stored in one format.
 - Arabic-Indic digits (٠١٢…) and Western digits both work.
 - To export: open any list, apply the filters you want, then choose “Export”.
+
+Learn more about [import and export](/features/import-export) on the features page.

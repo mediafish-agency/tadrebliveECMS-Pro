@@ -95,6 +95,8 @@ excerpt_en: From the starter site to “Publish the site”: the design, pages, 
 
 من «نظرة عامة» اضغط «إيقاف»، فيعود الرابط الرئيسي إلى برنامج المركز ويتوقف ظهور الموقع للزوار. تبقى الصفحات والتصميم محفوظة.
 
+تعرّف على [موقع المركز](/features/center-website) في صفحة المزايا.
+
 ## English
 
 The center website is a public site for your center’s visitors and parents that you build and edit yourself in the system: courses and their schedules, teachers, contact details, and a form whose requests reach you as inquiries. It runs on your center’s address, such as `alnour.ecms.tadreb.live`, or on your own domain, in Arabic and English.
@@ -182,3 +184,5 @@ To connect a domain such as `example.com`: add it under “Center settings” �
 ### Turning the website off
 
 Under “Overview”, press “Turn off”: the main address goes back to the center’s app and the website stops showing to visitors. The pages and the design stay saved.
+
+Learn more about [the center website](/features/center-website) on the features page.

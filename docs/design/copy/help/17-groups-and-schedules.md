@@ -64,6 +64,8 @@ excerpt_en: Create a group with its subject, teacher and grade, add its weekly s
 - اطبع بطاقات طلاب المجموعة من «طباعة بطاقات الطلاب» في صفحتها. انظر «جهاز الحضور الذاتي وبطاقات الطلاب».
 - سجّل حضور أول حصة. انظر «تسجيل الحضور من كشف الحصة».
 
+تعرّف على [المجموعات والمواعيد](/features/groups-schedules) في صفحة المزايا.
+
 ## English
 
 A group in ECMS Pro is a subject, a teacher, a grade, a weekly schedule and a payment plan. Its sessions are created from its schedule, so they show under “Take attendance” and on the home page, and the students’ dues follow the payment plan.
@@ -120,3 +122,5 @@ Change the weekly schedule or the dates and save: the coming scheduled sessions 
 
 - Print the group’s student cards with “Print student cards” on its page. See “The self check-in device and student cards”.
 - Take your first session’s attendance. See “Take attendance on the session register”.
+
+Learn more about [groups and schedules](/features/groups-schedules) on the features page.

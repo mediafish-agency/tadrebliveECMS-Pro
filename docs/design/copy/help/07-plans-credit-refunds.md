@@ -57,6 +57,8 @@ excerpt_en: How each student’s dues are worked out, when an installment become
 
 ![«عمليات الاسترداد»: كل استرداد برقم إيصاله وتاريخه وطالبه ومبلغه وطريقة الصرف وحالته](media:help.plans-credit-refunds.step5.desk.ar "browser: سجل «عمليات الاسترداد»")
 
+تعرّف على [المدفوعات والأقساط والاسترداد](/features/payments) في صفحة المزايا.
+
 ## English
 
 ### 1. Payment plans
@@ -106,3 +108,5 @@ Press “Refund”, then “Print refund voucher”. The voucher has a number of
 Every refund is listed under “Finance” → “Refunds” with its number, date, student, amount and payout method.
 
 ![The Refunds list: each refund with its voucher number, date, student, amount, payout method and status](media:help.plans-credit-refunds.step5.desk.en "browser: the “Refunds” list")
+
+Learn more about [payments, installments and refunds](/features/payments) on the features page.

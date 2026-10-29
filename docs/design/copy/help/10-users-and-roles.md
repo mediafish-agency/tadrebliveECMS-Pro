@@ -54,6 +54,8 @@ excerpt_en: Add your team, give each user the right role and adjust what every r
 
 ![ما يراه المدرس عند دخوله: الطلاب المستمرون وحصص اليوم ونسبة الحضور ومجموعاته، دون أي مبالغ، وقائمة جانبية قصيرة](media:help.users-and-roles.step4.desk.ar "browser: الخطوة 4: حساب المدرس، دون مبالغ")
 
+تعرّف على [الأدوار والصلاحيات](/features/roles) في صفحة المزايا.
+
 ## English
 
 ### 1. Open “Users”
@@ -100,3 +102,5 @@ Every user also changes their own name and photo in “My settings”. A teacher
 Whatever their permissions, teachers never see dues, payments or overdue amounts on any screen, nor in search or exports. Assistants do not see amounts either, unless you grant them those permissions.
 
 ![What a teacher sees after signing in: active students, today’s sessions, the attendance rate and their groups, with no amounts and a short side menu](media:help.users-and-roles.step4.desk.en "browser: Step 4: a teacher’s account, with no amounts")
+
+Learn more about [roles and permissions](/features/roles) on the features page.

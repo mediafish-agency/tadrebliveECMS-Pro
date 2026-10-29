@@ -108,6 +108,8 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 
 «إلغاء الربط» يحذف رمز الوصول والمفتاح السري ورابط الاستقبال، وتعود الرسائل إلى الإرسال عبر واتساب. وتبقى المحادثات المحفوظة حتى تحذفها، أو حتى تُحذف تلقائيًا بعد 12 شهرًا من آخر رسالة فيها.
 
+تعرّف على [واتساب للأعمال من رقم مركزك](/features/whatsapp-business) في صفحة المزايا.
+
 ## English
 
 Your center sends its messages from its own WhatsApp Business number directly, with sent, delivered and read statuses, and receives the replies of guardians and students in “WhatsApp chats”. The center connects its number through its own Meta account and contracts with Meta directly; Meta charges the center for template messages at its own prices. ECMS Pro adds no fee for messages.
@@ -208,3 +210,5 @@ If Meta refuses the access token or restricts the account, “Direct sending thr
 ### Disconnecting
 
 “Disconnect” deletes the access token, the app secret and the callback URL, and messages go back to WhatsApp as before. The stored chats stay until you delete them, or until they are deleted automatically 12 months after their last message.
+
+Learn more about [WhatsApp Business from your center’s number](/features/whatsapp-business) on the features page.

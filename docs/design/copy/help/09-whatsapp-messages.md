@@ -81,6 +81,8 @@ excerpt_en: Absence, fees and marks messages: where they are sent from, who can 
 
 كل رسالة تُسجَّل باسم من أرسلها ووقتها، فلا تُرسل الرسالة نفسها مرتين دون قصد.
 
+تعرّف على [واتساب للأعمال من رقم مركزك](/features/whatsapp-business) في صفحة المزايا.
+
 ## English
 
 ECMS Pro prepares the text and the mobile number for every parent. The message then goes out in one of two ways:
@@ -152,3 +154,5 @@ When sending straight from the center’s number, these same texts are sent if t
 - Teachers never see dues and never send fees messages.
 
 Every message is logged with who sent it and when, so the same message is never sent twice by mistake.
+
+Learn more about [WhatsApp Business from your center’s number](/features/whatsapp-business) on the features page.
