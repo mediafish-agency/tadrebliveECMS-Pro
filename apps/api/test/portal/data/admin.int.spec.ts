@@ -102,7 +102,8 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     const r = await as('admin', 'GET', '/api/portal-admin/settings');
     expect(r.body).toEqual({
       available: true, enabled: false, allowGuardians: true, allowStudents: false, allowedStatuses: ['active'],
-      sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true }, showMoney: false, smsFallback: false,
+      // a row written before «كتبي» has no `books`: the DTO names every section, the missing one on
+      sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, books: true }, showMoney: false, smsFallback: false,
       dailyOtpCap: 50, platformOtpCap: 50, otpAvailable: expect.any(Boolean),
       processorNotice: { current: PORTAL_PROCESSOR_NOTICE.version, acceptedVersion: null, acceptedAt: null, acceptedBy: null },
       privacyNoticeVersion: PORTAL_PRIVACY_NOTICE.version, portalUrl: 'http://a7c1.ecms.localhost:4300/portal', updatedAt: expect.any(String),
@@ -153,6 +154,8 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     await platformDb().execute(sql`delete from site_refresh_queue`);
     const n = (await auditRows('portal-settings')).length;
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { enabled: true, allowedStatuses: ['active', 'suspended'] })).status).toBe(200);
+    // a body without `books` (written before «كتبي» existed) saves it on
+    expect((r.body as PortalSettingsDto).sections.books).toBe(true);
     // the sections in another key order are the same sections
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { sections: { lms: false, schedule: true, exams: true, results: true, marks: false, attendance: true } })).status).toBe(200);
     expect((await auditRows('portal-settings')).length).toBe(n);

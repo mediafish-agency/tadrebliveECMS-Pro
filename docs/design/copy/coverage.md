@@ -43,7 +43,7 @@ bf4c6046; the kit (12 concepts × AR/EN with music) is the owner's zip `ECMS-Pro
 | 32 | «تعديل جماعي» on enrollments (the start date «من» on the selection or every match, ≤ 500; an active enrollment's unpaid dues re-planned) | `students` **expand** (one line) | 28 **expand** (steps 7–8), 27 and 07 **expand** | — (R6: site and help only) | — | closes with R6 (`site-help-r6`) |
 | 33 | Staff name and profile photo («إعداداتي»، «الملف الشخصي»، avatars; the teacher's photo in the portal only with consent, never on `/s/<token>`) | `roles` **expand** (FAQ), `portal` **expand** (one line) | 32 **expand** (step 7; steps 8–9 re-shot), 10, 14, 33 **expand** | — | — | closes with R6 (`site-help-r6`) |
 | 34 | The owner's «إعادة تهيئة بيانات المركز» (`centerReset.owner`) | `import-export` **expand** (FAQ) | 34 `center-reset` **new**, 20 **expand** (link) | — | — | closes with R6 (`site-help-r6`) |
-| 35 | «الكتب والمذكرات» (inventory, phase 1) | its page comes with that release | its help category comes with that release | — | — | pending (another branch; no copy in R6) |
+| 35 | «الكتب والمذكرات» (inventory, phase 1: items and barcodes, «استلام بضاعة»، «الجرد»، the POS «الكتب» tab and «بيع سريع»، returns, «التقارير»، the portal «كتبي») | — (no site page in `inventory-p1`: the lead decides the site copy) | 35 `books-and-handouts` **new** (category `reception`; no pictures yet) | — | — | pending (`inventory-p1`: help 35 in the seed; the app's pages `/m/inv-item`, `/books/receive`, `/books/counts`, `/m/inv-order`, `/books/reports`, `/pos` «الكتب», `/print/labels`, the portal «كتبي»; docs/INVENTORY.md) |
 | 36 | «الشحن (بوسطة)» (inventory, phase 2) | with phase 2 | with phase 2 | — | — | pending (phase 2) |
 
 ## K: the kit and tour columns (package K, 2026-10-24)

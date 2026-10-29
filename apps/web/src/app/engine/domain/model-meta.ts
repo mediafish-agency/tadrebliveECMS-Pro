@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { getModelDef, isWritable, type FieldDef, type ModelDef } from '@ecms/shared';
+import { canSeeBalances, canSeeCosts, getModelDef, isWritable, type FieldDef, type ModelDef, type PermUser } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { domainMentions } from './facets';
@@ -9,25 +9,43 @@ export function resolveModel(name: string, ctx: AppContext = inject(AppContext))
   return getModelDef(name, ctx.isPlatform() ? 'platform' : 'tenant');
 }
 
-/** The models as users who may not see balances get them (one copy per registry model). */
-const withoutBalances = new WeakMap<ModelDef, ModelDef>();
+/** What the viewer may see: balances (canSeeBalances) and costs (canSeeCosts); a boolean stands for both. */
+export interface ViewerRights {
+  balances: boolean;
+  costs: boolean;
+}
+
+/** What this user may see (the API's hiddenFields rule). */
+export function viewerRights(user: PermUser | null | undefined): ViewerRights {
+  return { balances: canSeeBalances(user), costs: canSeeCosts(user) };
+}
+
+/** The models as users who may not see balances and/or costs get them (one copy per registry model and case). */
+const restricted = new Map<string, WeakMap<ModelDef, ModelDef>>();
 
 /**
  * The model as this user may query it. Fields flagged `balances` (the student's «المستحق» / «المتأخرات» / «الرصيد») are
- * left out for users who may not see balances (`seeBalances` = canSeeBalances: never a teacher-limited user), with the
+ * left out for users who may not see balances (canSeeBalances: never a teacher-limited user), and fields flagged
+ * `finance` (a goods receipt's total cost) for users who may not see costs (canSeeCosts: report:finance) — with the
  * predefined filters, default filters, form fields and default order that use them. Every engine screen reads the model
  * from here, so the default and optional columns, the filter and group-by menus, custom filters, favorites, saved
  * sorts and the export never ask for them. (The API drops such a field from a requested `fields` list — 200, no money
  * key — and answers 403 field_forbidden only when it is used in a filter, a sort, a group-by or a sum.) The same object
  * is returned while nothing is hidden.
  */
-export function viewerModel(meta: ModelDef, seeBalances: boolean): ModelDef {
-  if (seeBalances) return meta;
-  const cached = withoutBalances.get(meta);
+export function viewerModel(meta: ModelDef, see: ViewerRights | boolean): ModelDef {
+  const rights = typeof see === 'boolean' ? { balances: see, costs: see } : see;
+  if (rights.balances && rights.costs) return meta;
+  const caseKey = `${rights.balances ? 'b' : ''}${rights.costs ? 'c' : ''}`;
+  let byModel = restricted.get(caseKey);
+  if (!byModel) restricted.set(caseKey, (byModel = new WeakMap()));
+  const cached = byModel.get(meta);
   if (cached) return cached;
-  const hidden = Object.entries(meta.fields).filter(([, f]) => f.balances).map(([k]) => k);
+  const hidden = Object.entries(meta.fields)
+    .filter(([, f]) => (f.balances && !rights.balances) || (f.finance && !rights.costs))
+    .map(([k]) => k);
   if (!hidden.length) {
-    withoutBalances.set(meta, meta);
+    byModel.set(meta, meta);
     return meta;
   }
   const visible = (k: string) => !hidden.includes(k);
@@ -45,7 +63,7 @@ export function viewerModel(meta: ModelDef, seeBalances: boolean): ModelDef {
     ...(meta.form ? { form: meta.form.map((s) => ({ ...s, fields: s.fields.filter(visible) })) } : {}),
     order: order || 'id desc',
   };
-  withoutBalances.set(meta, out);
+  byModel.set(meta, out);
   return out;
 }
 

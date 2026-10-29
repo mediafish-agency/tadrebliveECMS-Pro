@@ -64,7 +64,7 @@ describe('Phase 7: the console on its own host', () => {
       expect(can[0], `${r.path}: consoleOnly first`).toBe(consoleOnly);
       guarded.push(r.path ?? '');
     }
-    expect(guarded).toEqual(['login', 'forgot-password', '', 'print/receipt/:id', 'print/cards', 'print/refund/:id', 'print/learning', 'pos', 'kiosk', '']);
+    expect(guarded).toEqual(['login', 'forgot-password', '', 'print/receipt/:id', 'print/cards', 'print/refund/:id', 'print/book-slip/:orderId', 'print/labels', 'print/learning', 'pos', 'kiosk', '']);
     // the marketing host's own SPA pages stay free of it
     for (const p of ['signup', 'download', 'downloads']) expect(routes.find((r) => r.path === p)?.canActivate ?? []).not.toContain(consoleOnly);
   });

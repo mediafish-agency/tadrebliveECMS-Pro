@@ -66,7 +66,8 @@
       "results": "Results",
       "exams": "Published exams",
       "schedule": "Schedule",
-      "lms": "Learning platform"
+      "lms": "Learning platform",
+      "books": "Books and handouts"
     },
     "money": "Show dues and receipts",
     "moneyHint": "What the student owes and the links to the payment receipts.",

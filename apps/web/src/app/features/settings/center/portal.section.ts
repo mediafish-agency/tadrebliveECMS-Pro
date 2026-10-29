@@ -26,7 +26,7 @@ import { SettingsSection } from './settings-section';
 
 /** one switch per section the center can turn off (PORTAL_SECTIONS; all on by default) */
 const sectionsGroup = (fb: NonNullableFormBuilder) =>
-  fb.group({ attendance: [true], marks: [true], results: [true], exams: [true], schedule: [true], lms: [true] } satisfies Record<keyof PortalSections, [boolean]>);
+  fb.group({ attendance: [true], marks: [true], results: [true], exams: [true], schedule: [true], lms: [true], books: [true] } satisfies Record<keyof PortalSections, [boolean]>);
 
 /**
  * OWNER: W7 (Phase 4). /settings/center/portal «بوابة الطلاب وأولياء الأمور» — an extra section (extra-sections.ts
@@ -36,7 +36,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
  *  - «تفعيل البوابة»: OFF and locked until the current notice is accepted (the store refuses to send it too; the API's
  *    409 reloads); switching it asks first and reloads the boot (the student tab follows);
  *  - the portal's ABSOLUTE link `https://<center host>/portal` (opened in a new tab: another base, never a router link);
- *  - who signs in (guardians' / students' own numbers, the allowed statuses), what shows (the six sections; dues and
+ *  - who signs in (guardians' / students' own numbers, the allowed statuses), what shows (the seven sections — «كتبي» among them; dues and
  *    receipts OFF by default with a warning), SMS when WhatsApp cannot deliver, the daily code cap (the platform's
  *    budget caps it), the privacy notice version guardians accept, «تسجيل الخروج من جميع الأجهزة».
  */

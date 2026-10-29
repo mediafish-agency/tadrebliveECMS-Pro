@@ -22,6 +22,11 @@
     </div>
 
     <nav class="actions">
+      @if (canQuickSale()) {
+        <!-- «بيع سريع»: a walk-in buyer (no student; inventory.ts) -->
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.shopping-bag" [attr.data-testid]="TID.pos.books.quickSale"
+                [disabled]="state.paymentPending()" (click)="openQuick()">{{ t('header.quickSale') }}</button>
+      }
       @if (canSummary()) {
         <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
                 (click)="openSummary()">{{ t('header.summary') }}</button>
@@ -76,11 +81,40 @@
         <span>{{ messageText(m) }}</span>
       </p>
     }
+    @if (itemHint(); as item) {
+      <!-- a book scanned with no card: the card first, or «بيع سريع» -->
+      <p class="msg" data-kind="warn" role="alert" [attr.data-testid]="TID.pos.books.needCard">
+        <tui-icon icon="@tui.triangle-alert" />
+        <span>{{ t('books.needCard', { name: item.name }) }}</span>
+        @if (canQuickSale()) {
+          <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.shopping-bag" [attr.data-testid]="TID.pos.books.offerQuick"
+                  (click)="openQuick(item)">{{ t('books.offerQuick') }}</button>
+        }
+      </p>
+    }
+    @if (booksMessage(); as m) {
+      <p class="msg" [attr.data-kind]="m.kind" role="status" [attr.data-testid]="TID.pos.message">
+        <tui-icon [icon]="m.kind === 'ok' ? '@tui.circle-check' : m.kind === 'warn' ? '@tui.triangle-alert' : '@tui.circle-x'" />
+        <span>{{ booksMessageText(m) }}</span>
+      </p>
+    }
   </div>
 
   <!-- ======================= body ======================= -->
   <main class="body">
-    @if (card(); as c) {
+    @if (walkIn(); as q) {
+      <!-- «بيع سريع»: a walk-in basket in place of the card -->
+      <section class="work solo">
+        <div class="panel work">
+          <header class="tile-head">
+            <div class="tile-title"><h3>{{ t('books.quickTitle') }}</h3></div>
+            <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.x" [disabled]="q.pending()" [attr.data-testid]="TID.pos.books.quickClose"
+                    (click)="closeQuick()">{{ t('books.quickClose') }}</button>
+          </header>
+          <ecms-pos-books [state]="q" [methods]="methods()" [autoPrint]="terminal().autoPrint" />
+        </div>
+      </section>
+    } @else if (card(); as c) {
       <!-- the student (inline-start) -->
       <ecms-pos-student [card]="c" [attr.data-testid]="TID.pos.card" />
 
@@ -192,6 +226,11 @@
                   </button>
                 </div>
               </div>
+            }
+
+            <!-- ================= «الكتب» ================= -->
+            @case ('books') {
+              <ecms-pos-books [state]="books" [methods]="methods()" [autoPrint]="terminal().autoPrint" />
             }
 
             <!-- ================= «الحضور» ================= -->
@@ -384,6 +423,8 @@
   @if (printer.job(); as j) {
     @if (j.kind === 'receipt') {
       <ecms-receipt-document [data]="j.data" [paper]="j.paper" />
+    } @else if (j.kind === 'book-slip') {
+      <ecms-book-slip-document [data]="j.data" [paper]="j.paper" />
     } @else {
       <ecms-cashier-slip [data]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
     }

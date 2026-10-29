@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, debounceTime, map, of, switchMap, tap } from 'rxjs';
 import {
-  PAYMENT_METHODS, PLAN_TYPES, TID, cairoToday, canRefund, installmentModel, parseMoney,
+  STAFF_PAYMENT_METHODS, PLAN_TYPES, TID, cairoToday, canRefund, installmentModel, parseMoney,
   type ApiError, type RefundCandidate, type RefundClosedPlan, type RefundChargeLine, type RefundPreview, type RefundResponse, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -114,8 +114,9 @@ export class RefundDialog {
   private readonly enabledMethods = toSignal(this.billing.centerSettings(), { initialValue: null });
   readonly methods = computed<SelectionOption[]>(() => {
     const enabled = this.enabledMethods()?.paymentMethods;
-    const list = enabled?.length ? PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : PAYMENT_METHODS;
-    return list.length ? list : PAYMENT_METHODS;
+    // what staff record (D4: never a system method such as carrier_cod)
+    const list = enabled?.length ? STAFF_PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : STAFF_PAYMENT_METHODS;
+    return list.length ? list : STAFF_PAYMENT_METHODS;
   });
 
   constructor() {

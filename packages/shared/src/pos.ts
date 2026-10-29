@@ -13,8 +13,11 @@ import { hasPerm, isTeacherLimited, userCan, type PermUser } from './perms.js';
 
 /* ------------------------------------------------------------------ permissions */
 
-/** Any of these opens the reception screen; each tab needs its own (the collect tab also canCollectAtPos). */
-export const POS_PERMS = ['attendance:mark', 'payment:collect', 'exam:mark'] as const;
+/**
+ * Any of these opens the reception screen; each tab needs its own (the collect tab also canCollectAtPos; «الكتب»
+ * canSellBooks — inventory.ts).
+ */
+export const POS_PERMS = ['attendance:mark', 'payment:collect', 'exam:mark', 'book:sell'] as const;
 export type PosPerm = (typeof POS_PERMS)[number];
 
 /** The self check-in device's only permission (perms.ts SPECIAL_PERMS, seeded role `kiosk`). */
@@ -276,16 +279,22 @@ export interface StudentSessionMarksResponse {
 
 /* ------------------------------------------------------------------ «ملخص اليوم» (GET API.pos.summary?date=) */
 
-/** A payment the user recorded or a refund the user paid out, created on the summary's Cairo day. */
+/**
+ * A line of «ملخص اليوم»: a payment the user recorded, a refund the user paid out, or a walk-in book sale «بيع سريع» the
+ * user took (`walk_in`, WS-…) and the cash paid back on its return (`walk_in_return`, its own WS-… row; counted like a
+ * refund) — created on the summary's Cairo day.
+ */
+export type CashierLineKind = 'payment' | 'refund' | 'walk_in' | 'walk_in_return';
 export interface CashierLine {
-  kind: 'payment' | 'refund';
+  kind: CashierLineKind;
   id: number;
-  /** receipt RC-… or refund RF-… number */
+  /** receipt RC-…, refund RF-… or walk-in sale WS-… number */
   no: string;
-  studentId: number;
-  studentCode: string;
-  /** in the UI language */
-  studentName: string;
+  /** null for a walk-in sale (no student) */
+  studentId: number | null;
+  studentCode: string | null;
+  /** in the UI language; a walk-in sale: the buyer's name when given, else null */
+  studentName: string | null;
   amount: number;
   method: string;
   /** the payment / refund date as recorded */
@@ -297,6 +306,8 @@ export interface CashierLine {
   backdated: boolean;
   /** in the totals (posted); a payment or refund voided later is listed, not counted */
   counted: boolean;
+  /** a walk-in line: the order it belongs to (BO-…), else null */
+  orderId?: number | null;
 }
 
 /** Totals of one payment method (counted lines only). */
@@ -311,8 +322,9 @@ export interface CashierMethodTotal {
 }
 
 /**
- * The signed-in user's day at the desk: their payments (received_by) and refunds (paid_by) whose created_at falls on the
- * Cairo day `date`. Never for a teacher-limited user (403); any of payment:collect / payment:refund.
+ * The signed-in user's day at the desk: their payments (received_by), refunds (paid_by) and walk-in book sales
+ * (received_by) whose created_at falls on the Cairo day `date`. Never for a teacher-limited user (403); any of
+ * payment:collect / payment:refund.
  */
 export interface CashierSummary {
   date: string;
@@ -332,6 +344,13 @@ export interface CashierSummary {
   voidedAmount: number;
   /** counted lines dated before the day */
   backdated: number;
+  /**
+   * «الكتب والمذكرات» (inventory.ts): free copies the user handed over on the day (copies, no money), and the walk-in sales
+   * «بيع سريع» among the lines — their count and their net (sales − cash paid back), already inside the totals above.
+   */
+  handovers: number;
+  walkIns: number;
+  walkInNet: number;
   /** of the day's payments (voided ones included: they used the numbers), by creation; null when none */
   firstReceiptNo: string | null;
   lastReceiptNo: string | null;

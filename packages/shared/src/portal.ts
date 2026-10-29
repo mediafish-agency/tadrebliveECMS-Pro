@@ -122,8 +122,11 @@ export function maskPortalPhone(e164: string): string {
 
 /* ------------------------------------------------------------------ settings «بوابة الطلاب وأولياء الأمور» */
 
-/** The sections a center can switch off (all on by default); money is `showMoney` (off by default). */
-export const PORTAL_SECTIONS = ['attendance', 'marks', 'results', 'exams', 'schedule', 'lms'] as const;
+/**
+ * The sections a center can switch off (all on by default); money is `showMoney` (off by default). `books` = «كتبي»
+ * (inventory.ts PortalBooksResponse; a center whose stored sections predate it reads it as on).
+ */
+export const PORTAL_SECTIONS = ['attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'books'] as const;
 export type PortalSection = (typeof PORTAL_SECTIONS)[number];
 export type PortalSections = Record<PortalSection, boolean>;
 /** The money sections, both governed by `showMoney`: the balance «المستحقات» and the receipts with their `/r/<token>` links. */
@@ -140,7 +143,7 @@ export const DEFAULT_PORTAL_SETTINGS = {
   allowGuardians: true,
   allowStudents: false,
   allowedStatuses: ['active'] as PortalStudentStatus[],
-  sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true } as PortalSections,
+  sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, books: true } as PortalSections,
   showMoney: false,
   smsFallback: false,
   dailyOtpCap: PORTAL_LIMITS.dailyOtpCapDefault,
@@ -155,7 +158,7 @@ export interface PortalSectionsView extends PortalSections {
   balance?: boolean;
   receipts?: boolean;
 }
-/** The six switchable sections exactly (a key missing from the stored JSON reads as on, an unknown key is dropped) + the money pair only with `showMoney`. */
+/** The switchable sections exactly (a key missing from the stored JSON reads as on, an unknown key is dropped) + the money pair only with `showMoney`. */
 export const portalSectionsView = (s: { sections: Partial<PortalSections> | null | undefined; showMoney: boolean }): PortalSectionsView => {
   const view = Object.fromEntries(PORTAL_SECTIONS.map((k) => [k, s.sections?.[k] !== false])) as unknown as PortalSections;
   return s.showMoney ? { ...view, balance: true, receipts: true } : view;
@@ -518,6 +521,8 @@ export interface PortalReceiptRow {
  */
 export const PORTAL_ROUTE_KEYS = [
   'children', 'overview', 'attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'balance', 'receipts',
+  // «كتبي» (inventory.ts)
+  'books',
   // Phase 9 «التعلّم»: one row per course view, lesson view, playback start, attempt start and submit, summary view —
   // never per beat, key, playlist or autosave
   'learn',

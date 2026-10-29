@@ -32,7 +32,9 @@ export function studentInstallments(conn: TenantConn, studentId: number, opts: {
       i.amount::float8 as amount, i.discount_amount::float8 as "discountAmount", i.paid_amount::float8 as "paidAmount",
       i.residual::float8 as residual, i.state, i.student_plan_id as "studentPlanId", i.group_id as "groupId", g.name as "groupName",
       case when i.kind = 'extra' then i.note end as note,
-      ${PAY_STATUS_SQL} as "payStatus"
+      ${PAY_STATUS_SQL} as "payStatus",
+      -- a book line's charge (D5: never a «استرداد» candidate; the order's «إرجاع» returns it)
+      (select l.order_id from inv_order_lines l where l.installment_id = i.id) as "bookOrderId"
     from installments i left join groups g on g.id = i.group_id
     where i.student_id = ${studentId}
       -- the future months cancelled when billing switched to "up to the current month" are noise in the account

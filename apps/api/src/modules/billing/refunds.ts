@@ -75,12 +75,14 @@ const ERR = {
 
 /**
  * SQL mirror of isRefundCandidate (@ecms/shared) over `installments i`: live, something paid, a refundable kind, for the
- * current month or later — plus: not the deduction charge of a posted refund (what the center kept is not refunded
- * again; voiding that refund gives it back).
+ * current month or later, not a book line's charge (D5: a book comes back through its order's «إرجاع», which restocks
+ * it — stock and money never disagree) — plus: not the deduction charge of a posted refund (what the center kept is not
+ * refunded again; voiding that refund gives it back).
  */
 const candidateSql = (today: string) => sql`i.state in ('open', 'paid') and i.paid_amount > 0
   and i.kind = any(${pgArray([...REFUNDABLE_KINDS])}::text[])
   and coalesce(i.period_month, i.due_date) >= ${monthStart(today)}::date
+  and not exists (select 1 from inv_order_lines l where l.installment_id = i.id)
   and not exists (select 1 from refunds r where r.deduction_installment_id = i.id and r.state = 'posted')`;
 
 interface ChargeRow {

@@ -72,7 +72,7 @@ afterAll(async () => {
 describe('balances fields (FieldDef.balances)', () => {
   it('the registry flags exactly the three student money fields, and the money models', () => {
     expect(Object.entries(studentModel.fields).filter(([, f]) => f.balances).map(([k]) => k)).toEqual(MONEY);
-    expect(Object.values(MODELS).filter((m) => m.money).map((m) => m.name).sort()).toEqual(['installment', 'payment', 'refund', 'student-plan']);
+    expect(Object.values(MODELS).filter((m) => m.money).map((m) => m.name).sort()).toEqual(['installment', 'inv-order', 'inv-order-line', 'payment', 'refund', 'student-plan']);
     // what the student list shows and filters by default never needs them
     expect(studentModel.order).not.toMatch(/balanceDue|overdueAmount|credit/);
     for (const key of studentModel.defaultFilters ?? []) {

@@ -69,6 +69,11 @@ LMS account links. Things the platform does with it, on the center's behalf:
 - the LMS integration sends the student's or guardian's mobile number and the course to the center's own tadreb.live
   LMS when the center enables it;
 - teachers and assistants never receive money fields (API-level filtering);
+- «الكتب والمذكرات» (docs/INVENTORY.md): a walk-in sale «بيع سريع» may keep the buyer's **name and mobile, both
+  optional** (`inv_cash_sales.buyer_name` / `buyer_phone`, `inv_orders.walk_in_name` / `walk_in_phone`) — printed on that
+  sale's receipt only, never in the portal, kept as long as the center's sales records (the center's tax records; it
+  can leave them empty). A student's book orders and free copies are part of the student's record; the portal «كتبي»
+  shows names, quantities and statuses (prices only with «إظهار المستحقات والإيصالات»), never a phone or a staff name;
 - the student and guardian portal (Phase 4, closed unless the platform made it available and the center's owner
   accepted the processor notice): linked guardians and students see whitelisted views of a student's data; the portal
   keeps identities, devices, sign-in attempts, login links and an access log, each purged on schedule (R18, R20–R24).

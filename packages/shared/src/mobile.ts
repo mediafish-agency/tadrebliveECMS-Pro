@@ -374,6 +374,8 @@ export const PUSH_ROUTES = {
   'p.schedule': { target: 'portal', uses: ['id', 'sid'] },
   /** portal: the student's fees and receipts */
   'p.receipts': { target: 'portal', uses: ['id', 'sid'] },
+  /** portal: the student's books «كتبي» (inventory.ts) */
+  'p.books': { target: 'portal', uses: ['id', 'sid'] },
 } as const satisfies Record<string, { target: 'staff' | 'portal'; uses: readonly ('id' | 'sid')[] }>;
 export type PushRouteKey = keyof typeof PUSH_ROUTES;
 
@@ -445,6 +447,11 @@ export const PORTAL_PUSH_KINDS = {
   'session.cancelled': { channel: 'ecms_portal', ttlSec: 24 * H, route: 'p.schedule', priority: 'normal', pref: 'schedule' },
   'session.moved': { channel: 'ecms_portal', ttlSec: 24 * H, route: 'p.schedule', priority: 'normal', pref: 'schedule' },
   'payment.recorded': { channel: 'ecms_portal', ttlSec: 24 * H, route: 'p.receipts', priority: 'normal', pref: 'money' },
+  /**
+   * «طلبك جاهز للاستلام» (inventory.ts): a pre-order the center's new stock made ready. Muted with the `schedule` switch
+   * (coming to the center); its section is «كتبي» (`books`). Params: orderId.
+   */
+  'book.ready': { channel: 'ecms_portal', ttlSec: 24 * H, route: 'p.books', priority: 'normal', pref: 'schedule' },
 } as const satisfies Record<string, PortalPushKindDef>;
 export type PortalPushKind = keyof typeof PORTAL_PUSH_KINDS;
 export const PORTAL_PUSH_KIND_LIST = Object.keys(PORTAL_PUSH_KINDS) as PortalPushKind[];
@@ -462,6 +469,7 @@ export const PORTAL_PUSH_KIND_SECTION = {
   'session.cancelled': 'schedule',
   'session.moved': 'schedule',
   'payment.recorded': 'money',
+  'book.ready': 'books',
 } as const satisfies Record<PortalPushKind, PortalSection | 'money'>;
 
 /** Does the center's portal show this kind now? (its section on — a missing key reads as on — or, for money, `showMoney`) */
@@ -535,6 +543,8 @@ export function pushPrivacyViolations(message: unknown): string[] {
  * `from` / `to` (a moved session: ISO), `at` (an arrival: ISO).
  */
 export interface PortalNotifParams {
+  /** book.ready (inventory.ts) */
+  orderId?: number;
   sessionId?: number;
   groupId?: number;
   examId?: number;

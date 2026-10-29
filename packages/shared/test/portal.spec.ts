@@ -135,7 +135,7 @@ describe('portal: defaults and the platform\'s availability', () => {
     expect(portalSectionsView({ ...DEFAULT_PORTAL_SETTINGS, showMoney: true })).toEqual({ ...DEFAULT_PORTAL_SETTINGS.sections, balance: true, receipts: true });
     // the stored JSON: a missing key reads as on, an unknown one is dropped, false stays false
     expect(portalSectionsView({ sections: { marks: false, extra: true } as never, showMoney: false }))
-      .toEqual({ attendance: true, marks: false, results: true, exams: true, schedule: true, lms: true });
+      .toEqual({ attendance: true, marks: false, results: true, exams: true, schedule: true, lms: true, books: true });
   });
 
   it('the platform makes it available to no center by default; listed or all', () => {

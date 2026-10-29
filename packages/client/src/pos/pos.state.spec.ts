@@ -123,6 +123,10 @@ function harness(over: Partial<PosStateDeps> = {}, settings = { autoPrint: true,
 }
 
 const flush = () => new Promise<void>((r) => queueMicrotask(r));
+/** a few microtask turns: an awaited dep's continuation has run (the lookup tests use fake timers) */
+const tick = async () => {
+  for (let i = 0; i < 5; i++) await flush();
+};
 
 describe('reception screen: lookup', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -153,6 +157,42 @@ describe('reception screen: lookup', () => {
     calls.lookups[1]!.res.next(lookupWith(null));
     expect(state.card()).toBeNull();
     expect(state.message()).toMatchObject({ kind: 'bad', key: 'notFound', params: { q: 'zzz' } });
+  });
+
+  it('a code nobody has is offered to the page as a book\'s label first: taken → no message, the card stays; not → «غير موجود»', async () => {
+    const tried: string[] = [];
+    let isItem = true;
+    const { state, calls, scanCard, beeps } = harness({ unknownCode: async (q) => (tried.push(q), isItem) });
+    scanCard();
+    expect(state.card()?.student.id).toBe(7);
+    state.lookup('LBL-0042');
+    calls.lookups[1]!.res.next(lookupWith(null));
+    await tick();
+    expect(tried).toEqual(['LBL-0042']);
+    expect(state.card()?.student.id).toBe(7);
+    expect(state.message()).toBeNull();
+    expect(beeps).not.toContain('error');
+
+    isItem = false;
+    state.lookup('zzz');
+    calls.lookups[2]!.res.next(lookupWith(null));
+    await tick();
+    expect(tried).toEqual(['LBL-0042', 'zzz']);
+    expect(state.card()).toBeNull();
+    expect(state.message()).toMatchObject({ kind: 'bad', key: 'notFound', params: { q: 'zzz' } });
+    expect(beeps).toContain('error');
+  });
+
+  it('a newer lookup wins over a label check still running', async () => {
+    let release!: (v: boolean) => void;
+    const { state, calls, scanCard } = harness({ unknownCode: () => new Promise<boolean>((r) => (release = r)) });
+    state.lookup('zzz');
+    calls.lookups[0]!.res.next(lookupWith(null));
+    scanCard();
+    release(false);
+    await tick();
+    expect(state.card()?.student.id).toBe(7);
+    expect(state.message()).toBeNull();
   });
 
   it('only the latest lookup counts (a slow answer never replaces a newer card)', () => {

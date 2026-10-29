@@ -2,21 +2,23 @@ import {
   ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
 import { Router } from '@angular/router';
 import { TuiKeypad } from '@taiga-ui/addon-mobile';
 import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, PAYMENT_METHODS, TID, canCollectAtPos, formatScore, isTeacherLimited,
-  toArabicDigits, userCan,
-  type MarkField, type PosExam, type PosSession, type PosStudentCard, type SelectionOption, type SessionCard, type StudentSessionMarksRequest,
+  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, STAFF_PAYMENT_METHODS, TID, canCollectAtPos, canSellBooks, canSellPaidBooks, classifyScan, formatScore,
+  isTeacherLimited, normalizeBarcode, toArabicDigits, userCan,
+  type CheckoutResponse, type MarkField, type PosBookItem, type PosExam, type PosSession, type PosStudentCard, type SelectionOption, type SessionCard,
+  type StudentSessionMarksRequest,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
+import { I18N_PIPES, MoneyPipe, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -26,8 +28,12 @@ import { openGuestDialog } from '../attendance/guest.dialog';
 import { ExamsApi } from '../marks/exams-api';
 import { BillingApi, newIdempotencyKey } from '../payments/billing-api';
 import { ReceiptDocument } from '../payments/receipt-document';
+import { InventoryApi } from '../inventory/inventory-api';
+import { BookSlipDocument } from '../inventory/slip/book-slip-document';
+import { BooksState, type BooksMessage } from '@ecms/client/pos/books.state';
 import { Beeper } from '@ecms/client/pos/beep';
 import { CashierSlip } from './cashier-slip';
+import { PosBooks } from './pos-books';
 import { PosCandidates } from './pos-candidates';
 import { PosStudent } from './pos-student';
 import { PosApi } from '@ecms/client/pos/pos-api';
@@ -42,8 +48,10 @@ import { TerminalDialog } from './terminal.dialog';
 import { sessionUnconfirmedStore } from '@ecms/client/pos/unconfirmed-payment';
 import { readTerminalSettings, writeTerminalSettings, type TerminalSettings } from '@ecms/client/pos/terminal-settings';
 
-export type PosTab = 'collect' | 'attendance' | 'marks' | 'exams';
-const TAB_ICON: Record<PosTab, string> = { collect: '@tui.banknote', attendance: '@tui.clipboard-check', marks: '@tui.notebook-pen', exams: '@tui.file-pen-line' };
+export type PosTab = 'collect' | 'books' | 'attendance' | 'marks' | 'exams';
+const TAB_ICON: Record<PosTab, string> = {
+  collect: '@tui.banknote', books: '@tui.book-marked', attendance: '@tui.clipboard-check', marks: '@tui.notebook-pen', exams: '@tui.file-pen-line',
+};
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 const QUICK_AMOUNTS = [50, 100, 200, 500] as const;
 const AMOUNT_KEY = /^([0-9٠-٩.٫,]|Backspace|Delete|Escape)$/;
@@ -60,17 +68,21 @@ interface ExamDraft {
  * (ScanRouter), the scan bar or «بحث بالاسم» opens the student's card; then the big tabs, each shown only with its
  * permission: «تحصيل» (keypad, quick amounts, methods, the red «تحصيل وطباعة» — the receipt prints silently on a
  * --kiosk-printing browser), «الحضور» (today's sessions: check-in, present ↔ late, another group's session as a
- * guest), «التسميع والواجب», «الاختبارات». The header: the user, the clock, «ملخص اليوم», this desk's settings, full
- * screen, «الرجوع إلى النظام» and sign out. The logic lives in PosState (unit-tested); printing in PosPrinter.
+ * guest), «التسميع والواجب», «الاختبارات», «الكتب» (inventory.ts: free copies, the student's items, ready pre-orders, the
+ * basket — BooksState). A book's barcode (classifyScan) adds the item to the «الكتب» basket of the student on screen;
+ * without a card it asks for the card first, or offers «بيع سريع» (a walk-in sale, the header button). The header: the
+ * user, the clock, «ملخص اليوم», «بيع سريع», this desk's settings, full screen, «الرجوع إلى النظام» and sign out. The
+ * logic lives in PosState and BooksState (unit-tested); printing in PosPrinter.
  */
 @Component({
   selector: 'ecms-pos',
   imports: [
     TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiKeypad, TuiLabel, TuiLoader, TuiTextfield, TranslocoDirective,
-    ReceiptDocument, CashierSlip, PosStudent, PosCandidates, ...I18N_PIPES,
+    ReceiptDocument, CashierSlip, BookSlipDocument, PosStudent, PosCandidates, PosBooks, ...I18N_PIPES,
   ],
-  // the receipt needs the payments texts before a silent print; the guest dialog's title is an attendance text
-  providers: [provideTranslocoScope('pos', 'payments', 'attendance'), PosPrinter],
+  // the receipt needs the payments texts before a silent print (the book slip the inventory ones); the guest dialog's
+  // title is an attendance text
+  providers: [provideTranslocoScope('pos', 'payments', 'attendance', 'inventory'), PosPrinter],
   templateUrl: './pos.page.html',
   styleUrl: './pos.page.scss',
   host: { '(pointerdown)': 'onPointer()', '(keydown)': 'onPointer()' },
@@ -92,7 +104,9 @@ export class PosPage {
   private readonly billing = inject(BillingApi);
   private readonly attendanceApi = inject(AttendanceApi);
   private readonly examsApi = inject(ExamsApi);
+  private readonly inventory = inject(InventoryApi);
   protected readonly printer = inject(PosPrinter);
+  private readonly money = new MoneyPipe();
   protected readonly TID = TID;
   protected readonly digits = KEYPAD_DIGITS;
   protected readonly tabIcon = TAB_ICON;
@@ -122,6 +136,7 @@ export class PosPage {
     settings: () => this.terminal(),
     beep: (kind) => this.beeper.play(kind),
     onCleared: () => this.afterClear(),
+    unknownCode: (q) => this.unknownAsItem(q),
   });
 
   /* ---------- who may do what ---------- */
@@ -136,6 +151,9 @@ export class PosPage {
   });
   /** «بحث بالاسم» searches the student list (student:read) */
   readonly canPick = computed(() => this.auth.can('student:read'));
+  /** «الكتب»: book:sell (never teacher-limited); paid lines and «بيع سريع» also payment:collect */
+  readonly canBooks = computed(() => canSellBooks(this.user()));
+  readonly canQuickSale = computed(() => canSellPaidBooks(this.user()));
 
   /* ---------- header ---------- */
   readonly operator = computed(() => this.user()?.name ?? '');
@@ -153,6 +171,7 @@ export class PosPage {
     const c = this.card();
     const out: PosTab[] = [];
     if (this.canCollect()) out.push('collect');
+    if (this.canBooks()) out.push('books');
     if (this.canMark()) out.push('attendance');
     if (this.canMark() && c && (c.marks.recitation.enabled || c.marks.homework.enabled)) out.push('marks');
     if (this.canExam()) out.push('exams');
@@ -165,8 +184,9 @@ export class PosPage {
   private readonly center = toSignal(this.billing.centerSettings(), { initialValue: null });
   readonly methods = computed<SelectionOption[]>(() => {
     const enabled = this.center()?.paymentMethods;
-    const list = enabled?.length ? PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : PAYMENT_METHODS;
-    return list.length ? list : PAYMENT_METHODS;
+    // what staff record (D4: never a system method such as carrier_cod)
+    const list = enabled?.length ? STAFF_PAYMENT_METHODS.filter((m) => enabled.includes(m.value)) : STAFF_PAYMENT_METHODS;
+    return list.length ? list : STAFF_PAYMENT_METHODS;
   });
   /** the amount as typed, in the user's numerals, read left to right */
   readonly amountShown = computed(() => {
@@ -187,6 +207,16 @@ export class PosPage {
   readonly otherOpen = signal(false);
   readonly otherLoading = signal(false);
   readonly otherSessions = signal<SessionCard[] | null>(null);
+
+  /* ---------- «الكتب» and «بيع سريع» ---------- */
+  /** the basket of the student on screen */
+  protected readonly books = this.newBooks(false);
+  /** «بيع سريع»: a walk-in basket in place of the card (null = closed) */
+  readonly walkIn = signal<BooksState | null>(null);
+  /** a book scanned with no card on screen: «امسح بطاقة الطالب أولًا» (+ the «بيع سريع» offer) */
+  readonly itemHint = signal<PosBookItem | null>(null);
+  /** the books message under the scan bar (the «الكتب» tab's, or «بيع سريع»'s) */
+  readonly booksMessage = computed<BooksMessage | null>(() => this.walkIn()?.message() ?? (this.activeTab() === 'books' && this.card() ? this.books.message() : null));
 
   /* ---------- «التسميع والواجب» / «الاختبارات» drafts (what the user typed, not saved yet) ---------- */
   readonly marksDraft = signal<Readonly<Record<string, string>>>({});
@@ -236,7 +266,19 @@ export class PosPage {
       untracked(() => {
         const q = this.heldScan;
         this.heldScan = null;
-        if (q) this.state.lookup(q);
+        if (q) this.routeScan(q);
+      });
+    });
+
+    // «الكتب» follows the student on screen (another student: an empty basket)
+    let booksFor: number | null = null;
+    effect(() => {
+      const id = this.canBooks() ? (this.card()?.student.id ?? null) : null;
+      untracked(() => {
+        if (id === booksFor) return;
+        booksFor = id;
+        this.books.openStudent(id);
+        if (id) this.itemHint.set(null);
       });
     });
 
@@ -257,6 +299,8 @@ export class PosPage {
       this.doc.removeEventListener('fullscreenchange', onFullscreen);
       this.doc.removeEventListener('visibilitychange', onVisible);
       this.state.dispose();
+      this.books.dispose();
+      this.walkIn()?.dispose();
       this.printer.destroy();
       this.beeper.close();
       this.wakeLock.release();
@@ -272,7 +316,105 @@ export class PosPage {
       this.heldScan = text; // after the dialog (the guest dialog holds the focus)
       return;
     }
+    this.routeScan(text);
+  }
+
+  /**
+   * A scan: a book's barcode (classifyScan) goes to «بيع سريع» when it is open, else to the «الكتب» basket of the student on
+   * screen (switching to that tab); with no card, an item asks for the card first (and offers «بيع سريع»). A barcode no
+   * item has — and anything else — is the student lookup; a code no student has either is tried as a book label that is
+   * not an EAN (unknownAsItem) before «غير موجود». While «بيع سريع» is open such a label is tried first (quickOther).
+   */
+  private routeScan(text: string) {
+    const scan = classifyScan(text);
+    const quick = this.walkIn();
+    if (scan.kind === 'item' && this.canBooks()) {
+      void this.scanItem(scan.code, text);
+      return;
+    }
+    if (quick) {
+      void this.quickOther(quick, text);
+      return;
+    }
+    this.itemHint.set(null);
     this.state.lookup(text);
+  }
+
+  /**
+   * «بيع سريع» is open and the scan is not an EAN: a book's own label (Code 128) joins its basket; anything else is a
+   * student's card — it closes «بيع سريع» when nothing is in its basket, else says so.
+   */
+  private async quickOther(quick: BooksState, text: string) {
+    const label = normalizeBarcode(text);
+    if (label.ok && label.type === 'other' && (await quick.scan(label.code))) return;
+    if (this.walkIn() !== quick) return; // closed meanwhile
+    if (quick.lines().length && !quick.done()) {
+      quick.message.set({ kind: 'warn', key: 'quickOpen' });
+      this.beeper.play('warn');
+      return;
+    }
+    this.closeQuick();
+    this.itemHint.set(null);
+    this.state.lookup(text);
+  }
+
+  /**
+   * A code no student has (PosState's lookup, before «غير موجود»): a book whose label is not an EAN — Code 128, which the
+   * scan router sends to the student lookup. Routed like an item scan: the «الكتب» basket of the student on screen, or
+   * with no card the «امسح بطاقة الطالب أولًا» hint. True when it was a book.
+   */
+  private async unknownAsItem(raw: string): Promise<boolean> {
+    const label = normalizeBarcode(raw);
+    // an EAN was already tried as an item (scanItem) before the lookup
+    if (!this.canBooks() || !label.ok || label.type !== 'other') return false;
+    if (this.card()) {
+      if (!(await this.books.scan(label.code))) return false;
+      this.tab.set('books');
+      return true;
+    }
+    let item: PosBookItem | undefined;
+    try {
+      item = (await firstValueFrom(this.inventory.catalog({ barcode: label.code })))[0];
+    } catch {
+      item = undefined;
+    }
+    if (!item) return false;
+    this.state.clear('manual');
+    this.itemHint.set(item);
+    this.beeper.play('warn');
+    return true;
+  }
+
+  private async scanItem(code: string, raw: string) {
+    const quick = this.walkIn();
+    if (quick) {
+      if (!(await quick.scan(code))) {
+        quick.message.set({ kind: 'bad', key: 'itemNotFound', params: { code } });
+        this.beeper.play('error');
+      }
+      return;
+    }
+    if (this.card()) {
+      if (await this.books.scan(code)) {
+        this.tab.set('books');
+        return;
+      }
+      this.state.lookup(raw);
+      return;
+    }
+    let item: PosBookItem | undefined;
+    try {
+      item = (await firstValueFrom(this.inventory.catalog({ barcode: code })))[0];
+    } catch {
+      item = undefined;
+    }
+    if (!item) {
+      this.state.lookup(raw);
+      return;
+    }
+    this.state.clear('manual');
+    this.itemHint.set(item);
+    this.beeper.play('warn');
   }
 
   /** the keypad's amount takes the keyboard's digits («تحصيل» on a card, no dialog open) */
@@ -310,6 +452,7 @@ export class PosPage {
 
   protected clear() {
     this.state.clear('manual');
+    this.itemHint.set(null);
   }
 
   private afterClear() {
@@ -383,6 +526,64 @@ export class PosPage {
     } finally {
       this.dialogsOpen.update((n) => n - 1);
     }
+  }
+
+  /* ------------------------------------------------------------------ «الكتب» / «بيع سريع» */
+
+  private newBooks(walkIn: boolean): BooksState {
+    return new BooksState({
+      api: {
+        posStudent: (id) => this.inventory.posStudent(id),
+        catalog: (q) => this.inventory.catalog(q),
+        checkout: (body, key) => this.inventory.checkout(body, key),
+        deliver: (id, body, key) => this.inventory.deliver(id, body, key),
+      },
+      newKey: newIdempotencyKey,
+      canCollect: () => this.canQuickSale(),
+      print: (r, reprint) => this.printSale(r, reprint),
+      // a paid sale changed the student's dues and last receipt
+      onSold: () => void this.state.reloadCard(),
+      beep: (kind) => this.beeper.play(kind),
+    }, { walkIn });
+  }
+
+  /**
+   * The paper of a sale (auto print, or «إعادة الطباعة»): the student's receipt for the paid lines and the hand-over slip
+   * for the free copies; a walk-in sale its «إيصال بيع».
+   */
+  private printSale(r: CheckoutResponse, reprint: boolean) {
+    if (!reprint && !this.terminal().autoPrint) return;
+    if (r.paymentId) this.printer.receipt(r.paymentId);
+    if (r.cashSaleId || r.handedOver > 0 || (!r.paymentId && r.total === 0)) this.printer.bookSlip(r.orderId);
+  }
+
+  /** «بيع سريع»: a walk-in basket in place of the card (nothing of the student stays on screen). */
+  openQuick(item?: PosBookItem) {
+    if (!this.canQuickSale() || this.state.paymentPending()) return;
+    this.state.clear('manual');
+    this.itemHint.set(null);
+    let q = this.walkIn();
+    if (!q) {
+      q = this.newBooks(true);
+      this.walkIn.set(q);
+    }
+    if (item) q.addItem(item);
+  }
+
+  closeQuick() {
+    const q = this.walkIn();
+    if (!q || q.pending()) return;
+    q.dispose();
+    this.walkIn.set(null);
+    (this.doc.activeElement as HTMLElement | null)?.blur?.();
+  }
+
+  /** The books message under the scan bar, translated (an API error through Toast.message). */
+  protected booksMessageText(m: BooksMessage): string {
+    if (m.error) return this.toast.message(m.error);
+    const p: Record<string, unknown> = { ...m.params };
+    if (typeof p['total'] === 'number') p['total'] = this.money.transform(p['total']);
+    return this.i18n.t(`pos.books.msg.${m.key}`, p);
   }
 
   /* ------------------------------------------------------------------ «تحصيل» */

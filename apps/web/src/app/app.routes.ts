@@ -80,6 +80,10 @@ export const routes: Routes = [
   { path: 'print/cards', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
   // «إيصال استرداد» (the API checks payment:refund or refund:read)
   { path: 'print/refund/:id', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
+  // «إيصال تسليم» / «إيصال بيع» of a book order without a student receipt (?cashSaleId= a walk-in return; inv-order:read | book:sell)
+  { path: 'print/book-slip/:orderId', canMatch: [centerHostOnly], canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/inventory/slip/book-slip.page').then((m) => m.BookSlipPage) },
+  // «طباعة الملصقات» of «الكتب والمذكرات» (?ids=1,2&copies=n&layout=a4|thermal50x25|thermal40x30; the API checks inv-item:read)
+  { path: 'print/labels', canMatch: [centerHostOnly], canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/inventory/labels/labels.page').then((m) => m.LabelsPage) },
   // «التعلّم» (Phase 9, L-W2): /print/learning/quiz/:id (?form=A|B&key=1) and /print/learning/credentials?ids= — lazy
   { path: 'print/learning', canMatch: [centerHostOnly], canActivate: [consoleOnly, authGuard], loadChildren: () => import('./features/learning/print/learning-print.routes').then((m) => m.LEARNING_PRINT_ROUTES) },
   // The reception screen «شاشة الاستقبال» (any of POS_PERMS) and the self check-in device «جهاز الحضور الذاتي»
@@ -121,6 +125,9 @@ export const routes: Routes = [
       // «التعلّم» (Phase 9): the staff screens, a lazy seam L-W2 fills (features/learning/learning.routes.ts; open only while
       // the platform made learning available and for canSeeLearning users)
       { path: 'learning', canMatch: [centerHostOnly], loadChildren: () => import('./features/learning/learning.routes').then((m) => m.LEARNING_ROUTES) },
+      // «الكتب والمذكرات» (inventory.ts): receiving, stock counts, reports (features/inventory/inventory.routes.ts); the items,
+      // orders, moves and suppliers are the engine's lists (/m/inv-*)
+      { path: 'books', canMatch: [centerHostOnly], loadChildren: () => import('./features/inventory/inventory.routes').then((m) => m.INVENTORY_ROUTES) },
       // «الموقع الإلكتروني» (Phase 3): the center's website builder, a lazy seam W5 fills (features/website/website.routes.ts)
       { path: 'settings/website', canMatch: [centerHostOnly], loadChildren: () => import('./features/website/website.routes').then((m) => m.WEBSITE_ROUTES) },
       // the platform console's pages (platform host only): the CMS editor, then everything else W1 adds

@@ -17,6 +17,7 @@ export const PORTAL_TAB_ICONS: Readonly<Record<PortalTabKey, string>> = {
   results: '@tui.chart-no-axes-column',
   schedule: '@tui.calendar-days',
   lms: '@tui.monitor-play',
+  books: '@tui.book-marked',
   learning: '@tui.book-open-check',
   money: '@tui.receipt-text',
 };
