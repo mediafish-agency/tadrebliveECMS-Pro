@@ -40,8 +40,8 @@ export const INV_ORDER_STATUS_OPTIONS = [
   opt('awaiting_stock', 'في انتظار البضاعة', 'Awaiting stock', 'warn'),
   opt('ready', 'جاهز للاستلام', 'Ready for pickup', 'info'),
   opt('delivered', 'تم التسليم', 'Delivered', 'ok'),
-  opt('shipping', 'قيد الشحن', 'Shipping', 'info'),
-  opt('return_pending', 'في انتظار المرتجع', 'Return pending', 'warn'),
+  // phase 2 (shipping) adds 'shipping' «قيد الشحن» and 'return_pending' «في انتظار المرتجع»: the DB CHECK already allows
+  // them, but no phase-1 order can reach them, so the screens don't offer them yet
   opt('returned', 'مرتجع', 'Returned', 'muted'),
   opt('cancelled', 'ملغى', 'Cancelled', 'muted'),
 ];
