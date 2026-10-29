@@ -2,7 +2,8 @@ import {
   ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Router } from '@angular/router';
 import { TuiKeypad } from '@taiga-ui/addon-mobile';
 import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
@@ -64,6 +65,8 @@ const TAB_ICON: Record<PosTab, string> = {
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 const QUICK_AMOUNTS = [50, 100, 200, 500] as const;
 const AMOUNT_KEY = /^([0-9٠-٩.٫,]|Backspace|Delete|Escape)$/;
+/** the app's phone width (styles/_taiga.scss, notification-bell.ts) */
+const PHONE_QUERY = '(max-width: 599.98px)';
 
 interface ExamDraft {
   score: string;
@@ -93,7 +96,7 @@ interface ExamDraft {
   // title is an attendance text
   providers: [provideTranslocoScope('pos', 'payments', 'attendance', 'inventory'), PosPrinter],
   templateUrl: './pos.page.html',
-  styleUrl: './pos.page.scss',
+  styleUrls: ['./pos.page.scss', './pos.page.narrow.scss'],
   host: { '(pointerdown)': 'onPointer()', '(keydown)': 'onPointer()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -263,6 +266,10 @@ export class PosPage {
   /** «مسح بالكاميرا»: shown where the browser can be asked for a camera (a phone, a tablet, a laptop's webcam) */
   protected readonly cameraOk = cameraScanAvailable(this.doc.defaultView);
   private cameraOpen = false;
+  /** a phone: the scan box says less (its full placeholder is ~400px wide at any font that reads well) */
+  protected readonly phone = toSignal(inject(BreakpointObserver).observe(PHONE_QUERY).pipe(map((s) => s.matches)), {
+    initialValue: !!this.doc.defaultView?.matchMedia?.(PHONE_QUERY).matches,
+  });
 
   constructor() {
     inject(PageTitle).setKey('nav.pos');

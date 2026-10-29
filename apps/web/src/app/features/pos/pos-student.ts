@@ -129,7 +129,8 @@ export function studentStatusText(i18n: I18nService, status: string, active: boo
       &[data-state='suspended'], &[data-state='waitlist'] { background: var(--ecms-warn-bg); }
     }
     .none { margin: 0; color: var(--ecms-text-2); }
-    @media (max-width: 860px) { :host { overflow: visible; } }
+    /* a phone or a narrow tablet: a mobile number never breaks across lines, a long guardian name wraps beside it */
+    @media (max-width: 860px) { :host { overflow: visible; } .contact dd { white-space: nowrap; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

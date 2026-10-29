@@ -28,7 +28,7 @@
       }
       @if (showCash()) {
         <!-- «إيرادات ومصروفات أخرى»: other income, an expense, cash in / out of the drawer (its icon only below 1600px) -->
-        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" [tuiHint]="t('header.cash')"
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.arrow-left-right" class="cash" [tuiHint]="t('header.cash')"
                 [attr.aria-label]="t('header.cash')" [attr.data-testid]="TID.pos.cash.button" (click)="openCash()"><span class="lbl">{{ t('header.cash') }}</span></button>
       }
       @if (canQuickSale()) {
@@ -66,7 +66,7 @@
         <tui-icon icon="@tui.scan-line" class="scan-ico" aria-hidden="true" />
       }
       <input #scanBox id="pos-scan-input" class="scan-input" type="text" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
-             [attr.aria-label]="t('scan.label')" [placeholder]="t('scan.placeholder')" [attr.data-testid]="TID.pos.scan"
+             [attr.aria-label]="t('scan.label')" [placeholder]="t(phone() ? 'scan.placeholderShort' : 'scan.placeholder')" [attr.data-testid]="TID.pos.scan"
              (keydown.enter)="$event.preventDefault(); submitScan(scanBox)" />
       @if (state.searching() || state.opening() !== null) { <tui-loader size="m" /> }
     </label>

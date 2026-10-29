@@ -251,6 +251,19 @@ const SEARCH_DEBOUNCE_MS = 250;
     .done-text { flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px; small { color: var(--ecms-text-2); } }
     .checkout { inline-size: 100%; min-block-size: 64px; font-size: 18px; }
     @media (max-width: 1100px) { .books { grid-template-columns: minmax(0, 1fr); } }
+    /* a phone or a narrow tablet: a long book name wraps instead of being cut (a result: the name, then what is left and
+       the price; a basket line: the name, then the quantity, the amount and «إزالة»), touch targets of 44px, a method
+       that does not fit half the basket on two lines */
+    @media (max-width: 860px) {
+      .row, .line { flex-wrap: wrap; row-gap: var(--ecms-space-1); }
+      .row-text, .line-text { flex-basis: 100%; }
+      .row .trunc, .line .trunc { white-space: normal; overflow-wrap: anywhere; }
+      .row .amt { margin-inline-start: auto; }
+      .line .amt { flex: 1 1 auto; }
+      .qty input { block-size: var(--tui-height-m); min-inline-size: var(--tui-height-m); }
+      .line [tuiIconButton], .basket-head [tuiButton] { --t-size: var(--tui-height-m); }
+      .method { white-space: normal; block-size: auto; min-block-size: var(--t-size); line-height: 1.2; text-align: center; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

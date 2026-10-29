@@ -186,6 +186,24 @@
       background: var(--tui-background-neutral-1-hover);
     }
   }
+  // On a touch screen wider than a phone (a tablet at the reception) the dialog's × gets the phones' 44px hitbox too
+  // (the recipe above, for compact icon buttons under 600px); the look is unchanged.
+  @media (pointer: coarse) {
+    tui-root tui-dialog > [tuiButtonX]:is([data-size='xs'], [data-size='s']) {
+      overflow: visible;
+
+      &::after {
+        content: '';
+        position: absolute;
+        display: block !important;
+        inline-size: max(100%, 44px);
+        block-size: max(100%, 44px);
+        margin: 0;
+        background: transparent;
+        mask: none;
+      }
+    }
+  }
 
   // Dialogs: a 20px sheet with 24px padding (Taiga draws 24/28) on the overlay layer.
   tui-root tui-dialog[data-appearance~='taiga'][data-size] {
