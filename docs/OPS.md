@@ -976,6 +976,8 @@ Manager is bought. Proxying a center or the console without it is a certificate 
      own property: the help article SEO-B writes.)
    - **Bing Webmaster Tools:** bing.com/webmasters → Sign in → **Import from Google Search Console** → choose
      `tadreb.live` → Import. IndexNow then needs nothing more: Bing → IndexNow shows the URLs the site announced.
+   - **Social profiles:** the Facebook page is seeded (`cms-sync --apply` updates the `social` global: the footer's link and
+     the home page's `Organization.sameAs`); add other profiles in `/admin/content` → «حسابات التواصل الاجتماعي».
    - **After 1–2 weeks:** Search Console → Pages: the indexed pages are the sitemap's (`/p/*`, the legal drafts, the
      app's pages and the token pages stay «Excluded by noindex» / «Blocked by robots.txt» on purpose).
 

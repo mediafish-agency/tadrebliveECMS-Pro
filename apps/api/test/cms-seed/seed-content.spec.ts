@@ -361,9 +361,10 @@ describe('CMS seed: globals', () => {
     }
   });
 
-  it('contact data is the owner’s decision only: the sales WhatsApp and phone; no email, address, hours or social accounts', () => {
+  it('contact data is the owner’s decision only: the sales WhatsApp and phone, the Facebook page; no email, address, hours or other social accounts', () => {
     expect(g.contact).toEqual({ phones: ['+201125353363'], whatsapp: '+201125353363', email: null, address: { ar: '', en: '' }, hours: { ar: '', en: '' } });
-    expect(Object.values(g.social).every((v) => v === null)).toBe(true);
+    // SEO-A (2026-10-29): the ads Page «tadreb.live» — the footer's link and the Organization's sameAs
+    expect(g.social).toEqual({ facebook: 'https://www.facebook.com/441909706357219', instagram: null, youtube: null, linkedin: null, tiktok: null, x: null });
     expect(g.seo_defaults.verification).toEqual({});
   });
 });

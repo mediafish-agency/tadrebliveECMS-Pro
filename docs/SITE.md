@@ -433,8 +433,9 @@ WebSite and SoftwareApplication (now with `@id`) on the home page; SoftwareAppli
 BreadcrumbList on feature pages, which also SHOW the trail (`.crumbs-bar` above the hero); CollectionPage + ItemList on
 the features hub (its `/features/<slug>` links), the blog index (its posts), the help hub (its categories) and a help
 category (its articles, plus a BreadcrumbList); AboutPage / ContactPage; BlogPosting / Article with their
-BreadcrumbList. `Organization.sameAs` is the published `social` global's https URLs (the owner adds the Meta page and
-any profile there; it also shows in the footer).
+BreadcrumbList. `Organization.sameAs` is the published `social` global's https URLs: the seed's Facebook page
+(https://www.facebook.com/441909706357219, the ads Page «tadreb.live», owner 2026-10-29) and any profile the owner adds
+there; each also shows in the footer's «حساباتنا» list.
 
 **New channels:**
 - **`/llms.txt`** (`site-kit/llms.ts`): the home page's SEO title and description per language, then «Features ·

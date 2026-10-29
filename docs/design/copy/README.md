@@ -72,7 +72,9 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
 - **No invented facts:** no customer counts, no ratings, no named customers, no fake logos. Testimonials are
   placeholders until real customers agree in writing; the seed keeps them hidden (owner decision 2026-10-16: no
   testimonial, logo or customer count until a real, approved one). The contact global holds the owner's sales WhatsApp
-  and phone (+20 11 25353363); email, address, hours and social accounts stay empty (no email and no hours are shown).
+  and phone (+20 11 25353363); the social global the Facebook page https://www.facebook.com/441909706357219 (the ads
+  Page «tadreb.live», 2026-10-29: the footer's link, the Organization's `sameAs`); email, address, hours and the other
+  social accounts stay empty (no email and no hours are shown).
 - **Marks for the owner:** `[للمراجعة: …]` / `[REVIEW: …]` flags a decision or a fact only the owner can give
   (prices, legal name, contact numbers, hosting region).
 - **The example center** is «مركز النور التعليمي» on `alnour.ecms.tadreb.live`; `alnour` is in `RESERVED_SLUGS`

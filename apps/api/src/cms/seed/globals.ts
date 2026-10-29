@@ -4,8 +4,9 @@
  * of packages/shared/src/cms.ts. Copy: docs/design/copy/{home,consent,signup}.md (which mirror this file).
  *
  * Contact data is the owner's decision of 2026-10-16: the sales WhatsApp and phone +20 11 25353363 («tadreb.live»);
- * no email and no working hours are shown, and the address and the social accounts stay empty until the owner gives
- * them (ecms-site leaves out what is empty). Links to pages carry the page id once seed.ts has inserted the pages
+ * no email and no working hours are shown, and the address and the other social accounts stay empty until the owner gives
+ * them (ecms-site leaves out what is empty). The Facebook page is the owner's of 2026-10-29 (the ads Page «tadreb.live»,
+ * id 441909706357219): the footer's «حساباتنا» link and the Organization's `sameAs` (SEO-A). Links to pages carry the page id once seed.ts has inserted the pages
  * (`pageId`, kept in step with slug changes by the CMS).
  */
 import type {
@@ -153,7 +154,7 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
       settingsLink: l('إعدادات ملفات تعريف الارتباط', 'Cookie settings'),
     },
     contact: { phones: [SALES_WHATSAPP], whatsapp: SALES_WHATSAPP, email: null, address: noText(), hours: noText() },
-    social: { facebook: null, instagram: null, youtube: null, linkedin: null, tiktok: null, x: null },
+    social: { facebook: 'https://www.facebook.com/441909706357219', instagram: null, youtube: null, linkedin: null, tiktok: null, x: null },
     // production signs up in instant mode (since 2026-10-15): the instant subhead; both success texts are kept
     signup_texts: {
       headline: l('ابدأ تجربتك المجانية لمدة 14 يومًا', 'Start your 14-day free trial'),
