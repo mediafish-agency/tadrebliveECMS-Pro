@@ -1,7 +1,10 @@
 /**
  * Sales, hand-overs, pre-orders and returns at the reception (docs/INVENTORY.md D1–D9). Each operation is ONE
  * transaction that first locks the student (lockStudents: every money movement of a student is serialized; a walk-in
- * sale locks its Idempotency-Key instead), then the stock rows in item-id order (stock.ts).
+ * sale locks its Idempotency-Key instead), then its order, then any waiting / ready orders it may fill or requeue (in id
+ * order), then — once, in item-id order — every stock row it may touch (stock.ts): student → order → orders → stock,
+ * so no two operations ever wait on each other in a circle. The whole operation runs on one date (`today`, given once:
+ * the book charges' due date, the receipt's date and the month billing all use it).
  *
  * A paid line never stays open (D1/D2): in this order — lock the student → ensureMonthlyCharges (a month that started
  * since the daily run is billed now, and the student's credit pays IT, never the books) → insert one `extra` charge per
@@ -30,7 +33,8 @@ import { collectPayment, type Actor } from '../modules/billing/payments.js';
 import { ensureMonthlyCharges } from '../modules/billing/plans.js';
 import { isUniqueViolation, one, pgArray, rows } from '../modules/billing/sql.js';
 import { notifyBadges } from '../modules/notifications/bus.js';
-import { defaultLocation, issueStock, receiveStock, reserveStock, unreserveStock, type IssueLine } from './stock.js';
+import { portalPushEvent } from '../modules/push/hooks.js';
+import { defaultLocation, issueStock, lockStock, receiveStock, reserveStock, unreserveStock, type IssueLine } from './stock.js';
 
 /** installments.note of a book charge cancelled by a return (the account shows it cancelled). */
 export const BOOK_RETURN_NOTE = 'book return';
@@ -163,6 +167,41 @@ export function checkoutFingerprintDiff(stored: Partial<CheckoutFingerprint>, re
   return out;
 }
 
+/** A JSON value with every object's keys sorted (jsonb reorders them): two fingerprints compare by this text. */
+const canonical = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) =>
+  x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x);
+
+/** Fields of `req` that differ from the stored fingerprint (a field the stored one lacks is not compared). */
+export function fingerprintDiff<T extends object>(stored: Partial<T>, req: T): (keyof T)[] {
+  return (Object.keys(req) as (keyof T)[]).filter((k) => stored[k] !== undefined && canonical(stored[k]) !== canonical(req[k]));
+}
+
+/** What a «تسليم» records: a replay with the same Idempotency-Key must carry the same fingerprint. */
+export interface DeliverFingerprint {
+  method: string | null;
+  reference: string | null;
+  expectedTotal: number;
+}
+
+export function deliverFingerprint(req: DeliverRequest): DeliverFingerprint {
+  return { method: req.method ?? null, reference: req.reference?.trim() || null, expectedTotal: round2(req.expectedTotal) };
+}
+
+/** What a return records (its lines by line id, restock or not, the walk-in's cash-back method). */
+export interface ReturnFingerprint {
+  lines: { lineId: number; qty: number }[];
+  restock: boolean;
+  method: string | null;
+}
+
+export function returnFingerprint(req: ReturnRequest): ReturnFingerprint {
+  return {
+    lines: req.lines.map((l) => ({ lineId: l.lineId, qty: l.qty })).sort((a, b) => a.lineId - b.lineId),
+    restock: req.restock,
+    method: req.method ?? null,
+  };
+}
+
 /** The response of a recorded checkout or delivery (an idempotent replay). */
 export async function saleResult(conn: TenantConn, orderId: number): Promise<CheckoutResponse> {
   const o = await one<{ orderNo: string; total: number; studentId: number | null; paymentId: number | null; receiptNo: string | null; cashSaleId: number | null; saleNo: string | null; handedOver: number }>(conn, sql`
@@ -208,10 +247,11 @@ async function chargeAndCollect(
     await tx.execute(sql`update inv_order_lines set installment_id = ${inst!.id} where id = ${l.lineId}`);
   }
   const total = round2(created.reduce((s, c) => s + c.amount, 0));
+  // the operation's date: a receipt written after midnight must not bill the next month (its credit would pay the books)
   const r = await collectPayment(tx, {
     studentId, amount: total, method: pay.method, reference: pay.reference,
     allocations: created.map((c) => ({ installmentId: c.installmentId, amount: c.amount })),
-  }, null, actor);
+  }, null, actor, { asOf: today });
   // the receipt pays exactly the book charges: nothing left over, nothing else touched
   if (r.unallocated !== 0 || r.allocations.length !== created.length) {
     throw new Error(`book payment ${r.receiptNo} does not match its charges: ${JSON.stringify(r.allocations)} / ${total}`);
@@ -225,8 +265,10 @@ async function chargeAndCollect(
  * A sale / hand-over at the reception, or a walk-in sale. `tx` must be a transaction; `key` the Idempotency-Key (the
  * same key replays the recorded result; another body under it is 409 inv_idempotency_mismatch).
  */
-export async function checkout(tx: TenantConn, req: CheckoutRequest, key: string, actor: Actor, rights: SaleRights): Promise<CheckoutResponse> {
-  const today = cairoToday();
+export async function checkout(
+  tx: TenantConn, req: CheckoutRequest, key: string, actor: Actor, rights: SaleRights, opts: { today?: string } = {},
+): Promise<CheckoutResponse> {
+  const today = opts.today ?? cairoToday();
   const studentId = req.studentId ?? null;
   const walkIn = !studentId;
   if (walkIn === !req.walkIn) throw err('inv_buyer_invalid');
@@ -245,12 +287,14 @@ export async function checkout(tx: TenantConn, req: CheckoutRequest, key: string
 
   // 2. the same Idempotency-Key: the recorded result, or 409 when the request differs
   const fingerprint = checkoutFingerprint(req);
-  const prev = await one<{ id: number; orderNo: string }>(tx, sql`select id, order_no as "orderNo" from inv_orders where idempotency_key = ${key}`);
+  const prev = await one<{ id: number; orderNo: string; studentId: number | null; total: number }>(tx, sql`
+    select id, order_no as "orderNo", student_id as "studentId", total::float8 as total from inv_orders where idempotency_key = ${key}`);
   if (prev) {
     const stored = await one<{ request: CheckoutFingerprint | null }>(tx, sql`
       select a.changes -> 'request' as request from audit_log a
       where a.model = 'inv-order' and a.record_id = ${prev.id} and a.action = 'create' order by a.id limit 1`);
-    const diff = checkoutFingerprintDiff(stored?.request ?? {}, fingerprint);
+    // without its audit row (never deleted by the app, but the order is the truth): at least the buyer and the total
+    const diff = checkoutFingerprintDiff(stored?.request ?? { studentId: prev.studentId, walkIn: prev.studentId === null, expectedTotal: prev.total }, fingerprint);
     if (diff.length) throw err('inv_idempotency_mismatch', { fields: diff, ...(diff.includes('studentId') ? {} : { orderNo: prev.orderNo }) });
     return saleResult(tx, prev.id);
   }
@@ -454,13 +498,27 @@ function orderLines(tx: TenantConn, orderId: number): Promise<OrderLineRow[]> {
 }
 
 /**
- * «تسليم» a ready pre-order (POST API.inventory.deliver): the reservation leaves the stock, the free copies are granted
- * (eligibility checked again), the paid lines are charged and paid at the order's prices (D1/D2). Idempotent per key.
+ * «تسليم» a ready pre-order (POST API.inventory.deliver): the reservation leaves the stock (the copies must be on hand),
+ * the free copies are granted (eligibility checked again), the paid lines are charged and paid at the order's prices
+ * (D1/D2). Idempotent per key: the key belongs to this order and this body (409 inv_idempotency_mismatch otherwise).
  */
-export async function deliverOrder(tx: TenantConn, orderId: number, req: DeliverRequest, key: string, actor: Actor, rights: SaleRights): Promise<CheckoutResponse> {
-  const today = cairoToday();
+export async function deliverOrder(
+  tx: TenantConn, orderId: number, req: DeliverRequest, key: string, actor: Actor, rights: SaleRights, opts: { today?: string } = {},
+): Promise<CheckoutResponse> {
+  const today = opts.today ?? cairoToday();
   const o = await lockOrder(tx, orderId);
-  if (o.status === 'delivered' && o.deliverKey === key) return saleResult(tx, orderId);
+  const fingerprint = deliverFingerprint(req);
+  if (o.deliverKey === key) {
+    // this order's recorded delivery: the same request replays it
+    const stored = await one<{ request: DeliverFingerprint | null }>(tx, sql`
+      select a.changes -> 'request' as request from audit_log a
+      where a.model = 'inv-order' and a.record_id = ${orderId} and a.action = 'deliver' order by a.id limit 1`);
+    const diff = fingerprintDiff(stored?.request ?? { expectedTotal: o.total }, fingerprint);
+    if (diff.length) throw err('inv_idempotency_mismatch', { fields: diff, orderNo: o.orderNo });
+    return saleResult(tx, orderId);
+  }
+  // a key already used for another order's delivery
+  if (await one(tx, sql`select 1 from inv_orders where deliver_key = ${key} and id <> ${orderId}`)) throw err('inv_idempotency_mismatch', { fields: ['orderId'] });
   if (o.status !== 'ready' || !o.studentId) throw err('inv_order_state', { status: o.status });
   const lines = await orderLines(tx, orderId);
   if (lines.some((l) => !l.free) && !rights.collect) throw err('inv_paid_needs_collect');
@@ -490,7 +548,11 @@ export async function deliverOrder(tx: TenantConn, orderId: number, req: Deliver
   }
   await audit(tx, {
     userId: actor.userId, model: 'inv-order', recordId: orderId, action: 'deliver', ip: actor.ip,
-    changes: { status: ['ready', 'delivered'], paymentId: payment?.paymentId ?? null, receiptNo: payment?.receiptNo ?? null },
+    changes: {
+      status: ['ready', 'delivered'], paymentId: payment?.paymentId ?? null, receiptNo: payment?.receiptNo ?? null,
+      // what the request asked for: an Idempotency-Key replay must match it
+      request: fingerprint,
+    },
   });
   if (payment) notifyBadges({ money: true });
   return saleResult(tx, orderId);
@@ -518,20 +580,36 @@ export interface WaitingOrder {
 }
 
 /**
- * The pre-orders waiting for these items, oldest first, locked. A goods receipt takes them BEFORE it touches the stock
- * rows — order → stock, the lock order of «تسليم» and «إلغاء الطلب» (never a deadlock with them).
+ * The students' open pre-orders with a line of these items in these statuses (ready: holding stock; awaiting_stock:
+ * waiting for it), locked in id order — then, once and in item-id order, the stock rows of these items and of every
+ * item of those orders. Order → stock is the lock order of «تسليم» and «إلغاء الطلب», and taking every stock row at once
+ * keeps a sale (which locks its rows in item-id order) from ever waiting in a circle with a receipt, a count, an
+ * adjustment or a return that later reserves or releases another item of a locked order. Returns the orders, oldest
+ * first.
  */
-export async function lockAwaitingOrders(tx: TenantConn, itemIds: readonly number[]): Promise<WaitingOrder[]> {
-  if (!itemIds.length) return [];
-  return rows<WaitingOrder>(tx, sql`
-    select o.id, o.order_no as "orderNo", o.student_id as "studentId" from inv_orders o
-    where o.status = 'awaiting_stock' and o.student_id is not null
-      and exists (select 1 from inv_order_lines l where l.order_id = o.id and l.item_id = any(${pgArray([...itemIds])}::int[]))
+export async function lockOrdersThenStock(
+  tx: TenantConn, itemIds: readonly number[], statuses: readonly ('awaiting_stock' | 'ready')[], location: number,
+): Promise<(WaitingOrder & { status: InvOrderStatus })[]> {
+  const ids = [...new Set(itemIds)];
+  if (!ids.length) return [];
+  const orders = await rows<WaitingOrder & { status: InvOrderStatus }>(tx, sql`
+    select o.id, o.order_no as "orderNo", o.student_id as "studentId", o.status from inv_orders o
+    where o.status = any(${pgArray([...statuses])}::text[]) and o.student_id is not null
+      and exists (select 1 from inv_order_lines l where l.order_id = o.id and l.item_id = any(${pgArray(ids)}::int[]))
     order by o.id
     for update`);
+  const theirs = orders.length
+    ? (await rows<{ itemId: number }>(tx, sql`
+        select distinct item_id as "itemId" from inv_order_lines where order_id = any(${pgArray(orders.map((o) => o.id))}::int[])`)).map((r) => r.itemId)
+    : [];
+  await lockStock(tx, [...ids, ...theirs], location);
+  return orders;
 }
 
-/** Of the locked waiting orders, oldest first, each one whose every line can now be reserved becomes ready. Returns those. */
+/**
+ * Of the locked waiting orders, oldest first, each one whose every line can now be reserved becomes ready, and its
+ * guardians get the portal push `book.ready` «طلبك جاهز للاستلام». Returns those.
+ */
 export async function fillAwaitingOrders(tx: TenantConn, waiting: readonly WaitingOrder[]): Promise<WaitingOrder[]> {
   if (!waiting.length) return [];
   const location = await defaultLocation(tx);
@@ -540,20 +618,71 @@ export async function fillAwaitingOrders(tx: TenantConn, waiting: readonly Waiti
     const lines = await orderLines(tx, o.id);
     if (await reserveStock(tx, lines.map((l) => ({ itemId: l.itemId, qty: l.qty })), location)) {
       await tx.execute(sql`update inv_orders set status = 'ready', ready_at = now(), updated_at = now() where id = ${o.id}`);
+      // ready again after a count sent it back: a new event (the dedupe key counts the times it waited again)
+      const again = await one<{ n: number }>(tx, sql`
+        select count(*)::int as n from audit_log where model = 'inv-order' and record_id = ${o.id} and action = 'requeue'`);
+      await portalPushEvent(tx, { kind: 'book.ready', studentIds: [o.studentId], params: { orderId: o.id }, key: again?.n ? `book.ready:${o.id}:${again.n}` : `book.ready:${o.id}` });
       ready.push(o);
     }
   }
   return ready;
 }
 
+/**
+ * After a count took an item below what ready orders hold: the newest of those orders go back to «في انتظار المخزون»
+ * (their whole reservation released: all lines or none) until the rest fit on hand. `ready` are the locked ready orders
+ * (lockOrdersThenStock). Returns the orders sent back, newest first.
+ */
+export async function requeueOverReserved(
+  tx: TenantConn, itemIds: readonly number[], ready: readonly WaitingOrder[], actor: Actor, location: number,
+): Promise<WaitingOrder[]> {
+  const out: WaitingOrder[] = [];
+  const newestFirst = [...ready].sort((a, b) => b.id - a.id);
+  for (const itemId of [...new Set(itemIds)].sort((a, b) => a - b)) {
+    for (const o of newestFirst) {
+      const s = await one<{ onHand: number; reserved: number; allowNegative: boolean }>(tx, sql`
+        select s.on_hand as "onHand", s.reserved, i.allow_negative as "allowNegative"
+        from inv_stock s join inv_items i on i.id = s.item_id where s.item_id = ${itemId} and s.location_id = ${location}`);
+      if (!s || s.allowNegative || s.reserved <= s.onHand) break;
+      if (out.includes(o)) continue;
+      const lines = await orderLines(tx, o.id);
+      if (!lines.some((l) => l.itemId === itemId)) continue;
+      await unreserveStock(tx, lines.map((l) => ({ itemId: l.itemId, qty: l.qty })), location);
+      await tx.execute(sql`
+        update inv_orders set status = 'awaiting_stock', ready_at = null, updated_at = now(), updated_by = ${actor.userId} where id = ${o.id}`);
+      await audit(tx, {
+        userId: actor.userId, model: 'inv-order', recordId: o.id, action: 'requeue', ip: actor.ip,
+        changes: { status: ['ready', 'awaiting_stock'], itemId, onHand: s.onHand, reserved: s.reserved },
+      });
+      out.push(o);
+    }
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ returns (POST API.inventory.returnOrder) */
 
-/** «إرجاع» delivered lines (see the module comment). Idempotent per key. */
+/**
+ * «إرجاع» delivered lines (see the module comment). Idempotent per key: the key belongs to this order and this body (409
+ * inv_idempotency_mismatch otherwise). Restocked copies fill the pre-orders waiting for them.
+ */
 export async function returnOrder(tx: TenantConn, orderId: number, req: ReturnRequest, key: string, actor: Actor, rights: SaleRights): Promise<ReturnResponse> {
   const o = await lockOrder(tx, orderId);
-  const prev = await one<{ id: number; released: number; cashSaleId: number | null }>(tx, sql`
-    select id, released::float8 as released, cash_sale_id as "cashSaleId" from inv_returns where idempotency_key = ${key}`);
-  if (prev) return returnResult(tx, orderId, prev.released, prev.cashSaleId);
+  const fingerprint = returnFingerprint(req);
+  const prev = await one<{ id: number; orderId: number; released: number; cashSaleId: number | null; restock: boolean; lines: { lineId: number; qty: number }[] }>(tx, sql`
+    select id, order_id as "orderId", released::float8 as released, cash_sale_id as "cashSaleId", restock, lines
+    from inv_returns where idempotency_key = ${key}`);
+  if (prev) {
+    if (prev.orderId !== orderId) throw err('inv_idempotency_mismatch', { fields: ['orderId'] });
+    const stored = await one<{ request: ReturnFingerprint | null }>(tx, sql`
+      select a.changes -> 'request' as request from audit_log a
+      where a.model = 'inv-order' and a.record_id = ${orderId} and a.action = 'return' and (a.changes ->> 'returnId')::int = ${prev.id}
+      order by a.id limit 1`);
+    const recorded = { lines: prev.lines.map((l) => ({ lineId: l.lineId, qty: l.qty })).sort((a, b) => a.lineId - b.lineId), restock: prev.restock };
+    const diff = fingerprintDiff(stored?.request ?? recorded, fingerprint);
+    if (diff.length) throw err('inv_idempotency_mismatch', { fields: diff, orderNo: o.orderNo });
+    return returnResult(tx, orderId, prev.released, prev.cashSaleId);
+  }
   if (o.status !== 'delivered') throw err('inv_order_state', { status: o.status });
   if (!o.studentId && !rights.refund) throw err('inv_return_needs_refund');
 
@@ -566,18 +695,31 @@ export async function returnOrder(tx: TenantConn, orderId: number, req: ReturnRe
   }
   if (!back.length) throw err('inv_lines_empty');
 
-  const ret = await one<{ id: number }>(tx, sql`
-    insert into inv_returns (order_id, restock, reason, lines, idempotency_key, created_by)
-    values (${orderId}, ${req.restock}, ${req.reason}, ${JSON.stringify(req.lines)}::jsonb, ${key}, ${actor.userId})
-    returning id`);
-  const returnId = ret!.id;
+  let returnId: number;
+  try {
+    const ret = await one<{ id: number }>(tx, sql`
+      insert into inv_returns (order_id, restock, reason, lines, idempotency_key, created_by)
+      values (${orderId}, ${req.restock}, ${req.reason}, ${JSON.stringify(req.lines)}::jsonb, ${key}, ${actor.userId})
+      returning id`);
+    returnId = ret!.id;
+  } catch (e) {
+    // the same key on another order's return at the same moment
+    if (isUniqueViolation(e)) throw err('inv_idempotency_mismatch', { fields: ['orderId'] });
+    throw e;
+  }
   const location = await defaultLocation(tx);
   const ref = { actorId: actor.userId, orderId, returnId, note: req.reason };
 
-  // the stock: back at the issue cost; a damaged copy is recorded back and written off (the ledger keeps both)
+  // restocked copies may fill waiting pre-orders: those orders, then every stock row, are locked first (order → stock)
+  const waiting = req.restock ? await lockOrdersThenStock(tx, back.map((b) => b.line.itemId), ['awaiting_stock'], location) : [];
+  // the stock: back at the issue cost; a damaged copy is recorded back and written off (the ledger keeps both) — whatever
+  // other orders hold, since the copies only just came in
   await receiveStock(tx, back.map((b) => ({ itemId: b.line.itemId, qty: b.qty, unitCost: b.line.unitCost })), 'return', ref, location);
-  if (!req.restock) await issueStock(tx, back.map((b): IssueLine => ({ itemId: b.line.itemId, qty: b.qty, kind: 'write_off' })), ref, { location });
+  if (!req.restock) {
+    await issueStock(tx, back.map((b): IssueLine => ({ itemId: b.line.itemId, qty: b.qty, kind: 'write_off' })), ref, { location, justReturned: true });
+  }
   for (const b of back) await tx.execute(sql`update inv_order_lines set returned_qty = returned_qty + ${b.qty}::int where id = ${b.line.id}`);
+  const filled = await fillAwaitingOrders(tx, waiting);
 
   let released = 0;
   let cashSaleId: number | null = null;
@@ -628,7 +770,12 @@ export async function returnOrder(tx: TenantConn, orderId: number, req: ReturnRe
   await tx.execute(sql`update inv_returns set released = ${released}, cash_sale_id = ${cashSaleId} where id = ${returnId}`);
   await audit(tx, {
     userId: actor.userId, model: 'inv-order', recordId: orderId, action: 'return', ip: actor.ip,
-    changes: { returnId, restock: req.restock, lines: req.lines, released, cashSaleId, ...(all ? { status: ['delivered', 'returned'] } : {}) },
+    changes: {
+      returnId, restock: req.restock, lines: req.lines, released, cashSaleId, ...(all ? { status: ['delivered', 'returned'] } : {}),
+      ...(filled.length ? { readyOrders: filled.map((x) => x.orderNo) } : {}),
+      // what the request asked for: an Idempotency-Key replay must match it
+      request: fingerprint,
+    },
   });
   return returnResult(tx, orderId, released, cashSaleId);
 }

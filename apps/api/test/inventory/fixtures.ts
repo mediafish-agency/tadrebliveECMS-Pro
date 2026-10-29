@@ -10,7 +10,7 @@ import { tdb, type AuthUser } from '../../src/core/tenancy/tenant-context.js';
 import { enrollStudents } from '../../src/modules/groups/enrollment.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { EngineService } from '../../src/registry/engine.service.js';
-import { registerInventoryHooks } from '../../src/inventory/items.hooks.js';
+import { registerFreeLinkGuards, registerInventoryHooks } from '../../src/inventory/items.hooks.js';
 import { checkout } from '../../src/inventory/sales.js';
 import { ledgerCheck } from '../../src/inventory/stock.js';
 import { receiveGoods } from '../../src/inventory/stock-ops.js';
@@ -25,6 +25,8 @@ export function registerHooks(): void {
   if (!dbUp) return;
   registerDomainHooks();
   registerInventoryHooks();
+  // what InventoryModule does at application bootstrap
+  registerFreeLinkGuards();
 }
 
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;

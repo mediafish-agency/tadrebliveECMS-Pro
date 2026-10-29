@@ -9,12 +9,13 @@
  *   GET  students/:id/books                  student:read + (book:sell or inv-order:read)
  *   POST receipts, adjustments, counts…      stock:manage
  *   GET  items/:id/card, labels, reports/:k  inv-item:read (or book:sell / stock:manage); cost columns with report:finance
+ *                                            (canSeeCosts); reports/sales (revenue) with canSeeBookSales
  * The money writes need an Idempotency-Key header (400 inv_idempotency_key_required).
  */
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import {
-  INV_ERRORS, canManageStock, canRefund, canReturnBooks, canSeeInventory, canSellBooks, canSellPaidBooks, isTeacherLimited,
+  INV_ERRORS, canManageStock, canRefund, canReturnBooks, canSeeBookSales, canSeeCosts, canSeeInventory, canSellBooks, canSellPaidBooks, isTeacherLimited,
   type BookSlipData, type CheckoutResponse, type GoodsReceiptResponse, type InvCountDto, type InvOrderDto, type InvReport, type ItemStockCard,
   type LabelItem, type PosBookItem, type PosBooksCard, type ReturnResponse, type StudentBooks,
 } from '@ecms/shared';
@@ -173,7 +174,7 @@ export class InventoryController {
     assertStock();
     const who = actor();
     await runInTx((tx) => adjust(tx, body, who));
-    return itemCard(tdb(), body.itemId, { lang: ctx().lang, costs: can('report:finance') });
+    return itemCard(tdb(), body.itemId, { lang: ctx().lang, costs: canSeeCosts(currentUser()) });
   }
 
   /** POST /api/inventory/counts — «جرد جديد». */
@@ -209,8 +210,8 @@ export class InventoryController {
   async postCount(@Param('id', ParseIntPipe) id: number): Promise<InvCountDto> {
     assertStock();
     const who = actor();
-    await runInTx((tx) => postCount(tx, id, who));
-    return countDto(tdb(), id, ctx().lang);
+    const posted = await runInTx((tx) => postCount(tx, id, who));
+    return { ...(await countDto(tdb(), id, ctx().lang)), requeuedOrders: posted.requeuedOrders };
   }
 
   @Post('counts/:id/cancel')
@@ -229,7 +230,7 @@ export class InventoryController {
   @Get('items/:itemId/card')
   card(@Param('itemId', ParseIntPipe) itemId: number): Promise<ItemStockCard> {
     assertInventoryRead();
-    return itemCard(tdb(), itemId, { lang: ctx().lang, costs: can('report:finance') });
+    return itemCard(tdb(), itemId, { lang: ctx().lang, costs: canSeeCosts(currentUser()) });
   }
 
   /** GET /api/inventory/labels?ids=1,2 — what /print/labels prints. */
@@ -243,6 +244,8 @@ export class InventoryController {
   @Get('reports/:kind')
   report(@Param('kind', new ZodPipe(ReportKindSchema)) kind: z.infer<typeof ReportKindSchema>, @Query(new ZodPipe(ReportQuerySchema)) q: z.infer<typeof ReportQuerySchema>): Promise<InvReport> {
     assertInventoryRead();
-    return inventoryReport(tdb(), kind, { from: q.from ?? null, to: q.to ?? null, lang: ctx().lang, costs: can('report:finance') });
+    // the sales report is revenue: money rights (report:finance, or inv-order:read with the balances)
+    if (kind === 'sales' && !canSeeBookSales(currentUser())) throw forbidden('report:finance');
+    return inventoryReport(tdb(), kind, { from: q.from ?? null, to: q.to ?? null, lang: ctx().lang, costs: canSeeCosts(currentUser()) });
   }
 }

@@ -4,11 +4,16 @@
  * `reserved` only and write no move. Each operation first locks the stock rows of its items in item-id order (SELECT …
  * FOR UPDATE: two sales of the same items never deadlock), then checks, then writes:
  *   issue    sale / handover (/ phase 2's ship): on_hand − q, guarded `on_hand − reserved ≥ q OR allow_negative` (from a
- *            reservation: `reserved ≥ q`, and reserved − q too); the move carries the moving-average cost;
+ *            reservation: `reserved ≥ q AND (on_hand ≥ q OR allow_negative)`, and reserved − q too; copies a return
+ *            brought back in the same transaction — a damaged one written off — leave unguarded); the move carries the
+ *            moving-average cost;
  *   reserve  reserved + q, all lines or none (same guard); unreserve: reserved − q;
  *   receive  on_hand + q, the moving average re-weighted with the unit cost (a receipt without a cost keeps it);
  *   return   on_hand + q at the line's issue cost (re-weighted the same way);
- *   adjust   adjust / count / write_off, signed; below zero only for an item that allows negative stock.
+ *   adjust   adjust / write_off, signed: never below zero (409 inv_negative_stock) nor below what ready orders hold
+ *            (409 inv_stock_reserved) unless the item allows negative stock; count: to the counted quantity, whatever
+ *            is reserved (stock-ops.ts postCount then sends the newest ready orders that no longer fit back to waiting).
+ * So reserved ≤ on hand holds for every item that does not allow negative stock.
  * After a change the low-stock rule runs (lowStockAfter): `stock.low` once when available falls to the reorder level
  * (> 0), cleared when it rises above it — delivered after the commit (notify() queues inside a transaction).
  */
@@ -95,15 +100,22 @@ export interface IssueLine extends StockQty {
 
 /**
  * Take lines out of the stock (409 inv_insufficient_stock {itemId, available} when an item has not enough and does not
- * allow negative stock). `fromReserved`: the quantities were reserved by a ready pre-order (released as they leave).
+ * allow negative stock). `fromReserved`: the quantities were reserved by a ready pre-order (released as they leave) —
+ * and must still be on hand. `justReturned`: the copies came back in this same transaction (a damaged return's
+ * write-off): they leave whatever other orders hold.
  * Returns each item's moving-average unit cost at issue (the order line's cost snapshot).
  */
-export async function issueStock(tx: TenantConn, lines: readonly IssueLine[], ref: MoveRef, opts: { location: number; fromReserved?: boolean }): Promise<Map<number, number>> {
+export async function issueStock(
+  tx: TenantConn, lines: readonly IssueLine[], ref: MoveRef, opts: { location: number; fromReserved?: boolean; justReturned?: boolean },
+): Promise<Map<number, number>> {
   const totals = byItem(lines);
   const locked = await lockStock(tx, totals.map((t) => t.itemId), opts.location);
   for (const t of totals) {
     const s = locked.get(t.itemId);
-    const ok = opts.fromReserved ? !!s && s.reserved >= t.qty : !!s && (s.onHand - s.reserved >= t.qty || s.allowNegative);
+    const ok = !s ? false
+      : opts.justReturned ? true
+      : opts.fromReserved ? s.reserved >= t.qty && (s.onHand >= t.qty || s.allowNegative)
+      : s.onHand - s.reserved >= t.qty || s.allowNegative;
     if (!ok) throw insufficient(s, t.itemId);
   }
   const costs = new Map<number, number>();
@@ -181,14 +193,18 @@ export async function receiveStock(tx: TenantConn, lines: readonly InLine[], kin
 
 /**
  * A signed correction of one item: `adjust` («تسوية»), `write_off` («إعدام تالف»: negative) or `count` (to the counted
- * quantity). Below zero only for an item that allows negative stock (409 inv_negative_stock {itemId, onHand}).
- * Returns the new on hand.
+ * quantity). An adjustment or a write-off never takes the stock below zero (409 inv_negative_stock {itemId, onHand})
+ * nor below what ready orders hold (409 inv_stock_reserved {itemId, onHand, reserved}) unless the item allows negative
+ * stock; a count is the shelf's truth (the caller requeues the orders that no longer fit). Returns the new on hand.
  */
 export async function adjustStock(tx: TenantConn, itemId: number, delta: number, kind: Extract<InvMoveKind, 'adjust' | 'count' | 'write_off'>, ref: MoveRef, location: number): Promise<number> {
   const s = (await lockStock(tx, [itemId], location)).get(itemId);
   if (!s) throw tableError(INV_ERRORS, 'inv_item_not_found', { itemId });
   if (delta === 0) return s.onHand;
-  if (s.onHand + delta < 0 && !s.allowNegative && kind !== 'count') throw tableError(INV_ERRORS, 'inv_negative_stock', { itemId, onHand: s.onHand });
+  if (kind !== 'count' && !s.allowNegative && delta < 0) {
+    if (s.onHand + delta < 0) throw tableError(INV_ERRORS, 'inv_negative_stock', { itemId, onHand: s.onHand });
+    if (s.onHand + delta < s.reserved) throw tableError(INV_ERRORS, 'inv_stock_reserved', { itemId, onHand: s.onHand, reserved: s.reserved });
+  }
   await tx.execute(sql`update inv_stock set on_hand = on_hand + ${delta}::int, updated_at = now() where item_id = ${itemId} and location_id = ${location}`);
   await insertMove(tx, { itemId, location, kind, qty: delta, unitCost: s.avgCost }, ref);
   await lowStockAfter(tx, [itemId], location);

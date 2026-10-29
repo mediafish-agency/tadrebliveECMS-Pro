@@ -4,7 +4,7 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  INV_ERRORS, INV_LIMITS, renderableLogo,
+  INV_ERRORS, INV_LIMITS, maskBuyerPhone, renderableLogo,
   type BookSlipData, type InvGrantRow, type InvOrderDto, type InvOrderLineDto, type InvOrderSummary, type Lang, type PortalBooksResponse,
   type PosBookItem, type PosBooksCard, type PosFreeCopy, type StudentBooks,
 } from '@ecms/shared';
@@ -116,8 +116,11 @@ export async function studentBooks(conn: TenantConn, studentId: number, lang: La
   return { orders, given, free };
 }
 
-/** GET API.inventory.order(id): the order page. */
-export async function orderDto(conn: TenantConn, orderId: number, lang: Lang): Promise<InvOrderDto> {
+/**
+ * GET API.inventory.order(id): the order page. A walk-in buyer's phone is masked (maskBuyerPhone); `fullPhone` only for
+ * the slip printed for that buyer (bookSlip).
+ */
+export async function orderDto(conn: TenantConn, orderId: number, lang: Lang, opts: { fullPhone?: boolean } = {}): Promise<InvOrderDto> {
   const studentName = lang === 'en' ? sql`coalesce(st.name_en, st.name_ar)` : sql`st.name_ar`;
   const o = await one<Omit<InvOrderDto, 'lines' | 'cashSales' | 'returns' | 'student' | 'walkIn'> & {
     studentId: number | null; studentCode: string | null; studentName: string | null; walkInName: string | null; walkInPhone: string | null;
@@ -143,7 +146,7 @@ export async function orderDto(conn: TenantConn, orderId: number, lang: Lang): P
     ...head,
     createdAt: toIso(o.createdAt)!, readyAt: toIso(o.readyAt), deliveredAt: toIso(o.deliveredAt), cancelledAt: toIso(o.cancelledAt),
     student: studentId ? { id: studentId, code: studentCode!, name: sName! } : null,
-    walkIn: studentId ? null : { name: walkInName, phone: walkInPhone },
+    walkIn: studentId ? null : { name: walkInName, phone: opts.fullPhone ? walkInPhone : maskBuyerPhone(walkInPhone) },
     lines: lines.get(orderId) ?? [],
     cashSales: cash.map((c) => ({ ...c, createdAt: toIso(c.createdAt)! })),
     returns: returns.map((r) => ({ ...r, createdAt: toIso(r.createdAt)! })),
@@ -155,7 +158,7 @@ export async function orderDto(conn: TenantConn, orderId: number, lang: Lang): P
  * (free copies) or the walk-in sale (WS-…); `cashSaleId` a walk-in return.
  */
 export async function bookSlip(conn: TenantConn, orderId: number, cashSaleId: number | null, lang: Lang): Promise<BookSlipData> {
-  const order = await orderDto(conn, orderId, lang);
+  const order = await orderDto(conn, orderId, lang, { fullPhone: true });
   const center = await loadCenter(conn);
   const sale = cashSaleId ? order.cashSales.find((c) => c.id === cashSaleId) : order.cashSales.find((c) => c.kind === 'sale');
   if (cashSaleId && !sale) throw err('inv_order_not_found');
@@ -206,7 +209,8 @@ export async function portalBooks(conn: TenantConn, studentId: number, lang: Lan
       date: toCairoDate(o.createdAt),
       status: o.status,
       lines: o.lines.map((l) => ({ name: l.name, qty: l.qty - l.returnedQty, free: l.free, ...(showMoney ? { price: l.unitPrice } : {}) })).filter((l) => l.qty > 0),
-      ...(showMoney ? { amount: o.total } : {}),
+      // what the family paid for what it kept: net of returns
+      ...(showMoney ? { amount: Math.round(o.lines.reduce((sum, l) => sum + (l.free ? 0 : (l.qty - l.returnedQty) * l.unitPrice), 0) * 100) / 100 } : {}),
     })),
     given,
   };

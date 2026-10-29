@@ -14,9 +14,8 @@ import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
 import type { Actor } from '../modules/billing/payments.js';
 import { one, pgArray, rows, toIso } from '../modules/billing/sql.js';
-import { portalPushEvent } from '../modules/push/hooks.js';
-import { fillAwaitingOrders, lockAwaitingOrders } from './sales.js';
-import { adjustStock, defaultLocation, lockStock, receiveStock } from './stock.js';
+import { fillAwaitingOrders, lockOrdersThenStock, requeueOverReserved } from './sales.js';
+import { adjustStock, defaultLocation, receiveStock } from './stock.js';
 
 const err = (code: keyof typeof INV_ERRORS, details?: Record<string, unknown>) => tableError(INV_ERRORS, code, details);
 
@@ -33,7 +32,8 @@ async function assertItems(conn: TenantConn, itemIds: readonly number[]): Promis
 /**
  * A goods receipt GR-…: the lines come in (the moving average re-weighted by each line's unit cost), then the
  * pre-orders waiting for these items are filled oldest first (ready: their stock reserved) and each one's guardians get
- * the portal push `book.ready` «طلبك جاهز للاستلام».
+ * the portal push `book.ready` «طلبك جاهز للاستلام». Locks: the waiting orders, then every stock row of the receipt and
+ * of those orders at once, in item-id order (sales.ts lockOrdersThenStock).
  */
 export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, actor: Actor): Promise<GoodsReceiptResponse> {
   const date = req.receiptDate ?? cairoToday();
@@ -41,8 +41,9 @@ export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, act
   if (!req.lines.length) throw err('inv_lines_empty');
   if (req.supplierId && !(await one(tx, sql`select 1 from inv_suppliers where id = ${req.supplierId}`))) throw err('inv_supplier_not_found');
   await assertItems(tx, req.lines.map((l) => l.itemId));
-  // the waiting pre-orders first (order → stock: the lock order of «تسليم»)
-  const waiting = await lockAwaitingOrders(tx, req.lines.map((l) => l.itemId));
+  // the waiting pre-orders first, then all the stock rows (order → stock: the lock order of «تسليم»)
+  const location = await defaultLocation(tx);
+  const waiting = await lockOrdersThenStock(tx, req.lines.map((l) => l.itemId), ['awaiting_stock'], location);
   const totalQty = req.lines.reduce((s, l) => s + l.qty, 0);
   const totalCost = round2(req.lines.reduce((s, l) => s + l.qty * (l.unitCost ?? 0), 0));
   const [receiptNo] = await nextSequence(tx, 'inv_receipt');
@@ -52,13 +53,9 @@ export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, act
       ${actor.userId}, ${actor.userId})
     returning id`);
   const receiptId = r!.id;
-  const location = await defaultLocation(tx);
   await receiveStock(tx, req.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitCost: l.unitCost ?? null })), 'receive',
     { actorId: actor.userId, receiptId }, location);
   const ready = await fillAwaitingOrders(tx, waiting);
-  for (const o of ready) {
-    await portalPushEvent(tx, { kind: 'book.ready', studentIds: [o.studentId], params: { orderId: o.id }, key: `book.ready:${o.id}` });
-  }
   await audit(tx, {
     userId: actor.userId, model: 'inv-receipt', recordId: receiptId, action: 'create', ip: actor.ip,
     changes: { receiptNo, supplierId: req.supplierId ?? null, lines: req.lines, readyOrders: ready.map((o) => o.orderNo) },
@@ -68,12 +65,21 @@ export async function receiveGoods(tx: TenantConn, req: GoodsReceiptRequest, act
 
 /* ------------------------------------------------------------------ «تسوية» / «إعدام تالف» */
 
+/**
+ * «تسوية» (signed) / «إعدام تالف» (negative): never below zero nor below what ready orders hold (stock.ts adjustStock); a
+ * positive one fills the pre-orders waiting for the item (locked first: order → stock).
+ */
 export async function adjust(tx: TenantConn, req: StockAdjustRequest, actor: Actor): Promise<void> {
   if (req.kind === 'write_off' && req.qty >= 0) throw err('inv_negative_stock', { itemId: req.itemId });
   await assertItems(tx, [req.itemId]);
   const location = await defaultLocation(tx);
+  const waiting = req.qty > 0 ? await lockOrdersThenStock(tx, [req.itemId], ['awaiting_stock'], location) : [];
   await adjustStock(tx, req.itemId, req.qty, req.kind, { actorId: actor.userId, note: req.reason }, location);
-  await audit(tx, { userId: actor.userId, model: 'inv-item', recordId: req.itemId, action: req.kind, ip: actor.ip, changes: { qty: req.qty, reason: req.reason } });
+  const ready = await fillAwaitingOrders(tx, waiting);
+  await audit(tx, {
+    userId: actor.userId, model: 'inv-item', recordId: req.itemId, action: req.kind, ip: actor.ip,
+    changes: { qty: req.qty, reason: req.reason, ...(ready.length ? { readyOrders: ready.map((o) => o.orderNo) } : {}) },
+  });
 }
 
 /* ------------------------------------------------------------------ «الجرد» */
@@ -116,21 +122,32 @@ export async function saveCountLines(tx: TenantConn, countId: number, req: Count
 
 /**
  * «ترحيل الجرد»: each counted line becomes a `count` move of counted − on hand NOW (moves since the count was opened are
- * kept: the shelf is the truth at posting), in item-id order; the count is closed.
+ * kept: the shelf is the truth at posting), in item-id order; the count is closed. Then reserved ≤ on hand again: where
+ * the count fell below what ready orders hold, the newest of them go back to «في انتظار المخزون» (returned as
+ * `requeuedOrders`); where it rose, the waiting orders are filled oldest first. Locks: the count, the ready and waiting
+ * orders of the counted items, then every stock row at once (order → stock).
  */
-export async function postCount(tx: TenantConn, countId: number, actor: Actor): Promise<void> {
+export async function postCount(tx: TenantConn, countId: number, actor: Actor): Promise<{ requeuedOrders: string[]; readyOrders: string[] }> {
   await lockCount(tx, countId);
   const lines = await rows<{ id: number; itemId: number; counted: number }>(tx, sql`
     select id, item_id as "itemId", counted from inv_count_lines where count_id = ${countId} and counted is not null order by item_id`);
   const location = await defaultLocation(tx);
-  const locked = await lockStock(tx, lines.map((l) => l.itemId), location);
+  const itemIds = lines.map((l) => l.itemId);
+  const open = await lockOrdersThenStock(tx, itemIds, ['ready', 'awaiting_stock'], location);
+  const onHand = new Map((await rows<{ itemId: number; onHand: number }>(tx, sql`
+    select item_id as "itemId", on_hand as "onHand" from inv_stock where item_id = any(${pgArray(itemIds.length ? itemIds : [0])}::int[]) and location_id = ${location}`))
+    .map((r) => [r.itemId, r.onHand]));
   for (const l of lines) {
-    const delta = l.counted - (locked.get(l.itemId)?.onHand ?? 0);
+    const delta = l.counted - (onHand.get(l.itemId) ?? 0);
     await adjustStock(tx, l.itemId, delta, 'count', { actorId: actor.userId, countId }, location);
     await tx.execute(sql`update inv_count_lines set delta = ${delta} where id = ${l.id}`);
   }
+  const requeued = await requeueOverReserved(tx, itemIds, open.filter((o) => o.status === 'ready'), actor, location);
+  const ready = await fillAwaitingOrders(tx, open.filter((o) => o.status === 'awaiting_stock'));
   await tx.execute(sql`update inv_counts set state = 'posted', posted_at = now(), posted_by = ${actor.userId}, updated_at = now() where id = ${countId}`);
-  await audit(tx, { userId: actor.userId, model: 'inv-count', recordId: countId, action: 'post', ip: actor.ip, changes: { lines: lines.length } });
+  const result = { requeuedOrders: requeued.map((o) => o.orderNo), readyOrders: ready.map((o) => o.orderNo) };
+  await audit(tx, { userId: actor.userId, model: 'inv-count', recordId: countId, action: 'post', ip: actor.ip, changes: { lines: lines.length, ...result } });
+  return result;
 }
 
 export async function cancelCount(tx: TenantConn, countId: number, actor: Actor): Promise<void> {
