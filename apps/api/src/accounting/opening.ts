@@ -6,6 +6,10 @@
  *   - Every other balance sheet account: one entry «أرصدة افتتاحية» with the lines as entered and their difference on 3104.
  *     Not offered: headings, treasuries (the go-live step counts them: never twice), the control accounts whose balance is a
  *     subledger's (students, their credit, the stock, goods received, vendors, teachers) and 3104 itself.
+ * A vendor's balance is refused while the vendor has goods receipts on account, dated on or before the opening date,
+ * that no bill covers yet (422 acc_opening_unbilled_receipts, listed): their value already sits in 2105, so the
+ * statement balance entered here plus their later bill would owe it twice. Bill them first (§16.4), then enter the
+ * balance less their value.
  * A run is one transaction, refused in a locked period and before the go-live; its Idempotency-Key replays it (another body
  * is 409). A run is never edited: a wrong line is corrected by a manual journal, a wrong vendor balance by voiding its bill.
  */
@@ -43,6 +47,11 @@ export async function openingState(conn: TenantConn, lang: Lang): Promise<Openin
     select v.id, v.name, coalesce((select sum(l.credit - l.debit) from acc_lines l join acc_accounts a on a.id = l.account_id
       where a.system_key = 'ap_vendors' and l.party_type = 'vendor' and l.party_id = v.id), 0)::float8 as balance
     from inv_suppliers v where v.active order by v.name, v.id`);
+  const unbilled = await rows<{ vendorId: number; id: number; no: string; date: string }>(conn, sql`
+    select r.supplier_id as "vendorId", r.id, r.receipt_no as no, r.receipt_date as date from inv_receipts r
+    where r.supplier_id is not null and r.paid_account_id is null
+      and not exists (select 1 from acc_vendor_bill_receipts l where l.receipt_id = r.id and l.active)
+    order by r.receipt_date, r.id`);
   const runs = await rows<{ id: number; date: string; memo: string | null; entryId: number | null; bills: number; total: number; createdAt: Date; createdBy: string | null }>(conn, sql`
     select o.id, o.date, o.memo, o.entry_id as "entryId", (select count(*)::int from acc_vendor_bills b where b.opening_id = o.id) as bills,
       (coalesce((select e.total from acc_entries e where e.id = o.entry_id), 0)
@@ -56,7 +65,9 @@ export async function openingState(conn: TenantConn, lang: Lang): Promise<Openin
     defaultDate: live ? (addDays(live, -1) > (s?.lockDate ?? '') ? addDays(live, -1) : today) : today,
     lockDate: s?.lockDate ?? null,
     accounts: accounts.map((a) => ({ id: a.id, code: a.code, name: { ar: a.ar, en: a.en }, type: a.type })),
-    vendors: vendors.map((v) => ({ ...v, balance: round2(v.balance) })),
+    vendors: vendors.map((v) => ({
+      ...v, balance: round2(v.balance), unbilled: unbilled.filter((r) => r.vendorId === v.id).map(({ id, no, date }) => ({ id, no, date })),
+    })),
     runs: runs.map((r) => ({ ...r, total: round2(r.total), createdAt: toIso(r.createdAt)! })),
   };
 }
@@ -72,6 +83,15 @@ function fingerprint(req: OpeningRequest): Record<string, unknown> {
 /** A body's canonical text (jsonb stores an object's keys in its own order: compare key-sorted). */
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) =>
   x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : x);
+
+/** The vendor's goods receipts on account (not paid at receipt) dated on or before `date` that no live bill covers. */
+export async function unbilledThrough(conn: TenantConn, vendorId: number, date: string): Promise<{ id: number; no: string; date: string }[]> {
+  return rows(conn, sql`
+    select r.id, r.receipt_no as no, r.receipt_date as date from inv_receipts r
+    where r.supplier_id = ${vendorId} and r.paid_account_id is null and r.receipt_date <= ${date}::date
+      and not exists (select 1 from acc_vendor_bill_receipts l where l.receipt_id = r.id and l.active)
+    order by r.receipt_date, r.id limit 50`);
+}
 
 async function replay(tx: TenantConn, id: number, entryId: number | null): Promise<OpeningResponse> {
   const bills = await rows<OpeningResponse['bills'][number]>(tx, sql`
@@ -123,6 +143,9 @@ export async function postOpening(tx: TenantConn, req: OpeningRequest, key: stri
   for (const v of [...vendors].sort((a, b) => a.vendorId - b.vendorId)) {
     const vendor = await vendorRow(tx, v.vendorId);
     await lockVendor(tx, vendor.id);
+    // its goods received on account up to the opening date and not billed: their value is in 2105 already (bill them first)
+    const notBilled = await unbilledThrough(tx, vendor.id, req.date);
+    if (notBilled.length) throw err('acc_opening_unbilled_receipts', { vendorId: vendor.id, receipts: notBilled });
     const b = await writeBill(tx, pc, {
       vendor, kind: 'opening', date: req.date, dueDate: v.dueDate ?? req.date, amount: v.amount, grni: 0, reference: v.reference,
       note: req.memo?.trim() || null, attachmentId: null, openingId: id, key: null, lines: [], receipts: [], counter: acct(pc, 'opening_balances'),

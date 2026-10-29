@@ -53,7 +53,7 @@ const BUILT: Record<string, readonly string[]> = {
   'bs.total.': ['assets', 'liabilities', 'equity'],
   'lock.error.': ['future', 'notLater', 'notLive'],
   'lock.actions.': ['lock', 'unlock'],
-  'opening.invalid.': ['date', 'vendor', 'line', 'empty'],
+  'opening.invalid.': ['date', 'vendor', 'line', 'empty', 'unbilled'],
   'treasuryKind.': TREASURY_KINDS,
   'type.': ACC_TYPES,
   'voucher.title.': ['expense', 'income', 'in', 'out', 'transfer'],

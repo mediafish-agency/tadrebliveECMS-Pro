@@ -91,6 +91,16 @@ interface LineDraft { accountId: number | null; debit: string; credit: string }
               </tui-textfield>
               <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.trash-2" [attr.aria-label]="t('accounting.common.remove')" (click)="removeVendor(i)"></button>
             </div>
+            @if (unbilledOf(v.vendorId); as rs) {
+              @if (rs.length) {
+                <div tuiNotification appearance="warning" size="s" icon="@tui.package-plus" [attr.data-testid]="TID.acc.openingUnbilled(i)">
+                  {{ t('accounting.opening.unbilled') }}
+                  @for (r of rs; track r.id) {
+                    <a routerLink="/accounting/vendor-bills/new" [queryParams]="{ vendorId: v.vendorId, receiptId: r.id }"><bdi dir="ltr" class="num">{{ r.no }}</bdi></a>&ngsp;
+                  }
+                </div>
+              }
+            }
           }
           <div><button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.plus" (click)="addVendor()" [disabled]="!s.vendors.length"
                        [attr.data-testid]="TID.acc.openingAddVendor">{{ t('accounting.opening.addVendor') }}</button></div>
@@ -218,6 +228,12 @@ export class OpeningPage {
   });
 
   protected readonly vendorLabel = (id: number | null): string => this.state()?.vendors.find((v) => v.id === id)?.name ?? '';
+  /** the vendor's goods receipts not billed, dated on or before the balances' date: its opening balance waits for their bills */
+  protected unbilledOf(vendorId: number | null): { id: number; no: string; date: string }[] {
+    if (!vendorId) return [];
+    const d = this.date ?? cairoToday();
+    return (this.state()?.vendors.find((v) => v.id === vendorId)?.unbilled ?? []).filter((r) => r.date <= d);
+  }
   protected readonly accountLabel = (id: number | null): string => {
     const a = this.state()?.accounts.find((x) => x.id === id);
     return a ? `${a.code} — ${this.i18n.l(a.name)}` : '';
@@ -245,6 +261,7 @@ export class OpeningPage {
   invalid(): string | null {
     if (!this.date) return 'date';
     for (const v of this.vendors()) if (!v.vendorId || !((parseMoney(v.amount) ?? 0) > 0)) return 'vendor';
+    if (this.vendors().some((v) => this.unbilledOf(v.vendorId).length)) return 'unbilled';
     for (const l of this.usedLines()) {
       const d = parseMoney(l.debit) ?? 0;
       const c = parseMoney(l.credit) ?? 0;

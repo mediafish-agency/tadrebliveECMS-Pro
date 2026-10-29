@@ -844,6 +844,7 @@ export const TID = {
     openingLineAccount: (i: number) => `acc-opening-line-account-${i}`, openingLineDebit: (i: number) => `acc-opening-line-debit-${i}`,
     openingLineCredit: (i: number) => `acc-opening-line-credit-${i}`, openingAddLine: 'acc-opening-add-line', openingBalance: 'acc-opening-balance',
     openingSave: 'acc-opening-save', openingRuns: 'acc-opening-runs', openingMemo: 'acc-opening-memo',
+    openingUnbilled: (i: number) => `acc-opening-unbilled-${i}`,
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's

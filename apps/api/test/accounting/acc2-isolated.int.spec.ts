@@ -199,6 +199,34 @@ describe('«الأرصدة الافتتاحية»', () => {
   });
 });
 
+describe('«الأرصدة الافتتاحية» and goods received not billed (fix round 2)', () => {
+  it('a vendor with goods receipts on account not billed up to the opening date: its balance is refused (listed) until they are billed — 2101 never owes them twice', async (t) => {
+    need(t);
+    const v = await makeVendor();
+    const item = (await w.inTenant(() => engine.create('inv-item', {
+      nameAr: `كتاب ${tag()}`, kind: 'book', price: 80, barcode: null, freeForEnrolled: false, groupId: null, subjectId: null, gradeId: null, reorderLevel: 0, allowNegative: false,
+    }))).id;
+    const date = addDays(today, -1);
+    const g = await w.inTx((tx) => receiveGoods(tx, { supplierId: v, lines: [{ itemId: item, qty: 10, unitCost: 50 }], receiptDate: addDays(date, -2) }, actor));
+    // the vendor's statement says 500: entered as an opening balance while the receipt sits in 2105 → refused, listed
+    const refused = await w.inTx((tx) => postOpening(tx, { date, vendors: [{ vendorId: v, amount: 500 }] }, key(), actor)).then(() => null, (e) => e as { getStatus: () => number; getResponse: () => { code: string; details: { receipts: { id: number }[] } } });
+    expect([refused?.getStatus(), refused?.getResponse().code]).toEqual([422, 'acc_opening_unbilled_receipts']);
+    expect(refused?.getResponse().details.receipts.map((r) => r.id)).toEqual([g.receiptId]);
+    expect((await w.inTenant(() => openingState(tdb(), 'ar'))).vendors.find((x) => x.id === v)?.unbilled.map((r) => r.id)).toEqual([g.receiptId]);
+    // billed first (§16.4), then the statement less the bill: 2101 = the statement, once
+    await w.inTx((tx) => createVendorBill(tx, { vendorId: v, kind: 'receipt', receiptIds: [g.receiptId] }, key(), boss));
+    await w.inTx((tx) => postOpening(tx, { date, vendors: [{ vendorId: v, amount: 300 }] }, key(), actor));
+    const owed = await w.inTenant(() => one<{ v: number }>(tdb(), sql`
+      select coalesce(sum(l.credit - l.debit), 0)::float8 as v from acc_lines l join acc_accounts a on a.id = l.account_id
+      where a.system_key = 'ap_vendors' and l.party_type = 'vendor' and l.party_id = ${v}`));
+    expect(owed!.v).toBe(800);
+    // a receipt dated after the opening date does not hold the balance back
+    const v2 = await makeVendor();
+    await w.inTx((tx) => receiveGoods(tx, { supplierId: v2, lines: [{ itemId: item, qty: 1, unitCost: 50 }] }, actor));
+    await w.inTx((tx) => postOpening(tx, { date, vendors: [{ vendorId: v2, amount: 120 }] }, key(), actor));
+  });
+});
+
 describe('«الميزانية» and the reconciliation', () => {
   it('balances; this year\'s result = the income statement since the fiscal year\'s start; a bill moves liabilities and the result', async (t) => {
     need(t);

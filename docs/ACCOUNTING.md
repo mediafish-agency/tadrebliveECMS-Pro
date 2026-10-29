@@ -647,6 +647,13 @@ go-live count (the go-live put the missing cash on 3102). A receipt left alone s
 «أذون بلا فاتورة» on the vendors page. A receipt paid from a treasury when it was received (ACC-1's `paid_account_id`)
 needs no bill.
 
+**With the opening wizard** (fix round 2): a vendor's statement balance usually includes the goods already received on
+account — their value is in 2105. Entering that balance in «الأرصدة الافتتاحية» and billing the receipts later would owe
+them twice (2101 = statement + bills, while the AP check stays green: both are real bills). So the wizard refuses a
+vendor's balance while the vendor has receipts on account, dated on or before the opening date, that no live bill covers
+(422 `acc_opening_unbilled_receipts`, the receipts listed; the wizard shows them under the vendor's row with a link to
+bill each). The order is: bill those receipts, then enter the statement balance **less** their bills.
+
 ## 17. Vendor payments «سداد الموردين» and allocation
 
 ### 17.1 Where the money comes from
@@ -708,7 +715,8 @@ refuse 2101: `CONTROL_KEYS` in journals.ts), so the identity holds by constructi
 `/accounting/opening` (acc:journal; the center live): what the center owed and owned before its accounting started that
 the go-live step does not hold.
 - **Vendors' balances:** each becomes an **opening bill** VB-… (kind `opening`, Dr 3104 / Cr 2101 with the vendor; its own
-  due date) — paid, aged, voided and reconciled like any bill. Only what the center owes (> 0); an advance held by a
+  due date) — paid, aged, voided and reconciled like any bill. Refused while the vendor has goods receipts on account up to
+  the opening date that are not billed (§16.4): bill them first, then enter the balance less their value. Only what the center owes (> 0); an advance held by a
   vendor at the start is entered as an asset line (e.g. 1107) (owner question Q4).
 - **Other accounts:** asset / liability / equity accounts that are not headings, treasuries (the go-live step counted
   them: never twice), control accounts (1105, 2103, 1106, 2105, 2101, 2102 — their balance is a subledger's) nor 3104

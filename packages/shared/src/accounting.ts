@@ -308,6 +308,8 @@ export const ACC_ERRORS = {
   /** details {accountId} */
   acc_opening_account: { status: 422, message: { ar: 'لا تُدخل الأرصدة الافتتاحية لهذا الحساب هنا: أرصدة الخزائن تُدخل عند «بدء الحسابات»، وأرصدة الطلاب والمخزون تأتي من سجلاتها.', en: "This account takes no opening balance here: treasuries are entered at the go-live step, and the students' and the stock's balances come from their records." } },
   acc_opening_empty: { status: 422, message: { ar: 'أدخل رصيدًا افتتاحيًا واحدًا على الأقل.', en: 'Enter at least one opening balance.' } },
+  /** details {vendorId, receipts: [{id, no, date}]} */
+  acc_opening_unbilled_receipts: { status: 422, message: { ar: 'لهذا المورد أذون استلام بتاريخ الأرصدة الافتتاحية أو قبله لم تُسجَّل فواتيرها. سجّل فواتيرها أولًا، ثم أدخل رصيده الافتتاحي بعد خصم قيمتها.', en: "This vendor has goods receipts dated on or before the opening date with no bill. Record their bills first, then enter its opening balance less their value." } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type AccErrorCode = keyof typeof ACC_ERRORS;
 
@@ -1199,7 +1201,8 @@ export interface OpeningState {
   lockDate: string | null;
   /** asset / liability / equity accounts that take an opening balance here: no heading, treasury or control account, not 3104 */
   accounts: { id: number; code: string; name: L; type: AccType }[];
-  vendors: { id: number; name: string; balance: number }[];
+  /** `unbilled`: its goods receipts on account no bill covers yet — an opening balance waits for their bills when dated on or before it */
+  vendors: { id: number; name: string; balance: number; unbilled: { id: number; no: string; date: string }[] }[];
   runs: { id: number; date: string; memo: string | null; entryId: number | null; bills: number; total: number; createdAt: string; createdBy: string | null }[];
 }
 

@@ -628,13 +628,15 @@
       "date": "Choose the balances date.",
       "vendor": "Choose the vendor and enter an amount greater than zero for every vendor.",
       "line": "Choose the account and enter a debit or a credit only on every line.",
-      "empty": "Enter at least one balance."
+      "empty": "Enter at least one balance.",
+      "unbilled": "Record the bills of the goods receipts listed first."
     },
     "save": "Record the balances",
     "runs": "Balances recorded before",
     "noRuns": "No opening balances recorded yet.",
     "bills": "Vendor bills",
     "confirmTitle": "Record the opening balances",
-    "confirmBody": "Record these balances? They are not edited afterwards: a mistake is corrected with a manual journal or by voiding the vendor bill."
+    "confirmBody": "Record these balances? They are not edited afterwards: a mistake is corrected with a manual journal or by voiding the vendor bill.",
+    "unbilled": "This vendor has goods receipts without a bill dated on or before the balances' date: record their bills first, then enter its balance less their value:"
   }
 }
