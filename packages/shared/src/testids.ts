@@ -194,6 +194,16 @@ export const TID = {
     page: 'pos-page',
     /** the scan bar: the text box, «بحث» and «بحث بالاسم» (RecordPicker), «مسح» (clear the card) */
     scan: 'pos-scan', scanSubmit: 'pos-scan-submit', nameSearch: 'pos-name-search', clear: 'pos-clear',
+    /** «مسح بالكاميرا»: the camera button at the start of the scan box (only where the browser has a camera API) */
+    camera: 'pos-camera',
+    /**
+     * The camera scanner (shared/camera-scan, a full-screen dialog): the dialog, its video, «إلغاء», «تبديل الكاميرا», the
+     * torch, the error panel and «إعادة المحاولة»
+     */
+    cameraScan: {
+      dialog: 'camera-scan', video: 'camera-scan-video', cancel: 'camera-scan-cancel', switch: 'camera-scan-switch', torch: 'camera-scan-torch',
+      error: 'camera-scan-error', retry: 'camera-scan-retry',
+    },
     /** the lookup's candidates list and one candidate (by student id) */
     candidates: 'pos-candidates', candidate: (studentId: number) => `pos-candidate-${studentId}`,
     /** the student card: name, code, the status / archived badge, dues («المستحق») and credit («الرصيد») */
@@ -252,6 +262,8 @@ export const TID = {
       /** the lists of the panel (free copies, the student's items, the pre-orders, the search results), the basket, the reference, «إغلاق» of «بيع سريع» */
       freeList: 'pos-books-free-list', items: 'pos-books-items', orders: 'pos-books-orders', results: 'pos-books-results', basket: 'pos-books-basket',
       reference: 'pos-books-reference', quickClose: 'pos-quick-close', clear: 'pos-books-clear',
+      /** «مسح بالكاميرا» beside the catalog search (a camera read goes where a scanner's would) */
+      camera: 'pos-books-camera',
     },
   },
   /** the self check-in device «جهاز الحضور الذاتي» (/kiosk) */

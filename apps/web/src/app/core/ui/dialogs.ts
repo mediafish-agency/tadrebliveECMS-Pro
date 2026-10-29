@@ -48,6 +48,8 @@ export class EcmsDialogs {
       size: size as never,
       dismissible: opts.dismissible === false ? false : unlessBusy,
       closable: opts.closable === false ? false : unlessBusy,
+      // Taiga 5 lays a dialog out full screen by its appearance (the size alone leaves a small centred card)
+      ...(opts.size === 'fullscreen' ? { appearance: 'fullscreen' } : {}),
       ecmsBusy: busy,
     } as never);
     // unsubscribing closes a Taiga dialog
