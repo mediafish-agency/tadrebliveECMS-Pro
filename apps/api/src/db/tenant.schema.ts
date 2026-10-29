@@ -23,7 +23,7 @@ import {
   type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type AnyQuestionAnswer,
   type AnyQuestionResponse, type AnyQuestionType, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuizSettings, type QuizStatus,
   DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
-  type PortalPushKind, type PortalPushPrefs,
+  type PortalPushKind, type PortalPushPrefs, type TourState,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -125,6 +125,12 @@ export const userSettings = pgTable('user_settings', {
   /** side menu { open, pins }; '{}' = defaults (normalizeUserSettings) */
   nav: jsonb().$type<Partial<NavPrefs>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
+  /**
+   * «الجولة الإرشادية» (tenant migration 0022 user_tours; @ecms/shared tours.ts TourState): `{}` = the defaults (automatic
+   * tours on). The migration gave accounts older than 30 days `{auto: false, invite: 'pending'}` (a row inserted for those
+   * without one). Bounded by normalizeTourState (known ids only, at most 300).
+   */
+  tours: jsonb().$type<Partial<TourState>>().notNull().default({}),
 });
 
 export const savedFilters = pgTable('saved_filters', {
@@ -1170,6 +1176,8 @@ export const portalIdentities = pgTable('portal_identities', {
   updatedAt: ts().notNull().defaultNow(),
   /** Phase 8 (0018): the app's push preferences (PortalPushPrefs; `{}` = the defaults: @ecms/shared portalPushPrefs) */
   pushPrefs: jsonb().$type<Partial<PortalPushPrefs>>().notNull().default({}),
+  /** «الجولة الإرشادية» (0022 user_tours): the portal tours' state (TourState; `{}` = automatic tours on) */
+  tours: jsonb().$type<Partial<TourState>>().notNull().default({}),
 }, (t) => [
   check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" is null or "portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
   check('portal_identities_kind_chk', sql`(${t.kind} = 'phone' and ${t.phoneE164} is not null and ${t.studentId} is null) or (${t.kind} = 'code' and ${t.phoneE164} is null and ${t.studentId} is not null)`),

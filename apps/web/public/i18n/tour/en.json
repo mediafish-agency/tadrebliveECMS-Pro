@@ -1,0 +1,1113 @@
+{
+  "ui": {
+    "next": "Next",
+    "prev": "Back",
+    "finish": "Finish",
+    "skip": "Skip tour",
+    "close": "Close",
+    "progress": "Step {{n}} of {{total}}",
+    "readGuide": "Read the full guide",
+    "never": "Don’t show tours automatically",
+    "resume": "Resume the tour",
+    "resumeClose": "End the tour",
+    "taskHint": "Do this step to continue",
+    "label": "Guided tour",
+    "neverDone": "Tours won’t start by themselves. You can run one any time from “?”.",
+    "invite": {
+      "title": "New: the guided tour",
+      "text": "Short tours explain each screen step by step. Would you like the welcome tour now?",
+      "start": "Start the tour",
+      "later": "Later"
+    }
+  },
+  "dashboard": {
+    "hello": {
+      "title": "The home page",
+      "text": "Your center today at a glance, and any task one tap away. Every user sees only what their permissions allow."
+    },
+    "kpis": {
+      "title": "The figures",
+      "text": "“Active students”, “Today’s sessions”, the “Attendance rate” over the last 7 days, and the amounts for those allowed. Tap a figure to open its list."
+    },
+    "quick": {
+      "title": "Shortcuts",
+      "text": "The most frequent tasks in one tap: “Collect”, “New student”, “Import students” and “Take attendance”."
+    },
+    "onboarding": {
+      "title": "Set up your center step by step",
+      "text": "The checklist updates itself as you finish each step. Press “Show me how” beside a step and we’ll guide you."
+    },
+    "sessions": {
+      "title": "Today’s sessions",
+      "text": "Each session with its time, teacher, room and state — “Upcoming”, “Live now” or “Finished” — and a “Take attendance” button."
+    },
+    "overdue": {
+      "title": "Students most behind on fees",
+      "text": "The students most behind, with the overdue amount and mobile number, and a “Collect” button beside each."
+    },
+    "chart": {
+      "title": "Collections, last 6 months",
+      "text": "What was collected each month, with the total of the months shown at the top."
+    }
+  },
+  "list": {
+    "intro": {
+      "title": "{{model}}",
+      "generic": "Every list works the same way: search, filters, grouping and export. Here are its tools in a short tour.",
+      "student": "All your students with their codes and statuses. Ready filters such as “Active”, “Overdue” and “Not in any group”.",
+      "enrollment": "Students’ enrollments in groups. Filter by “Active” or “Waitlist”; enroll students from the group’s page.",
+      "site-inquiry": "Enrollment requests from your center’s website. Ready filters: “New”, “Open” and “Assigned to me”.",
+      "group": "Each group with its code, subject, teacher, grade, price, enrolled students and status.",
+      "session": "Group sessions with their date, time and state. Open one to move or cancel it; “Attendance pending” is a ready filter.",
+      "attendance": "Every attendance mark with its student, session and status. Ready filters such as “Absent”, “Late” and “Attended in another group”.",
+      "exam": "Group exams and their dates. Ready filters such as “Published”, “Not published” and “This month”.",
+      "payment": "Every payment with its receipt number, student and method. Ready filters such as “Today”, “This month” and “Void”.",
+      "installment": "Students’ dues by due date. Ready filters: “Unpaid”, “Overdue” and “Due this month”.",
+      "refund": "Money refunded to students. Ready filters such as “Today”, “This month” and “Void”.",
+      "payment-plan": "The payment plans you choose for each group, by type: “Monthly”, “Per session”, “Full course” and “Installments”.",
+      "teacher": "Your center’s teachers with their mobile numbers. Add a teacher before creating their groups.",
+      "subject": "The subjects your center teaches. Each group’s subject comes from this list.",
+      "grade": "The grades your center serves. Each group’s and student’s grade comes from this list.",
+      "room": "Your center’s rooms. Choose a group’s room on its page; it shows with its sessions.",
+      "exam-result": "Students’ exam scores with their percentage and rating. Ready filters such as “Published”, “Absent”, “Weak” and “This month”."
+    },
+    "search": {
+      "title": "Search",
+      "text": "Type in the search box and choose the field to search; the search becomes a chip above the list, removed with ×."
+    },
+    "filters": {
+      "title": "Filters, group by & favorites",
+      "text": "Ready filters and grouping by any field. Save your search under “Favorites” to apply it in one tap."
+    },
+    "pin": {
+      "title": "Pin to the menu",
+      "text": "Pins the list, with its filters, to “Favorites” at the bottom of the side menu, one tap away."
+    },
+    "new": {
+      "title": "New",
+      "text": "Opens a new record. Fill in the fields, then press “Save”."
+    },
+    "actions": {
+      "title": "Actions",
+      "text": "“Import from Excel” adds many records at once; “Export” saves the list to Excel or CSV."
+    },
+    "select": {
+      "title": "Selecting records",
+      "text": "Tick records, then pick what to do from “Actions”, such as “Mass edit” or “Export”."
+    },
+    "open": {
+      "title": "Opening a record",
+      "text": "Tap any row to open its page; from there, move between records with the arrows."
+    },
+    "cards": {
+      "title": "The list on a phone",
+      "text": "Records show as cards; tap a card to open its page."
+    }
+  },
+  "form": {
+    "crumbs": {
+      "title": "Breadcrumbs",
+      "text": "The list’s name at the top takes you back to it; beside it is the record you have open."
+    },
+    "fields": {
+      "title": "The record’s fields",
+      "text": "Fill in the fields. A missing required field turns red with a message saying what is needed."
+    },
+    "save": {
+      "title": "Save",
+      "text": "“Save” and “Discard” appear as soon as you change something. The shortcut is Alt+S."
+    },
+    "pager": {
+      "title": "Record navigation",
+      "text": "Move to the previous or next record of the list without going back to it."
+    },
+    "more": {
+      "title": "Actions",
+      "text": "Archive or delete the record, as your permissions allow."
+    }
+  },
+  "form-student": {
+    "header": {
+      "title": "The student page",
+      "text": "The student’s name, code and status, with the “Groups” and “Attendance” figures. Tap a figure to open its tab."
+    },
+    "card": {
+      "title": "Print student card",
+      "text": "Opens the student’s card with its code in a new page to print, scanned at attendance and collection."
+    },
+    "due": {
+      "title": "Due",
+      "text": "What the student owes now. Tap it to open “Plan & payments”."
+    },
+    "tabs": {
+      "title": "The tabs",
+      "text": "“Basic info”, “Guardian”, “Groups”, “Attendance”, “Marks” and “Plan & payments”."
+    },
+    "enroll": {
+      "title": "Add to group",
+      "text": "From the “Groups” tab, enroll the student in a group; their dues follow its payment plan."
+    },
+    "collect": {
+      "title": "Receive payment",
+      "text": "From “Plan & payments”, receive a payment and print its receipt; past installments and payments are here too."
+    }
+  },
+  "form-group": {
+    "header": {
+      "title": "The group page",
+      "text": "The group’s name, code, status, subject and teacher, and the seats taken of its capacity."
+    },
+    "schedule": {
+      "title": "Group schedule",
+      "text": "Press “Add a slot” and choose the day, start and end for each day the group meets, then “Save”."
+    },
+    "generate": {
+      "title": "Generate sessions",
+      "text": "Saving creates the upcoming sessions from the schedule. To extend them later press “Generate sessions”; none is duplicated."
+    },
+    "enroll": {
+      "title": "Enroll students",
+      "text": "Search students by name, code or mobile, set the enrollment start date, then press “Enroll”."
+    },
+    "cards": {
+      "title": "Print student cards",
+      "text": "The cards of every student in the group on one page to print."
+    },
+    "tabs": {
+      "title": "Students and sessions",
+      "text": "“Enrolled students” and “Upcoming sessions” with their date, time and status."
+    }
+  },
+  "welcome": {
+    "hello": {
+      "title": "Welcome to {{center}}",
+      "text": "A short tour of the system: the side menu, notifications, your account, and the “?” button that replays any tour whenever you like."
+    },
+    "nav-pos": {
+      "title": "Reception screen",
+      "text": "A full screen for the front desk: scan the student’s card, then collect a payment or record attendance and marks."
+    },
+    "nav-chat": {
+      "title": "WhatsApp chats",
+      "text": "Messages from guardians and students on the center’s WhatsApp number, answered in one place."
+    },
+    "nav-learning": {
+      "title": "Learning",
+      "text": "The online courses, lessons and quizzes your students follow in the portal."
+    },
+    "nav-students": {
+      "title": "Students",
+      "text": "Students and their group enrollments, and the “Inquiries” that come from your website."
+    },
+    "nav-groups": {
+      "title": "Groups & attendance",
+      "text": "Groups, their schedules and sessions, “Take attendance” and the “Attendance log”, exams, and “WhatsApp reminders”."
+    },
+    "nav-finance": {
+      "title": "Finance",
+      "text": "Payments, dues, refunds and payment plans."
+    },
+    "nav-master": {
+      "title": "Master data",
+      "text": "Teachers, subjects, grades and rooms — what groups are built on. Add them first."
+    },
+    "nav-lms": {
+      "title": "LMS",
+      "text": "Link the learning platform’s courses to your grades, and follow students’ subscriptions."
+    },
+    "nav-admin": {
+      "title": "Administration",
+      "text": "“Center settings”, users and roles, “Announcements” and the “Website”."
+    },
+    "favorites": {
+      "title": "Favorites",
+      "text": "Pages you pin with “Pin to the menu” show up here, one tap away."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "text": "The center’s alerts and announcements; the bell shows how many are unread."
+    },
+    "display": {
+      "title": "Language and dark mode",
+      "text": "Two buttons at the top of every page: one switches Arabic and English, the other light and dark mode."
+    },
+    "account": {
+      "title": "Your account",
+      "text": "Tap your name for “My settings”: your photo, password and landing page. “Sign out” is here too."
+    },
+    "help": {
+      "title": "The “?” button",
+      "text": "Replays this page’s tour or the welcome tour any time, opens the page’s guide, and turns automatic tours on or off."
+    },
+    "setup": {
+      "title": "Set up your center step by step",
+      "text": "The checklist on the home page: seven steps from your logo to your first payment, each with “Show me how”."
+    }
+  },
+  "pos": {
+    "scan": {
+      "title": "Scan the student’s card",
+      "text": "Scan the card with the reader, or type the code, name or mobile, then press “Search”."
+    },
+    "byName": {
+      "title": "Search by name",
+      "text": "If the student has no card with them, pick them from the list of names to open their card."
+    },
+    "card": {
+      "title": "The student’s card",
+      "text": "After the scan the student’s card shows: due now, overdue, credit, the last receipt, the guardian’s numbers and groups."
+    },
+    "collect": {
+      "title": "Collect",
+      "text": "Tap a quick amount such as “Due” or type it on the keypad, choose the payment method, then “Collect & print”."
+    },
+    "tabs": {
+      "title": "Attendance and marks",
+      "text": "The “Attendance”, “Recitation & homework” and “Exams” tabs record the student’s attendance and marks from the same screen."
+    },
+    "summary": {
+      "title": "Today's summary",
+      "text": "Collected, refunded and net by payment method, and the receipt numbers. Press “Print” at closing time."
+    },
+    "settings": {
+      "title": "Device settings",
+      "text": "Receipt paper, sound, automatic printing and automatic full screen. Kept on this device only."
+    },
+    "fullscreen": {
+      "title": "Full screen",
+      "text": "Show the screen in full on the reception computer. “Back to the system” takes you to the home page."
+    }
+  },
+  "task-logo": {
+    "upload": {
+      "title": "Add your center’s logo",
+      "text": "Press “Choose the logo image or drop it here” and pick a PNG, JPEG or WebP image. It uploads at once."
+    },
+    "done": {
+      "title": "Logo uploaded",
+      "text": "Your logo shows in the top bar, on the sign-in page and on receipts."
+    }
+  },
+  "task-teacher": {
+    "new": {
+      "title": "Add a teacher",
+      "text": "Press “New” to add your center’s first teacher."
+    },
+    "fill": {
+      "title": "The teacher’s details",
+      "text": "Type the “Name (AR)” and “Mobile”, then press “Save”."
+    },
+    "done": {
+      "title": "Teacher added",
+      "text": "Pick this teacher under “Teacher” when you create a group."
+    }
+  },
+  "task-group": {
+    "new": {
+      "title": "Create a group",
+      "text": "Press “New” to create a group."
+    },
+    "fill": {
+      "title": "The group’s details",
+      "text": "Type the “Group name”, choose the “Subject”, “Teacher” and “Grade”, then press “Add a slot”."
+    },
+    "schedule": {
+      "title": "Group schedule",
+      "text": "Choose the day, start and end, add a slot for each day the group meets, then press “Save”."
+    },
+    "generate": {
+      "title": "Generate sessions",
+      "text": "Saving creates the upcoming sessions from the schedule. Press “Generate sessions” to extend them; none is duplicated."
+    }
+  },
+  "task-students": {
+    "choose": {
+      "title": "Add your students",
+      "text": "From “Actions” choose “Import from Excel” to add all your students at once, or press “New” for one student."
+    },
+    "import": {
+      "title": "Import from Excel",
+      "text": "Choose an Excel file, match its columns to the student’s fields, then follow the steps to the end."
+    },
+    "one": {
+      "title": "The student’s details",
+      "text": "Type the “Name (AR)”, the “Guardian mobile” and the rest, then press “Save”."
+    }
+  },
+  "task-cards": {
+    "open": {
+      "title": "Open the group",
+      "text": "Tap the group whose student cards you want to print."
+    },
+    "print": {
+      "title": "Print student cards",
+      "text": "Press “Print student cards”; the cards open in a new page."
+    },
+    "done": {
+      "title": "Print the cards",
+      "text": "On the new page choose “A4 sheet (10 cards)” or “One card per page”, then press “Print”."
+    }
+  },
+  "task-attendance": {
+    "session": {
+      "title": "Pick today’s session",
+      "text": "Tap one of today’s sessions to open its register. If none shows, open the group and press “Generate sessions”."
+    },
+    "mark": {
+      "title": "Take attendance",
+      "text": "Press “All present” or set each student’s status; changes are saved automatically."
+    },
+    "done": {
+      "title": "Saved",
+      "text": "Attendance is saved. From each student’s row you can “Message the guardian on WhatsApp”."
+    }
+  },
+  "task-payment": {
+    "scan": {
+      "title": "Scan the student’s card",
+      "text": "Scan the card, or type the code, name or mobile, then press “Search”."
+    },
+    "collect": {
+      "title": "Collect the payment",
+      "text": "Choose a quick amount or type it on the keypad, pick the payment method, then press “Collect & print”."
+    },
+    "done": {
+      "title": "Collected",
+      "text": "The payment is recorded with its receipt number. Press “Print the receipt again” if needed."
+    }
+  },
+  "setup": {
+    "stepDone": "Step done: {{step}}",
+    "next": "Next step: {{step}}. Press “Show me how” and we’ll guide you.",
+    "allDone": "Setup complete",
+    "allDoneText": "Well done! Your center is ready to work. Run any tour from “?” whenever you like.",
+    "showMe": "Show me how",
+    "later": "Later"
+  },
+  "settings": {
+    "sections": {
+      "title": "Center settings sections",
+      "text": "Pick a section from this list. You see only the sections your permissions allow; each one has its guide under “?”."
+    },
+    "save": {
+      "title": "Save",
+      "text": "After any change, “You have unsaved changes” shows. Press “Save” to save the section, or “Discard” to go back to the saved values."
+    }
+  },
+  "settings-identity": {
+    "name": {
+      "title": "Center name",
+      "text": "Enter the “Center name (Arabic)” and the “Center name (English)”. The name shows at the top of every page and on receipts."
+    },
+    "logo": {
+      "title": "Logo",
+      "text": "Choose the logo image or drop it here: a PNG, JPEG or WebP image, scaled down to 512 px automatically. It uploads at once, no “Save” needed."
+    },
+    "remove": {
+      "title": "Remove logo",
+      "text": "The first letter of the center name shows instead in the app, and receipts show no logo."
+    },
+    "preview": {
+      "title": "Preview",
+      "text": "This is how the center name appears at the top of every page. Press “Save” after changing the name."
+    }
+  },
+  "settings-contact": {
+    "phone": {
+      "title": "Phone",
+      "text": "This number is printed on receipts under the center name, with the address."
+    },
+    "whatsapp": {
+      "title": "WhatsApp",
+      "text": "The center’s WhatsApp number. “Create a starter site” uses your phones and address on the website’s pages."
+    },
+    "address": {
+      "title": "Address and governorate",
+      "text": "Enter the “Address” and pick the “Governorate”, then press “Save”. The address is printed on receipts."
+    }
+  },
+  "settings-whatsapp": {
+    "kinds": {
+      "title": "Message texts",
+      "text": "Six texts: the “Absence message”, the “Fees message”, and the marks and exam result messages to the guardian and to the student."
+    },
+    "fields": {
+      "title": "Insert fields",
+      "text": "Click a field, such as “Student name” or “Group”, to insert it at the cursor; it is filled with the student’s data when sending."
+    },
+    "text": {
+      "title": "Message text",
+      "text": "Write the text as it should arrive. An unknown field stays as written, and the page warns you about it."
+    },
+    "preview": {
+      "title": "Preview with sample data",
+      "text": "Shows the message as it will arrive. If it is longer than allowed, the page warns you: a message that long cannot be sent."
+    },
+    "reset": {
+      "title": "Restore the default text",
+      "text": "Brings back the text that comes with the system. Nothing is saved before “Save”."
+    }
+  },
+  "settings-marks": {
+    "kinds": {
+      "title": "Recitation and homework marks",
+      "text": "When on, every student gets a “Recitation” and a “Homework” box on the attendance sheet. Turn off what your center doesn’t use."
+    },
+    "max": {
+      "title": "Maximum mark",
+      "text": "Up to 1000, 10 by default. Every saved mark keeps its own maximum, so a change applies to new marks only."
+    },
+    "ratings": {
+      "title": "Ratings",
+      "text": "The rating comes from the percentage: “Excellent” from 85%, then “Very good”, “Good” and “Pass”, and “Weak” below 50%."
+    }
+  },
+  "settings-finance": {
+    "paper": {
+      "title": "Receipt paper",
+      "text": "Pick “A5”, “Thermal 80 mm” or “Thermal 58 mm”. For thermal paper, set the paper size in the printer settings and the margins to “None”."
+    },
+    "prefix": {
+      "title": "Receipt number prefix",
+      "text": "Comes before every receipt number: with R-, receipts become R-000123."
+    },
+    "footer": {
+      "title": "Receipt footer",
+      "text": "A line printed at the bottom of every receipt, such as “Payments are non-refundable”."
+    },
+    "grace": {
+      "title": "Grace days before overdue",
+      "text": "An installment is overdue this many days after its due date."
+    },
+    "methods": {
+      "title": "Enabled payment methods",
+      "text": "The methods offered when collecting and refunding and on the “Reception screen”, such as “Cash”, “Vodafone Cash” and “InstaPay”."
+    }
+  },
+  "settings-academic": {
+    "year": {
+      "title": "Academic year",
+      "text": "Set the “Academic year start” and the “Academic year end”. A student’s results page shows the marks of this period."
+    },
+    "late": {
+      "title": "Lateness",
+      "text": "A student counts as “Late” when their card is scanned this many minutes after the session starts."
+    },
+    "selfCheckin": {
+      "title": "Self check-in",
+      "text": "Self check-in opens this many minutes before the session starts and stays open until it ends (0 to 180)."
+    },
+    "horizon": {
+      "title": "Generate sessions for",
+      "text": "The days ahead for which sessions are generated automatically from the groups’ schedules."
+    }
+  },
+  "settings-domain": {
+    "link": {
+      "title": "Center link",
+      "text": "Your website, portal and staff sign-in open on it. It is always available and cannot be changed; copy it with the button beside it."
+    },
+    "add": {
+      "title": "Add a custom domain",
+      "text": "Type your domain, such as center.example.com, and press “Add”. The DNS records to create in your domain’s panel then show here."
+    },
+    "verify": {
+      "title": "Verify the domain",
+      "text": "After creating the records, wait a little (up to an hour), then press “Verify” beside the domain; it becomes “Live”."
+    }
+  },
+  "settings-announcements": {
+    "compose": {
+      "title": "Title and message",
+      "text": "Enter the “Title” and the “Message”. The announcement reaches its recipients as a notification in the app."
+    },
+    "audience": {
+      "title": "Recipients",
+      "text": "Pick “All users” or “Selected roles”, then tick the receiving roles."
+    },
+    "send": {
+      "title": "Send",
+      "text": "Press “Send”, then confirm. Sending cannot be undone."
+    },
+    "history": {
+      "title": "Past announcements",
+      "text": "Each announcement with its sender, its number of recipients and how many read it."
+    }
+  },
+  "settings-subscription": {
+    "section": {
+      "title": "Center subscription",
+      "text": "Your center’s plan, its subscription status and the trial dates. Only the center owner sees this section."
+    },
+    "open": {
+      "title": "View the center subscription",
+      "text": "Opens the “Center subscription” page: pick the plan, pay on the secure payment page, and find your “Invoices”."
+    }
+  },
+  "settings-users": {
+    "add": {
+      "title": "New user",
+      "text": "Add the people who work with you: the “Name”, the “Mobile” they sign in with and the “Roles”. The password shows only once; copy it and send it to them."
+    },
+    "table": {
+      "title": "Users",
+      "text": "Everyone who can sign in, with their mobile number and status: “Active” or “Disabled”. The center owner carries the “Owner” badge."
+    },
+    "table-phone": {
+      "title": "Users",
+      "text": "Everyone who can sign in, with their name and status: “Active” or “Disabled”."
+    },
+    "actions": {
+      "title": "A user’s actions",
+      "text": "From ⋮ beside a user: “Profile”, “Edit roles”, “New password”, “Devices” and “Disable account”."
+    }
+  },
+  "settings-roles": {
+    "add": {
+      "title": "New role",
+      "text": "Create a role with its Arabic name and English key, then tick its permissions in the table and press “Save”."
+    },
+    "list": {
+      "title": "Roles",
+      "text": "Pick a role to edit its permissions. Ready-made roles say “System”; the owner role has every permission and cannot be edited."
+    },
+    "matrix": {
+      "title": "Permissions per screen",
+      "text": "For each screen: “View”, “Create”, “Edit”, “Delete”, “Import” and “Export”. A column’s or row’s header box ticks all of it."
+    },
+    "special": {
+      "title": "Special permissions",
+      "text": "Tasks that belong to no single screen, such as “Collect payments”, “Refund payments”, “Mark attendance” and “Send WhatsApp reminders”."
+    },
+    "teacher": {
+      "title": "Teachers and money",
+      "text": "Anyone with the “Teacher” role never sees dues, payments or overdue amounts on any screen, whatever their other roles grant."
+    }
+  },
+  "settings-lms": {
+    "keys": {
+      "title": "API keys",
+      "text": "Enter the “Public key” and the “Secret key” of the center’s developer account on the LMS. The secret is stored encrypted and never shown again."
+    },
+    "environment": {
+      "title": "Environment",
+      "text": "In “Test”, subscriptions are tried out without real ones and nothing is billed. In “Production”, every subscription is real and billed to the center."
+    },
+    "test": {
+      "title": "Test connection",
+      "text": "Press it once both keys are in to list the LMS sites of your account. The last test’s result and time show beside it."
+    },
+    "site": {
+      "title": "LMS site",
+      "text": "Choose the LMS site, then “Sync from month”: earlier months are never sent to the LMS."
+    },
+    "enable": {
+      "title": "Automatic LMS subscriptions",
+      "text": "Turn it on and press “Save”: when a month is paid, the student is subscribed to the course linked to their grade for that month."
+    },
+    "mapping": {
+      "title": "Courses by grade",
+      "text": "Choose the course each grade’s students get each month."
+    }
+  },
+  "settings-portal": {
+    "notice": {
+      "title": "Data processing notice",
+      "text": "The center owner accepts it before the portal can be enabled, and again when a new version comes out. Press “Show the notice” to read it."
+    },
+    "enable": {
+      "title": "Enable the portal",
+      "text": "Turn the portal on and press “Save”, then share the “Portal link” with guardians and students, or send each a login link from the student page."
+    },
+    "who": {
+      "title": "Who can sign in",
+      "text": "Everyone signs in with their own mobile number and sees only the students linked to it. Choose guardians, students and the “Allowed student statuses”."
+    },
+    "show": {
+      "title": "What the portal shows",
+      "text": "Choose the sections guardians and students see. “Show dues and receipts” is off by default; turn it on only if the mobile numbers are right."
+    },
+    "otp": {
+      "title": "Verification code",
+      "text": "The sign-in code is sent by WhatsApp. You can also send it by SMS when WhatsApp cannot deliver, and set the “Daily verification code limit”."
+    },
+    "devices": {
+      "title": "Sign out of all devices",
+      "text": "Signs every guardian and student out on every device; each of them must sign in again."
+    }
+  },
+  "settings-whatsapp-business": {
+    "steps": {
+      "title": "Setup steps",
+      "text": "The “Setup steps” show here until they are all done, with ✓ beside each one done. Press a step to go to it, or “How do I connect the center’s number?”."
+    },
+    "creds": {
+      "title": "Connection details",
+      "text": "Enter the IDs, the “Permanent access token” and the “App secret” from the center’s app on Meta for Developers, then “Test connection”, then “Save”."
+    },
+    "templates": {
+      "title": "Message templates",
+      "text": "Press “Submit templates for review” so Meta reviews them. Each kind of message is sent directly once its template is approved; until then it opens in WhatsApp."
+    },
+    "enable": {
+      "title": "Enable WhatsApp Business",
+      "text": "Available once the details are saved, the number is registered and the owner has accepted the notice. Messages then go directly from the center’s number."
+    },
+    "options": {
+      "title": "Sending",
+      "text": "Choose the messages the system sends by itself after the delay. Past the “Daily limit of direct messages”, the rest of the day’s messages open in WhatsApp."
+    },
+    "chat": {
+      "title": "WhatsApp conversations",
+      "text": "Turn on “Enable conversations” so “WhatsApp conversations” shows in the menu of the owner, the administrator and the secretary, to answer replies."
+    }
+  },
+  "settings-app": {
+    "poster": {
+      "title": "App poster",
+      "text": "Print the poster and put it up at the front desk: guardians scan the code to get the ECMS Pro app and add the center, or type the center’s address."
+    },
+    "print": {
+      "title": "Print the poster",
+      "text": "Opens the poster for printing, with the QR code, the steps to get the app and sign in, and the center’s address."
+    },
+    "kiosk": {
+      "title": "Self check-in device",
+      "text": "To pair a tablet: open “Users”, then “Devices” on the self check-in device account, then “Pair a device”."
+    },
+    "push": {
+      "title": "Notifications",
+      "text": "Whether the app’s notifications are available to your center: once they are, your team gets what matters on their phones."
+    }
+  },
+  "settings-reset": {
+    "goes": {
+      "title": "Deleted for good",
+      "text": "A reset deletes all the center’s data for good — students, groups, attendance, payments, marks and more — and the center starts afresh as if created today."
+    },
+    "stays": {
+      "title": "What stays",
+      "text": "The center, its link and domains, the center’s subscription and invoices, and your sign-in with the same mobile number and password."
+    },
+    "export": {
+      "title": "Export first",
+      "text": "Export what you need before you start: use “Export” on each list, such as the students list. The deletion cannot be undone."
+    },
+    "open": {
+      "title": "Reset the center’s data",
+      "text": "It asks for three confirmations: two ticks, the center’s slug, then a code sent to your mobile. The system then stops for a few minutes."
+    }
+  },
+  "attendance-day": {
+    "day": {
+      "title": "The day shown",
+      "text": "The day’s sessions show here. Move with “Previous day”, “Next day” or “Pick a day”; “Today” brings you back to today."
+    },
+    "sessions": {
+      "title": "The day’s sessions",
+      "text": "Each session with its time, group, teacher, room and state: “Upcoming”, “Live now”, “Finished” or “Cancelled”. None? Use “Generate sessions” on the group."
+    },
+    "open": {
+      "title": "Open the register",
+      "text": "Tap a session to open its register and take attendance. The bar shows how many of the enrolled are present, e.g. “8 of 12 present”."
+    }
+  },
+  "attendance-sheet": {
+    "statuses": {
+      "title": "Each student’s status",
+      "text": "Press “Present”, “Late”, “Excused” or “Absent”, or pick a student and press 1, 2, 3 or 4; move between students with the arrow keys."
+    },
+    "statuses-phone": {
+      "title": "Each student’s status",
+      "text": "Tap each student’s status: “Present”, “Late”, “Excused” or “Absent”. Changes save automatically."
+    },
+    "scan": {
+      "title": "Scan the card",
+      "text": "Scan the student’s card or type the code and press Enter: they’re marked present, or late after the minutes set in “Center settings” → “Academic”."
+    },
+    "bulk": {
+      "title": "“All present” and “Rest absent”",
+      "text": "“All present” marks everyone present except the late and the excused; “Rest absent” marks everyone still unmarked absent."
+    },
+    "guest": {
+      "title": "Student from another group",
+      "text": "Find a student who came from another group, then press “Add as guest”. The visit is free, and warnings show first when needed."
+    },
+    "lesson": {
+      "title": "Lesson number",
+      "text": "Type the “Lesson no.” or press the suggested one. A student who took this lesson in the same teacher’s other group of the same subject and grade isn’t absent."
+    },
+    "marks": {
+      "title": "Recitation and homework",
+      "text": "Type the “Recitation” and “Homework” marks for each student present; Enter moves to the next. Turn them on in “Center settings” → “Marks”."
+    },
+    "whatsapp": {
+      "title": "Messages to guardians",
+      "text": "Once saved, the absence message and the marks messages to the guardian and the student show beside each student; “Send next” walks through them."
+    },
+    "save": {
+      "title": "Saved automatically",
+      "text": "The register saves itself and shows “Saved ✓”. Until then you see the unsaved changes and “Save now”; a failed save is retried by itself."
+    }
+  },
+  "attendance-log": {
+    "columns": {
+      "title": "Session marks in the log",
+      "text": "Under “Columns”, add “Recitation”, “Recitation %”, “Homework” and “Homework %” to review the marks."
+    },
+    "group": {
+      "title": "Group by date",
+      "text": "Group the log by “Date” per day, week or month, or by “Student”, “Group” or “Status”."
+    }
+  },
+  "reminders": {
+    "tabs": {
+      "title": "Absences and fees",
+      "text": "“Absences” lists the absent students of the day you pick; “Fees” the students who owe money, for users allowed to see dues."
+    },
+    "day": {
+      "title": "Pick the day",
+      "text": "Move between days with the arrows or “Pick a day”. Absences show up here as soon as they are marked on the attendance sheet."
+    },
+    "unsent": {
+      "title": "Not sent yet",
+      "text": "Turn on “Not sent yet” to list only the students whose message hasn’t been sent."
+    },
+    "list": {
+      "title": "A ready message per student",
+      "text": "Each row has the student, the mobile number and the message. Tap the message to read it all, and press “Send on WhatsApp” to send it."
+    },
+    "queue": {
+      "title": "Send the next one",
+      "text": "Walks through everyone one by one, or only those you selected. Each press sends one message."
+    },
+    "templates": {
+      "title": "Edit message texts",
+      "text": "Opens “Center settings” → “WhatsApp messages” to edit the absence and fees messages."
+    }
+  },
+  "notifications": {
+    "list": {
+      "title": "Notifications",
+      "text": "What happened in your center, newest first, as your permissions allow. Tap one to open what it’s about; each has “Mark as read” and “Delete”."
+    },
+    "unread": {
+      "title": "Unread",
+      "text": "Choose “All” or “Unread” to see only what you haven’t read yet."
+    },
+    "categories": {
+      "title": "Categories",
+      "text": "Filter by “Money”, “Attendance”, “Groups & sessions”, “System”, “Account” or “Announcements”; tap the category again to clear it."
+    },
+    "markAll": {
+      "title": "Mark all as read",
+      "text": "Marks every unread notification as read in one press."
+    },
+    "bell": {
+      "title": "The bell",
+      "text": "On every page the bell shows the unread count and the latest notifications; new ones arrive without reloading the page."
+    },
+    "prefs": {
+      "title": "Choose what you get",
+      "text": "From your name’s menu open “My settings” → “Notifications” to pick categories and “Desktop alerts”. Account notices and announcements always arrive."
+    }
+  },
+  "chat": {
+    "list": {
+      "title": "Conversations",
+      "text": "Messages from guardians and students to the center’s WhatsApp number, arriving as they’re sent, each with the student linked to the number."
+    },
+    "search": {
+      "title": "Search",
+      "text": "Search by student name or mobile number; type at least two characters."
+    },
+    "filters": {
+      "title": "Filters",
+      "text": "Show “All”, “Unread”, “Assigned to me”, “Unassigned” or “Closed”."
+    },
+    "thread": {
+      "title": "Reply",
+      "text": "Choose a conversation to read it, type in “Type a message” and press Enter, or press “Attach a file” to send a photo or a document."
+    },
+    "open": {
+      "title": "Open a conversation",
+      "text": "Tap a conversation to open it, then type in “Type a message”, or press “Attach a file” to send a photo or a document."
+    },
+    "window": {
+      "title": "The 24-hour reply window",
+      "text": "Free replies are open for 24 hours after the contact’s last message; after that, press “Choose a template” to send an approved one."
+    },
+    "new": {
+      "title": "New conversation",
+      "text": "Find the student, pick the number, then press “Start conversation”. It opens with the approved “Start a conversation” template."
+    },
+    "details": {
+      "title": "Conversation details",
+      "text": "“Conversation details” shows the students linked to the number, with “Assign to”, “Close conversation” and “Stop messages to this number”."
+    }
+  },
+  "lms-courses": {
+    "intro": {
+      "title": "Courses by grade",
+      "text": "A student is subscribed to the month’s LMS course automatically once that month is paid. The “Legend” explains each cell."
+    },
+    "grid": {
+      "title": "Grades and months",
+      "text": "Press any cell and choose the month’s course, and its LMS group if it has one, or “No course”. A number on a cell counts paid months waiting for a course."
+    },
+    "subject": {
+      "title": "By subject",
+      "text": "Opens a row for each subject taught in the grade. A subject’s course applies instead of the grade’s; “As the grade” means the whole grade’s course."
+    },
+    "settings": {
+      "title": "LMS settings",
+      "text": "The API keys, the “LMS site”, the “Environment” and “Automatic LMS subscriptions”. Complete them before linking courses."
+    }
+  },
+  "lms-subscriptions": {
+    "chips": {
+      "title": "Filter by status",
+      "text": "“All”, “Needs attention” and “Subscribed”, then any other status that has subscriptions, each with its count. Press one to list them."
+    },
+    "retry": {
+      "title": "Retry the stuck ones",
+      "text": "Retries every subscription that “Needs attention”, after you confirm."
+    },
+    "search": {
+      "title": "Search and filters",
+      "text": "Search, filter, group and export the LMS subscriptions like any list in the app."
+    },
+    "open": {
+      "title": "Open a subscription",
+      "text": "Press a subscription to see its attempts and last error, with “Retry”, “Search the LMS”, “Skip” and “Open the student”."
+    },
+    "mapping": {
+      "title": "Courses by grade",
+      "text": "Opens “Courses by grade” to set each grade’s course for each month."
+    }
+  },
+  "import": {
+    "steps": {
+      "title": "The import steps",
+      "text": "Four steps: “Upload”, “Map columns”, “Review” and “Done”. Nothing is saved before you press “Import”."
+    },
+    "template": {
+      "title": "The Excel template",
+      "text": "Press “Download Excel template”: it has the columns, an example row and ready-made choices, so fewer errors. You can also upload your own file as it is."
+    },
+    "file": {
+      "title": "Upload the file",
+      "text": "Drop the file here or click to choose it: Excel (.xlsx) or CSV, up to 5 MB and 10,000 rows. Then press “Upload file”."
+    },
+    "next": {
+      "title": "After the upload",
+      "text": "Known columns are mapped automatically; check the rest. Then press “Review data” to see the valid rows and the errors, and finally “Import”."
+    }
+  },
+  "my-settings": {
+    "profile": {
+      "title": "Your name, photo and password",
+      "text": "Press the pencil beside your name to edit it, and add or change your photo. “Change password” is here too."
+    },
+    "language": {
+      "title": "Language & numerals",
+      "text": "“Interface language”: العربية or English. “Numerals”: 123 or ١٢٣; Latin digits are easier for phones and receipts."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "text": "“Theme”: light, dark or system, the “Density”, and the sidebar collapsed to icons only."
+    },
+    "lists": {
+      "title": "Lists & landing page",
+      "text": "“Records per page” in every list, and the “Landing page after sign-in”, as your permissions allow."
+    },
+    "notif": {
+      "title": "Notifications",
+      "text": "Choose what you are notified about. Account notices and announcements always arrive; “Desktop alerts” show while the app is in a background tab."
+    },
+    "save": {
+      "title": "Save",
+      "text": "Press “Save” to apply the changes. They apply to your account only, on any device you sign in from."
+    },
+    "devices": {
+      "title": "My devices",
+      "text": "The browsers signed in to your account. Press “Sign out” beside any device you don’t recognise, or “Sign out of other devices”."
+    }
+  },
+  "subscription": {
+    "summary": {
+      "title": "Center subscription",
+      "text": "The plan and the center subscription’s status, such as “Trial”, “Active” or “Payment overdue”, with its dates and the days left."
+    },
+    "plan": {
+      "title": "Your plan",
+      "text": "What your plan and learning storage include, with “Upgrade to the Learning plan”, “Add storage” and “Change at the renewal”."
+    },
+    "pay": {
+      "title": "Payment",
+      "text": "Choose the plan and “Billing period”, then “Continue to payment”: card, mobile wallet, a Fawry outlet or myFawry. A due invoice has “Pay now”."
+    },
+    "details": {
+      "title": "Billing details",
+      "text": "Shown on the center’s subscription invoices: the “Name on the invoice”, mobile number, address and “Invoice language”. You can edit them later."
+    },
+    "invoices": {
+      "title": "Invoices",
+      "text": "Every center subscription invoice and its status, such as “Due”, “Paid” or “Cancelled”, each with its “Invoice (PDF)”."
+    }
+  },
+  "cards": {
+    "card": {
+      "title": "The student card",
+      "text": "The center’s logo and name, the student’s name, code and grade, and a QR code and a barcode carrying the student code, scanned on registers and at reception."
+    },
+    "layout": {
+      "title": "Print layout",
+      "text": "“A4 sheet (10 cards)” on an ordinary printer, with crop marks, or “One card per page” on a card printer."
+    },
+    "hints": {
+      "title": "Before printing",
+      "text": "Print from a normal browser window, not from the reception screen shortcut, and follow the margins and paper size given here."
+    },
+    "print": {
+      "title": "Print",
+      "text": "Press “Print” and choose margins “None” in the print dialog. A card is 85.6 × 54 mm in both layouts."
+    }
+  },
+  "form-exam": {
+    "header": {
+      "title": "The exam page",
+      "text": "The exam’s group, subject and teacher, its date and “Maximum”. For a new exam, choose the group first, then press “Continue”."
+    },
+    "details": {
+      "title": "Edit exam details",
+      "text": "Open it to change the “Exam” name, “Exam date”, “Maximum” or notes, then press “Save”. The maximum can’t go below the highest score entered."
+    },
+    "summary": {
+      "title": "Sheet summary",
+      "text": "“Scored”, “Absent”, “Not entered” and “Average”, updated with every score you type."
+    },
+    "scores": {
+      "title": "Entering scores",
+      "text": "Type each student’s score or press “Absent”, and add a note if you like. Its percentage and rating show beside it; Enter or ↓ moves to the next student."
+    },
+    "autosave": {
+      "title": "Autosave",
+      "text": "Scores save by themselves and “Scores saved” shows here. If saving fails, it retries automatically, or press “Retry”."
+    },
+    "publish": {
+      "title": "Publish results",
+      "text": "Students and guardians see nothing until the results are published. “Publish results” shows them on each student’s results page; “Unpublish” hides them."
+    },
+    "whatsapp": {
+      "title": "Send results on WhatsApp",
+      "text": "Once published, each student’s row gets “Guardian” and “Student” links, and “Send next” walks through the unsent messages, one per tap."
+    }
+  },
+  "form-teacher": {
+    "name": {
+      "title": "Name and title",
+      "text": "“Name (AR)” is the only required field. Choose the “Title”: “Mr.”, “Ms.”, “Dr.” or “None”."
+    },
+    "phone": {
+      "title": "Mobile and WhatsApp",
+      "text": "The teacher’s “Mobile” and “WhatsApp”. When importing from Excel, an existing teacher is recognised by their mobile or code."
+    },
+    "code": {
+      "title": "Code",
+      "text": "Leave it empty and it is created automatically, such as T001."
+    },
+    "share": {
+      "title": "Share type and value",
+      "text": "Record your deal with the teacher: “Percent of collection”, “Per session” or “Fixed monthly”, then the “Share value”. The system computes no amounts from them."
+    },
+    "account": {
+      "title": "Sign-in account",
+      "text": "The teacher’s sign-in account is a separate user, added under “Center settings” → “Users”."
+    }
+  },
+  "form-payment-plan": {
+    "type": {
+      "title": "Plan type",
+      "text": "“Monthly”, “Per session”, “Full course” or “Installments”. The type decides when dues are added for the student."
+    },
+    "amount": {
+      "title": "Amount",
+      "text": "The month’s fee for “Monthly”, the session’s for “Per session”, the course’s for “Full course”, and the total split into installments for “Installments”."
+    },
+    "installments": {
+      "title": "Installments",
+      "text": "For “Installments” only: the “Installments” count and “Every (months)”. The first installment is due on the enrollment’s start date."
+    },
+    "due": {
+      "title": "Due day",
+      "text": "The day of the month a monthly fee falls due (1 to 28). “Prorate first month” charges a student who starts mid-month only part of it."
+    },
+    "fee": {
+      "title": "Registration fee",
+      "text": "Optional; due on the enrollment’s start date, and never discounted."
+    },
+    "groups": {
+      "title": "Plan and group",
+      "text": "Choose the plan in “Payment plan” on the group’s page. It is copied to each student on enrollment, so editing it doesn’t change earlier students’ plans."
+    }
+  },
+  "form-enrollment": {
+    "status": {
+      "title": "Enrollment status",
+      "text": "“Active”, “Waitlist”, “Suspended”, “Withdrawn” or “Completed”. Tap the new status, then “Save”. In a full group, choose “Waitlist”."
+    },
+    "group": {
+      "title": "Student and group",
+      "text": "Billing follows the group’s payment plan: “Active” adds dues from the activation day; any other status closes the plan and prepaid money becomes credit."
+    },
+    "dates": {
+      "title": "From and To",
+      "text": "When the enrollment starts and ends. Changing “From” on an “Active” enrollment re-plans its dues from the new date."
+    },
+    "withdraw": {
+      "title": "Withdrawal",
+      "text": "To withdraw, choose “Withdrawn”, add “To” and the “Withdraw reason” if you like, then press “Save”. The student’s dues in the group stop."
+    }
+  },
+  "form-refund": {
+    "status": {
+      "title": "The refund",
+      "text": "Its status is “Posted” or “Void”. This page is for reading only: a refund is never edited once recorded."
+    },
+    "details": {
+      "title": "Refund details",
+      "text": "“Voucher #”, “Date”, “Student”, “Amount”, “Deduction”, “Method”, “Paid by” and “Reason”."
+    },
+    "void": {
+      "title": "Cancellation",
+      "text": "The “Void reason” and “Voided at” of a voided refund. Cancelling returns the amount to the student’s credit only, not to the groups."
+    },
+    "account": {
+      "title": "From the student’s page",
+      "text": "On the student’s page → “Plan & payments” → “Refunds” you’ll find “Print refund voucher” and, if you’re allowed, “Cancel the refund”."
+    }
+  },
+  "form-site-inquiry": {
+    "actions": {
+      "title": "Contact the sender",
+      "text": "Press the mobile number to call, or “WhatsApp” to message them. Once a student is linked to the request, “Open the student” shows."
+    },
+    "register": {
+      "title": "Register a new student",
+      "text": "Opens the student form with the request’s details; nothing is registered until it’s saved. Then pick the student in “Registered student” here."
+    },
+    "status": {
+      "title": "Request status",
+      "text": "“New”, “Contacted”, “Enrolled”, “Closed” or “Spam”. Tap the new status, then “Save”."
+    },
+    "request": {
+      "title": "The request",
+      "text": "What the visitor sent from the website form, as sent: kind, names, mobile, grade, group and message. It can’t be edited."
+    },
+    "follow": {
+      "title": "Follow-up",
+      "text": "“Assigned to”, the “Follow-up notes” and the “Registered student”. The “Assigned to me” filter on the list shows yours."
+    }
+  }
+}

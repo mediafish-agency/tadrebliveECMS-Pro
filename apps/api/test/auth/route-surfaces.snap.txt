@@ -313,6 +313,7 @@ GET     /api/portal/me                                        tenant -       -  
 POST    /api/portal/me/erase                                  tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
 POST    /api/portal/me/pin                                    tenant -       -    -     tenant
+PATCH   /api/portal/me/tours                                  tenant -       -    -     tenant
 GET     /api/portal/notifications                             tenant -       -    -     tenant
 POST    /api/portal/notifications/:id/read                    tenant -       -    -     tenant
 POST    /api/portal/notifications/read-all                    tenant -       -    -     tenant

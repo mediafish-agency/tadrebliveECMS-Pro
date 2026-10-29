@@ -578,6 +578,8 @@ export const API = {
     me: '/api/portal/me',
     /** POST PortalNoticeAcceptRequest (PortalMe): accept the privacy notice (A6) */
     notice: '/api/portal/me/notice',
+    /** PATCH TourStatePatch (TourState) «الجولة الإرشادية»: the signed-in identity's own tours (tours.ts; bounded like UserSettings.tours) */
+    tours: '/api/portal/me/tours',
     /** GET (PortalSessionDto[]) «الأجهزة»; DELETE (204) = «تسجيل الخروج من الأجهزة الأخرى» (every family but this one) (A6) */
     sessions: '/api/portal/sessions',
     /** DELETE (204): end one device (a family of this identity) (A6) */

@@ -5,6 +5,8 @@
  *   GET    me             → PortalMe (the phone masked, its language, the notice required / accepted, how many students)
  *   POST   me/notice      PortalNoticeAcceptRequest → PortalMe; 409 portal_notice_outdated unless version =
  *                         PORTAL_PRIVACY_NOTICE.version (a page opened before a new notice was published)
+ *   PATCH  me/tours       TourStatePatch → TourState «الجولة الإرشادية»: THIS identity's tours only (portal_identities.tours,
+ *                         bounded like UserSettings.tours: strict body, ≤ 300 ids, ids that are not tours dropped)
  *   GET    sessions       → PortalSessionDto[] «الأجهزة» (one per live refresh family, newest first; current = the token's)
  *   DELETE sessions       → 204 «تسجيل الخروج من الأجهزة الأخرى»: every family but this one revoked (their refresh
  *                         stops now, and PortalAuthGuard refuses their access tokens at once: 401 token_revoked)
@@ -17,7 +19,7 @@
  * Phase 8 (P8-A2): «الأجهزة» marks the app's families (`app`: platform, version, push); ending a family ends its app
  * device too (`others`), at once for its `m:p:` token (the guard's device check).
  */
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Req, SetMetadata } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Patch, Post, Req, SetMetadata } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { sql } from 'drizzle-orm';
@@ -26,13 +28,16 @@ import { learnError } from '../../learning/learning-http.js';
 import { one } from '../../modules/billing/sql.js';
 import { pinWeak } from './code-sign-in.js';
 import { codeHash, codeLockedUntil, recordAttempt } from './limits.js';
-import { PORTAL_PRIVACY_NOTICE, PortalNoticeAcceptSchema, type PortalMe, type PortalSessionDto } from '@ecms/shared';
+import {
+  PORTAL_PRIVACY_NOTICE, PortalNoticeAcceptSchema, isTourId, mergeTourState, normalizeTourState, type PortalMe, type PortalSessionDto, type TourState,
+} from '@ecms/shared';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { PORTAL_NOTICE, PortalApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
-import { portalSessions } from '../../db/tenant.schema.js';
+import { portalIdentities, portalSessions } from '../../db/tenant.schema.js';
+import { TourStatePatchSchema } from '../../modules/settings/settings.schemas.js';
 import type { TenantConn } from '../../db/types.js';
 import { currentPortal } from '../contracts.js';
 import { portalError } from '../portal-http.js';
@@ -59,8 +64,30 @@ export class PortalMeController {
   @Get('me')
   async me(): Promise<PortalMe> {
     const p = currentPortal();
-    const identity = await loadIdentity(tdb(), p.identityId);
-    return portalMe({ phoneE164: p.phoneE164, lang: identity?.lang ?? null, acceptedNoticeVersion: p.acceptedNoticeVersion }, p.studentIds.length);
+    const conn = tdb();
+    const identity = await loadIdentity(conn, p.identityId);
+    const [t] = await conn.select({ tours: portalIdentities.tours }).from(portalIdentities).where(eq(portalIdentities.id, p.identityId)).limit(1);
+    return {
+      ...portalMe({ phoneE164: p.phoneE164, lang: identity?.lang ?? null, acceptedNoticeVersion: p.acceptedNoticeVersion }, p.studentIds.length),
+      tours: normalizeTourState(t?.tours),
+    };
+  }
+
+  /**
+   * «الجولة الإرشادية»: the signed-in identity's own tour state (never another identity's: the token names it). After the
+   * privacy notice (the tours run once it is accepted), like me/pin.
+   */
+  @Patch('me/tours')
+  @SetMetadata(PORTAL_NOTICE, true)
+  async tours(@Body(new ZodPipe(TourStatePatchSchema)) body: z.infer<typeof TourStatePatchSchema>): Promise<TourState> {
+    const p = currentPortal();
+    return runInTx(async (tx) => {
+      const [row] = await tx.select({ tours: portalIdentities.tours }).from(portalIdentities).where(eq(portalIdentities.id, p.identityId)).for('update');
+      if (!row) throw new NotFoundException({ code: 'not_found' });
+      const next = mergeTourState(normalizeTourState(row.tours), body, isTourId);
+      await tx.update(portalIdentities).set({ tours: next }).where(eq(portalIdentities.id, p.identityId));
+      return next;
+    });
   }
 
   @Post('me/notice')

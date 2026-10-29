@@ -33,7 +33,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
     <ecms-settings-section icon="id-card" [title]="'settings.center.sections.identity' | transloco" [hint]="'settings.center.hints.identity' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <div class="field">
+        <div class="field" [attr.data-testid]="TID.settings.field('nameAr')">
           <tui-textfield>
             <label tuiLabel>{{ 'settings.center.nameAr' | transloco }}</label>
             <input tuiInput formControlName="nameAr" maxlength="120" data-testid="settings-name-ar" />
@@ -47,7 +47,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
           </tui-textfield>
         </div>
 
-        <div class="field span-2 logo-field">
+        <div class="field span-2 logo-field" [attr.data-testid]="TID.settings.field('logo')">
           <span class="field-label" id="logo-label">{{ 'settings.center.logo' | transloco }}</span>
           @if (external()) {
             <p class="notice warn" role="status"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'settings.center.logoExternal' | transloco }}</span></p>
@@ -72,7 +72,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
           }
         </div>
 
-        <div class="span-2">
+        <div class="span-2" [attr.data-testid]="TID.settings.identityPreview">
           <span class="field-label">{{ 'settings.center.preview' | transloco }}</span>
           <div class="preview" aria-hidden="true">
             <div class="preview-bar">

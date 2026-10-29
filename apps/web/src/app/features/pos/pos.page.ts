@@ -19,6 +19,7 @@ import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
+import { TourService } from '../../core/tour/tour.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { parseNumberText } from '../../shared/forms/number-text';
 import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
@@ -87,6 +88,7 @@ export class PosPage {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly doc = inject(DOCUMENT);
+  private readonly tours = inject(TourService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly posApi = inject(PosApi);
   private readonly billing = inject(BillingApi);
@@ -197,6 +199,9 @@ export class PosPage {
 
   constructor() {
     inject(PageTitle).setKey('nav.pos');
+    // «الجولة الإرشادية»: never start a tour by itself while a student is open (a collection may be under way)
+    this.tours.setBusy('pos', () => !!this.card() || this.state.paymentPending());
+    this.destroyRef.onDestroy(() => this.tours.setBusy('pos', null));
     const scans = new ScanRouter({
       onScan: (text) => this.onScan(text),
       onType: (key) => this.onType(key),
@@ -351,6 +356,11 @@ export class PosPage {
       label: this.i18n.t('pos.scan.pickTitle'), size: 'm', injector: this.injector, destroyRef: this.destroyRef,
     }));
     if (id) this.state.open(id);
+  }
+
+  /** «؟»: this screen's tour */
+  tour(): void {
+    void this.tours.startPage();
   }
 
   async toggleFullscreen() {

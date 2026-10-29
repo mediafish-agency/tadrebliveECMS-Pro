@@ -37,7 +37,7 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
   selector: 'ecms-student-header',
   imports: [RouterLink, TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   template: `
-    <div class="header" *transloco="let t">
+    <div class="header" *transloco="let t" [attr.data-testid]="TID.student.header">
       <div class="identity">
         <span tuiAvatar size="l" class="avatar" [class.new]="!state.studentId()" aria-hidden="true">
           @if (state.studentId()) { {{ avatar() }} } @else { <tui-icon icon="@tui.user-plus" /> }
@@ -77,7 +77,7 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
           @let d = due();
           @if (d !== null) {
             <button type="button" class="stat" [class.signal]="d > 0" [class.on]="state.tab() === 'billing'" (click)="state.tab.set('billing')"
-                    data-testid="student-header-due">
+                    [attr.data-testid]="TID.student.due">
               <span class="stat-icon" aria-hidden="true"><tui-icon icon="@tui.wallet" /></span>
               <span class="stat-body">
                 <span class="v num" [tuiSkeleton]="state.account.isLoading() && !state.account.hasValue()">{{ d | money }}</span>

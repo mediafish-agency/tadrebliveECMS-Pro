@@ -46,7 +46,7 @@
     "total": "Total"
   },
   "onboarding": {
-    "title": "Get your center started in five steps",
+    "title": "Set up your center step by step",
     "lead": "Your progress updates on its own as you complete each step.",
     "progress": "{{done}} of {{total}}",
     "progressLabel": "Steps completed",
@@ -54,23 +54,29 @@
     "next": "Next step",
     "step": {
       "logo": "Add your center’s logo",
-      "students": "Import your students from Excel",
+      "teacher": "Add your first teacher",
       "group": "Create a group and generate its sessions",
+      "students": "Add your students or import them from Excel",
       "cards": "Print the student cards",
-      "attendance": "Take your first session’s attendance"
+      "attendance": "Take your first session’s attendance",
+      "payment": "Collect your first payment"
     },
     "action": {
       "logo": "Upload the logo",
-      "students": "Import students",
+      "teacher": "Add a teacher",
       "group": "Create a group",
       "groupOpen": "Open the group",
+      "students": "Import students",
       "cards": "Print the cards",
-      "attendance": "Take attendance"
+      "attendance": "Take attendance",
+      "payment": "Collect a payment"
     },
     "dismiss": "Hide this list",
     "dismissTitle": "Hide this list?",
     "dismissMessage": "This list will not appear again. Every step stays one click away in the side menu.",
     "dismissConfirm": "Hide",
-    "dismissed": "The list is hidden"
+    "dismissed": "The list is hidden",
+    "showMe": "Show me how",
+    "showMeLabel": "Show me how: {{step}}"
   }
 }

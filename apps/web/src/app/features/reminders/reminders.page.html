@@ -1,7 +1,8 @@
 <section class="page reminders enter" *transloco="let t">
   <ecms-page-header [title]="t('reminders.title')" [subtitle]="t('reminders.subtitle')">
     @if (canEditTemplates() && access.canSend()) {
-      <a tuiButton appearance="flat" size="s" iconStart="@tui.notebook-pen" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+      <a tuiButton appearance="flat" size="s" iconStart="@tui.notebook-pen" routerLink="/settings/center/whatsapp"
+         [attr.data-testid]="TID.reminders.editTemplates">{{ t('reminders.editTemplates') }}</a>
     }
   </ecms-page-header>
 
@@ -10,7 +11,7 @@
       <ecms-empty-state icon="ban" [title]="t('reminders.notAllowed')" [message]="t('reminders.notAllowedHint')" />
     </div>
   } @else {
-    <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="selectTab($event)">
+    <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="selectTab($event)" [attr.data-testid]="TID.reminders.tabs">
       @for (k of tabs(); track k) {
         <button tuiTab type="button" role="tab" [id]="'rem-tab-' + k" [attr.aria-selected]="k === tab()" aria-controls="rem-panel"
                 [iconStart]="tabIcons[k]" [attr.data-testid]="TID.reminders.tab(k)">{{ t('reminders.tabs.' + k) }}</button>
@@ -24,7 +25,7 @@
             <span class="when-day">{{ date() | appDate: 'weekday' }}</span>
             @if (isToday()) { <span class="today-chip">{{ t('common.today') }}</span> }
           </div>
-          <nav class="daynav" [attr.aria-label]="t('reminders.day.navLabel')">
+          <nav class="daynav" [attr.aria-label]="t('reminders.day.navLabel')" [attr.data-testid]="TID.reminders.dayNav">
             <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.chevron-left" class="rtl-flip-icon"
                     [tuiHint]="t('reminders.day.prev')" (click)="go(-1)">{{ t('reminders.day.prev') }}</button>
             <button tuiButton type="button" appearance="secondary" size="s" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
@@ -81,7 +82,7 @@
         </div>
 
         @if (visible().length) {
-          <ol class="list">
+          <ol class="list" [attr.data-testid]="TID.reminders.list">
             @for (item of visible(); track item.key) {
               <li class="item" [class.is-sent]="item.lastSentAt" [class.blocked]="!item.link" [class.picked]="selected().has(item.key)"
                   [attr.data-testid]="TID.reminders.row(item.key)">

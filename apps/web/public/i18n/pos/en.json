@@ -9,7 +9,8 @@
     "logout": "Sign out",
     "logoutTitle": "Sign out of the reception screen?",
     "logoutBody": "This device will need to sign in again.",
-    "operator": "User"
+    "operator": "User",
+    "tour": "Tour of this screen"
   },
   "scan": {
     "label": "Find a student",

@@ -502,4 +502,6 @@ export const WA_TID = {
   status: (key: string) => `wa-status-${key}`,
   /** the platform console's availability section (key `whatsapp`) */
   consoleSection: 'wa-console-section', consoleAll: 'wa-console-all', consoleTenants: 'wa-console-tenants', consoleConfirm: 'wa-console-confirm',
+  /** a block of the center's settings section: 'steps', 'creds', 'webhook', 'templates', 'enable', 'options', 'chat' */
+  part: (key: string) => `wa-part-${key}`,
 } as const;

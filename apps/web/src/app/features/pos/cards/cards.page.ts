@@ -8,6 +8,7 @@ import { TuiSegmented, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, POS_LIMITS, TID, type StudentCardsResponse } from '@ecms/shared';
 import { PageTitle } from '../../../core/layout/page-title.service';
+import { TourService } from '../../../core/tour/tour.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -56,7 +57,8 @@ function savedLayout(): CardsLayout | null {
           }
         </div>
         <div class="controls">
-          <tui-segmented size="m" class="layouts" [activeItemIndex]="layoutIndex()" (activeItemIndexChange)="setLayout(layouts[$event]!)">
+          <tui-segmented size="m" class="layouts" [activeItemIndex]="layoutIndex()" (activeItemIndexChange)="setLayout(layouts[$event]!)"
+                         [attr.data-testid]="TID.cards.layouts">
             @for (l of layouts; track l) {
               <button type="button" [attr.data-testid]="TID.cards.layout(l)" [attr.aria-pressed]="layout() === l">
                 <tui-icon [icon]="l === 'a4' ? '@tui.layout-grid' : '@tui.credit-card'" class="seg-icon" />{{ t('cards.layout.' + l) }}
@@ -71,7 +73,7 @@ function savedLayout(): CardsLayout | null {
             {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
           </button>
         </div>
-        <ul class="hints">
+        <ul class="hints" [attr.data-testid]="TID.cards.hints">
           <li><tui-icon icon="@tui.info" aria-hidden="true" />{{ t('cards.hint.profile') }}</li>
           <li><tui-icon icon="@tui.printer" aria-hidden="true" />{{ t('cards.hint.' + layout()) }}</li>
         </ul>
@@ -101,12 +103,12 @@ function savedLayout(): CardsLayout | null {
                     <i class="crop" [style.left.mm]="m.x" [style.top.mm]="m.y" [style.width.mm]="m.w" [style.height.mm]="m.h"></i>
                   }
                   <div class="grid">
-                    @for (s of page; track s.id) { <ecms-student-card [student]="s" [center]="d.center" /> }
+                    @for (s of page; track s.id) { <ecms-student-card [student]="s" [center]="d.center" [attr.data-testid]="TID.cards.one" /> }
                   </div>
                 </section>
               } @else {
                 <section class="single">
-                  <ecms-student-card [student]="page[0]!" [center]="d.center" />
+                  <ecms-student-card [student]="page[0]!" [center]="d.center" [attr.data-testid]="TID.cards.one" />
                 </section>
               }
             }
@@ -246,6 +248,10 @@ export class CardsPage {
 
   constructor() {
     inject(PageTitle).setKey('cards.title');
+    // «الجولة الإرشادية»: this page is outside the shell (a new tab from the student and group pages), so nothing else
+    // has created TourService yet; injecting it here lets its first navigation start the cards tour (tour-pages.ts) —
+    // the service is tiny, the engine chunk loads only when a tour starts
+    inject(TourService);
     effect(() => syncCardsPageStyle(this.doc, this.layout()));
     inject(DestroyRef).onDestroy(() => removeCardsPageStyle(this.doc));
   }
@@ -265,7 +271,7 @@ export class CardsPage {
 
   /**
    * The print dialog, once the fonts and every QR / barcode / logo image are ready. Never automatic. Also ticks the
-   * `cards` step of the owner's checklist «ابدأ مركزك في خمس خطوات» (only the first time counts; a failure is ignored).
+   * `cards` step of the owner's checklist «ابدأ مركزك خطوة بخطوة» (only the first time counts; a failure is ignored).
    */
   print() {
     void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('.stage'));

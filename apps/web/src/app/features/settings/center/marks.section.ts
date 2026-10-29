@@ -38,7 +38,7 @@ type MarksForm = ReturnType<typeof buildForm>;
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="marks" [formGroup]="form" (ngSubmit)="save()" [attr.data-testid]="TID.marks.settings.section">
         @for (m of kinds; track m.key) {
-          <section class="kind" [class.off]="!form.controls[m.enabled].value">
+          <section class="kind" [class.off]="!form.controls[m.enabled].value" [attr.data-testid]="TID.marks.settings.kind(m.key)">
             <label class="switch-row">
               <input tuiSwitch type="checkbox" [formControlName]="m.enabled" [attr.data-testid]="m.enabledTid" />
               <span class="switch-text">
@@ -46,7 +46,7 @@ type MarksForm = ReturnType<typeof buildForm>;
                 <small>{{ 'settings.center.marks.' + m.key + 'Hint' | transloco }}</small>
               </span>
             </label>
-            <div class="field">
+            <div class="field" [attr.data-testid]="TID.settings.field(m.max)">
               <tui-textfield>
                 <label tuiLabel>{{ 'settings.center.marks.max' | transloco }}</label>
                 <input tuiInputNumber [formControlName]="m.max" [min]="minMax" [max]="limit" [tuiNumberFormat]="{ precision: 2 }"

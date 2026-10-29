@@ -1,20 +1,24 @@
 /**
- * «ابدأ مركزك في خمس خطوات» — the onboarding checklist on a new center's home page (docs/SAAS-DESIGN.md §5.4 step 4:
+ * «ابدأ مركزك خطوة بخطوة» — the onboarding checklist on a new center's home page (docs/SAAS-DESIGN.md §5.4 step 4:
  * after the handoff the owner lands on it; the texts are the copy deck's, docs/design/copy/signup.md). The center
  * owner only (`users.is_owner`). Every step is detected from the center's own data, never ticked by hand:
  *  - `logo`        «أضف شعار مركزك»: an uploaded logo (center_settings.logo_url);
- *  - `students`    «استورد طلابك من ملف إكسل»: any student (imported or added one by one);
+ *  - `teacher`     «أضف أول مدرس»: any teacher;
  *  - `group`       «أنشئ مجموعة وولّد حصصها»: any session (an active group with a schedule generates them);
+ *  - `students`    «أضف طلابك أو استوردهم من إكسل»: any student (imported or added one by one);
  *  - `cards`       «اطبع بطاقات الطلاب»: the cards page's «طباعة» was pressed once (POST API.onboarding.cardsPrinted);
- *  - `attendance`  «سجّل حضور أول حصة»: any attendance mark (or a session marked as taken).
+ *  - `attendance`  «سجّل حضور أول حصة»: any attendance mark (or a session marked as taken);
+ *  - `payment`     «حصّل أول دفعة»: any payment that is not voided.
+ * Each step has «أرني كيف»: a task tour (tours.ts `task-<key>`, the staff app's core/tour/defs/tasks.ts).
  * Shown to a self-serve center (`tenants.source = 'signup'`) and to any center that is not on the free founding plan
  * (a new console center's trial); hidden for the founding centers (established), once the owner hides it, and for good
- * once every step is done (`completedAt` is kept, so deleting data later never brings it back).
+ * once every step is done (`completedAt` is kept, so deleting data later never brings it back — a center that finished
+ * the five steps before `teacher` and `payment` were added stays done).
  * Kept in `center_settings.extra.onboarding` ({dismissedAt, dismissedBy, cardsPrintedAt, completedAt}): no migration.
  */
 
 /** The copy deck's order. */
-export const ONBOARDING_STEPS = ['logo', 'students', 'group', 'cards', 'attendance'] as const;
+export const ONBOARDING_STEPS = ['logo', 'teacher', 'group', 'students', 'cards', 'attendance', 'payment'] as const;
 export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number];
 
 /** Why the checklist is not shown (null = it is). */

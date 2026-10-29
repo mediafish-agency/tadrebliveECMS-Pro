@@ -2,7 +2,7 @@
  * Self-signup through the front door (docs/SAAS-DESIGN.md §5.4, §9 Phase 1; docs/SALES.md):
  *  1. assisted (the live default until M1.3): the wizard in English → «طلبك وصل» → the request awaits approval in
  *     the console's «طلبات التسجيل» (Phase 7: on the console's own host; the menu badge counts it; the dialog names the owner's language) → «اعتماد» provisions the center
- *     → the owner signs in on the new center in the signup's language → «ابدأ مركزك في خمس خطوات» on the home page;
+ *     → the owner signs in on the new center in the signup's language → «ابدأ مركزك خطوة بخطوة» on the home page;
  *  2. instant with OTP_DELIVERY=log (codes read from the fake Odoo's /__otp): the wizard in Arabic → the code →
  *     provisioning → «الدخول إلى مركزك» → the handoff lands the owner signed in on the center, the `#handoff=` fragment
  *     gone from the address bar and from history, the checklist shown;
@@ -128,7 +128,7 @@ test('assisted (default): the wizard → awaiting approval in /admin → «اع�
     await page.getByTestId(TID.login.submit).click();
     await expect(page.getByTestId(TID.onboarding.card)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('html')).toHaveAttribute('lang', /^en\b/);
-    await expect(page.locator(`[data-testid^="onboarding-step-"]`)).toHaveCount(5);
+    await expect(page.locator(`[data-testid^="onboarding-step-"]`)).toHaveCount(7);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, 'horizontal overflow at 390 px').toBeLessThanOrEqual(0);
 
@@ -217,7 +217,7 @@ test('instant (OTP_DELIVERY=log): the code from the fake Odoo → provisioning �
   await ctx.close();
 });
 
-test('«ابدأ مركزك في خمس خطوات»: steps detected from the center\'s data, «طباعة» counts, «إخفاء القائمة» hides it for good; founding centers never see it', async ({ browser }) => {
+test('«ابدأ مركزك خطوة بخطوة»: steps detected from the center\'s data, «طباعة» counts, «إخفاء القائمة» hides it for good; founding centers never see it', async ({ browser }) => {
   test.setTimeout(3 * 60_000);
   const owner = await ownerApi();
   const trial = await provisionCenter(owner, { planCode: 'standard' });
@@ -230,15 +230,15 @@ test('«ابدأ مركزك في خمس خطوات»: steps detected from the ce
 
   await signIn(page, `${trial.url}/admin`, trial.ownerPhone, trial.ownerPassword);
   await expect(card).toBeVisible();
-  expect(await progress()).toBe('0/5');
+  expect(await progress()).toBe('0/7');
   await expect(page.getByTestId(TID.onboarding.step('logo'))).toHaveAttribute('aria-current', 'step');
 
-  // a student (through the API, as the owner) → «استورد طلابك» done
+  // a student (through the API, as the owner) → «أضف طلابك» done
   const center = await Api.login(trial.url, trial.ownerPhone, trial.ownerPassword);
   const student = await center.post<{ id: number }>(API.m('student'), { nameAr: 'طالب التجربة الأول' });
   await page.reload();
   await expect(card).toBeVisible();
-  await expect.poll(progress).toBe('1/5');
+  await expect.poll(progress).toBe('1/7');
   await expect(done('students')).toHaveClass(/\bdone\b/);
 
   // the cards page's «طباعة» → «اطبع بطاقات الطلاب» done
@@ -247,7 +247,7 @@ test('«ابدأ مركزك في خمس خطوات»: steps detected from the ce
   await page.getByTestId('cards-print').click();
   expect((await printed).status()).toBeLessThan(300);
   await page.goto(`${trial.url}/admin`);
-  await expect.poll(progress).toBe('2/5');
+  await expect.poll(progress).toBe('2/7');
   await expect(done('cards')).toHaveClass(/\bdone\b/);
 
   // «إخفاء القائمة» asks first, then the card is gone, also after a reload
