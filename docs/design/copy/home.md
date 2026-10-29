@@ -103,6 +103,8 @@ Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5
 and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/features/lms` stay on `/features`. Phase 11: the last
 row is the dashboard (7, drawn with the `kpis` mock screen) and the groups and schedules (5, an icon tile); the roles and the
 import tiles left for them — both pages stay on `/features`, whose cards carry those two tiles' texts.
+2026-10-29: «الكتب والمذكرات» (`/features/books`, «جديد», an icon tile) took the reminders tile's place; `/features/reminders`
+stays on `/features`, whose reminders card carries that tile's text (the M1.1 mock's).
 
 | Key | AR | EN |
 |---|---|---|
@@ -125,8 +127,8 @@ import tiles left for them — both pages stay on `/features`, whose cards carry
 | center-website.text | المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم. | Courses and their schedules, teachers and a sign-up form, in four designs. |
 | portal.title «جديد» | بوابة الطلاب وأولياء الأمور | Student and guardian portal |
 | portal.text | الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر. | Attendance, marks, results and the schedule on the parent’s phone. |
-| reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
-| reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
+| books.title «جديد» | الكتب والمذكرات | Books and handouts |
+| books.text | بيع الكتب والمذكرات وتسليم النسخ المجانية من شاشة الاستقبال، والمخزون محسوب لكل صنف. | Sell books and handouts and hand over free copies at the reception screen, with the stock kept for every item. |
 | learning.title «جديد» | التعلّم الإلكتروني | Online learning |
 | learning.text | في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز. | In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal. |
 | dashboard.title (mock `kpis`) | لوحة المتابعة | Dashboard |
@@ -334,7 +336,9 @@ list is what both plans include; «تفاصيل الأسعار» leads to both p
 |---|---|---|
 | about | نظام عربي لإدارة المراكز التعليمية في مصر: الحضور والتحصيل والدرجات ورسائل أولياء الأمور. | The Arabic-first system for education centers in Egypt: attendance, payments, marks and messages to parents. |
 | col.product | المنتج | Product |
-| product links | المزايا، الأسعار، التعلّم الإلكتروني، لوحة المتابعة، المجموعات والمواعيد، الطلاب، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, Online learning, Dashboard, Groups and schedules, Students, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
+| product links | المزايا، الأسعار، التعلّم الإلكتروني، لوحة المتابعة، المجموعات والمواعيد، الطلاب، الكتب والمذكرات، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، المنصة التعليمية | Features, Pricing, Online learning, Dashboard, Groups and schedules, Students, Books and handouts, WhatsApp Business, Center website, Parent portal, Reception screen, Learning platform |
+
+2026-10-29: the product column holds the globals schema's twelve links; «الكتب والمذكرات» took «الحضور الذاتي»'s place (`/features/attendance` keeps its bento tile and its `/features` card).
 | col.company | الشركة | Company |
 | company links | من نحن، المدونة، تواصل معنا، احجز عرضًا توضيحيًا | About us, Blog, Contact us, Book a demo |
 | col.help | المساعدة | Help |

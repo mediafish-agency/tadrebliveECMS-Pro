@@ -29,6 +29,7 @@ below are printed from the seed, so they stay in step).
 
 | Group | Slug | AR card (title — one line) | EN card (title — one line) |
 |---|---|---|---|
+| new | `books` | الكتب والمذكرات «جديد» — أصناف برموزها الشريطية، وبيع ونسخ مجانية من شاشة الاستقبال. | Books and handouts (new) — Items with barcodes, and sales and free copies at the reception. |
 | new | `whatsapp-business` | واتساب للأعمال «جديد» — رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة. | WhatsApp Business (new) — The center’s messages from its own number, with delivered and read ticks. |
 | new | `whatsapp-chat` | محادثات واتساب «جديد» — ردود أولياء الأمور في صندوق واحد لفريقك. | WhatsApp chats (new) — Parents’ replies in one inbox for your team. |
 | new | `center-website` | موقع المركز «جديد» — موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات ونموذج تسجيل. | Center website (new) — A public site you edit yourself, with group schedules and a sign-up form. |
@@ -41,7 +42,7 @@ below are printed from the seed, so they stay in step).
 | org | `students` | الطلاب — صفحة لكل طالب بولي أمره ومجموعاته وحضوره ودرجاته ومدفوعاته. | Students — A page for every student with their guardian, groups, attendance, marks and payments. |
 | org | `import-export` | الاستيراد والتصدير — انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة. | Import and export — Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list. |
 | families | `marks` | الدرجات ونتائج واتساب — تسميع وواجب واختبارات، ورابط نتائج لكل طالب. | Marks and WhatsApp results — Recitation, homework and exams, with a results link for every student. |
-| families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك. | Reminders and notifications — Ready messages for parents, live alerts for your team. |
+| families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Reminders and notifications — Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
 | families | `learning` | التعلّم الإلكتروني «جديد» — في باقة التعلّم: مقررات ودروس واختبارات إلكترونية في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. | Online learning (new) — In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account. |
 | families | `lms` | المنصة التعليمية — اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد. | Learning platform — Automatic enrollment in the month’s course on tadreb.live once it is paid. |
 | admin | `roles` | الأدوار والصلاحيات — لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Roles and permissions — Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
@@ -54,6 +55,8 @@ Phase 11: the lead names «التعلّم»'s plan instead of «في كلتا ا
 dashboard (two by two), a new group «المجموعات والطلاب» holds the groups and schedules, the students and the import and
 export (whose card takes the home bento's former import tile text, as the roles card takes the roles tile's: both tiles
 gave their place to the dashboard and the groups), and the admin group keeps the roles and the center address (two by two).
+2026-10-29: «الكتب والمذكرات» (`books`, «جديد») opens the new group, now three by row (five cards); the reminders card takes
+the home bento's former reminders tile text (the tile gave its place to the books).
 
 ---
 
@@ -557,6 +560,40 @@ The student record and its tabs, the guardian, enrollments, the list and the imp
 - **The students list, and importing it** — Search the list by name, mobile or code, even when a name is typed with a different hamza, filter it by status, “Has dues”, “Overdue” or “Not in any group”, group it, save your favorites and export it to Excel. To start, import your students from an Excel file, with their groups and earlier arrears if you want. [The lists, filters and export guide](/help/admin/lists-filters-export)
 - **FAQ:** “Can I add a mobile number for another guardian?” — Yes, once the student and guardian portal is on: on the student page’s Portal tab you add up to 4 more mobile numbers with their relation (mother, father or another guardian), and each number’s owner follows the student in the portal. / “What do I do with a student who left?” — Change their status to “Withdrawn” or “Graduated”, or archive them, and their whole record stays: attendance, marks and payments. The list shows active students by default, and you find the others by filtering on the status or “Archived”. / “How do I bring my students over from Excel?” — Under “Students” → “Import from Excel”: download the ready template or upload your own file, match its columns and review the rows before saving. Every step is in the [student import guide](/help/getting-started/import-students), and importing groups, master data and payment plans in the [guide to importing other data](/help/getting-started/import-other-data).
 
+## 19. Books and handouts (`/features/books`) — «جديد» (2026-10-29)
+
+«الكتب والمذكرات», phase 1 (live since 96413b86, docs/INVENTORY.md): the items and their barcodes, the labels, receiving goods
+and the stock, the reception screen's «الكتب» tab and its free copies, «بيع سريع», pre-orders, returns, the reports and the
+portal's «كتبي». Checked against `apps/api/src/inventory`, `features/inventory`, the POS «الكتب» tab, the portal «كتبي» and help
+35–38. Phase 1 only: nothing about shipping, and no notification to guardians (`book.ready` is an app push; the app is not
+offered). In both plans (no plan gate). Editor order 19.
+
+**AR**
+
+- **h1:** الكتب والمذكرات
+- **lead:** أصناف مركزك من كتب ومذكرات برموزها الشريطية وملصقاتها: تستلمها في المخزن، وتبيعها أو تسلّم النسخ المجانية لطلاب المجموعات من شاشة الاستقبال بمسح بطاقة الطالب، والمخزون والتقارير أمامك.
+- **mock:** — (a `centered` hero, «جديد»)
+- **أصناف برموزها الشريطية** — كتاب أو مذكرة أو صنف آخر بسعره، ورقم ISBN أو EAN المطبوع عليه، أو رمز داخلي ينشئه النظام إن لم يكن له رمز. يرفض النظام الرقم الخاطئ، ويحوّل رقم ISBN القديم من 10 أرقام إلى 13 رقمًا. وتستورد الأصناف من ملف إكسل.
+- **ملصقات تطبعها بنفسك** — اطبع ملصقات الأصناف باسمها وسعرها ورمزها الشريطي على ورق A4 (24 ملصقًا في الورقة)، أو على طابعة ملصقات 50×25 مم أو 40×30 مم، فيقرؤها قارئ الرموز في شاشة الاستقبال.
+- **استلام البضاعة والمخزون** — امسح كل نسخة في «استلام بضاعة»، واكتب تكلفة الوحدة والمورد إن أردت، فيزيد الرصيد فورًا. ولكل صنف رصيده والمحجوز منه والمتاح ومتوسط تكلفته وكل حركاته، مع «تسوية» و«إعدام تالف» و«الجرد». [دليل استلام البضاعة والجرد والتقارير](/help/books/books-receiving-and-counts)
+- **البيع والنسخ المجانية في شاشة الاستقبال** — امسح بطاقة الطالب ثم افتح «الكتب»: تظهر نسخه المجانية المستحقة وأصناف مجموعاته. امسح الكتاب ثم «تحصيل وطباعة». يسدد المبلغ الكتب وحدها، ولا يُستخدم رصيد الطالب فيها، والنسخة المجانية تُسلَّم مرة واحدة لكل طالب. [دليل البيع والتسليم في شاشة الاستقبال](/help/books/books-at-the-reception)
+- **بيع سريع لمن يشتري من خارج المركز** — لولي أمر زائر أو أي مشترٍ: اسمه ورقم محموله اختياريان، وإيصال بيع خاص لا يدخل في حساب أي طالب، ويظهر في «ملخص اليوم» مع النسخ المجانية المسلّمة.
+- **الطلبات والمرتجعات والتقارير** — اطلب للطالب صنفًا غير متوفر فيُحجز له مع البضاعة التالية، وأبلغ ولي الأمر برسالة واتساب جاهزة. وأرجع ما يعود إلى المخزن فيصبح ثمنه رصيدًا للطالب تصرفه بـ«استرداد». وتقارير المخزون وقيمته والمبيعات والنسخ المجانية لكل مجموعة، ويتابع ولي الأمر طلباته في «كتبي». [دليل الطلبات والمرتجعات](/help/books/books-orders-and-returns)
+- **FAQ:** «هل أستخدم الرمز الشريطي المطبوع على الكتاب؟» — نعم: اكتب رقم ISBN أو EAN المطبوع على الصنف، أو امسحه بقارئ الرموز. وإن لم يكن للصنف رمز، مثل المذكرات التي يطبعها المركز، ينشئ النظام رمزًا داخليًا تطبعه على ملصقاته. / «هل يختلط ثمن الكتب بمستحقات الطالب؟» — لا. المبلغ الذي يُدفع في الكتب يسددها وحدها، فلا يُخصم منه شيء لمستحقات قديمة، ولا يُستخدم رصيد الطالب في سداد الكتب. ويُطبع في إيصال الطالب المعتاد «اسم الصنف × العدد». / «هل أحتاج إلى قارئ رموز؟» — لا. ابحث عن الصنف بالاسم أو الكود، أو اضغطه من أصناف مجموعات الطالب، والقارئ يجعل البيع أسرع. / «هل الكتب والمذكرات في الباقتين؟» — نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.
+
+**EN**
+
+- **h1:** Books and handouts
+- **lead:** Your center’s books and handouts with their barcodes and labels: receive them into stock, sell them or hand free copies to your groups’ students at the reception screen with a card scan, and keep the stock and the reports in view.
+- **mock:** — (a `centered` hero, «جديد»)
+- **Items with their barcodes** — A book, a handout or any other item with its price, and the ISBN or EAN printed on it, or an internal code the system creates when it has none. A wrong number is refused, and an old 10-digit ISBN becomes its 13-digit one. Items import from Excel too.
+- **Labels you print yourself** — Print item labels with the name, price and barcode on A4 (24 labels a sheet) or on a 50×25 mm or 40×30 mm label printer, and the reception screen’s scanner reads them.
+- **Receiving goods, and the stock** — Scan each copy under “Receive goods”, add the unit cost and the supplier if you like, and the stock goes up at once. Every item has its on-hand, reserved and available copies, its average cost and all its moves, with adjustments, write-offs and stock counts. [Receiving goods, stock counts and reports](/help/books/books-receiving-and-counts)
+- **Sales and free copies at the reception** — Scan the student’s card, then open “Books”: their free copies due and their groups’ items show. Scan the book, then “Collect and print”. The money pays the books only, the student’s credit is never used for them, and a free copy is handed to each student once. [Selling and handing over at the reception](/help/books/books-at-the-reception)
+- **A quick sale to buyers from outside** — For a visiting parent or any buyer: their name and mobile are optional, with a sale receipt of its own that goes to no student’s account, and it shows in today’s summary with the free copies handed over.
+- **Orders, returns and reports** — Pre-order an item that is out of stock and it is held for the student with the next goods, then tell the guardian with a ready WhatsApp message. Take returns back into stock and their money becomes the student’s credit, paid out with a refund. Reports of the stock and its value, sales and free copies per group, and parents follow their orders in “My books”. [Book orders and returns](/help/books/books-orders-and-returns)
+- **FAQ:** “Can I use the barcode printed on the book?” — Yes: enter the ISBN or EAN printed on the item, or scan it. When an item has none, such as the handouts your center prints, the system creates an internal code that you print on its labels. / “Does book money mix with the student’s dues?” — No. What is paid for books pays the books only: none of it goes to old dues, and the student’s credit never pays for books. The student’s usual receipt prints “item name × quantity”. / “Do I need a scanner?” — No. Search for the item by name or code, or press it among the student’s group items; a scanner just makes selling faster. / “Are books and handouts in both plans?” — Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.
+
 ---
 
 ## CTA band (every feature page)
@@ -591,6 +628,7 @@ The student record and its tabs, the guardian, enrollments, the list and the imp
 | `dashboard` | لوحة المتابعة | the dashboard |
 | `groups-schedules` | المجموعات والمواعيد | groups and schedules |
 | `students` | إدارة الطلاب | student records |
+| `books` | الكتب والمذكرات | books and handouts |
 
 ---
 
@@ -909,3 +947,23 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | tab `help.student-page.step3` | المجموعات — **4. «إضافة إلى مجموعة»** — مجموعات الطالب بمدرسيها، وحالة كل اشتراك وتاريخ بدايته. | Groups — **4. “Add to group”** — The student’s groups with their teachers, and each enrollment’s status and start date. |
 | tab `help.student-page.step4` | التسجيل — **4. المجموعة والأماكن المتاحة** — وإذا اكتملت المجموعة: «إضافته إلى قائمة الانتظار». | Enrolling — **4. The group and its free seats** — If the group is full: “Add to the waitlist”. |
 | tab `help.student-page.step8` | البوابة — **8. الأرقام التي تدخل البوابة** — رقما ولي الأمر والطالب، و«إضافة رقم محمول إضافي» حتى 4، و«إرسال رابط الدخول» لكل رقم. | Portal — **8. The numbers that sign in to the portal** — The guardian’s and the student’s mobile, “Add an extra mobile number” (up to 4), and “Send login link” for each. |
+
+### `/features/books` (2026-10-29)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | الأصناف وملصقاتها، واستلام البضاعة، وتبويب «الكتب» والبيع السريع في شاشة الاستقبال، والطلبات والتقارير، و«كتبي» في البوابة، كما تظهر في ECMS Pro. | The items and their labels, receiving goods, the reception screen’s Books tab and quick sales, orders and reports, and “My books” in the portal, as they look in ECMS Pro. |
+| `feat.books.items` (desk) | **كل الأصناف في قائمة** — الكتب والمذكرات بأكوادها وأنواعها ورموزها الشريطية وأسعارها وأرصدتها، والمجاني منها للمشتركين، مع البحث والتصفية والتصدير. | **Every item in one list** — Books and handouts with their codes, kinds, barcodes, prices and stock, and which are free for enrolled students, with search, filters and export. |
+| `feat.books.labels` (desk) | **ملصقات برموزها الشريطية** — ورقة A4 من 24 ملصقًا، أو ملصق واحد على طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي. | **Labels with their barcodes** — An A4 sheet of 24 labels, or one label at a time on a label printer, with the item’s name, price and barcode. |
+| `feat.books.receive` (desk) | **استلام بضاعة** — امسح كل نسخة أو ابحث عن الصنف، واكتب الكمية وتكلفة الوحدة ورقم فاتورة المورد، ثم احفظ الإذن فيزيد الرصيد فورًا. | **Receive goods** — Scan each copy or search for the item, enter the quantity, the unit cost and the supplier invoice number, then save the receipt and the stock goes up at once. |
+| `feat.books.pos` (desk) | **تبويب «الكتب» في شاشة الاستقبال** — بعد مسح بطاقة الطالب: نسخه المجانية المستحقة، وطلباته الجاهزة بزر «تسليم»، وأصناف مجموعاته بأسعارها والمتاح منها، ثم «تحصيل وطباعة». | **The Books tab of the reception screen** — After the card scan: the student’s free copies due, their ready orders with a Hand over button, and their groups’ items with prices and stock, then “Collect and print”. |
+| `feat.books.quick-sale` (desk) | **بيع سريع** — لمن يشتري من خارج المركز: اسمه ورقم محموله اختياريان، والأصناف الممسوحة، وإيصال بيع خاص. | **Quick sale** — For a buyer from outside the center: their name and mobile are optional, the scanned items, and a sale receipt of its own. |
+| `feat.books.order` (desk) | **طلب جاهز للاستلام** — طلب مسبق حُجز له الصنف، و«إبلاغ بجاهزية الطلب» برسالة واتساب جاهزة لولي الأمر، و«تسليم» يُحصَّل عنده الثمن. | **An order ready for pickup** — A pre-order with its item reserved, “Notify: order ready” with a ready WhatsApp message to the guardian, and “Deliver”, where the price is collected. |
+| `feat.books.reports` (desk) | **تقارير المبيعات والمخزون** — المباع والمجاني والمرتجع من كل صنف، والإيرادات والتكلفة وهامش الربح لمن يرى التقارير المالية، والمخزون وقيمته. | **Sales and stock reports** — The sold, free and returned copies of each item, the revenue, cost and margin for users who see the finance reports, and the stock and its value. |
+| `feat.books.portal` (phone) | **«كتبي» على هاتف ولي الأمر** — طلبات الطالب بحالاتها والنسخ المجانية المستلمة، والأسعار فقط إذا أظهر المركز المستحقات. | **“My books” on a parent’s phone** — The student’s orders and their status and the free copies received, with prices only when the center shows dues. |
+| guide | الكتب والمذكرات: الأصناف والرموز الشريطية والملصقات | Books and handouts: items, barcodes and labels |
+| guide lead | الخطوات الأولى من دليل «الكتب والمذكرات: الأصناف والرموز الشريطية والملصقات» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Books and handouts: items, barcodes and labels” guide in the help center, numbered as in the pictures. |
+| tab `help.books-and-handouts.step1` | الأصناف — **1. «جديد» في «الأصناف»** — تعرض القائمة كل صنف بنوعه ورمزه الشريطي وسعره ورصيده. | Items — **1. “New” on “Items”** — Each item with its kind, barcode, price and stock. |
+| tab `help.books-and-handouts.step2` | الرمز الشريطي — **2. رقم ISBN أو EAN، أو رمز داخلي** — اسم الصنف ونوعه وسعره، ثم الرمز الشريطي المطبوع عليه إن وُجد. | The barcode — **2. An ISBN or EAN, or an internal code** — The item’s name, kind and price, then the barcode printed on it, if any. |
+| tab `help.books-and-handouts.step3` | النسخة المجانية — **3. «نسخة مجانية للمشتركين»** — واربط الصنف بمجموعة أو مادة أو صف أو مدرس: نسخة واحدة لكل طالب مشترك. | The free copy — **3. “Free copy for enrolled students”** — Link it to a group, subject, grade or teacher: one copy for every enrolled student. |
+| tab `help.books-and-handouts.step6` | الملصقات — **6. «طباعة الملصقات» من «المخزون»** — على ورق A4 أو طابعة ملصقات، باسم الصنف وسعره ورمزه الشريطي. | Labels — **6. “Print labels” from “Stock”** — On A4 or a label printer, with the item’s name, price and barcode. |

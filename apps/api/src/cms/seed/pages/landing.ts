@@ -1,8 +1,8 @@
 /**
  * The ad landing pages (Phase 7, P7-E, docs/PHASE7-PLAN.md §E): the destinations of the campaigns, each focused on
- * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website`, and Phase
- * 10's `/p/learning-video` («التعلّم» in «باقة التعلّم») — with the copy of docs/design/copy/landing.md (which mirrors
- * this file).
+ * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website`, Phase
+ * 10's `/p/learning-video` («التعلّم» in «باقة التعلّم») and `/p/books` («الكتب والمذكرات», 2026-10-29) — with the copy of
+ * docs/design/copy/landing.md (which mirrors this file).
  *
  * Page kind `landing` (site-kit's bare header: the brand, the language switch and the trial CTA; the minimal footer)
  * and NOINDEX, like every new landing page: an ad's destination, never a search result (the feature pages are).
@@ -32,6 +32,8 @@ interface LandingCopy {
   eyebrow: Pair;
   title: Pair;
   lead: Pair;
+  /** a new feature's landing: the «جديد» badge above the title instead of the eyebrow */
+  isNew?: boolean;
   /** the benefit's HTML mock screen; null (Phase 10's learning page: no mock shows «التعلّم» yet) = a `centered` hero */
   mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site' | null;
   facts: [string, string, string, string][];
@@ -218,7 +220,7 @@ const LANDINGS: LandingCopy[] = [
       'Fees, receipts and overdue amounts', 'Payment plans, installments, months added automatically, overdue amounts per student, numbered thermal receipts and the fees message in one tap.'],
   },
   {
-    slug: 'center-website', key: 'lweb', mock: 'center-site',
+    slug: 'center-website', key: 'lweb', mock: 'center-site', isNew: true,
     name: ['موقع المركز', 'Center website'],
     eyebrow: ['جديد: موقع المركز', 'New: the center website'],
     title: ['موقع لمركزك من بيانات النظام', 'A website for your center, from your data'],
@@ -334,6 +336,65 @@ const LANDINGS: LandingCopy[] = [
     seo: ['مقررات واختبارات وفيديو محمي لطلاب مركزك', `مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. في باقة التعلّم، جرّبها ${LEARNING_COPY_FACTS.trialDays} يومًا مجانًا.`,
       'Courses, quizzes and protected video for students', `Courses, lessons and auto-graded quizzes in your center’s portal, and encrypted videos that do not play outside the student’s account. ${LEARNING_COPY_FACTS.trialDays} days free.`],
   },
+  // 2026-10-29: the Meta campaign's destination for «الكتب والمذكرات» (docs/CAMPAIGNS.md §13.5) — the claims of
+  // /features/books (phase 1, docs/INVENTORY.md: no shipping, no push to guardians), no price (PRICE_QA: /pricing); no
+  // mock shows the books: a centered hero with the «جديد» badge, the real screens after the demo form, og.landing.books.
+  {
+    slug: 'books', key: 'lbook', mock: null, isNew: true,
+    name: ['الكتب والمذكرات', 'Books and handouts'],
+    eyebrow: ['جديد: الكتب والمذكرات', 'New: books and handouts'],
+    title: ['بِع كتب مركزك ومذكراته من شاشة الاستقبال', 'Sell your center’s books and handouts at the front desk'],
+    lead: ['سجّل كتبك ومذكراتك برموزها الشريطية، واستلمها في المخزن، ثم بِعها أو سلّم النسخ المجانية لطلاب المجموعات بمسح بطاقة الطالب، وبِع لمن يشتري من خارج المركز بـ«بيع سريع». والمخزون والتقارير أمامك.',
+      'Add your books and handouts with their barcodes, receive them into stock, then sell them or hand free copies to your groups’ students with a card scan, and sell to buyers from outside with a quick sale. The stock and the reports stay in view.'],
+    facts: [
+      ['بمسح بطاقة الطالب', 'تظهر نسخه المجانية المستحقة وأصناف مجموعاته، ثم «تحصيل وطباعة».', 'With a card scan', 'Their free copies due and their groups’ items show, then “Collect and print”.'],
+      ['نسخة مجانية مرة واحدة', 'لكل طالب مشترك في المجموعة، ولا تُسلَّم له مرتين.', 'One free copy, once', 'For every student enrolled in the group, never handed over twice.'],
+      ['ثمن الكتب وحدها', 'لا يُخصم من المبلغ شيء لمستحقات قديمة، ولا يُستخدم فيه رصيد الطالب.', 'The books’ money, on its own', 'None of it goes to old dues, and the student’s credit never pays for books.'],
+      ['المخزون أمامك', 'الرصيد والمحجوز والمتاح لكل صنف، والجرد وتقارير المبيعات.', 'Stock in view', 'On hand, reserved and available for every item, stock counts and sales reports.'],
+    ],
+    shotsTitle: ['من المخزن إلى يد الطالب', 'From the shelf to the student’s hands'],
+    rows: [
+      {
+        shot: 'feat.books.pos', device: 'desk', path: '/pos',
+        title: ['تبويب «الكتب» في شاشة الاستقبال', 'The Books tab of the reception screen'],
+        text: ['بعد مسح بطاقة الطالب: نسخه المجانية المستحقة، وطلباته الجاهزة بزر «تسليم»، وأصناف مجموعاته بأسعارها والمتاح منها، ثم «تحصيل وطباعة».',
+          'After the card scan: the student’s free copies due, their ready orders with a Hand over button, and their groups’ items with prices and stock, then “Collect and print”.'],
+      },
+      {
+        shot: 'feat.books.receive', device: 'desk', path: '/admin/books/receive',
+        title: ['استلام بضاعة', 'Receive goods'],
+        text: ['امسح كل نسخة أو ابحث عن الصنف، واكتب الكمية وتكلفة الوحدة ورقم فاتورة المورد، ثم احفظ الإذن فيزيد الرصيد فورًا.',
+          'Scan each copy or search for the item, enter the quantity, the unit cost and the supplier invoice number, then save the receipt and the stock goes up at once.'],
+      },
+      {
+        shot: 'feat.books.order', device: 'desk', path: '/admin/m/inv-order/20',
+        title: ['طلب جاهز للاستلام', 'An order ready for pickup'],
+        text: ['طلب مسبق حُجز له الصنف، و«إبلاغ بجاهزية الطلب» برسالة واتساب جاهزة لولي الأمر، و«تسليم» يُحصَّل عنده الثمن.',
+          'A pre-order with its item reserved, “Notify: order ready” with a ready WhatsApp message to the guardian, and “Deliver”, where the price is collected.'],
+      },
+      {
+        shot: 'feat.books.portal', device: 'phone',
+        title: ['«كتبي» على هاتف ولي الأمر', '“My books” on a parent’s phone'],
+        text: ['طلبات الطالب بحالاتها والنسخ المجانية المستلمة، والأسعار فقط إذا أظهر المركز المستحقات.',
+          'The student’s orders and their status and the free copies received, with prices only when the center shows dues.'],
+      },
+    ],
+    formTitle: ['شاهد الكتب والمذكرات على مركز تجريبي', 'See books and handouts on a sample center'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الأصناف والملصقات وشاشة الاستقبال والتقارير، ونساعدك على تجهيز أصنافك.',
+      'Book a free 30-minute demo: we show you the items, the labels, the reception screen and the reports, and help you set up your items.'],
+    faq: [
+      ['هل أستخدم الرمز الشريطي المطبوع على الكتاب؟', 'نعم: اكتب رقم ISBN أو EAN المطبوع على الصنف، أو امسحه بقارئ الرموز. وإن لم يكن للصنف رمز، مثل المذكرات التي يطبعها المركز، ينشئ النظام رمزًا داخليًا تطبعه على ملصقاته.',
+        'Can I use the barcode printed on the book?', 'Yes: enter the ISBN or EAN printed on the item, or scan it. When an item has none, such as the handouts your center prints, the system creates an internal code that you print on its labels.'],
+      ['هل يختلط ثمن الكتب بمستحقات الطالب؟', 'لا. المبلغ الذي يُدفع في الكتب يسددها وحدها، فلا يُخصم منه شيء لمستحقات قديمة، ولا يُستخدم رصيد الطالب في سداد الكتب. ويُطبع في إيصال الطالب المعتاد «اسم الصنف × العدد».',
+        'Does book money mix with the student’s dues?', 'No. What is paid for books pays the books only: none of it goes to old dues, and the student’s credit never pays for books. The student’s usual receipt prints “item name × quantity”.'],
+      ['هل الكتب والمذكرات في الباقتين؟', 'نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.',
+        'Are books and handouts in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['ابدأ بيع كتبك من شاشة الاستقبال', 'Start selling your books at the front desk'],
+    seo: ['بيع الكتب والمذكرات من شاشة الاستقبال', 'سجّل الكتب والمذكرات برموزها الشريطية، واستلمها في المخزن، وبِعها أو سلّم النسخ المجانية لطلاب المجموعات بمسح بطاقة الطالب. جرّبه 14 يومًا مجانًا.',
+      'Sell books and handouts at the front desk', 'Add books and handouts with their barcodes, receive them into stock, and sell them or hand free copies to your groups’ students with a card scan. 14 days free.'],
+  },
 ];
 
 const HIDDEN_IN: Record<'ar' | 'en', { ar: boolean; en: boolean }> = { ar: { ar: false, en: true }, en: { ar: true, en: false } };
@@ -361,7 +422,7 @@ function landingPage(c: LandingCopy): SeedPage {
     const shots = shotsOf(c, m);
     const sections: SiteSection[] = [
       section(id('hero'), 'hero', c.mock ? 'mockup' : 'centered', {
-        ...pageHero(l(...c.title), l(...c.lead), START_TRIAL(), DEMO_HERE(), c.slug === 'center-website' ? NEW_BADGE() : l(...c.eyebrow)),
+        ...pageHero(l(...c.title), l(...c.lead), START_TRIAL(), DEMO_HERE(), c.isNew ? NEW_BADGE() : l(...c.eyebrow)),
         mock: c.mock,
         badges: [
           { icon: 'circle-check', text: l('14 يومًا مجانًا بكل المزايا', '14 days free, every feature') },
