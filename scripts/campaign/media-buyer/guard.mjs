@@ -20,6 +20,8 @@ const CREATIVES = new Set([
   '1625378632395875', '1882279546457549',
   // start (2026-10-29): start-v15_1x1_v1 video, start-img_4x5_v1 image → /features/dashboard
   '1780026149956674', '2586145728522618',
+  // camera (2026-10-29, after the reception screen's phone fix): camera-v15_1x1_v1 video, camera-img_4x5_v1 image → /features/reception
+  '1687995179609598', '1879631439688247',
 ]);
 
 const deny = (why) => {
