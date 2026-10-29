@@ -8,7 +8,10 @@
 // Each page runs `--runs` times (default 3) and is judged on the median of each score (Lighthouse's own advice for a
 // noisy machine). Exit 1 when a budget fails. Reports (JSON + a summary) go to --out (default .tmp/qa/lighthouse).
 //
-//   node scripts/test/lighthouse.mjs [--base=http://ecms.localhost:4400] [--runs=3] [--out=.tmp/qa/lighthouse] [path …]
+//   node scripts/test/lighthouse.mjs [--base=http://ecms.localhost:4400] [--runs=3] [--out=.tmp/qa/lighthouse] [--desktop] [path …]
+//
+// `--desktop`: Lighthouse's desktop preset (no throttled phone: 10 Mbps, 1× CPU, 1350 × 940) instead of the mobile one,
+// with the same budgets (SEO-A: the before / after tables of docs/SITE.md §12 are taken both ways).
 //
 // Phase 3 (Q3): `--centers[=.tmp/qa/center-sites.json]` runs the same budgets on the centers' websites instead — per
 // center of the manifest (e2e/center-site-seed.spec.ts: one per theme), its home, one course page and the contact
@@ -31,6 +34,7 @@ const base = opt('base', process.env.E2E_DOOR_URL ?? `http://ecms.localhost:${pr
 const runs = Math.max(1, Number(opt('runs', '3')));
 const out = resolve(root, opt('out', '.tmp/qa/lighthouse'));
 const paths = args.filter((a) => !a.startsWith('--'));
+const desktop = args.includes('--desktop');
 // Phase 3: the centers' websites (one center per theme, from the manifest e2e/center-site-seed.spec.ts writes)
 const centersArg = args.find((a) => a === '--centers' || a.startsWith('--centers='));
 const centers = centersArg ? JSON.parse(readFileSync(resolve(root, centersArg.split('=')[1] ?? '.tmp/qa/center-sites.json'), 'utf8')).centers : null;
@@ -59,6 +63,7 @@ function lighthouse(url, file, extra = {}) {
   const r = spawnSync(cmd[0], [...cmd.slice(1), url,
     '--quiet', '--output=json', `--output-path=${file}`,
     '--only-categories=performance,accessibility,best-practices,seo',
+    ...(desktop ? ['--preset=desktop'] : []),
     `--chrome-flags=--headless=new --no-sandbox --disable-gpu${extra.insecure ? ' --ignore-certificate-errors' : ''}`,
     ...(extra.headers ? [`--extra-headers=${JSON.stringify(extra.headers)}`] : []),
   ], { env: { ...process.env, CHROME_PATH: chromium.executablePath() }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 });
@@ -162,7 +167,7 @@ for (const { origin, path: p, theme, label } of targets) {
   const url = origin + p;
   const reports = [];
   for (let i = 1; i <= runs; i++) {
-    const file = join(out, `${theme ? `${theme}-` : ''}${slug(p)}-${i}.json`);
+    const file = join(out, `${theme ? `${theme}-` : ''}${desktop ? 'desktop-' : ''}${slug(p)}-${i}.json`);
     process.stdout.write(`lighthouse ${path} (${i}/${runs}) … `);
     const lhr = lighthouse(url, file);
     reports.push(lhr);
@@ -207,7 +212,7 @@ for (const r of rows) {
   if (r.failedAudits.length) console.log(`                not at 100%: ${r.failedAudits.join(', ')}`);
 }
 if (assets) console.log(`${centers ? 'center' : 'site'}.css ${assets.css} KB, site.js ${assets.js} KB gzipped`);
-writeFileSync(join(out, 'summary.json'), JSON.stringify({ base: centers ? 'centers' : base, runs, at: new Date().toISOString(), rows, assets, failures }, null, 2));
+writeFileSync(join(out, desktop ? 'summary-desktop.json' : 'summary.json'), JSON.stringify({ base: centers ? 'centers' : base, runs, desktop, at: new Date().toISOString(), rows, assets, failures }, null, 2));
 if (failures.length) {
   console.error(`\n${failures.length} budget(s) failed:\n  ${failures.join('\n  ')}`);
   process.exit(1);
