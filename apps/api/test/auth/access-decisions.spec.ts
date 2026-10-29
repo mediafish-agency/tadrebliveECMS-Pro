@@ -28,6 +28,14 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/import/:jobId/commit': 'imports records',
   'POST /api/import/:jobId/sheet': 'an import step (the upload is refused first)',
   'POST /api/import/:jobId/validate': 'an import step (the upload is refused first)',
+  // «الحسابات» ACC-2 (docs/ACCOUNTING.md §16–§19): vendor documents, the period lock and the opening balances change the books
+  'POST /api/acc/vendor-bills': 'records a vendor bill (posts to the ledger)',
+  'POST /api/acc/vendor-bills/:id/void': 'voids a vendor bill (posts its reversal)',
+  'POST /api/acc/vendor-payments': 'records a vendor payment (cash out of a treasury)',
+  'POST /api/acc/vendor-payments/:id/void': 'voids a vendor payment (posts its reversal)',
+  'POST /api/acc/vendors/:id/allocate': 'applies a vendor\'s advances to its bills',
+  'POST /api/acc/period-lock': 'moves the accounting lock date',
+  'POST /api/acc/opening': 'posts opening balances',
   // «الكتب والمذكرات» (inventory.ts): every stock or money movement is the center's data
   'POST /api/inventory/checkout': 'a book sale / hand-over at the reception (takes money like a collection)',
   'POST /api/inventory/orders': 'a pre-order (reserves stock)',
