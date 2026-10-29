@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dimRects, needsScroll, physicalSide, placeCard } from './placement';
+import { dimRects, dockCard, needsScroll, physicalSide, placeCard } from './placement';
 
 const VP = { width: 1440, height: 900 };
 const CARD = { width: 360, height: 200 };
@@ -69,5 +69,14 @@ describe('tour card placement', () => {
     expect(needsScroll({ top: -40, left: 0, width: 10, height: 10 }, VP)).toBe(true);
     expect(needsScroll({ top: 880, left: 0, width: 10, height: 40 }, VP)).toBe(true);
     expect(needsScroll({ top: 300, left: 0, width: 10, height: 40 }, VP)).toBe(false);
+  });
+
+  it('a task card docks in a bottom corner (inline-end first), at the top when the target is under both', () => {
+    expect(dockCard({ top: 100, left: 600, width: 200, height: 40 }, CARD, VP, 'rtl')).toEqual({ top: 900 - 200 - 16, left: 16, side: 'bottom' });
+    expect(dockCard({ top: 100, left: 600, width: 200, height: 40 }, CARD, VP, 'ltr')).toEqual({ top: 684, left: 1440 - 360 - 16, side: 'bottom' });
+    // the target under the bottom inline-end corner: the other bottom corner
+    expect(dockCard({ top: 800, left: 20, width: 200, height: 40 }, CARD, VP, 'rtl')).toEqual({ top: 684, left: 1440 - 360 - 16, side: 'bottom' });
+    // a wide target across the whole bottom: the top
+    expect(dockCard({ top: 700, left: 0, width: 1440, height: 120 }, CARD, VP, 'rtl')).toEqual({ top: 16, left: 1440 - 360 - 16, side: 'top' });
   });
 });

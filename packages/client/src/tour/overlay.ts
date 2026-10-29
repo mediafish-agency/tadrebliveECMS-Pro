@@ -1,7 +1,8 @@
 /**
  * «الجولة الإرشادية»: the DOM overlay (framework-free, no Taiga: the staff app and the portal both use it).
  *  - four dim rectangles around the target and a ring on it; an explain step also blocks clicks on the target, a task
- *    step («أرني كيف») lets every click through (the page's own dropdowns must work);
+ *    step («أرني كيف») lets every click through (the page's own dropdowns must work) and docks its card in a bottom
+ *    corner, away from the form the owner fills;
  *  - the card: «الخطوة 2 من 6», the title, the text, «اقرأ الدليل الكامل», «عدم إظهار الجولات تلقائيًا», «تخطي الجولة»,
  *    «السابق», «التالي» / «إنهاء»;
  *  - mounted in `document.fullscreenElement ?? document.body` (Taiga's full-screen root on the POS) and moved on
@@ -12,7 +13,7 @@
  * Inline styles only (one <style> element: CSP style-src allows 'unsafe-inline'); no inline script.
  */
 import type { TourPlacement } from '@ecms/shared';
-import { dimRects, needsScroll, placeCard, type Box } from './placement';
+import { dimRects, dockCard, needsScroll, placeCard, type Box } from './placement';
 
 export interface TourLabels {
   next: string;
@@ -104,7 +105,7 @@ const CSS = `
 .ecms-tour .secondary{background:var(--ecms-surface-2,#f2f2f2);color:var(--ecms-text,#1c1c1c);border-color:var(--ecms-border,#e4e4e4)}
 .ecms-tour .flat{background:transparent;color:var(--ecms-text-2,#5f5f5f);padding-inline:8px}
 .ecms-tour .icon{min-inline-size:36px;padding:0;font-size:18px;line-height:1}
-.ecms-tour .never{font:var(--ecms-font-caption,12px/1.4 system-ui);padding-inline:0;min-block-size:32px;text-decoration:underline}
+.ecms-tour .never{font:var(--ecms-font-caption,12px/1.4 system-ui);padding-inline:0;min-block-size:32px;text-decoration:underline;flex:1 0 100%;text-align:start}
 .ecms-tour-live{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ecms-tour-chip{position:fixed;inset-block-end:16px;inset-inline-start:50%;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:4px;
  background:var(--ecms-ink,#1c1c1c);color:var(--ecms-on-ink,#fff);border-radius:var(--ecms-radius-pill,999px);padding:4px;box-shadow:var(--ecms-elevation-3,0 12px 32px rgb(0 0 0 / 22%))}
@@ -231,7 +232,9 @@ export class TourOverlay {
     this.renderCard(step);
     if (target) {
       const vp = this.viewport();
-      if (needsScroll(boxOf(target), vp)) {
+      const box = boxOf(target);
+      // a task step docks its card at the bottom: a target in that band goes to the middle first
+      if (needsScroll(box, vp) || (step.task && box.top + Math.min(box.height, vp.height / 2) > vp.height - 260)) {
         const reduce = this.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
       }
@@ -402,7 +405,7 @@ export class TourOverlay {
       Object.assign(this.block.style, box);
     }
     const card = { width: this.card.offsetWidth, height: this.card.offsetHeight };
-    const pos = placeCard(hole, card, vp, { placement: this.step.placement, dir: this.o.dir });
+    const pos = this.step.task ? dockCard(hole, card, vp, this.o.dir) : placeCard(hole, card, vp, { placement: this.step.placement, dir: this.o.dir });
     this.card.style.top = `${Math.round(pos.top)}px`;
     this.card.style.left = `${Math.round(pos.left)}px`;
     this.card.dataset['side'] = pos.side;

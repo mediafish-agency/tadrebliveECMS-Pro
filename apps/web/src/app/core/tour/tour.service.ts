@@ -7,6 +7,22 @@ import { AuthService } from '../auth/auth.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import type { TourEngine } from './tour-engine';
 
+/** localStorage key that lets an automated browser (Playwright: e2e/tour.spec.ts) get automatic tours */
+export const TOUR_AUTOMATION_KEY = 'ecms.tours.automation';
+
+/**
+ * A browser driven by automation (navigator.webdriver: Playwright, the showcase shots) gets no AUTOMATIC tour — they
+ * would cover every other suite's pages — unless it opts in (localStorage TOUR_AUTOMATION_KEY = 'on'). «؟» still works.
+ */
+function automated(): boolean {
+  if (typeof navigator === 'undefined' || !navigator.webdriver) return false;
+  try {
+    return localStorage.getItem(TOUR_AUTOMATION_KEY) !== 'on';
+  } catch {
+    return true;
+  }
+}
+
 /** What the shell lends the tours (the phone drawer). */
 export interface TourShellHooks {
   isMobile(): boolean;
@@ -31,7 +47,6 @@ export class TourService {
   private shell: TourShellHooks | null = null;
   /** checks that say «not now» (a POS collection in progress…), by owner */
   private readonly busyChecks = new Map<string, () => boolean>();
-  private navigations = 0;
 
   /** the tour on screen (null = none) and whether it waits paused («استكمال الجولة») */
   readonly running = signal<TourId | null>(null);
@@ -62,11 +77,6 @@ export class TourService {
 
   busy(): boolean {
     return [...this.busyChecks.values()].some((c) => c());
-  }
-
-  /** the n-th navigation (an automatic start belongs to the page view it was decided on) */
-  navigationCount(): number {
-    return this.navigations;
   }
 
   /** «جولة في هذه الصفحة» */
@@ -109,11 +119,11 @@ export class TourService {
   }
 
   private onNavigation(url: string): void {
-    this.navigations++;
     if (!this.enabled() || /^\/(?:kiosk|portal|print|login|app)(?:[/?#]|$)/.test(url)) return;
+    if (!this.running() && automated()) return;
     const s = this.state();
     // nothing can start by itself: the engine stays unloaded (unless a tour is on screen and must follow the page)
     if (!this.running() && !s.auto && s.invite !== 'pending') return;
-    void this.load().then((e) => e.onNavigation(url, this.navigations));
+    void this.load().then((e) => e.onNavigation(url));
   }
 }
