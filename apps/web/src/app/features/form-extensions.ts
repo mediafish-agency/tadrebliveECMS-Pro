@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { canManagePortalAccess, canSeeAccounting, canSeeInventory, canSeeLearning, canSellBooks, canUseCashPanel, isTeacherLimited, userCan } from '@ecms/shared';
+import { canManagePortalAccess, canSeeAccounting, canSeeInventory, canSeeVendors, canSeeLearning, canSellBooks, canUseCashPanel, isTeacherLimited, userCan } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import type { FormExtension } from '../engine/form/form-extensions';
@@ -98,6 +98,28 @@ export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
     testId: 'form-tab-acc-actions', // = TID.form.tab('acc-actions')
     visible: () => canSeeAccounting(inject(AuthService).user()) || canUseCashPanel(inject(AuthService).user()),
     load: () => import('./accounting/docs/cash-doc-panel').then((m) => m.TransferPanel),
+  },
+  /**
+   * ACC-2 «التفاصيل» on a vendor bill's / payment's page (accounting.ts): its lines or goods receipts, the payments on it /
+   * the bills it paid, «إلغاء», its entries, the vendor's page. The vendor models' readers; never a teacher-limited user.
+   */
+  {
+    key: 'acc-vendor-doc',
+    model: 'vendor-bill',
+    title: { ar: 'التفاصيل', en: 'Details' },
+    icon: 'file-text',
+    testId: 'form-tab-acc-vendor-doc', // = TID.form.tab('acc-vendor-doc')
+    visible: () => canSeeVendors(inject(AuthService).user()),
+    load: () => import('./accounting/vendors/vendor-doc-panel').then((m) => m.VendorBillPanel),
+  },
+  {
+    key: 'acc-vendor-doc',
+    model: 'vendor-payment',
+    title: { ar: 'التفاصيل', en: 'Details' },
+    icon: 'banknote-arrow-up',
+    testId: 'form-tab-acc-vendor-doc', // = TID.form.tab('acc-vendor-doc')
+    visible: () => canSeeVendors(inject(AuthService).user()),
+    load: () => import('./accounting/vendors/vendor-doc-panel').then((m) => m.VendorPaymentPanel),
   },
   /** «تقرير الوردية» on a shift's page (accounting.ts): its report and the close at /accounting/shifts/:id */
   {

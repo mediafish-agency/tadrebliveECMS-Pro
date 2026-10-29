@@ -25,4 +25,14 @@ export const ACCOUNTING_ROUTES: Routes = [
   { path: 'reports', loadComponent: () => import('./reports/reports.page').then((m) => m.AccReportsPage) },
   // «إعدادات الحسابات»
   { path: 'settings', loadComponent: () => import('./settings/acc-settings.page').then((m) => m.AccSettingsPage) },
+  // ACC-2: «الموردون وفواتيرهم» (a vendor's page = its statement), «فاتورة مورد جديدة», «سداد مورد»
+  { path: 'vendors', loadComponent: () => import('./vendors/vendors.page').then((m) => m.VendorsPage) },
+  { path: 'vendors/:id', loadComponent: () => import('./vendors/vendor.page').then((m) => m.VendorPage) },
+  { path: 'vendor-bills/new', loadComponent: () => import('./vendors/vendor-bill-new.page').then((m) => m.VendorBillNewPage) },
+  { path: 'vendor-payments/new', loadComponent: () => import('./vendors/vendor-payment-new.page').then((m) => m.VendorPaymentNewPage) },
+  // ACC-2: «أعمار الديون» ?kind=ap|ar, «الميزانية», «إقفال الفترة», «الأرصدة الافتتاحية»
+  { path: 'aging', loadComponent: () => import('./aging/aging.page').then((m) => m.AgingPage) },
+  { path: 'balance-sheet', loadComponent: () => import('./aging/balance-sheet.page').then((m) => m.BalanceSheetPage) },
+  { path: 'period-lock', loadComponent: () => import('./period/period-lock.page').then((m) => m.PeriodLockPage) },
+  { path: 'opening', loadComponent: () => import('./period/opening.page').then((m) => m.OpeningPage) },
 ];

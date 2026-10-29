@@ -138,7 +138,13 @@
     "journal": "Journal entries",
     "chartOfAccounts": "Chart of accounts",
     "financialReports": "Financial reports",
-    "accSettings": "Accounting settings"
+    "accSettings": "Accounting settings",
+    "vendors": "Vendors and bills",
+    "vendorPayments": "Vendor payments",
+    "aging": "Aging",
+    "balanceSheet": "Balance sheet",
+    "periodLock": "Period lock",
+    "openingBalances": "Opening balances"
   },
   "shell": {
     "navigation": "Main navigation",

@@ -138,7 +138,13 @@
     "journal": "القيود",
     "chartOfAccounts": "شجرة الحسابات",
     "financialReports": "التقارير المالية",
-    "accSettings": "إعدادات الحسابات"
+    "accSettings": "إعدادات الحسابات",
+    "vendors": "الموردون وفواتيرهم",
+    "vendorPayments": "سداد الموردين",
+    "aging": "أعمار الديون",
+    "balanceSheet": "الميزانية",
+    "periodLock": "إقفال الفترة",
+    "openingBalances": "الأرصدة الافتتاحية"
   },
   "shell": {
     "navigation": "القائمة الرئيسية",

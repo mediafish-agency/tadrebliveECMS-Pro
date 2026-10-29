@@ -23,9 +23,9 @@ const FILES: Record<string, string> = {
 };
 /** keys built from a value: the prefix → its values */
 const BUILT: Record<string, readonly string[]> = {
-  'shift.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'other'],
-  'shiftReport.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'other'],
-  'shiftReport.kind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out'],
+  'shift.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'vendorPayments', 'other'],
+  'shiftReport.rows.': ['openingFloat', 'receipts', 'refunds', 'walkIns', 'walkInReturns', 'otherIncome', 'expenses', 'pendingExpenses', 'rejectedExpenses', 'cashIn', 'cashOut', 'vendorPayments', 'other'],
+  'shiftReport.kind.': ['payment', 'refund', 'walk_in', 'walk_in_return', 'income', 'expense', 'cash_in', 'cash_out', 'vendor_payment'],
   'cash.actions.': ['income', 'expense', 'in', 'out'],
   'cash.hints.': ['income', 'expense', 'in', 'out'],
   'voucher.': ['expense', 'income', 'in', 'out', 'transfer', 'pending', 'void'],

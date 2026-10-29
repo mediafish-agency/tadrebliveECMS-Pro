@@ -112,11 +112,14 @@
       "student_credit": "Student credit = unallocated money and payments ahead",
       "inventory": "Book stock = stock value",
       "drawers": "Open shifts' drawers = expected cash",
-      "queue": "Operations waiting to post"
+      "queue": "Operations waiting to post",
+      "ap_vendors": "Payables — vendors = open bills less advances"
     },
     "reconcileAt": "Last reconciled on {{date}}",
     "reconcileNever": "The reconciliation hasn't run yet. It runs every day by itself.",
-    "reconcileRun": "Run the reconciliation now"
+    "reconcileRun": "Run the reconciliation now",
+    "reconcileAlert": "The last reconciliation ({{date}}) found differences between the books and the records.",
+    "reconcileOpen": "Open the reconciliation"
   },
   "chart": {
     "title": "Chart of accounts",
@@ -227,8 +230,10 @@
       "income": "Other income",
       "expense": "Expense",
       "cash_in": "Cash in",
-      "cash_out": "Cash out"
-    }
+      "cash_out": "Cash out",
+      "vendor_payment": "Vendor payment"
+    },
+    "vendorPayments": "Vendor payments"
   },
   "journal": {
     "title": "Journal entries",
@@ -400,5 +405,234 @@
     "confirmTitle": "Start accounting with these balances?",
     "confirmBody": "The balances entered are as of this moment. A total difference of about {{amount}} (worked out from the books at the moment you confirm) posts to the owner's current account and accounting starts: the shift and “Other income and expenses” work from now on, and this step is not repeated.",
     "done": "Accounting has started in the center"
+  },
+  "vendors": {
+    "title": "Vendors and bills",
+    "subtitle": "What the center owes each vendor, its open and overdue bills, advances, and goods receipts not billed yet.",
+    "newBill": "New vendor bill",
+    "pay": "Pay a vendor",
+    "bills": "Vendor bills",
+    "payments": "Vendor payments",
+    "aging": "Aging",
+    "add": "Add a vendor",
+    "owed": "Owed to vendors",
+    "overdue": "Overdue",
+    "advances": "Advances",
+    "unbilled": "Receipts not billed",
+    "search": "Search by vendor name or mobile",
+    "showArchived": "Show archived vendors",
+    "empty": "No vendors yet",
+    "emptyHint": "Add the vendor with “Add a vendor”, then record its bills and what you pay it.",
+    "noMatch": "No vendor matches the search.",
+    "vendor": "Vendor",
+    "phone": "Mobile",
+    "balance": "Balance owed",
+    "openBills": "Open bills",
+    "advance": "Advance",
+    "archived": "Archived",
+    "balanceHint": "A negative balance is the vendor's advance, taken off its next bills."
+  },
+  "vendor": {
+    "title": "Vendor",
+    "subtitle": "The vendor's statement, open bills and advances.",
+    "advanceBalance": "Advance held by the vendor",
+    "owed": "Owed to the vendor",
+    "taxId": "Tax ID",
+    "advanceHint": "The vendor holds an unallocated advance of {{amount}}.",
+    "applyAdvance": "Apply it to the open bills",
+    "advanceApplied": "The advances were applied to the bills",
+    "openBills": "Open bills",
+    "noOpenBills": "This vendor has no open bills.",
+    "unbilledReceipts": "Goods receipts not billed",
+    "unbilledHint": "Goods received whose bill is not recorded yet; their value sits in “Goods received not billed”.",
+    "billIt": "Record its bill",
+    "statement": "Statement",
+    "running": "Balance owed"
+  },
+  "bill": {
+    "no": "Bill #",
+    "dueDate": "Due date",
+    "reference": "Vendor invoice #",
+    "open": "Open",
+    "noVendor": "No vendor",
+    "newTitle": "New vendor bill",
+    "newHint": "A bill for goods received with goods receipts, or for expenses the center bought on credit.",
+    "done": "The bill was recorded",
+    "toVendor": "Vendor's page",
+    "kind": "Bill kind",
+    "kinds": {
+      "receipt": "From goods receipts",
+      "expense": "Expenses on credit"
+    },
+    "pickVendor": "Choose the vendor first.",
+    "noReceipts": "This vendor has no goods receipts without a bill.",
+    "received": "Value received",
+    "invoiceAmount": "Vendor invoice amount",
+    "varianceUp": "Price variance up (an expense)",
+    "varianceDown": "Price variance down",
+    "addLine": "Add a line",
+    "attach": "Vendor invoice photo (optional)",
+    "save": "Record the bill",
+    "invalid": {
+      "vendor": "Choose the vendor.",
+      "receipts": "Choose at least one goods receipt.",
+      "amount": "Enter an amount greater than zero.",
+      "lines": "Choose the account and enter an amount greater than zero on every line.",
+      "due": "The due date is before the bill date."
+    }
+  },
+  "pay": {
+    "newTitle": "Pay a vendor",
+    "newHint": "Pay from a treasury or your shift's drawer, allocated to the vendor's bills oldest first.",
+    "done": "The payment was recorded",
+    "noShift": "Open a cash shift first: you pay from your own open shift's drawer only.",
+    "byOwner": "Owner's current account (the owner paid it)",
+    "reference": "Cheque or transfer #",
+    "allocation": "Allocation to bills",
+    "auto": "Automatic (oldest first)",
+    "noBills": "This vendor has no open bills: the whole amount becomes an advance.",
+    "allocated": "Allocated",
+    "advance": "Left as an advance to the vendor: {{amount}}",
+    "allAllocated": "The whole amount is allocated to bills.",
+    "save": "Record the payment",
+    "invalid": {
+      "vendor": "Choose the vendor.",
+      "amount": "Enter an amount greater than zero.",
+      "exceeds": "An allocation is more than what is left on its bill.",
+      "total": "The allocations add up to more than the payment."
+    }
+  },
+  "vendorDoc": {
+    "voidBillBody": "A reversal is posted today. What was paid on this bill becomes the vendor's advance, and its goods receipts can be billed again.",
+    "voidPaymentBody": "A reversal is posted today, the cash goes back to the treasury, and the bills it paid reopen.",
+    "void": "Void",
+    "open": "Left to pay: {{amount}}",
+    "paid": "Fully paid",
+    "receipt": "Goods receipt",
+    "payments": "Payments",
+    "noPayments": "Nothing paid yet.",
+    "paidFrom": "Paid from: {{treasury}}",
+    "billsPaid": "Bills it paid",
+    "noBills": "Not allocated to bills."
+  },
+  "aging": {
+    "title": "Aging",
+    "subtitle": "What the center owes its vendors and what students owe the center, by days past the due date.",
+    "kind": {
+      "ap": "Payables",
+      "ar": "Receivables"
+    },
+    "group": "Group",
+    "teacher": "Teacher",
+    "grade": "Grade",
+    "all": "All",
+    "matches": "The total matches the account's balance in the books.",
+    "differs": "The total differs from the account's balance in the books ({{ledger}}). See the reconciliation.",
+    "empty": {
+      "ap": "No open vendor bills.",
+      "ar": "No overdue student charges."
+    },
+    "student": "Student",
+    "bucket": {
+      "current": "Not due yet",
+      "d0_30": "0–30 days",
+      "d31_60": "31–60 days",
+      "d61_90": "61–90 days",
+      "d90": "Over 90 days"
+    },
+    "credit": "Credit",
+    "net": "Net",
+    "hint": {
+      "ap": "Net = open bills less unallocated advances.",
+      "ar": "Charges due up to today only; the credit is the student's whole unallocated or prepaid balance."
+    }
+  },
+  "bs": {
+    "title": "Balance sheet",
+    "subtitle": "Assets, liabilities and equity at a date, compared with another date when needed.",
+    "asOf": "As of",
+    "compare": "Compare with (optional)",
+    "balanced": "The balance sheet balances: assets = liabilities + equity",
+    "unbalanced": "The balance sheet does not balance: see the reconciliation",
+    "assets": "Assets",
+    "liabilities": "Liabilities",
+    "equity": "Equity",
+    "liabilitiesAndEquity": "Total liabilities and equity",
+    "hint": "This year's result runs from the start of the fiscal year ({{fy}}); before it, the earlier years' result not closed into retained earnings.",
+    "total": {
+      "assets": "Total assets",
+      "liabilities": "Total liabilities",
+      "equity": "Total equity"
+    }
+  },
+  "lock": {
+    "title": "Period lock",
+    "subtitle": "Once locked, nothing posts on or before the lock date.",
+    "current": "Now",
+    "lockedUntil": "Locked until {{date}}",
+    "lockedHint": "Documents dated in the locked period are refused; automatic postings go to the first open day.",
+    "none": "No period is locked.",
+    "lockTitle": "Lock up to a date",
+    "date": "Lock date",
+    "pending": "Expenses awaiting approval dated in the period: {{n}} ({{amount}}); approved later, they post on the first open day.",
+    "queued": "Postings waiting: {{n}}; they post before the lock.",
+    "openShifts": "Shifts open since the period: {{n}}.",
+    "neverReconciled": "The reconciliation has never run.",
+    "reconciled": "The last reconciliation found no differences.",
+    "notReconciled": "The last reconciliation found differences.",
+    "error": {
+      "future": "The lock date must be before today.",
+      "notLater": "Choose a date after the current lock date."
+    },
+    "lock": "Lock up to this date",
+    "unlockTitle": "Reopen a locked period",
+    "unlockHint": "The center owner only: choose an earlier lock date, or leave it empty to clear the lock, and give the reason.",
+    "newDate": "New lock date (optional)",
+    "moveBack": "Reopen up to this date",
+    "clear": "Clear the lock",
+    "history": "Lock history",
+    "noHistory": "No period has been locked yet.",
+    "when": "When",
+    "action": "Action",
+    "by": "By",
+    "actions": {
+      "lock": "Locked: {{from}} → {{to}}",
+      "unlock": "Reopened: {{from}} → {{to}}"
+    },
+    "confirmTitle": "Lock the period",
+    "confirmBody": "Lock the books up to {{date}}? No document dated in this period can be recorded afterwards.",
+    "locked": "The period is locked",
+    "unlocked": "The period is reopened",
+    "unlockConfirm": "Reopen the locked period? The action and its reason go into the lock history."
+  },
+  "opening": {
+    "title": "Opening balances",
+    "subtitle": "Vendors' balances and the other balance sheet accounts when accounting started, against “Opening balances”.",
+    "what": "Treasuries are entered at the go-live step, and the students' and the stock's balances come from their records; enter everything else here.",
+    "done": "The opening balances were recorded (vendor bills: {{bills}})",
+    "openEntry": "Open the entry",
+    "date": "Balances date",
+    "lockHint": "The period is locked until {{date}}: choose a later date.",
+    "vendors": "Vendors' balances",
+    "vendorsHint": "Each balance becomes an opening bill of the vendor, paid and aged like any bill.",
+    "owed": "Owed to it",
+    "addVendor": "Add a vendor",
+    "accounts": "Other accounts",
+    "accountsHint": "Fixed assets, custody, accrued expenses, capital and the like; the difference goes to “Opening balances”.",
+    "addLine": "Add an account",
+    "vendorsTotal": "Vendors' balances",
+    "toOpening": "The difference on “Opening balances”",
+    "invalid": {
+      "date": "Choose the balances date.",
+      "vendor": "Choose the vendor and enter an amount greater than zero for every vendor.",
+      "line": "Choose the account and enter a debit or a credit only on every line.",
+      "empty": "Enter at least one balance."
+    },
+    "save": "Record the balances",
+    "runs": "Balances recorded before",
+    "noRuns": "No opening balances recorded yet.",
+    "bills": "Vendor bills",
+    "confirmTitle": "Record the opening balances",
+    "confirmBody": "Record these balances? They are not edited afterwards: a mistake is corrected with a manual journal or by voiding the vendor bill."
   }
 }

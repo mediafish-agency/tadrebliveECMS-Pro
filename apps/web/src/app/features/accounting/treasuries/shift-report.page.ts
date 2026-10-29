@@ -20,7 +20,7 @@ import { AccountingApi } from '../accounting-api';
 
 const DOC_ROUTE: Partial<Record<ShiftLineKind, (id: number) => string>> = {
   payment: (id) => `/m/payment/${id}`, refund: (id) => `/m/refund/${id}`, income: (id) => `/m/income/${id}`, expense: (id) => `/m/expense/${id}`,
-  cash_in: (id) => `/m/cash-transfer/${id}`, cash_out: (id) => `/m/cash-transfer/${id}`,
+  cash_in: (id) => `/m/cash-transfer/${id}`, cash_out: (id) => `/m/cash-transfer/${id}`, vendor_payment: (id) => `/m/vendor-payment/${id}`,
 };
 
 /**
@@ -82,6 +82,7 @@ const DOC_ROUTE: Partial<Record<ShiftLineKind, (id: number) => string>> = {
               @if (r.cash.rejectedExpenses) { <tr class="pending"><td>{{ t('accounting.shift.rejected') }}</td><td class="n neg">−{{ r.cash.rejectedExpenses | money }}</td></tr> }
               @if (r.cash.cashIn) { <tr><td>{{ t('accounting.shift.cashIn') }}</td><td class="n pos">+{{ r.cash.cashIn | money }}</td></tr> }
               @if (r.cash.cashOut) { <tr><td>{{ t('accounting.shift.cashOut') }}</td><td class="n neg">−{{ r.cash.cashOut | money }}</td></tr> }
+              @if (r.cash.vendorPayments) { <tr><td>{{ t('accounting.shift.vendorPayments') }}</td><td class="n neg">−{{ r.cash.vendorPayments | money }}</td></tr> }
               @if (r.cash.other) { <tr><td>{{ t('accounting.shift.other') }}</td><td class="n">{{ r.cash.other | money }}</td></tr> }
               <tr class="total" [attr.data-testid]="TID.acc.shiftExpected"><th>{{ t('accounting.shift.expected') }}</th><td class="n">{{ r.cash.expected | money }}</td></tr>
               @if (r.shift.state === 'closed') {

@@ -112,6 +112,13 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'acc-journal', label: 'nav.journal', icon: 'book-open-text', link: '/accounting/journal', perms: ['acc:read'] },
       { key: 'acc-chart', label: 'nav.chartOfAccounts', icon: 'network', link: '/accounting/chart', perms: ['acc:read', 'acc:journal'] },
       { key: 'acc-reports', label: 'nav.financialReports', icon: 'chart-column', link: '/accounting/reports', perms: ['acc:read'] },
+      // ACC-2: vendors and their bills, vendor payments, aging, the balance sheet, the period lock, the opening balances
+      { key: 'acc-vendors', label: 'nav.vendors', icon: 'truck', link: '/accounting/vendors', perms: ['acc:read', ...read('vendor-bill'), ...read('vendor-payment')] },
+      { key: 'vendor-payment', label: 'nav.vendorPayments', icon: 'banknote-arrow-up', link: '/m/vendor-payment', perms: read('vendor-payment') },
+      { key: 'acc-aging', label: 'nav.aging', icon: 'hourglass', link: '/accounting/aging', perms: ['acc:read'] },
+      { key: 'acc-balance-sheet', label: 'nav.balanceSheet', icon: 'scale', link: '/accounting/balance-sheet', perms: ['acc:read'] },
+      { key: 'acc-period-lock', label: 'nav.periodLock', icon: 'lock', link: '/accounting/period-lock', perms: ['acc:close'] },
+      { key: 'acc-opening', label: 'nav.openingBalances', icon: 'list-plus', link: '/accounting/opening', perms: ['acc:journal'] },
       { key: 'acc-settings', label: 'nav.accSettings', icon: 'settings-2', link: '/accounting/settings', perms: ['acc:journal'] },
     ],
   },
@@ -241,7 +248,7 @@ const allowed = (perms: readonly string[] | undefined, can: (perm: string) => bo
  */
 export const MONEY_MODELS: ReadonlySet<string> = new Set([
   'acc-account', 'acc-entry', 'acc-line', 'cash-session', 'cash-transfer', 'expense', 'income', 'installment', 'inv-order', 'inv-order-line', 'payment',
-  'refund', 'student-plan',
+  'refund', 'student-plan', 'vendor-bill', 'vendor-payment',
 ]);
 
 /** «الحسابات»'s special permissions (accounting.ts ACC_PERMS): never a teacher-limited user's. */
