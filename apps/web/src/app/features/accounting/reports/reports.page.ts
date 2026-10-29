@@ -141,7 +141,7 @@ type By = (typeof BY)[number];
                           @for (x of r.rows; track x.accountId; let i = $index) {
                             <tr [class.head]="x.isGroup" [attr.data-testid]="TID.acc.reportRow(i)">
                               <td [style.padding-inline-start.px]="8 + x.depth * 14">
-                                <bdi dir="ltr" class="num code">{{ x.code }}</bdi>
+                                <bdi dir="ltr" class="num code">{{ x.code }}</bdi>&ngsp;
                                 @if (x.isGroup) { <bdi>{{ x.name }}</bdi> } @else {
                                   <a [routerLink]="[]" [queryParams]="{ kind: 'ledger', accountId: x.accountId, from: r.from, to: r.to }"><bdi>{{ x.name }}</bdi></a>
                                 }
@@ -176,7 +176,7 @@ type By = (typeof BY)[number];
                               <tr [class.first]="first" [attr.data-testid]="first ? TID.acc.reportRow(i) : null">
                                 <td>@if (first) { <a [routerLink]="['/accounting/entries', e.id]" class="num">#{{ e.id }}</a> @if (e.source.ref) { <br /><small><bdi dir="ltr">{{ e.source.ref }}</bdi></small> } }</td>
                                 <td class="nowrap">@if (first) { {{ e.date | appDate }} }</td>
-                                <td><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi> <bdi>{{ l.accountName }}</bdi></td>
+                                <td><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi>&ngsp;<bdi>{{ l.accountName }}</bdi></td>
                                 <td><bdi>{{ l.memo ?? (first ? e.memo : '') }}</bdi></td>
                                 <td class="n">{{ z(l.debit) }}</td><td class="n">{{ z(l.credit) }}</td>
                               </tr>
@@ -218,7 +218,7 @@ type By = (typeof BY)[number];
                       <thead><tr><th>{{ t('accounting.common.account') }}</th><th>{{ t('accounting.treasuries.kind') }}</th><th class="n">{{ t('accounting.common.balance') }}</th></tr></thead>
                       <tbody>
                         @for (tr of d.treasuries; track tr.id) {
-                          <tr><td><bdi dir="ltr" class="num code">{{ tr.code }}</bdi> <bdi>{{ tr.name }}</bdi></td><td>{{ t('accounting.treasuryKind.' + tr.kind) }}</td>
+                          <tr><td><bdi dir="ltr" class="num code">{{ tr.code }}</bdi>&ngsp;<bdi>{{ tr.name }}</bdi></td><td>{{ t('accounting.treasuryKind.' + tr.kind) }}</td>
                             <td class="n">{{ tr.balance | money }}</td></tr>
                         }
                       </tbody>
@@ -233,13 +233,13 @@ type By = (typeof BY)[number];
                       <tbody>
                         <tr class="head"><td colspan="3">{{ t('accounting.reports.revenue') }}</td></tr>
                         @for (x of r.revenue; track x.accountId; let i = $index) {
-                          <tr [attr.data-testid]="TID.acc.reportRow(i)"><td><bdi dir="ltr" class="num code">{{ x.code }}</bdi> <bdi>{{ x.name }}</bdi></td>
+                          <tr [attr.data-testid]="TID.acc.reportRow(i)"><td><bdi dir="ltr" class="num code">{{ x.code }}</bdi>&ngsp;<bdi>{{ x.name }}</bdi></td>
                             <td class="n">{{ x.current | money }}</td><td class="n">{{ x.previous | money }}</td></tr>
                         }
                         <tr class="total"><th>{{ t('accounting.reports.totalRevenue') }}</th><td class="n">{{ r.totals.revenue | money }}</td><td class="n">{{ r.totals.previousRevenue | money }}</td></tr>
                         <tr class="head"><td colspan="3">{{ t('accounting.reports.expenses') }}</td></tr>
                         @for (x of r.expenses; track x.accountId) {
-                          <tr><td><bdi dir="ltr" class="num code">{{ x.code }}</bdi> <bdi>{{ x.name }}</bdi></td>
+                          <tr><td><bdi dir="ltr" class="num code">{{ x.code }}</bdi>&ngsp;<bdi>{{ x.name }}</bdi></td>
                             <td class="n">{{ x.current | money }}</td><td class="n">{{ x.previous | money }}</td></tr>
                         }
                         <tr class="total"><th>{{ t('accounting.reports.totalExpenses') }}</th><td class="n">{{ r.totals.expenses | money }}</td><td class="n">{{ r.totals.previousExpenses | money }}</td></tr>
@@ -259,7 +259,7 @@ type By = (typeof BY)[number];
                         <thead><tr><th>{{ t('accounting.common.category') }}</th><th class="n">{{ t('accounting.reports.entries') }}</th><th class="n">{{ t('accounting.common.amount') }}</th></tr></thead>
                         <tbody>
                           @for (x of r.rows; track x.key; let i = $index) {
-                            <tr [attr.data-testid]="TID.acc.reportRow(i)"><td><bdi dir="ltr" class="num code">{{ x.key }}</bdi> <bdi>{{ x.name }}</bdi></td>
+                            <tr [attr.data-testid]="TID.acc.reportRow(i)"><td><bdi dir="ltr" class="num code">{{ x.key }}</bdi>&ngsp;<bdi>{{ x.name }}</bdi></td>
                               <td class="n num">{{ x.count | num }}</td><td class="n">{{ x.amount | money }}</td></tr>
                           }
                         </tbody>
@@ -332,7 +332,7 @@ type By = (typeof BY)[number];
 
       <ng-template #ledgerTpl>
         @if (ledger(); as l) {
-          <p class="ledger-head"><strong><bdi dir="ltr" class="num">{{ l.account.code }}</bdi> <bdi>{{ name(l.account) }}</bdi></strong>
+          <p class="ledger-head"><strong><bdi dir="ltr" class="num">{{ l.account.code }}</bdi>&ngsp;<bdi>{{ name(l.account) }}</bdi></strong>
             · {{ t('accounting.reports.opening') }}: {{ l.opening | money }}</p>
           @if (!l.rows.length) { <p class="muted">{{ t('accounting.reports.empty') }}</p> } @else {
             <table class="rep">
@@ -367,7 +367,7 @@ type By = (typeof BY)[number];
     .filters tui-textfield { inline-size: 12rem; }
     .filters tui-textfield.acc { inline-size: 22rem; max-inline-size: 100%; }
     .state { margin: 0; font-weight: 700; }
-    .code { color: var(--ecms-text-2); margin-inline-end: 4px; }
+    .code { color: var(--ecms-text-2); }
     .ledger-head { margin: 0; }
     .details { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; color: var(--ecms-text-2); }
     .rep tr.first td { border-block-start: 1px solid var(--ecms-border-strong); }

@@ -35,7 +35,7 @@ export interface AccountDialogData {
         <span class="ico" aria-hidden="true"><tui-icon [icon]="editing ? '@tui.pencil' : '@tui.plus'" /></span>
         <div>
           <h2>{{ editing ? t('accounting.chart.edit') : t('accounting.chart.add') }}</h2>
-          @if (parent(); as p) { <p class="sub">{{ t('accounting.chart.under') }} <bdi dir="ltr" class="num">{{ p.code }}</bdi> <bdi>{{ name(p) }}</bdi></p> }
+          @if (parent(); as p) { <p class="sub">{{ t('accounting.chart.under') }} <bdi dir="ltr" class="num">{{ p.code }}</bdi>&ngsp;<bdi>{{ name(p) }}</bdi></p> }
         </div>
       </div>
       <form class="form" (ngSubmit)="submit()" novalidate>

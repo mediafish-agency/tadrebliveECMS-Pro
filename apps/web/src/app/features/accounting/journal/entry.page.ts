@@ -66,7 +66,7 @@ import { AccountingApi } from '../accounting-api';
               <tbody>
                 @for (l of e.lines; track l.id; let i = $index) {
                   <tr [attr.data-testid]="TID.acc.entryLine(i)">
-                    <td><a [routerLink]="['/accounting/reports']" [queryParams]="{ kind: 'ledger', accountId: l.accountId }"><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi> <bdi>{{ l.accountName }}</bdi></a></td>
+                    <td><a [routerLink]="['/accounting/reports']" [queryParams]="{ kind: 'ledger', accountId: l.accountId }"><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi>&ngsp;<bdi>{{ l.accountName }}</bdi></a></td>
                     <td><bdi>{{ l.partyName ?? '' }}</bdi></td><td><bdi>{{ l.memo ?? '' }}</bdi></td>
                     <td class="n">{{ l.debit ? (l.debit | money) : '' }}</td><td class="n">{{ l.credit ? (l.credit | money) : '' }}</td>
                   </tr>
@@ -97,7 +97,7 @@ import { AccountingApi } from '../accounting-api';
     </section>
   `,
   styles: [ACC_STYLES, `
-    .code { color: var(--ecms-text-2); margin-inline-end: 4px; }
+    .code { color: var(--ecms-text-2); }
     .hint { padding-inline: var(--ecms-space-2); }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,

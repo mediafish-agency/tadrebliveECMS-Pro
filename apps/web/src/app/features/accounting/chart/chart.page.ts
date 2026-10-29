@@ -63,7 +63,7 @@ import { AccountDialog, type AccountDialogData } from './account.dialog';
                   @for (a of rows(); track a.id) {
                     <tr [class.head]="a.isGroup" [class.inactive]="!a.active" [attr.data-testid]="TID.acc.chartRow(a.id)">
                       <td [style.padding-inline-start.px]="8 + depth(a) * 18">
-                        <bdi dir="ltr" class="num code">{{ a.code }}</bdi> <bdi>{{ name(a) }}</bdi>
+                        <bdi dir="ltr" class="num code">{{ a.code }}</bdi>&ngsp;<bdi>{{ name(a) }}</bdi>
                         @if (a.systemKey) { <span class="tag" [title]="t('accounting.chart.systemHint')">{{ t('accounting.chart.system') }}</span> }
                         @if (!a.active) { <span class="tag muted-tag">{{ t('accounting.chart.archived') }}</span> }
                       </td>
@@ -99,7 +99,7 @@ import { AccountDialog, type AccountDialogData } from './account.dialog';
   `,
   styles: [ACC_STYLES, `
     .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-    .code { color: var(--ecms-text-2); margin-inline-end: 4px; }
+    .code { color: var(--ecms-text-2); }
     .tag { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: var(--ecms-radius-s); background: var(--ecms-surface-2); font-size: 11px; color: var(--ecms-text-2); }
     .tree tr.inactive td { color: var(--ecms-text-3); }
     .kind { color: var(--ecms-text-2); font-size: 12.5px; }

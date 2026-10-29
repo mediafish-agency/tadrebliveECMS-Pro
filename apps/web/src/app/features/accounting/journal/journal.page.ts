@@ -75,7 +75,7 @@ import { AccountingApi, saveBlob } from '../accounting-api';
                       <tbody>
                         @for (l of e.lines; track l.id) {
                           <tr>
-                            <td [class.cr]="l.credit > 0"><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi> <bdi>{{ l.accountName }}</bdi>
+                            <td [class.cr]="l.credit > 0"><bdi dir="ltr" class="num code">{{ l.accountCode }}</bdi>&ngsp;<bdi>{{ l.accountName }}</bdi>
                               @if (l.partyName) { <small> · <bdi>{{ l.partyName }}</bdi></small> }</td>
                             <td class="n">{{ l.debit ? (l.debit | money) : '' }}</td><td class="n">{{ l.credit ? (l.credit | money) : '' }}</td>
                           </tr>
@@ -103,7 +103,7 @@ import { AccountingApi, saveBlob } from '../accounting-api';
     .strong { font-weight: 700; }
     .lines td { border-block-end: none; padding-block: 2px; }
     .lines td.cr { padding-inline-start: 28px; }
-    .code { color: var(--ecms-text-2); margin-inline-end: 4px; }
+    .code { color: var(--ecms-text-2); }
     @media (max-width: 599.98px) { .filters tui-textfield { inline-size: 100%; } }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
