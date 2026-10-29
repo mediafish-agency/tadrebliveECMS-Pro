@@ -29,6 +29,8 @@ excerpt_en: Record expenses from any treasury with their categories and photos, 
 
 الموظف الذي لا يملك صلاحية «اعتماد المصروفات» ولا «التحويل بين الخزائن» يسجل المصروف على صندوق ورديته المفتوحة وبتاريخ اليوم فقط، فلا يرى اختيار الخزينة ولا التاريخ.
 
+**القاعدة باختصار:** السكرتيرة تسجل المصروفات والإيرادات المتنوعة على صندوق ورديتها المفتوحة فقط، ولا تسجلها من المكتب على الخزينة الرئيسية دون وردية. أما من لديه «اعتماد المصروفات» أو «التحويل بين الخزائن»، مثل المحاسب ومالك المركز، فيسجل من المكتب على الخزينة الرئيسية أو أي خزينة أخرى.
+
 - يُسجَّل في الدفاتر: مدين البند، دائن الخزينة.
 - لا يُقبل تاريخ في فترة محاسبية مغلقة.
 
@@ -69,6 +71,8 @@ The categories are the expense accounts of the “Chart of accounts”: “Teach
 Open “Finance” → “Expenses” → “New expense”. Choose the category, the amount, the date (today or earlier), the treasury it was paid from (the main treasury, the bank, the e-wallet or a reception drawer with no open shift) and the payee, attach a photo of the invoice or a PDF up to 3 MB, then save.
 
 A user with neither the “Approve expenses” nor the “Transfers between treasuries” permission records an expense on their open shift’s drawer, dated today, only: they see no treasury or date to choose.
+
+**The rule in short:** a secretary records expenses and other income only on her own open shift’s drawer; she never records them in the back office on the main treasury without a shift. Users with “Approve expenses” or “Transfers between treasuries”, such as the accountant and the owner, may record them in the back office on the main treasury or any other treasury.
 
 - In the books: the category is debited, the treasury credited.
 - A date in a locked accounting period is refused.

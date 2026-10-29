@@ -40,10 +40,7 @@ const PENDING_A: readonly string[] = [];
  * Package B's screens (another branch writes them; Package B removes each entry as it covers it, and ends with an
  * empty list). A screen listed here that HAS a tour fails the spec, so the list never goes stale.
  */
-const PENDING_B: readonly string[] = [
-  // «الحسابات» (ACC-1, branch acc-1): its screens arrived with the merge of the tours; their tours are a later content pass
-  'menu:expense', 'menu:income', 'menu:acc-treasuries', 'menu:acc-journal', 'menu:acc-chart', 'menu:acc-reports', 'menu:acc-settings',
-];
+const PENDING_B: readonly string[] = [];
 
 /** Never toured (owner, 2026-10-27): the kiosk is the students' device. */
 const EXCLUDED: Readonly<Record<string, string>> = {
@@ -136,6 +133,7 @@ function knownRoutes(): string[] {
     ['features/chat/chat.routes.ts', '/chat'],
     ['features/subscription/subscription.routes.ts', '/subscription'],
     ['features/inventory/inventory.routes.ts', '/books'],
+    ['features/accounting/accounting.routes.ts', '/accounting'],
     ['features/portal/portal.routes.ts', '/portal'],
     ['features/portal/learn/learn.routes.ts', '/portal/learn'],
   ];

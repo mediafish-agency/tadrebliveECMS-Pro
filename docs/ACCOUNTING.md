@@ -206,8 +206,12 @@ paid part: Dr AR / Cr revenue, then Dr 2103 / Cr AR — net, the advance becomes
 | «مصروف» EX-… | `expense:create` | Dr the expense category / Cr treasury — at once within the limit; over it **pending**: Dr 1107 / Cr treasury at once, Dr category / Cr 1107 on approval |
 | «إيداع نقدية» / «سحب نقدية» / «تحويل» CT-… | `cash:shift` at the POS (the user's drawer ↔ «الخزينة الرئيسية» or «جاري المالك» only), `cash:transfer` in the back office | Dr treasury to / Cr treasury from |
 
-- **Who records where.** A user with neither `expense:approve` nor `cash:transfer` (a cashier) records only on their own
-  open shift's drawer (409 `acc_no_shift` / 403 `acc_own_drawer_only`) and only today (422 `acc_today_only`).
+- **Who records where** (decided 2026-10-29, kept as built): a secretary — any user with neither `expense:approve` nor
+  `cash:transfer` — records expenses and other income **only on her own open shift's drawer**, dated today (409
+  `acc_no_shift` / 403 `acc_own_drawer_only` / 422 `acc_today_only`); she never records them in the back office on the
+  main treasury without a shift. Approvers and treasurers (the accountant, the admin, the owner) may record them in the
+  back office on «الخزينة الرئيسية» or any other treasury, on any open date. Receipts and refunds are not concerned:
+  back-office cash goes to the method's treasury without a shift.
 - **The expense limit** (`acc_settings.expense_limit`, default **1,000 EGP**, owner decision 2026-10-29) counts **per
   shift**: what the cashier's shift already auto-approved plus this expense; above it the expense is `pending`. Its cash
   leaves the drawer **at once** as the recorder's advance (Dr 1107 «عُهد وسلف», party = the recorder / Cr drawer, with the
