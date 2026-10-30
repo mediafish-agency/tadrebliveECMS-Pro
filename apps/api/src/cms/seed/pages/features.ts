@@ -667,8 +667,8 @@ const FEATURES: FeatureCopy[] = [
       'Books and handouts: stock and sales', 'Items with barcodes and labels, receiving goods and stock counts, sales and free copies at the reception, quick sales, returns and reports.'],
   },
   // 2026-10-29: «الحسابات» (ACC-1, docs/ACCOUNTING.md; help 40–45): every claim checked against apps/api/src/accounting and
-  // the app's labels (i18n accounting / pos). Not claimed: supplier bills, aging, the balance sheet, the period-lock screen,
-  // teacher settlements. The hero is the INTERACTIVE mock screen `accounting` (four screens behind tabs).
+  // the app's labels (i18n accounting / pos). ACC-2 (2026-10-30, §16–§20): supplier bills and payments, aging, the balance
+  // sheet, the period lock, opening balances. Not claimed: teacher settlements (ACC-3), VAT or tax filing, payroll. The hero is the INTERACTIVE mock screen `accounting` (four screens behind tabs).
   {
     slug: 'accounting', key: 'accounting', order: 20, mock: 'accounting', isNew: true,
     title: ['الحسابات', 'Accounting'],
@@ -697,8 +697,8 @@ const FEATURES: FeatureCopy[] = [
     faq: [
       ['هل الحسابات في الباقتين؟', 'نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية.',
         'Is accounting in both plans?', 'Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee.'],
-      ['هل تغني «الحسابات» عن المحاسب؟', 'لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية.',
-        'Does accounting replace my accountant?', 'No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it.'],
+      ['هل تغني «الحسابات» عن المحاسب؟', 'لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. وتشمل الحسابات فواتير الموردين وسدادها وأعمار الديون والميزانية و«إقفال الفترة»، ولا تشمل تسويات المدرسين ولا ضريبة القيمة المضافة والإقرارات الضريبية ولا حساب الرواتب.',
+        'Does accounting replace my accountant?', 'No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. It includes supplier bills and payments, aging, the balance sheet and the period lock, but not teacher settlements, VAT or tax filing, or payroll.'],
       ['مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟', 'نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك».',
         'My center has been running for a while: does its history come in?', 'Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account.'],
       ['هل يرى المدرس الحسابات؟', 'لا. لا يرى المدرس شيئًا من الحسابات، ويسجّل موظف الاستقبال المصروفات والإيرادات على صندوق ورديته فقط، والتقارير لمن تسمح له صلاحياته.',

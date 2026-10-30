@@ -74,7 +74,7 @@ excerpt_en: "How an education center organizes its money: revenue by source, exp
 
 #### هل تغني «الحسابات» عن المحاسب؟
 
-لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويعطيك التقارير جاهزة، أما المحاسب فيراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية مثل مسحوبات المالك. ولا تشمل «الحسابات» الميزانية ولا حسابات الموردين، فيبقى إعدادهما على المحاسب.
+لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويعطيك التقارير جاهزة، أما المحاسب فيراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية مثل مسحوبات المالك. وتشمل «الحسابات» فواتير الموردين وسدادها وأعمار الديون والميزانية و«إقفال الفترة»، أما تسويات المدرسين وضريبة القيمة المضافة والإقرارات الضريبية وحساب الرواتب فليست فيها، وتبقى على المحاسب.
 
 #### هل الحسابات مشمولة في باقتي؟
 
@@ -149,7 +149,7 @@ In a new center, accounting works from the first day. In a center with past data
 
 #### Does it replace my accountant?
 
-No. The system records every operation as a double entry and gives you the reports ready; your accountant reviews them, approves expenses and records manual journals, such as the owner’s withdrawals. The accounting does not include a balance sheet or supplier accounts, so those stay with your accountant.
+No. The system records every operation as a double entry and gives you the reports ready; your accountant reviews them, approves expenses and records manual journals, such as the owner’s withdrawals. The accounting includes supplier bills and payments, aging, the balance sheet and the period lock; teacher settlements, VAT and tax filing, and payroll are not part of it, so those stay with your accountant.
 
 #### Is accounting included in my plan?
 

@@ -250,8 +250,9 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
       description: 'Free copies for your students',
     },
   },
-  // 2026-10-29: «الحسابات» → /p/accounting (help 40–45, docs/ACCOUNTING.md: no supplier bills, no balance sheet, no
-  // period-lock screen, no teacher settlements, no VAT, never «replaces your accountant»; the daily limit without its figure)
+  // 2026-10-29: «الحسابات» → /p/accounting (help 40–45, docs/ACCOUNTING.md; ACC-2 since 2026-10-30: supplier bills, aging, the
+  // balance sheet, the period lock; no teacher settlements, no VAT or tax filing, no payroll, never «replaces your accountant»;
+  // the daily limit without its figure)
   accounting: {
     ar: {
       primary: 'كل تحصيل ومصروف واسترداد في مركزك يُسجَّل قيدًا مزدوجًا تلقائيًا. افتح «وردية الصندوق» في شاشة الاستقبال وأغلقها بعدّ النقدية، وسجّل المصروفات بحد يومي لكل موظف وما يتجاوزه ينتظر اعتمادك، وراجع «قائمة الدخل» و«ميزان المراجعة» في أي وقت. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',

@@ -82,7 +82,7 @@ excerpt_en: The opening float, what the shift counts, expected vs counted cash, 
 
 #### هل تغني الوردية عن المحاسب؟
 
-لا. الوردية تضبط نقدية الاستقبال، والنظام يسجّل كل عملية قيدًا مزدوجًا ويعطيك التقارير، أما المحاسب فيراجع الفروق، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل «الحسابات» الميزانية ولا حسابات الموردين.
+لا. الوردية تضبط نقدية الاستقبال، والنظام يسجّل كل عملية قيدًا مزدوجًا ويعطيك التقارير، أما المحاسب فيراجع الفروق، ويعتمد المصروفات، ويسجّل القيود اليدوية. وتشمل «الحسابات» فواتير الموردين وسدادها وأعمار الديون والميزانية و«إقفال الفترة»، ولا تشمل تسويات المدرسين ولا ضريبة القيمة المضافة والإقرارات الضريبية ولا حساب الرواتب.
 
 #### هل الوردية مشمولة في باقتي؟
 
@@ -161,7 +161,7 @@ Not at the same time. If the center has more than one reception device, the acco
 
 #### Does the shift replace my accountant?
 
-No. The shift keeps the front desk’s cash right, and the system records every operation as a double entry and gives you the reports; your accountant reviews the differences, approves expenses and records manual journals. The accounting does not include a balance sheet or supplier accounts.
+No. The shift keeps the front desk’s cash right, and the system records every operation as a double entry and gives you the reports; your accountant reviews the differences, approves expenses and records manual journals. The accounting includes supplier bills and payments, aging, the balance sheet and the period lock, but not teacher settlements, VAT or tax filing, or payroll.
 
 #### Is the cash shift included in my plan?
 
