@@ -52,7 +52,7 @@ excerpt_en: The trial balance, account ledgers, the cash book, daily cash, the i
 
 ### 7. «مطابقة الحسابات»
 
-يقارن النظام كل يوم حسابات الرقابة بسجلاتها: «مدينون — الطلاب» بمستحقات الطلاب غير المدفوعة، و«أرصدة دائنة للطلاب» برصيدهم، و«مخزون الكتب والمذكرات» بقيمة المخزون، وكل صندوق عليه وردية مفتوحة بنقديتها المتوقعة. إن ظهر فرق يعرض التقرير مقداره والطلاب أو الأصناف التي يخصها؛ تواصل مع فريق الدعم الفني إن لم تعرف سببه. يعرض التبويب آخر مطابقة وتاريخها، ويستطيع المحاسب تشغيلها في الحال بزر «تشغيل المطابقة الآن».
+يقارن النظام كل يوم حسابات الرقابة بسجلاتها: «مدينون — الطلاب» بمستحقات الطلاب غير المدفوعة، و«أرصدة دائنة للطلاب» برصيدهم، و«مخزون الكتب والمذكرات» بقيمة المخزون، و«دائنون — الموردون» بالفواتير المفتوحة ناقص الدفعات المقدمة، و«حساب وسيط استلام بضاعة» بأذون الاستلام التي لم تُسجَّل فاتورتها، وكل صندوق عليه وردية مفتوحة بنقديتها المتوقعة. إن ظهر فرق يعرض التقرير مقداره والطلاب أو الأصناف التي يخصها؛ تواصل مع فريق الدعم الفني إن لم تعرف سببه. يعرض التبويب آخر مطابقة وتاريخها، ويستطيع المحاسب تشغيلها في الحال بزر «تشغيل المطابقة الآن».
 
 ![«مطابقة الحسابات»: كل حساب رقابة بجوار سجله والفرق، و«تشغيل المطابقة الآن»](media:help.financial-reports.step7.desk.ar "browser: الخطوة 7: «مطابقة الحسابات»")
 
@@ -107,7 +107,7 @@ The period’s revenue and expenses account by account, and the net profit, besi
 
 ### 7. “Reconciliation”
 
-Every day the system compares the control accounts with their records: “Receivables — students” with the students’ unpaid charges, “Student credit” with their credit, “Books and handouts stock” with the stock’s value, and each drawer with an open shift with its expected cash. If a difference shows, the report gives its amount and the students or items it concerns; contact the support team if you cannot tell why. The tab shows the last reconciliation and its date, and the accountant can run it at once with “Run the reconciliation now”.
+Every day the system compares the control accounts with their records: “Receivables — students” with the students’ unpaid charges, “Student credit” with their credit, “Books and handouts stock” with the stock’s value, “Payables — vendors” with the open bills less the advances, “Goods received not billed” with the receipts not billed yet, and each drawer with an open shift with its expected cash. If a difference shows, the report gives its amount and the students or items it concerns; contact the support team if you cannot tell why. The tab shows the last reconciliation and its date, and the accountant can run it at once with “Run the reconciliation now”.
 
 ![The “Reconciliation”: each control account beside its records and the difference, and “Run the reconciliation now”](media:help.financial-reports.step7.desk.en "browser: Step 7: the reconciliation")
 

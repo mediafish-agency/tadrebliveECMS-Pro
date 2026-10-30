@@ -16,7 +16,7 @@ excerpt_en: The four statuses, keyboard shortcuts, card scans, students from oth
 
 ![«تسجيل الحضور»: حصص اليوم بحالاتها ومواعيدها ومدرسيها، وشريط الحاضرين في كل حصة](media:help.take-attendance.step1.desk.ar "browser: الخطوة 1: افتح الحصة الجارية الآن")
 
-> لا تظهر الحصص إلا بعد «توليد الحصص» من صفحة المجموعة.
+> تُنشأ الحصص تلقائيًا عند حفظ مجموعة «نشطة» لها مواعيد، للأيام القادمة المحددة في «توليد الحصص لمدة» («إعدادات المركز» ← «الدراسة»، والافتراضي 28 يومًا)، وتُنشأ حصص اليوم الذي تفتحه هنا من مواعيد المجموعات. ولمد الحصص بعد هذه المدة، اضغط «توليد الحصص» في صفحة المجموعة.
 
 ### 2. اختر حالة كل طالب
 
@@ -79,7 +79,7 @@ Open “Groups & attendance” → “Take attendance”. Today’s sessions are
 
 ![Take attendance: today’s sessions with their state, times and teachers, and a bar of who is present in each](media:help.take-attendance.step1.desk.en "browser: Step 1: open the session running now")
 
-> Sessions appear only after you press “Generate sessions” on the group’s page.
+> Sessions are created automatically when an “Active” group with a schedule is saved, for the days ahead set in “Generate sessions for” (“Center settings” → “Academic”, 28 days by default), and the sessions of the day you open here are created from the groups’ schedules. To extend them past those days, press “Generate sessions” on the group’s page.
 
 ### 2. Mark each student
 

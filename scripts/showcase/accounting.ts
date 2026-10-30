@@ -14,14 +14,18 @@
  *    handed to the main treasury; the reception desk's shift on «صندوق الاستقبال», OPEN (the POS shots' shift): float,
  *    «إيداع نقدية», receipts (cash and Vodafone Cash), «تصوير مستندات», a 150 expense (posted), a 900 one over the daily
  *    limit (pending, then approved by the accountant) and a 220 one still waiting for approval.
+ * ACC-2 (2026-10-30; docs/ACCOUNTING.md §16–§20, help 46–50), seedVendors below: the books' supplier's goods receipt billed
+ * with a small price variance and part-paid from a shift, a new receipt left without a bill, a bill on credit paid in part
+ * from «جاري المالك», an overdue workshop bill, a vendor holding an advance, two vendors' opening balances with the other
+ * accounts' («الأرصدة الافتتاحية»), and last month locked.
  * Dates are built backward from the anchor (the seed's «today»); every name, phone and amount is made up.
  */
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import {
   ACC_STATION_HEADER, ACC_STATION_POS, API, addDays, and, reconcileBlocksGoLive,
-  type AccAccountDto, type AccGoLiveState, type AccOptions, type CashDocResponse, type CollectPaymentResponse, type CheckoutResponse, type ShiftDto,
-  type ShiftReport,
+  type AccAccountDto, type AccGoLiveState, type AccOptions, type CashDocResponse, type CollectPaymentResponse, type CheckoutResponse, type GoodsReceiptResponse,
+  type ShiftDto, type ShiftReport, type VendorDocResponse,
 } from '@ecms/shared';
 import { Api } from '../../e2e/helpers/door.js';
 import { CENTER_URL, PLATFORM_DB, ROOT, STAFF_PASSWORD, type SeedFacts } from '../../e2e/showcase/lib/world.js';
@@ -88,6 +92,9 @@ export interface AccountingInput {
   payers: number[];
   /** «الكتب والمذكرات»: the items by key (the morning shift's «بيع سريع») */
   bookItems: Record<string, number>;
+  /** «الكتب والمذكرات»: the supplier and its goods receipt, on account until a bill (INV-2026-0418: 9,090) */
+  supplierId: number;
+  receiptId: number;
 }
 
 const POS = { [ACC_STATION_HEADER]: ACC_STATION_POS };
@@ -240,8 +247,17 @@ export async function seedAccounting(x: AccountingInput): Promise<AccountingFact
   const pending = await expense(desk, { categoryId: cat.misc, amount: 220, payee: 'كافتيريا النور', note: 'ضيافة اجتماع أولياء الأمور' }, POS);
   if (pending.state !== 'pending') throw new Error(`the 220 expense should wait for approval, it is ${pending.state}`);
 
+  /* ---------------- ACC-2: vendors, their bills and payments, the opening balances, last month locked */
+  const vendors = await seedVendors({
+    api, accountant, key, anchor, month, prev, thisMonth, supplierId: x.supplierId, receiptId: x.receiptId, bookItems: x.bookItems,
+    main, drawer2: drawer2.id, bank, ownerCurrent: sys('owner_current').id, code, fixedAssets: sys('fixed_assets').id, accounts: addAccount,
+    openShift: (who, id) => openShift(who, id),
+    transferIn: (who, amount, note) => transfer(who, { kind: 'in', amount, fromId: main, note }, POS),
+  });
+
   // the reconciliation, run once and stored (the daily pass does it every night)
   await accountant.post(API.acc.reconcile, {});
+  await api.post(API.acc.periodLock, { lockDate: vendors.lockDate });
 
   const options = await desk.json<AccOptions>('GET', API.acc.options, undefined, POS);
   const deskNow = await desk.json<ShiftReport>('GET', API.acc.shiftReport(deskShift.id), undefined, POS);
@@ -263,5 +279,127 @@ export async function seedAccounting(x: AccountingInput): Promise<AccountingFact
     journalId: journal.id,
     receiptIds: receipts,
     closedVariance: closed.shift.variance ?? 0,
+    vendors,
+  };
+}
+
+/* ------------------------------------------------------------------ ACC-2 */
+
+interface VendorsInput {
+  api: Api;
+  accountant: Api;
+  key: () => Record<string, string>;
+  anchor: string;
+  month: string;
+  prev: string;
+  thisMonth: (day: number) => string;
+  supplierId: number;
+  receiptId: number;
+  bookItems: Record<string, number>;
+  main: number;
+  drawer2: number;
+  bank: number;
+  ownerCurrent: number;
+  code: (c: string) => number;
+  fixedAssets: number;
+  accounts: (body: Record<string, unknown>) => Promise<AccAccountDto>;
+  openShift: (who: Api, drawerId: number) => Promise<ShiftDto>;
+  transferIn: (who: Api, amount: number, note: string) => Promise<CashDocResponse>;
+}
+
+/**
+ * The vendors' world, as the owner and the accountant would record it (the API's own rules: dated in open periods, one
+ * key per write). What the aging shows afterwards, all of it fictitious:
+ *   «مكتبة الأمل للتوزيع»             the receipt INV-2026-0418 (9,090) billed at 9,150 (a 60 variance), due in 10 days, 1,500
+ *                                     paid from the accountant's shift; a new receipt (20 × 95) not billed
+ *   «شركة الأمل لمستلزمات المكاتب»    on credit 2,400 supplies + 6,500 a projector (a fixed asset), due 5 days ago, and 600 more
+ *                                     due next week; 2,000 paid by the owner himself («جاري المالك»)
+ *   «ورشة التبريد»                    on credit 1,650 maintenance, due about 45 days ago (31–60)
+ *   «مؤسسة النجوم للديكور»            an advance of 1,500 from the bank, then a 900 bill recorded without taking it (the vendor's
+ *                                     page offers «خصمها من الفواتير المفتوحة»)
+ *   «مطبعة الفجر», «شركة ألفا للإنترنت»  opening balances 3,200 (over 90 days) and 950 (61–90)
+ */
+async function seedVendors(x: VendorsInput): Promise<AccountingFacts['vendors']> {
+  const { api, accountant, key, anchor, month, prev, thisMonth, code } = x;
+  const vendor = async (body: Record<string, unknown>) => (await api.post<{ id: number }>(API.m('inv-supplier'), body)).id;
+  const office = await vendor({ name: 'شركة الأمل لمستلزمات المكاتب', contactName: 'مروة سعيد', phone: '01000003011', taxId: '512-884-207' });
+  const workshop = await vendor({ name: 'ورشة التبريد', contactName: 'عم رضا', phone: '01000003012' });
+  const decor = await vendor({ name: 'مؤسسة النجوم للديكور', contactName: 'شريف نبيل', phone: '01000003013', taxId: '604-117-935' });
+  const printer = await vendor({ name: 'مطبعة الفجر', contactName: 'أ. جمال', phone: '01000003014' });
+  const internet = await vendor({ name: 'شركة ألفا للإنترنت', phone: '01000003015', taxId: '377-250-618' });
+  const equipment = await x.accounts({ code: '1201', nameAr: 'أجهزة ومعدات', nameEn: 'Equipment', parentId: x.fixedAssets });
+  const bill = (body: Record<string, unknown>) => api.json<VendorDocResponse>('POST', API.acc.vendorBills, body, key());
+  const pay = (who: Api, body: Record<string, unknown>) => who.json<VendorDocResponse>('POST', API.acc.vendorPayments, body, key());
+
+  // the opening balances first: their date comes before everything else on the vendors' statements
+  const openingDate = addDays(`${addDays(`${addDays(prev, -1).slice(0, 7)}-01`, -1).slice(0, 7)}-01`, -1);
+  await api.json('POST', API.acc.opening, {
+    date: openingDate, memo: 'أرصدة بداية استخدام الحسابات في النظام',
+    vendors: [
+      { vendorId: printer, amount: 3200, dueDate: addDays(openingDate, 15), reference: 'رصيد مرحَّل من دفتر المورد' },
+      { vendorId: internet, amount: 950, dueDate: addDays(anchor, -71), reference: 'رصيد مرحَّل' },
+    ],
+    lines: [
+      { accountId: equipment.id, debit: 38000, memo: 'أجهزة التكييف والسبورات والكمبيوتر' },
+      { accountId: code('2104'), credit: 1800, memo: 'فاتورة كهرباء لم تُسدد' },
+      { accountId: code('3101'), credit: 30000, memo: 'رأس مال المركز' },
+    ],
+  }, key());
+
+  // the books' supplier: the receipt billed with a small price variance; the part paid from a shift
+  const receiptBill = await bill({
+    vendorId: x.supplierId, kind: 'receipt', receiptIds: [x.receiptId], amount: 9150, date: addDays(anchor, -4), dueDate: addDays(anchor, 10),
+    reference: 'INV-2026-0418', note: 'فاتورة المكتبة تزيد 60 جنيهًا عن تكلفة الأذن: مصاريف نقل',
+  });
+  const unbilled = await api.post<GoodsReceiptResponse>(API.inventory.receipts, {
+    supplierId: x.supplierId, reference: 'INV-2026-0503', receiptDate: addDays(anchor, -1), note: 'طبعة جديدة، والفاتورة لم تصل بعد',
+    lines: [{ itemId: x.bookItems['physBook'], qty: 20, unitCost: 95 }],
+  });
+  const shift = await x.openShift(accountant, x.drawer2);
+  await x.transferIn(accountant, 1500, 'نقدية لسداد مورد');
+  const fromShift = await pay(accountant, { vendorId: x.supplierId, amount: 1500, note: 'دفعة من حساب الكتب' });
+  const report = await accountant.json<ShiftReport>('GET', API.acc.shiftReport(shift.id));
+  await accountant.post(API.acc.closeShift(shift.id), { counted: report.cash.expected, handover: 0 });
+
+  // on credit: an expense and a fixed asset; part paid by the owner himself
+  const credit = await bill({
+    vendorId: office, kind: 'expense', date: addDays(anchor, -25), dueDate: addDays(anchor, -5), reference: 'AML-5521',
+    lines: [
+      { accountId: code('5206'), amount: 2400, memo: 'ورق تصوير وأحبار للفصل الدراسي' },
+      { accountId: equipment.id, amount: 6500, memo: 'جهاز عرض للقاعة 2' },
+    ],
+  });
+  const credit2 = await bill({
+    vendorId: office, kind: 'expense', date: thisMonth(27), dueDate: addDays(anchor, 7), reference: 'AML-5604',
+    lines: [{ accountId: code('5206'), amount: 600, memo: 'ملفات وأقلام سبورة' }],
+  });
+  const fromOwner = await pay(api, {
+    vendorId: office, amount: 2000, treasuryId: x.ownerCurrent, date: addDays(anchor, -3), note: 'سدّده المالك نقدًا من حسابه',
+  });
+
+  // an old bill still open
+  const overdue = await bill({
+    vendorId: workshop, kind: 'expense', date: addDays(prev, 4), dueDate: addDays(prev, 14), reference: '117',
+    lines: [{ accountId: code('5207'), amount: 1650, memo: 'صيانة أجهزة التكييف قبل بداية العام' }],
+  });
+
+  // an advance, and a bill that did not take it
+  const advance = await pay(api, {
+    vendorId: decor, amount: 1500, treasuryId: x.bank, date: addDays(anchor, -9), reference: 'TR-88213', note: 'دفعة مقدمة لدهان القاعات',
+  });
+  const decorBill = await bill({
+    vendorId: decor, kind: 'expense', date: addDays(anchor, -2), dueDate: addDays(anchor, 5), reference: 'NJ-204', applyAdvances: false,
+    lines: [{ accountId: code('5207'), amount: 900, memo: 'دهان القاعة 3' }],
+  });
+  console.log(`  vendors: bills ${receiptBill.no} (variance 60), ${credit.no}, ${credit2.no}, ${overdue.no}, ${decorBill.no}; payments ${fromShift.no}, ${fromOwner.no}, ${advance.no}; opening ${openingDate}; month ${month}`);
+  return {
+    ids: { books: x.supplierId, office, workshop, decor, printer, internet },
+    bills: { receipt: receiptBill.id, credit: credit.id, credit2: credit2.id, overdue: overdue.id, decor: decorBill.id },
+    payments: { shift: fromShift.id, owner: fromOwner.id, advance: advance.id },
+    unbilledReceipt: unbilled.receiptId,
+    shift: shift.id,
+    equipment: equipment.id,
+    openingDate,
+    lockDate: addDays(`${anchor.slice(0, 7)}-01`, -1),
   };
 }

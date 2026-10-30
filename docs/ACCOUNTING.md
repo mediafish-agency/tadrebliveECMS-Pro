@@ -830,7 +830,7 @@ sheet → locking last month → a back-dated expense refused, in Arabic and Eng
 | Q8 | Existing goods receipts in 2105 | left as they are; billed with the normal form when the vendor's invoice arrives (§16.4) | a one-off "settle all old receipts" against 3102 / 3104 in the wizard |
 | Q9 | Who may pay vendors from a drawer | whoever holds `vendor-payment:create` (admin, accountant); a secretary only when granted, then from her own shift | give the secretary `vendor-payment:create` by default |
 
-**Help to write** (the content release; the tours point to the closest existing article until then — `ACC2_HELP` in
+**Help written** (the content release, 2026-10-30; help 46–48 and 50, `ACC2_HELP` in
 `core/tour/defs/accounting.ts`): «الموردون وفواتيرهم» (vendors, bills from goods receipts and on credit, the price
 variance, the invoice photo, voids, existing receipts — §16), «سداد الموردين» (where from, the shift, oldest first, manual
 allocation, advances, voids — §17), «أعمار الديون والميزانية» (the buckets, the filters, the credit column, the

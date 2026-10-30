@@ -764,7 +764,7 @@ async function main(): Promise<void> {
     // the shifts' receipts: students with something due this month, never the students the other shots act on
     const reserved = new Set<number>([...Object.values(facts.students), ...Object.values(facts.books!.students)]);
     const payers = kids.filter((k) => k.payPattern !== 'all' && !reserved.has(k.id!)).map((k) => k.id!);
-    facts.accounting = await seedAccounting({ api, desk, tenantId: made.tenantId, secretaryLogin: facts.users.secretary.login, anchor: ANCHOR, payers, bookItems: facts.books!.items });
+    facts.accounting = await seedAccounting({ api, desk, tenantId: made.tenantId, secretaryLogin: facts.users.secretary.login, anchor: ANCHOR, payers, bookItems: facts.books!.items, supplierId: facts.books!.supplierId, receiptId: facts.books!.receiptId });
   }
 
   facts.clock = { start: seedStart, end: new Date().toISOString(), steps: stepTimes };

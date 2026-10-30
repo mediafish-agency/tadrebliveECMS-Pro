@@ -49,6 +49,13 @@ ALLOW = {
     ('*', '«إقفال الفترة»'): 'the accounting screen of that name (apps/web/public/i18n/accounting: the period lock, ACC-2), quoted as the app shows it — the closing of a financial period, not a center’s subscription',
     ('*', '«الاشتراكات»'): 'the menu item «الطلاب» ← «الاشتراكات» and its import list (apps/web/public/i18n: nav.enrollments) — group enrollments, quoted as the app shows them',
     ('*', 'غير المسددة للاشتراكات المستمرة من التاريخ الجديد'): 'the note of «تعديل جماعي» on enrollments (apps/web/public/i18n/engine: list.massEditDuesNote), quoted as the app shows it — group enrollments',
+    ('*', 'إقفال الفترة'): 'the accounting screen of that name (apps/web/public/i18n/accounting: lock.title; nav.periodLock, ACC-2) — the closing of a financial period, not a center’s subscription',
+    ('*', '«إقفال الفترات المحاسبية»'): 'the permission acc:close (packages/shared/src/perms.ts), quoted as the app shows it',
+    ('*', '«إقفال حتى هذا التاريخ»'): 'the button of «إقفال الفترة» (i18n accounting: lock.lock), quoted as the app shows it',
+    ('*', '«إقفال حتى تاريخ»'): 'the card of «إقفال الفترة» (i18n accounting: lock.lockTitle), quoted as the app shows it',
+    ('*', '«تاريخ الإقفال»'): 'a field of «إقفال الفترة» (i18n accounting: lock.date), quoted as the app shows it',
+    ('*', '«سجل الإقفال»'): 'the history of «إقفال الفترة» (i18n accounting: lock.history), quoted as the app shows it',
+    ('*', '«إلغاء الإقفال»'): 'the button of «إقفال الفترة» (i18n accounting: lock.clear), quoted as the app shows it',
     # SEO-D (owner decision O1 (b), 2026-10-29; seo-keywords.md §10): a FEW quoted mentions of the colloquial searched phrase,
     # only in the home FAQ and the pillar post — the words people type into a search engine, quoted as their words, never
     # as the site's own term (the site says «المركز»); nowhere else
