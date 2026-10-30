@@ -84,12 +84,15 @@ function collectConsoleErrors(page: Page): string[] {
   return errors;
 }
 
-/** mirrors DESKTOP_DOWNLOADS_ENABLED in apps/web/src/app/core/layout/menu.ts (links hidden while downloads are paused) */
-const DESKTOP_LINKS = false;
+/** The answer of the console's switch `desktop_release.downloads` (BootResponse.desktopDownloads): the links are on. */
+async function linksOn(page: Page): Promise<void> {
+  await page.route('**/api/boot*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), desktopDownloads: true } });
+  });
+}
 
 test.describe('desktop downloads page', () => {
-  // the whole feature is paused for the web-only release: re-enable with DESKTOP_DOWNLOADS_ENABLED (and re-check this suite)
-  test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
   test('Windows visitor: the .exe on the accent button, every installer listed with size and SHA-256', async ({ page }) => {
     const errors = collectConsoleErrors(page);
     await emulateOs(page, 'windows');
@@ -267,9 +270,41 @@ test.describe('desktop downloads page', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a signed installer: no warning about signing, no SmartScreen step', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await emulateOs(page, 'windows');
+    await stubManifest(page, { ...MANIFEST, files: [{ ...MANIFEST.files[0], signed: true }] });
+    await page.goto(`${ENV.baseUrl}/download`);
+    await expect(page.getByTestId('download-page')).toHaveAttribute('data-state', 'ready');
+    await expect(page.getByTestId('download-notes-windows')).toBeVisible();
+    await expect(page.getByTestId('download-unsigned')).toHaveCount(0);
+    await expect(page.getByTestId('download-smartscreen')).toHaveCount(0);
+    await expect(page.getByTestId('download-notes-windows')).not.toContainText('تشغيل على أي حال');
+    expect(errors).toEqual([]);
+  });
+
+  test('an unsigned installer: the page says so', async ({ page }) => {
+    await emulateOs(page, 'windows');
+    await stubManifest(page, { ...MANIFEST, files: [MANIFEST.files[0]] });
+    await page.goto(`${ENV.baseUrl}/download`);
+    await expect(page.getByTestId('download-unsigned')).toBeVisible();
+    await expect(page.getByTestId('download-smartscreen')).toContainText('تشغيل على أي حال');
+  });
+
+  test('the console\'s switch off (the default): no link on the login page', async ({ page }) => {
+    await page.route('**/api/boot*', async (route) => {
+      const response = await route.fetch();
+      const { desktopDownloads: _off, ...boot } = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: boot });
+    });
+    await page.goto(`${ENV.baseUrl}/login`);
+    await expect(page.getByTestId(TID.login.form)).toBeVisible();
+    await expect(page.getByTestId('login-download-link')).toHaveCount(0);
+  });
+
   test('the login page links to /download, except inside the desktop app', async ({ page }) => {
-    test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
     await stubManifest(page, MANIFEST);
+    await linksOn(page);
     await page.goto(`${ENV.baseUrl}/login`);
     const link = page.getByTestId('login-download-link');
     await expect(link).toBeVisible();
@@ -284,9 +319,9 @@ test.describe('desktop downloads page', () => {
   });
 
   test('platform console: sidebar + user menu link to /download', async ({ page }) => {
-    test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
     test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD');
     await stubManifest(page, MANIFEST);
+    await linksOn(page);
     await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
     await expect(await navItem(page, 'download')).toBeVisible(); // inside the «المنصة» accordion group
     await page.getByTestId(TID.shell.userMenu).click();

@@ -112,7 +112,7 @@ export class DownloadPage {
   /** a center host: the same installer, saved under a name that ties the app to this center */
   readonly centerName = computed(() => {
     const t = this.ctx.tenant();
-    return t ? this.i18n.l({ ar: t.nameAr, en: t.nameEn }) : null;
+    return t ? this.i18n.l({ ar: t.nameAr, en: t.nameEn ?? t.nameAr }) : null;
   });
   readonly saveAs = (f: DesktopFile): string => centerInstallerName(this.ctx.tenant()?.slug, f.kind);
   /** a center host: its address, to type into the app's picker */

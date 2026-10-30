@@ -3,8 +3,8 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiRadio, TuiSkeleton } from '@taiga-ui/kit';
+import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiRadio, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import {
   APP_WEB_TID, DESKTOP_PATHS, PC_LIMITS, PC_PROFILES, formatPcCode, type PcApprovalCreateRequest, type PcApprovalCreateResponse, type PcDeviceDto,
@@ -136,7 +136,7 @@ import { SettingsSection } from './settings-section';
     .rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); padding-block: var(--ecms-space-3); border-block-end: 1px solid var(--ecms-border); }
     .row:last-child { border-block-end: 0; }
-    .row.off { opacity: .75; }
+    .row.off .row-ico { background: transparent; box-shadow: inset 0 0 0 1px var(--ecms-border); }
     .row-ico { display: grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m);
       background: var(--ecms-surface-2); color: var(--ecms-text-2); tui-icon { font-size: 18px; } }
     .row-text { flex: 1 1 14rem; display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; line-height: 1.6; overflow-wrap: anywhere;
