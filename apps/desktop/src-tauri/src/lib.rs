@@ -453,6 +453,12 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         menu::ENTRY_RECEPTION => open_entry(app, Entry::Reception),
         menu::ENTRY_STAFF => open_entry(app, Entry::Staff),
         menu::STATION => show_station(app),
+        // the reception's full screen (Chrome's --kiosk in docs/POS-SETUP.md); the window-state plugin remembers it
+        menu::FULLSCREEN => {
+            if let Some(w) = app.get_webview_window(MAIN) {
+                let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false));
+            }
+        }
         menu::WEBSITE => open_external(app, &Url::parse("https://tadreb.live").expect("static url")),
         menu::QUIT => app.exit(0),
         _ => {}

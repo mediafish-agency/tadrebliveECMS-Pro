@@ -13,6 +13,7 @@ pub const CHECK_UPDATES: &str = "check-updates";
 pub const ENTRY_RECEPTION: &str = "entry-reception";
 pub const ENTRY_STAFF: &str = "entry-staff";
 pub const STATION: &str = "station";
+pub const FULLSCREEN: &str = "fullscreen";
 
 struct Labels {
     file: &'static str,
@@ -32,6 +33,7 @@ struct Labels {
     entry_reception: &'static str,
     entry_staff: &'static str,
     station: &'static str,
+    fullscreen: &'static str,
 }
 
 const AR: Labels = Labels {
@@ -52,6 +54,7 @@ const AR: Labels = Labels {
     entry_reception: "شاشة الاستقبال",
     entry_staff: "نظام الموظفين",
     station: "إعدادات هذا الجهاز",
+    fullscreen: "ملء الشاشة",
 };
 
 const EN: Labels = Labels {
@@ -72,6 +75,7 @@ const EN: Labels = Labels {
     entry_reception: "Reception screen",
     entry_staff: "Staff app",
     station: "This PC's settings",
+    fullscreen: "Full screen",
 };
 
 fn about<R: Runtime>(app: &AppHandle<R>) -> AboutMetadata<'_> {
@@ -98,12 +102,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
     let entry_reception = MenuItemBuilder::with_id(ENTRY_RECEPTION, l.entry_reception).build(app)?;
     let entry_staff = MenuItemBuilder::with_id(ENTRY_STAFF, l.entry_staff).build(app)?;
     let station = MenuItemBuilder::with_id(STATION, l.station).build(app)?;
+    let fullscreen = MenuItemBuilder::with_id(FULLSCREEN, l.fullscreen).accelerator("F11").build(app)?;
     let website = MenuItemBuilder::with_id(WEBSITE, l.website).build(app)?;
     let check_updates = MenuItemBuilder::with_id(CHECK_UPDATES, l.check_updates).build(app)?;
     let about_item = PredefinedMenuItem::about(app, Some(l.about), Some(about(app)))?;
     let sep = || PredefinedMenuItem::separator(app);
 
-    let view = Submenu::with_items(app, l.view, true, &[&reload, &sep()?, &zoom_in, &zoom_out, &zoom_reset])?;
+    let view = Submenu::with_items(app, l.view, true, &[&reload, &fullscreen, &sep()?, &zoom_in, &zoom_out, &zoom_reset])?;
 
     #[cfg(target_os = "macos")]
     {
