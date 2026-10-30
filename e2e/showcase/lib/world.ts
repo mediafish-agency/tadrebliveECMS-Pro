@@ -146,6 +146,17 @@ export interface SeedFacts {
     journalId: number;
     receiptIds: number[];
     closedVariance: number;
+    /** ACC-2 (scripts/showcase/accounting.ts seedVendors): the vendors, their bills and payments, the shift that paid one */
+    vendors: {
+      ids: Record<'books' | 'office' | 'workshop' | 'decor' | 'printer' | 'internet', number>;
+      bills: Record<'receipt' | 'credit' | 'credit2' | 'overdue' | 'decor', number>;
+      payments: Record<'shift' | 'owner' | 'advance', number>;
+      unbilledReceipt: number;
+      shift: number;
+      equipment: number;
+      openingDate: string;
+      lockDate: string;
+    };
   };
   /**
    * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from

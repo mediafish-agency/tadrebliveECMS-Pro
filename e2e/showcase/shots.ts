@@ -17,6 +17,7 @@
  *   feat.books.*, help.books-*.step<n>  «الكتب والمذكرات» (2026-10-29), og.*.books          (shots/books.ts)
  *   feat.accounting.*, help 40–45's steps, blog.<slug>.cover, feat.reception.camera*  «الحسابات» and «مسح بالكاميرا»
  *                                       (2026-10-29), og.*.accounting                       (shots/accounting.ts)
+ *   feat.accounting.{vendors,vendor-bill,…}, help 46–48 and 50's steps  ACC-2 (2026-10-30)   (shots/accounting-acc2.ts)
  *   blog.<slug>.cover                   SEO-D phase 2: the covers of the blog posts 15–24     (shots/blog.ts)
  *
  * A shot (lib/shot-kit.ts): who looks (`role`), where (`host` + `path`), what to do first (`prepare`), what to wait for
@@ -26,6 +27,7 @@
  */
 import type { Shot } from './lib/shot-kit.js';
 import { ACCOUNTING_SHOTS } from './shots/accounting.js';
+import { ACC2_SHOTS } from './shots/accounting-acc2.js';
 import { BLOG_SHOTS } from './shots/blog.js';
 import { BOOKS_SHOTS } from './shots/books.js';
 import { FEATURE_SHOTS } from './shots/features.js';
@@ -41,7 +43,7 @@ import { OG_SHOTS } from './shots/og.js';
 export type { Shot, ShotKit } from './lib/shot-kit.js';
 
 export const SHOTS: readonly Shot[] = [
-  ...FEATURE_SHOTS, ...FEATURE_SHOTS_B, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...HELP_SHOTS_D, ...BOOKS_SHOTS, ...HELP_SHOTS_E, ...ACCOUNTING_SHOTS, ...BLOG_SHOTS, ...OG_SHOTS,
+  ...FEATURE_SHOTS, ...FEATURE_SHOTS_B, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...HELP_SHOTS_D, ...BOOKS_SHOTS, ...HELP_SHOTS_E, ...ACCOUNTING_SHOTS, ...ACC2_SHOTS, ...BLOG_SHOTS, ...OG_SHOTS,
 ];
 
 /** The manifest key of a shot in a view (§C.5): `<key>.<desk|phone>.<ar|en>`; an `og.*` shot keeps its key. */
