@@ -1,0 +1,22 @@
+[Unit]
+Description=ECMS Pro daily SEO review (a short Claude run that writes the day's plan; docs/OPS.md)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/root/ecms-seo-review/run.sh
+TimeoutStartSec=900
+Nice=15
+MemoryMax=700M
+
+[Unit]
+Description=Run the ECMS Pro SEO review daily at 05:05 UTC, after the SEO check
+
+[Timer]
+OnCalendar=*-*-* 05:05:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

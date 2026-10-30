@@ -247,6 +247,7 @@ async function searchConsole(locs) {
     const states = new Map();
     const failed = [];
     const canonicals = [];
+    const notIndexed = [];
     let done = 0;
     for (const url of sample) {
       try {
@@ -255,10 +256,11 @@ async function searchConsole(locs) {
         states.set(r.coverageState ?? 'unknown', (states.get(r.coverageState ?? 'unknown') ?? 0) + 1);
         const path = new URL(url).pathname;
         if (r.verdict === 'FAIL') failed.push(`${path}: ${r.coverageState}`);
+        else if (r.verdict !== 'PASS') notIndexed.push(`${path}: ${r.coverageState}`);
         if (r.googleCanonical && r.userCanonical && r.googleCanonical !== r.userCanonical) canonicals.push(`${path}: Google chose ${safePath(new URL(r.googleCanonical).pathname)}`);
       } catch (e) { noteGoogle('url inspection', e); break; }
     }
-    out.inspection = { sampled: done, states: [...states.entries()].sort((a, b) => b[1] - a[1]).map(([state, count]) => ({ state, count })), failed, canonicals };
+    out.inspection = { sampled: done, states: [...states.entries()].sort((a, b) => b[1] - a[1]).map(([state, count]) => ({ state, count })), failed, canonicals, notIndexed };
   }
   return out;
 }
@@ -311,7 +313,7 @@ function markdown(r) {
     if (search.topPages.length) googleLines.push('### Top pages (28 days)', ...search.topPages.map((x) => `- ${x.page}: ${row(x)}`), '');
   }
   if (search?.sitemaps) googleLines.push('### Sitemaps in Search Console', ...(search.sitemaps.length ? search.sitemaps.map((m) => `- ${m.path}: read ${m.lastDownloaded ?? 'not yet'}, ${m.errors} errors, ${m.warnings} warnings${m.pending ? ', pending' : ''}`) : ['- None submitted for this site.']), '');
-  if (search?.inspection) googleLines.push(`### Index status (${search.inspection.sampled} pages sampled today)`, ...search.inspection.states.map((x) => `- ${x.count} × ${x.state}`), ...search.inspection.failed.map((x) => `- FAILED ${x}`), ...search.inspection.canonicals.map((x) => `- ${x}`), '');
+  if (search?.inspection) googleLines.push(`### Index status (${search.inspection.sampled} pages sampled today)`, ...search.inspection.states.map((x) => `- ${x.count} × ${x.state}`), ...search.inspection.failed.map((x) => `- FAILED ${x}`), ...search.inspection.notIndexed.map((x) => `- Not indexed yet: ${x}`), ...search.inspection.canonicals.map((x) => `- ${x}`), '');
   if (speed?.length) googleLines.push('## PageSpeed', ...speed.map((x) => `- ${x.path} ${x.strategy}: ${x.score}, LCP ${x.lcp}, CLS ${x.cls}, TBT ${x.tbt}${x.field ? `, real users ${x.field}` : ''}`), '');
   if (r.googleErrors.length) googleLines.push('## Google data not read', ...r.googleErrors.map((x) => `- ${x}`), '');
   return [
