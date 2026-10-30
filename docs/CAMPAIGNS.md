@@ -77,8 +77,9 @@ from 56 s, `start` on «Close Up» (ads-b) from 25 s; −14.4…−13.9 LUFS and
   EGP a month. **Never DRM, never «لا يمكن تسجيل الفيديو» / “cannot be recorded”, nothing about filming or the apps.**
   2026-10-29: «الكتب والمذكرات»'s phase 1 (§13.5); «الحسابات» — the ledger posted from every operation, «وردية
   الصندوق», «إيرادات ومصروفات أخرى» with printed vouchers, expenses with a daily limit per cashier and approval, treasuries
-  and transfers, manual journals, the chart of accounts and the reports — **never supplier bills or payables, AR aging,
-  a balance sheet, a period-lock screen, teacher settlements, VAT or «replaces your accountant»**, and its daily limit
+  and transfers, manual journals, the chart of accounts and the reports; 2026-10-30, ACC-2: supplier bills and payments,
+  aging, the balance sheet, the period lock and opening balances — **never teacher settlements, VAT or tax filing,
+  payroll or «replaces your accountant»**, and its daily limit
   without its figure; «مسح بالكاميرا» at the reception (cards and book barcodes with the device's camera, switching
   cameras, the torch, over https in a current Chrome or Safari); the guided tours and «ابدأ مركزك خطوة بخطوة».
   **No testimonial, no customer count, no «#1», no invented figure, no CPA or result promised.** `check.ts` refuses
@@ -1578,8 +1579,9 @@ and linted by `check.ts` with the rest of the kit. The three ship as one add-on 
 
 The ledger posted from every operation, «وردية الصندوق» at the reception, «إيرادات ومصروفات أخرى» with its printed
 vouchers, expenses with the daily limit per cashier and approval, treasuries and transfers, the reports (docs/ACCOUNTING.md,
-help 40–45), in both plans. **Never:** supplier bills or payables, AR aging, a balance sheet, a period-lock screen,
-teacher settlements, VAT, «replaces your accountant»; the daily limit is said without its figure (only the owner's
+help 40–45), in both plans. Since 2026-10-30 (ACC-2, docs/ACCOUNTING.md §16–§20) also supplier bills and payments, aging,
+the balance sheet, the period lock and opening balances. **Never:** teacher settlements, VAT or tax filing, payroll,
+«replaces your accountant»; the daily limit is said without its figure (only the owner's
 numbers appear in an ad, §2).
 
 <!-- gen:meta-live-accounting -->

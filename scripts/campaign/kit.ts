@@ -311,8 +311,8 @@ export const CONCEPTS: Concept[] = [
    * 2026-10-29: three more concepts, each in both plans and in the free trial.
    *  - «الحسابات» (ACC-1, docs/ACCOUNTING.md, help 40–45) → /p/accounting: the ledger posted from every operation, the
    *    cash drawer shift at the reception, «إيرادات ومصروفات أخرى» with its printed vouchers, expenses with the daily
-   *    limit per cashier and approval, treasuries, the reports. Never: supplier bills or payables, AR aging, a balance
-   *    sheet, a period-lock screen, teacher settlements, VAT, «replaces your accountant». No figure of the limit (the
+   *    limit per cashier and approval, treasuries, the reports (ACC-2 since 2026-10-30: supplier bills and payments, aging, the
+   *    balance sheet, the period lock). Never: teacher settlements, VAT or tax filing, payroll, «replaces your accountant». No figure of the limit (the
    *    numbers rule of check.ts): «حد يومي». The pictures: the showcase's feat.accounting.* (scripts/showcase/accounting.ts).
    *  - «مسح بالكاميرا» (apps/web/src/app/shared/camera-scan, pos.page.ts, the `pos` scope's camera.*) → /features/reception:
    *    the student card's QR code or Code 128 barcode and the books' barcodes with the device's own camera (a phone, a

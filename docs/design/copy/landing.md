@@ -473,8 +473,9 @@ notification to guardians; no price (`/pricing`).
 hero carries the «جديد» badge; its picture is the INTERACTIVE mock screen `accounting` (four screens of the app behind tabs
 the visitor picks: the shift's close, «إيرادات ومصروفات أخرى», «قائمة الدخل», «ميزان المراجعة» — text and CSS, so the LCP
 stays the hero's text), and the real screens (`e2e/showcase/shots/accounting.ts`) follow the demo form; the share image is
-`og.landing.accounting` (an expense awaiting approval at the reception). Claims: `/features/accounting` and help 40–45: no
-supplier bills, aging, balance sheet, period-lock screen or teacher settlements; no price (`/pricing`).
+`og.landing.accounting` (an expense awaiting approval at the reception). Claims: `/features/accounting` and help 40–45; ACC-2
+(2026-10-30) adds supplier bills and payments, aging, the balance sheet and the period lock; no teacher settlements, VAT
+or tax filing, or payroll; no price (`/pricing`).
 
 | Key | AR | EN |
 |---|---|---|
@@ -534,7 +535,7 @@ supplier bills, aging, balance sheet, period-lock screen or teacher settlements;
 | laccfaq.items.0.q | هل الحسابات في الباقتين؟ | Is accounting in both plans? |
 | laccfaq.items.0.a | نعم، في «الباقة الأساسية» و«باقة التعلّم»، وفي التجربة المجانية، دون رسوم إضافية. | Yes, in the Basic plan and the Learning plan, and in the free trial, with no extra fee. |
 | laccfaq.items.1.q | هل تغني «الحسابات» عن المحاسب؟ | Does accounting replace my accountant? |
-| laccfaq.items.1.a | لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. ولا تشمل الحسابات فواتير الموردين ولا الميزانية العمومية. | No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. Supplier bills and the balance sheet are not part of it. |
+| laccfaq.items.1.a | لا. يسجّل النظام كل عملية قيدًا مزدوجًا ويجهّز التقارير المالية، ويبقى للمحاسب أن يراجعها، ويعتمد المصروفات، ويسجّل القيود اليدوية. وتشمل الحسابات فواتير الموردين وسدادها وأعمار الديون والميزانية و«إقفال الفترة»، ولا تشمل تسويات المدرسين ولا ضريبة القيمة المضافة والإقرارات الضريبية ولا حساب الرواتب. | No. The system posts every operation as a double entry and prepares the financial reports; your accountant still reviews them, approves expenses and posts the manual journals. It includes supplier bills and payments, aging, the balance sheet and the period lock, but not teacher settlements, VAT or tax filing, or payroll. |
 | laccfaq.items.2.q | مركزي يعمل منذ مدة: هل تدخل بياناته السابقة؟ | My center has been running for a while: does its history come in? |
 | laccfaq.items.2.a | نعم. يُرحِّل النظام المستحقات والمدفوعات والاسترداد والكتب والمخزون السابقة إلى الدفاتر بتواريخها، ثم يكتب المالك أو المحاسب الرصيد الفعلي لكل خزينة في خطوة «بدء الحسابات»، ويُسجَّل الفرق في «جاري المالك». | Yes. The system posts the past charges, payments, refunds, books and stock to the books on their own dates, then the owner or the accountant enters each treasury’s real balance in the “Start accounting” step, and the difference goes to the owner’s current account. |
 | laccfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |

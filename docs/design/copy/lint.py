@@ -46,6 +46,7 @@ ALLOW = {
     ('*', '«الإبقاء على الاشتراك»'): 'the keep button of «اشتراك المركز» (apps/web/public/i18n/subscription: cancel.keep), quoted as the app shows it',
     ('*', '«تاريخ بداية الاشتراك»'): 'the enroll dialog field of a group (apps/web/public/i18n/groups: enroll.startDate) — a group enrollment, which the glossary calls «الاشتراك»',
     ('*', '«الاشتراك التلقائي في المنصة»'): 'the LMS settings switch (apps/web/public/i18n/lms: enabled), quoted as the app shows it — a learning-platform enrollment, not the center’s subscription',
+    ('*', '«إقفال الفترة»'): 'the accounting screen of that name (apps/web/public/i18n/accounting: the period lock, ACC-2), quoted as the app shows it — the closing of a financial period, not a center’s subscription',
     ('*', '«الاشتراكات»'): 'the menu item «الطلاب» ← «الاشتراكات» and its import list (apps/web/public/i18n: nav.enrollments) — group enrollments, quoted as the app shows them',
     ('*', 'غير المسددة للاشتراكات المستمرة من التاريخ الجديد'): 'the note of «تعديل جماعي» on enrollments (apps/web/public/i18n/engine: list.massEditDuesNote), quoted as the app shows it — group enrollments',
     # SEO-D (owner decision O1 (b), 2026-10-29; seo-keywords.md §10): a FEW quoted mentions of the colloquial searched phrase,
