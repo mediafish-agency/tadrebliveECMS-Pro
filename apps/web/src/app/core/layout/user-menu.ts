@@ -9,7 +9,6 @@ import { AuthService } from '../auth/auth.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LoginPipe } from '../i18n/pipes';
 import { UserAvatar } from '../../shared/ui/user-avatar';
-import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 
 /** Avatar letters (@ecms/shared people.ts initialsOf: one Arabic letter, two Latin ones, a title skipped; null = icon). */
 export { initialsOf } from '@ecms/shared';
@@ -51,7 +50,7 @@ export { initialsOf } from '@ecms/shared';
             {{ 'nav.centerSettings' | transloco }}
           </a>
         }
-        @if (showDesktopLink) {
+        @if (showDesktopLink()) {
           <a tuiOption iconStart="@tui.monitor-down" routerLink="/download" data-testid="menu-download" (click)="close()">
             {{ 'nav.desktopApp' | transloco }}
           </a>
@@ -95,8 +94,8 @@ export class UserMenu {
   private ctx = inject(AppContext);
   /** the desktop app doesn't advertise itself */
   protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
-  /** download links: only when installers are published, and never inside the desktop app itself */
-  protected readonly showDesktopLink = DESKTOP_DOWNLOADS_ENABLED && !this.inDesktopApp;
+  /** download links: only while the console switched them on, and never inside the desktop app itself */
+  protected readonly showDesktopLink = computed(() => this.ctx.desktopDownloads() && !this.inDesktopApp);
   readonly open = signal(false);
   readonly user = this.auth.user;
   protected readonly i18n = inject(I18nService);

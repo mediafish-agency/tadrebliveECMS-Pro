@@ -299,7 +299,7 @@ export class Sidebar {
     const chat = this.ctx.whatsapp()?.chat === true;
     const learning = this.ctx.learning() !== null;
     return visibleMenu(platform ? PLATFORM_MENU : TENANT_MENU, platform ? platformNavCan(user) : navCan(user), {
-      desktopApp: this.desktopApp, features: (f) => (f === 'chat' && chat) || (f === 'learning' && learning),
+      desktopApp: this.desktopApp, desktopLinks: this.ctx.desktopDownloads(), features: (f) => (f === 'chat' && chat) || (f === 'learning' && learning),
     });
   });
   /** the one menu row of the current page (longest prefix), and its accordion group */

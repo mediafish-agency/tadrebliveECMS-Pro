@@ -22,7 +22,6 @@ import { BrandMark } from '../../core/ui/brand-mark';
 import { cleanDigits } from '../../core/forms/eg-validators';
 import { BootError } from './boot-error';
 import { loginPhone, takeHandoffFragment } from './login.page.handoff';
-import { DESKTOP_DOWNLOADS_ENABLED } from '../../core/layout/menu';
 import { LabelFor } from '../../engine/form/label-for';
 import { LoginTotpStep } from './totp-step';
 import { isTotpRequired } from './totp-input';
@@ -106,8 +105,8 @@ export class LoginPage {
   protected readonly theme = inject(ThemeService);
   /** the desktop app hides «حمّل تطبيق الكمبيوتر» (it is the app) */
   protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
-  /** download links: only when installers are published, and never inside the desktop app itself */
-  protected readonly showDesktopLink = DESKTOP_DOWNLOADS_ENABLED && !this.inDesktopApp;
+  /** download links: only while the console switched them on, and never inside the desktop app itself */
+  protected readonly showDesktopLink = computed(() => this.ctx.desktopDownloads() && !this.inDesktopApp);
   private auth = inject(AuthService);
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);

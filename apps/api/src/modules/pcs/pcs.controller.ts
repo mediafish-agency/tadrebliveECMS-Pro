@@ -4,19 +4,18 @@
  *     (a center whose subscription lapsed can still take a PC back); the other writes follow the access mode.
  *   - /api/desktop/pc/*: the app's, sent from Rust: @Public, no cookie and no staff token. Limits per address.
  */
-import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
-  PC_LIMITS, PC_TOKEN_RE, PcApprovalCreateSchema, PcHeartbeatSchema, PcRedeemSchema, PcUpdateSchema, canManagePcs, type PcApprovalCreateRequest,
+  PC_LIMITS, PC_TOKEN_RE, PcApprovalCreateSchema, PcHeartbeatSchema, PcRedeemSchema, canManagePcs, type PcApprovalCreateRequest,
   type PcApprovalCreateResponse, type PcDeviceDto, type PcHeartbeatRequest, type PcHeartbeatResponse, type PcListResponse, type PcRedeemResponse,
-  type PcUpdateRequest,
 } from '@ecms/shared';
 import type { z } from 'zod';
 import { AllowReadOnly, Can, Public } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentUser } from '../../core/tenancy/tenant-context.js';
-import { cancelPcApproval, createPcApproval, listPcs, pcHeartbeat, redeemPcCode, revokePc, updatePc } from './pcs.service.js';
+import { cancelPcApproval, createPcApproval, listPcs, pcHeartbeat, redeemPcCode, revokePc } from './pcs.service.js';
 
 const MIN = 60_000;
 const REDEEM_LIMIT = { default: { limit: PC_LIMITS.redeemPerMin, ttl: MIN } };
@@ -50,13 +49,6 @@ export class PcsController {
   async cancelApproval(@Param('id', ParseIntPipe) id: number, @Req() req: Request): Promise<void> {
     guard();
     await cancelPcApproval(id, req.ip ?? null);
-  }
-
-  @Can('pc:manage')
-  @Patch(':id')
-  async update(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(PcUpdateSchema)) body: PcUpdateRequest, @Req() req: Request): Promise<PcDeviceDto> {
-    guard();
-    return updatePc(id, body, req.ip ?? null);
   }
 
   @Can('pc:manage')

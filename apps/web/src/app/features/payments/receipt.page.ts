@@ -74,11 +74,11 @@ export class ReceiptPage {
     effect(() => {
       if (!this.data() || this.printed || !this.autoprint()) return;
       this.printed = true;
-      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'));
+      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'), { document: true });
     });
   }
 
   print() {
-    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'));
+    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'), { document: true });
   }
 }

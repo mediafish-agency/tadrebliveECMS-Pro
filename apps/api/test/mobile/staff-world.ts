@@ -56,6 +56,7 @@ const tenantSchema = await import('../../src/db/tenant.schema.js');
 const { tenantPools } = await import('../../src/db/tenant-pools.js');
 const { MobileModule } = await import('../../src/mobile/mobile.module.js');
 const { NotificationsModule } = await import('../../src/modules/notifications/notifications.module.js');
+const { PcsModule } = await import('../../src/modules/pcs/pcs.module.js');
 const { pgArray } = await import('../../src/modules/billing/sql.js');
 const { UsersModule } = await import('../../src/modules/users/users.module.js');
 const { PortalModule } = await import('../../src/portal/portal.module.js');
@@ -260,7 +261,7 @@ export async function openWorld(): Promise<World> {
   let port = 0;
   const boot = async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [TenancyModule, AuthModule, UsersModule, RegistryModule, NotificationsModule, PortalModule, MobileModule],
+      imports: [TenancyModule, AuthModule, UsersModule, RegistryModule, NotificationsModule, PortalModule, MobileModule, PcsModule],
       providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
     }).compile();
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] }));

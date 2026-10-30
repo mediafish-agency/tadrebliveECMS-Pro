@@ -41,7 +41,8 @@ export function tagVersion(tag) {
 
 /** The version each file holds (null where it cannot be read). */
 export function readVersions(root) {
-  const read = (f) => readFileSync(join(root, f), 'utf8');
+  // a Windows checkout has CRLF line ends (core.autocrlf on the runners); the patterns read LF
+  const read = (f) => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
   let pkg = null;
   try {
     pkg = JSON.parse(read(FILES.packageJson)).version ?? null;

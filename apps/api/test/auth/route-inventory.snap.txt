@@ -82,6 +82,8 @@ GET     /api/chat/media/:id  tenant  can=chat:read  wa="chat"  ChatController.me
 POST    /api/chat/start  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.start
 GET     /api/chat/templates  tenant  can=chat:read  wa="chat"  ChatController.templates
 GET     /api/dashboard  tenant  DashboardController.get
+POST    /api/desktop/pc/heartbeat  tenant  public  PcAppController.heartbeat
+POST    /api/desktop/pc/redeem  tenant  public  PcAppController.redeem
 POST    /api/exams  tenant  can=exam:create  ExamsController.create
 DELETE  /api/exams/:id/publish  tenant  can=exam:update  ExamsController.unpublish
 POST    /api/exams/:id/publish  tenant  can=exam:update  ExamsController.publish
@@ -247,6 +249,10 @@ POST    /api/onboarding/dismiss  tenant  access="read_only"  OnboardingControlle
 POST    /api/payments  tenant  can=payment:collect  BillingController.collect
 GET     /api/payments/:id/receipt  tenant  BillingController.receipt
 POST    /api/payments/:id/void  tenant  can=payment:void  BillingController.void
+GET     /api/pcs  tenant  can=pc:manage  PcsController.list
+POST    /api/pcs/:id/revoke  tenant  can=pc:manage  access="read_only"  PcsController.revoke
+POST    /api/pcs/approvals  tenant  can=pc:manage  PcsController.createApproval
+DELETE  /api/pcs/approvals/:id  tenant  can=pc:manage  PcsController.cancelApproval
 POST    /api/plans/preview  tenant  access="read"  BillingController.preview
 GET     /api/platform/badges  platform  can=dashboard:read  PlatformDashboardController.badges
 GET     /api/platform/billing/aging  platform  can=saas-invoice:read  ConsoleBillingController.aging
@@ -417,6 +423,7 @@ POST    /api/public/billing/odoo-events  any  public  OdooEventsController.recei
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  site-safe=true  PublicIntakeController.collect
 POST    /api/public/csp-report  any  public  site-safe=true  PublicIntakeController.cspReport
+GET     /api/public/desktop/version  any  public  site-safe=true  DesktopVersionController.version
 POST    /api/public/find-center/start  site  public  FindCenterController.start
 POST    /api/public/find-center/verify  site  public  FindCenterController.verify
 GET     /api/public/form-token  any  public  site-safe=true  FormTokenController.issue

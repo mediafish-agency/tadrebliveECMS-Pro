@@ -1,5 +1,5 @@
 import { inject, type Type } from '@angular/core';
-import { canManagePortal, canManageWhatsApp, userCan, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
+import { canManagePcs, canManagePortal, canManageWhatsApp, userCan, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { CenterResetStore } from './center-reset.store';
 
@@ -59,6 +59,17 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
     allowed: (u) => userCan(u, 'settings:center'),
     visible: () => inject(AppContext).app() !== null,
     load: () => import('./mobile-app.section').then((m) => m.MobileAppSection),
+  },
+  /**
+   * «أجهزة الكمبيوتر» (D1, desktop.ts; pc:manage, never a teacher-limited user): approving the center's PCs for the desktop
+   * app, their last contact and version, revoking. On center hosts; it gates nothing online.
+   */
+  {
+    key: 'pcs',
+    icon: 'monitor',
+    allowed: (u) => canManagePcs(u),
+    visible: () => !inject(AppContext).isPlatform(),
+    load: () => import('./pcs.section').then((m) => m.PcsSection),
   },
   /**
    * «إعادة تهيئة بيانات المركز» (center-wipe.ts, the owner only): the danger zone of a fresh start — what goes, what stays,

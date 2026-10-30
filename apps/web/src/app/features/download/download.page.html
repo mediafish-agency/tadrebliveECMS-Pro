@@ -46,10 +46,13 @@
           @case ('ready') {
             @if (primary(); as f) {
               <div class="cta">
-                <a tuiButton appearance="accent" size="l" class="primary" iconStart="@tui.download" [href]="f.url" download
+                <a tuiButton appearance="accent" size="l" class="primary" iconStart="@tui.download" [href]="f.url" [attr.download]="saveAs(f)"
                    data-testid="download-primary" [attr.data-os]="f.os" [attr.data-kind]="f.kind">
                   {{ t('download.cta.' + ctaKey(f)) }}
                 </a>
+                @if (f.kind === 'exe' && centerName(); as name) {
+                  <p class="center-tie" data-testid="download-center-tie">{{ t('download.centerTie', { name: name }) }}</p>
+                }
                 <p class="cta-meta">
                   <span>{{ t('download.kind.' + f.kind) }}</span><span class="dot" aria-hidden="true"></span>
                   <span class="num">{{ size(f) }}</span><span class="dot" aria-hidden="true"></span>
@@ -127,7 +130,7 @@
                         <small>{{ t('download.kindHint.' + f.kind) }}</small>
                       </div>
                       <!-- named by OS, file type, architecture (two DMGs, say) and size -->
-                      <a tuiButton appearance="secondary" size="s" iconStart="@tui.download" class="get" [href]="f.url" download
+                      <a tuiButton appearance="secondary" size="s" iconStart="@tui.download" class="get" [href]="f.url" [attr.download]="saveAs(f)"
                          [attr.data-testid]="'download-get-' + key"
                          [attr.aria-label]="t(f.arch ? 'download.all.downloadArch' : 'download.all.download',
                                               { os: t('download.os.' + f.os), ext: ext[f.kind], arch: f.arch, size: size(f) })">
@@ -150,12 +153,14 @@
         </div>
       </section>
 
-      <!-- Install notes per OS (unsigned builds: SmartScreen / Gatekeeper) -->
+      <!-- Install notes per OS (only an installer without a signature: SmartScreen / Gatekeeper) -->
       <section class="block" aria-labelledby="install-title">
         <header class="block-head">
           <h2 class="signal-title" id="install-title">{{ t('download.install.title') }}</h2>
         </header>
-        <div class="notice warn unsigned"><tui-icon icon="@tui.shield-check" /><span>{{ t('download.install.unsigned') }}</span></div>
+        @if (unsigned()) {
+          <div class="notice warn unsigned" data-testid="download-unsigned"><tui-icon icon="@tui.shield-check" /><span>{{ t('download.install.unsigned') }}</span></div>
+        }
         <div class="notes">
           @for (o of noteOrder(); track o) {
             <article class="note" [class.mine]="o === os" [attr.data-testid]="'download-notes-' + o">
@@ -164,7 +169,7 @@
                 @case ('windows') {
                   <ol>
                     <li>{{ t('download.install.windows.step1') }} @if (firstOf().exe; as f) { <code dir="ltr">{{ f.name }}</code> }</li>
-                    <li>{{ t('download.install.windows.step2') }}</li>
+                    @if (unsignedOf('windows')) { <li data-testid="download-smartscreen">{{ t('download.install.windows.step2') }}</li> }
                     <li>{{ t('download.install.windows.step3') }}</li>
                   </ol>
                 }

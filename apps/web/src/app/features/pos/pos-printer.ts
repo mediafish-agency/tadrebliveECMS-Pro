@@ -33,7 +33,8 @@ export const AFTERPRINT_FALLBACK_MS = 10_000;
  * fetches what it prints, renders it in the page's print-only slot — a direct child of the page, never inside a Taiga
  * dialog (the print styles hide `tui-popups`) — sets the paper's @page rule, prints once the fonts and images are
  * ready, and cleans up on `afterprint`. Never `window.open`: under Chrome's --kiosk a new window cannot be closed.
- * Under --kiosk-printing the print goes straight to the default printer (docs/POS-SETUP.md).
+ * Under --kiosk-printing the print goes straight to the default printer (docs/POS-SETUP.md); in the desktop app with silent
+ * printing on, to this PC's chosen printer (receipt-print.ts printPage).
  * Provided by the page (PosPage), which renders `job()` and says where the slot is (`attach`).
  */
 @Injectable()
@@ -164,7 +165,7 @@ export class PosPrinter {
           syncPageStyle(this.doc, job.paper);
           // listen before print(): Chrome fires afterprint before print() returns
           printed = this.afterPrint();
-          await printWhenReady(this.injector, () => this.slot());
+          await printWhenReady(this.injector, () => this.slot(), { document: true });
           printed.arm();
           await printed.done;
         } catch (e) {

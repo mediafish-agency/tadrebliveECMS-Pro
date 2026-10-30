@@ -111,11 +111,11 @@ export class RefundVoucherPage {
     effect(() => {
       if (!this.data() || this.printed || !this.autoprint()) return;
       this.printed = true;
-      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-refund-voucher-document'));
+      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-refund-voucher-document'), { document: true });
     });
   }
 
   print() {
-    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-refund-voucher-document'));
+    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-refund-voucher-document'), { document: true });
   }
 }

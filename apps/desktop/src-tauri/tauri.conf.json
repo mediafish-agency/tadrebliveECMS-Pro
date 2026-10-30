@@ -21,7 +21,8 @@
         "visible": false,
         "backgroundColor": "#F7F6F3",
         "create": false,
-        "backgroundThrottling": "disabled"
+        "backgroundThrottling": "disabled",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-pinch --overscroll-history-navigation=0"
       }
     ],
     "security": {

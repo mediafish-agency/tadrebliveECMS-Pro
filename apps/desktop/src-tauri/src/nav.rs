@@ -51,6 +51,26 @@ pub fn is_payment_page(url: &Url) -> bool {
     })
 }
 
+/// The page asks the shell to print itself (D1): `window.open` of this path on the center's own origin. No IPC, no script; the
+/// shell cancels the new window and prints the page that asked (print.rs). A page only does this when the user agent says
+/// the shell will (` np/1`), and then it does not call `window.print()`, so one job is one paper.
+pub const PRINT_PATH: &str = "/__ecms_desktop/print";
+
+/// `true` for that request on the chosen center: never from another site, never on another port or scheme.
+pub fn is_print_request(url: &Url, center: Option<&str>) -> bool {
+    is_center(url, center) && url.path() == PRINT_PATH
+}
+
+/// WebView2's OPERATION_CANCELED: a navigation replaced by another, or stopped because it became a download.
+const WEB_ERROR_CANCELED: i32 = 14;
+
+/// Did a top-level load of the center fail, so the window would show an error or a white page? A server that answered with a
+/// 4xx is not a failure of the app (the page says what is wrong); a 5xx from the front door is. Windows only for now:
+/// that signal is WebView2's (win.rs), and other systems' webviews do not expose it through Tauri.
+pub fn load_failed(success: bool, web_error: i32, http_status: i32) -> bool {
+    !success && web_error != WEB_ERROR_CANCELED && !(400..500).contains(&http_status)
+}
+
 /// Decide a navigation of a shell webview (no payment mode).
 /// `local` is the picker's own origin (`tauri://localhost` or `http://tauri.localhost` on Windows);
 /// `center` is the host the user opened, if any.
@@ -123,6 +143,35 @@ mod tests {
         Url::parse(s).unwrap()
     }
     const CENTER: Option<&str> = Some("demo.ecms.tadreb.live");
+
+    #[test]
+    fn a_print_request_is_the_exact_path_on_the_chosen_center() {
+        let ok = u("https://demo.ecms.tadreb.live/__ecms_desktop/print?paper=80mm");
+        assert!(is_print_request(&ok, CENTER));
+        assert!(!is_print_request(&ok, None));
+        assert!(!is_print_request(&ok, Some("other.ecms.tadreb.live")));
+        for no in [
+            "https://evil.com/__ecms_desktop/print",
+            "http://demo.ecms.tadreb.live/__ecms_desktop/print",
+            "https://demo.ecms.tadreb.live:8443/__ecms_desktop/print",
+            "https://demo.ecms.tadreb.live/__ecms_desktop/print/x",
+            "https://demo.ecms.tadreb.live/print/receipt/1",
+        ] {
+            assert!(!is_print_request(&u(no), CENTER), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_failed_load_is_no_answer_or_a_5xx_never_a_4xx_or_a_cancel() {
+        assert!(!load_failed(true, 0, 200));
+        // HOST_NAME_NOT_RESOLVED, CANNOT_CONNECT, TIMEOUT, a certificate error
+        for web in [13, 12, 7, 5] {
+            assert!(load_failed(false, web, 0), "{web}");
+        }
+        assert!(load_failed(false, 0, 502));
+        assert!(!load_failed(false, 0, 404));
+        assert!(!load_failed(false, WEB_ERROR_CANCELED, 0));
+    }
 
     #[test]
     fn local_picker_is_always_allowed() {

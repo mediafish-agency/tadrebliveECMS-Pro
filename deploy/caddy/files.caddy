@@ -108,11 +108,21 @@
 # /downloads/manifest.json. Installers are attachments; the manifest stays a normal JSON response.
 # The desktop app's auto-update (0.2.0, docs/PHASE8-APPS-PLAN.md §5.2) reads /downloads/latest.json: revalidated on
 # every check (no-cache), and a 204 while none is published, which tauri-plugin-updater reads as «no update».
+# The center tie (D1, apps/desktop/README.md): on `<slug>.ecms.tadreb.live` (`.ecms.localhost` at the local door) the Windows
+# setup is the SAME file, offered under the name ECMS-Pro-Setup-<slug>.exe, which the installer's hook records and the app
+# verifies against /api/boot. Never on `admin` or `www`. A custom domain has no slug here: the /download page names the file
+# itself (the `download` attribute, which a bare `attachment` leaves in charge).
 (downloads) {
 	handle_path /downloads/* {
 		root * {args[0]}
 		@installer path_regexp installer `(?i)\.(exe|msi|dmg|deb|appimage)$`
 		header @installer Content-Disposition attachment
+		@centerSetup {
+			path_regexp centerSetup `(?i)-setup\.exe$`
+			header_regexp centerHost Host `^([a-z][a-z0-9-]{2,30})\.ecms\.(?:tadreb\.live|localhost)(?::[0-9]+)?$`
+			not header_regexp Host `^(?:admin|www)\.`
+		}
+		header @centerSetup Content-Disposition `attachment; filename="ECMS-Pro-Setup-{re.centerHost.1}.exe"`
 		header Cache-Control "public, max-age=300"
 		# nothing published yet: 204 instead of a 404, so the page shows «قريباً» without a console error
 		@nomanifest {

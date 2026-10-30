@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChip, TuiSwitch, TuiTextarea } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { APP_RELEASE_PLATFORMS, APP_WEB_TID, TID, type AppsPlatformSetting, type Domain, type M2O, type MobilePlatform } from '@ecms/shared';
+import { APP_RELEASE_PLATFORMS, APP_WEB_TID, SEMVER_RE, TID, type AppsPlatformSetting, type Domain, type M2O, type MobilePlatform } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -145,6 +145,27 @@ const platformGroup = () =>
           <small class="field-hint">{{ 'platform.settings.apps.notesHint' | transloco }}</small>
         </form>
       </ecms-settings-section>
+
+      <ecms-settings-section icon="monitor" [title]="'platform.settings.apps.desktopTitle' | transloco" [hint]="'platform.settings.apps.desktopHint' | transloco"
+                             [savable]="canEdit() && !desktop.missing()" [dirty]="desktopDirty()" [saving]="desktop.saving()" [saveTestId]="ATID.desktopSave"
+                             (save)="saveDesktop()" (discard)="resetDesktop()">
+        <div class="field desktop-min">
+          <tui-textfield>
+            <label tuiLabel>{{ 'platform.settings.apps.min' | transloco }}</label>
+            <input tuiInput [formControl]="desktopMin" dir="ltr" class="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0.3.0" maxlength="11"
+                   [attr.data-testid]="ATID.desktopMin" />
+          </tui-textfield>
+          @if (desktopMinError()) { <tui-error [error]="'platform.settings.apps.errors.version' | transloco" /> }
+          <small class="field-hint">{{ 'platform.settings.apps.desktopMinHint' | transloco }}</small>
+        </div>
+        <label class="switch-row" [class.on]="desktopLinksValue()">
+          <input tuiSwitch type="checkbox" [formControl]="desktopLinks" [attr.data-testid]="ATID.desktopLinks" />
+          <span class="sw-text">
+            <span class="sw-title">{{ 'platform.settings.apps.desktopLinks' | transloco }}</span>
+            <span class="sw-hint">{{ 'platform.settings.apps.desktopLinksHint' | transloco }}</span>
+          </span>
+        </label>
+      </ecms-settings-section>
     </div>
   `,
   styleUrl: './settings-sections.scss',
@@ -171,6 +192,7 @@ const platformGroup = () =>
       border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); min-inline-size: 0; }
     legend { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; font-weight: 600; tui-icon { font-size: 18px; color: var(--ecms-text-2); } }
     .ltr { text-align: start; }
+    .desktop-min { max-inline-size: 320px; margin-block-end: var(--ecms-space-3); }
   `,
 })
 export class PlatformAppsSection {
@@ -183,6 +205,7 @@ export class PlatformAppsSection {
   };
   protected readonly apps = settingResource('apps');
   protected readonly release = settingResource('app_release');
+  protected readonly desktop = settingResource('desktop_release');
   private access = inject(PlatformAccess);
   private models = inject(ModelApi);
   private confirm = inject(ConfirmService);
@@ -210,6 +233,21 @@ export class PlatformAppsSection {
     return ids.length ? (['id', 'not in', ids] as Domain) : null;
   });
 
+  /* ------------------------------------------------------------------ the desktop app (`desktop_release`) */
+
+  readonly desktopMin = new FormControl('', { nonNullable: true });
+  readonly desktopLinks = new FormControl(false, { nonNullable: true });
+  protected readonly desktopMinValue = signal('');
+  protected readonly desktopLinksValue = signal(false);
+  protected readonly desktopMinError = computed(() => {
+    const v = this.desktopMinValue().trim();
+    return !!v && !SEMVER_RE.test(v);
+  });
+  protected readonly desktopDirty = computed(() => {
+    const v = this.desktop.value();
+    return !!v && ((v.min ?? '') !== this.desktopMinValue().trim() || v.downloads !== this.desktopLinksValue());
+  });
+
   /* ------------------------------------------------------------------ versions (`app_release`) */
 
   readonly releaseForm = new FormGroup({
@@ -233,6 +271,19 @@ export class PlatformAppsSection {
     this.push.valueChanges.subscribe((v) => this.pushValue.set(v));
     this.directory.valueChanges.subscribe((v) => this.directoryValue.set(v));
     this.releaseForm.valueChanges.subscribe(() => this.releaseValue.set(this.releaseForm.getRawValue()));
+    this.desktopMin.valueChanges.subscribe((v) => this.desktopMinValue.set(v));
+    this.desktopLinks.valueChanges.subscribe((v) => this.desktopLinksValue.set(v));
+    effect(() => {
+      const v = this.desktop.value();
+      untracked(() => (v ? this.resetDesktop() : undefined));
+    });
+    effect(() => {
+      const on = this.canEdit() && !this.desktop.missing();
+      for (const c of [this.desktopMin, this.desktopLinks]) {
+        if (on) c.enable({ emitEvent: false });
+        else c.disable({ emitEvent: false });
+      }
+    });
     effect(() => {
       const v = this.apps.value();
       untracked(() => (v ? void this.resetApps() : undefined));
@@ -271,6 +322,18 @@ export class PlatformAppsSection {
     this.push.setValue(v.push);
     this.directory.setValue(v.directory);
     this.tenants.set(await this.names(v.mobile.tenantIds));
+  }
+
+  resetDesktop(): void {
+    const v = this.desktop.value();
+    if (!v) return;
+    this.desktopMin.setValue(v.min ?? '');
+    this.desktopLinks.setValue(v.downloads);
+  }
+
+  async saveDesktop(): Promise<void> {
+    if (this.desktopMinError()) return;
+    await this.desktop.save({ min: this.desktopMinValue().trim() || null, downloads: this.desktopLinksValue() });
   }
 
   resetRelease(): void {

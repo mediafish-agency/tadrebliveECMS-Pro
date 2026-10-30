@@ -21,6 +21,8 @@ export interface DesktopFile {
   sha256: string;
   /** CPU architecture from the bundle name (`x64`, `universal`, `amd64`…); informational */
   arch?: string;
+  /** the file carries a code signature (scripts/desktop-manifest.mjs reads it from the file itself); else Windows warns */
+  signed?: boolean;
 }
 
 export interface DesktopManifest {
@@ -74,7 +76,7 @@ function parseFile(v: unknown): DesktopFile | null {
   if (!name || !url || typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0) return null;
   if (typeof sha !== 'string' || !SHA256.test(sha)) return null;
   const arch = typeof v['arch'] === 'string' && /^[0-9A-Za-z_-]{1,20}$/.test(v['arch']) ? v['arch'] : undefined;
-  return { os: KIND_OS[kind], kind, name, url, bytes, sha256: sha.toLowerCase(), ...(arch ? { arch } : {}) };
+  return { os: KIND_OS[kind], kind, name, url, bytes, sha256: sha.toLowerCase(), ...(arch ? { arch } : {}), ...(v['signed'] === true ? { signed: true } : {}) };
 }
 
 /**
@@ -99,6 +101,20 @@ export function parseManifest(raw: unknown): DesktopManifest | null {
   if (!files.length) return null;
   files.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   return { version, publishedAt, files };
+}
+
+/** Any installer of this OS without a signature: the page then warns about the system's first-run prompt, truthfully. */
+export function hasUnsigned(files: readonly DesktopFile[]): boolean {
+  return files.some((f) => f.signed !== true);
+}
+
+/**
+ * The name a center's copy of the Windows installer is saved under: the same file, named for the center, which ties the app
+ * to it (apps/desktop/src-tauri/src/tag.rs; Caddy answers the same name on `<slug>.<base>`, and a custom domain relies on
+ * this). Everywhere else, and for any other kind: '' (the plain `download` attribute, the published name).
+ */
+export function centerInstallerName(slug: string | null | undefined, kind: InstallerKind): string {
+  return slug && kind === 'exe' ? `ECMS-Pro-Setup-${slug}.exe` : '';
 }
 
 /** The parts of `navigator` OS detection reads (`userAgentData` is Chromium-only). */

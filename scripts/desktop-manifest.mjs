@@ -5,7 +5,7 @@
 // Usually run through scripts/publish-desktop.sh, which then uploads the staged folder.
 //
 // Usage: node scripts/desktop-manifest.mjs <srcDir> <outDir> [--manifest-only] [--published-at <ISO>]
-//                                          [--updater [--base-url <https origin>] [--notes <text>]]
+//                                          [--updater [--base-url <https origin>] [--notes <text>] [--rollout <1-100>]]
 //   srcDir           Tauri bundles («ECMS Pro_0.2.0_x64-setup.exe» …), optionally their SHA256SUMS (checked), the
 //                    updater signatures («….sig»: read, never published) and macOS's «ECMS Pro.app.tar.gz» (renamed
 //                    ecms-pro-<version>-<arch>.app.tar.gz, the version and arch taken from the .dmg of the same build)
@@ -13,7 +13,9 @@
 //                    and a stale latest.json removed)
 //   --manifest-only  write only <outDir>/manifest.json (e.g. into apps/web/public/downloads/ for a local preview)
 //   --updater        also write latest.json (tauri-plugin-updater's static format), every signature read from its .sig;
-//                    its URLs are absolute: --base-url (default https://ecms.tadreb.live) + /downloads/<name>
+//                    its URLs are absolute: --base-url (default https://ecms.tadreb.live) + /downloads/<name>;
+//                    --rollout N (below 100) adds `rollout: N`: only that share of installed apps takes the version, each
+//                    PC deciding by its own install id (apps/desktop/src-tauri/src/update.rs in_rollout)
 //        node scripts/desktop-manifest.mjs --stamp < manifest.json
 //   prints «<version> <publishedAt>» of a manifest (exit 1 when stdin is not one); publish-desktop.sh compares the
 //   live manifest with the staged one this way after the upload.
@@ -23,7 +25,7 @@
 // installers only (the .app.tar.gz is an updater artifact, listed in SHA256SUMS and latest.json).
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { copyFile, link, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -51,7 +53,7 @@ const APP_TAR = /^(?<product>.+)\.app\.tar\.gz$/i;
  * @typedef {'windows'|'macos'|'linux'} DesktopOs
  * @typedef {'exe'|'msi'|'dmg'|'deb'|'appimage'} InstallerKind
  * @typedef {{ os: DesktopOs, kind: InstallerKind, arch: string, version: string, source: string, name: string }} Installer
- * @typedef {{ os: DesktopOs, kind: InstallerKind, arch: string, name: string, url: string, bytes: number, sha256: string }} ManifestFile
+ * @typedef {{ os: DesktopOs, kind: InstallerKind, arch: string, name: string, url: string, bytes: number, sha256: string, signed?: true }} ManifestFile
  * @typedef {{ version: string, publishedAt: string, files: ManifestFile[] }} Manifest
  */
 
@@ -147,7 +149,13 @@ export function buildLatest(artifacts, opts) {
   }
   if (!Object.keys(platforms).length) throw new Error('no updater artifacts (signed installers) found');
   const notes = opts.notes ?? `ECMS Pro ${versions[0]}`;
-  return { version: versions[0], notes, pub_date: opts.pubDate, platforms: Object.fromEntries(Object.entries(platforms).sort(([a], [b]) => a.localeCompare(b))) };
+  const rollout = opts.rollout ?? 100;
+  if (!Number.isInteger(rollout) || rollout < 1 || rollout > 100) throw new Error(`--rollout must be 1 to 100, not ${opts.rollout}`);
+  return {
+    version: versions[0], notes, pub_date: opts.pubDate,
+    ...(rollout < 100 ? { rollout } : {}),
+    platforms: Object.fromEntries(Object.entries(platforms).sort(([a], [b]) => a.localeCompare(b))),
+  };
 }
 
 /**
@@ -188,8 +196,36 @@ export function buildManifest(installers, opts = {}) {
   }
   const files = [...installers]
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
-    .map((i) => ({ os: i.os, kind: i.kind, arch: i.arch, name: i.name, url: publishedUrl(i.name), bytes: i.bytes, sha256: i.sha256 }));
+    .map((i) => ({ os: i.os, kind: i.kind, arch: i.arch, name: i.name, url: publishedUrl(i.name), bytes: i.bytes, sha256: i.sha256, ...(i.signed ? { signed: true } : {}) }));
   return { version: versions[0], publishedAt: opts.publishedAt ?? new Date().toISOString(), files };
+}
+
+/**
+ * Does this PE file (a Windows .exe) carry an Authenticode signature? The PE header's Security directory is not empty. It says
+ * the signature is THERE, not that it is valid: esign.ps1 checks validity and the timestamp when it signs.
+ * @param {Uint8Array} head the first bytes of the file (at least 1 KB)
+ */
+export function peHasSignature(head) {
+  const b = Buffer.from(head);
+  if (b.length < 64 || b.toString('latin1', 0, 2) !== 'MZ') return false;
+  const pe = b.readUInt32LE(0x3c);
+  if (pe + 24 + 2 > b.length || b.toString('latin1', pe, pe + 4) !== 'PE\0\0') return false;
+  const opt = pe + 24;
+  const magic = b.readUInt16LE(opt);
+  const dirs = magic === 0x20b ? opt + 112 : magic === 0x10b ? opt + 96 : -1;
+  if (dirs < 0 || dirs + 40 > b.length) return false;
+  // data directory 4 = Security: { file offset, size }
+  return b.readUInt32LE(dirs + 4 * 8 + 4) > 0;
+}
+
+async function isSignedPe(path) {
+  const fh = await open(path, 'r');
+  try {
+    const { buffer, bytesRead } = await fh.read(Buffer.alloc(4096), 0, 4096, 0);
+    return peHasSignature(buffer.subarray(0, bytesRead));
+  } finally {
+    await fh.close();
+  }
 }
 
 /**
@@ -281,17 +317,18 @@ async function main(argv) {
     else if (argv[i] === '--updater') opt.updater = true;
     else if (argv[i] === '--base-url') opt.baseUrl = argv[++i];
     else if (argv[i] === '--notes') opt.notes = argv[++i];
+    else if (argv[i] === '--rollout') opt.rollout = Number(argv[++i]);
     else if (argv[i].startsWith('--')) throw new Error(`unknown option ${argv[i]}`);
     else args.push(argv[i]);
   }
   if (args.length !== 2) {
-    throw new Error('usage: desktop-manifest.mjs <srcDir> <outDir> [--manifest-only] [--published-at <ISO>] [--updater [--base-url <url>] [--notes <text>]]');
+    throw new Error('usage: desktop-manifest.mjs <srcDir> <outDir> [--manifest-only] [--published-at <ISO>] [--updater [--base-url <url>] [--notes <text>] [--rollout <1-100>]]');
   }
   const [src, out] = args.map((p) => resolve(p));
   if (src === out) throw new Error('outDir must differ from srcDir');
   if (opt.publishedAt !== undefined && Number.isNaN(Date.parse(opt.publishedAt))) throw new Error(`bad --published-at ${opt.publishedAt}`);
   if (opt.manifestOnly && opt.updater) throw new Error('--manifest-only and --updater exclude each other');
-  if ((opt.baseUrl !== undefined || opt.notes !== undefined) && !opt.updater) throw new Error('--base-url and --notes need --updater');
+  if ((opt.baseUrl !== undefined || opt.notes !== undefined || opt.rollout !== undefined) && !opt.updater) throw new Error('--base-url, --notes and --rollout need --updater');
 
   const sumsPath = join(src, 'SHA256SUMS');
   const expected = existsSync(sumsPath) ? parseSha256Sums(await readFile(sumsPath, 'utf8')) : new Map();
@@ -302,7 +339,8 @@ async function main(argv) {
     const want = expected.get(info.source);
     if (want && want !== sha256) throw new Error(`${info.source}: SHA-256 ${sha256} does not match SHA256SUMS (${want})`);
     if (!want && expected.size) console.warn(`  warn  ${info.source} is not listed in SHA256SUMS`);
-    return { ...info, bytes: size, sha256, path };
+    const signed = info.kind === 'exe' && (await isSignedPe(path));
+    return { ...info, bytes: size, sha256, path, ...(signed ? { signed } : {}) };
   };
   const installers = [];
   for (const name of entries) {
@@ -329,7 +367,7 @@ async function main(argv) {
   const latest = opt.updater
     ? buildLatest(
         [...installers, ...updaterOnly].map((a) => ({ ...a, signature: signatures.get(a.source) })),
-        { baseUrl: opt.baseUrl, notes: opt.notes, pubDate: manifest.publishedAt },
+        { baseUrl: opt.baseUrl, notes: opt.notes, rollout: opt.rollout, pubDate: manifest.publishedAt },
       )
     : null;
 

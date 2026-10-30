@@ -10,6 +10,9 @@ pub const ZOOM_RESET: &str = "zoom-reset";
 pub const QUIT: &str = "quit";
 pub const WEBSITE: &str = "website";
 pub const CHECK_UPDATES: &str = "check-updates";
+pub const ENTRY_RECEPTION: &str = "entry-reception";
+pub const ENTRY_STAFF: &str = "entry-staff";
+pub const STATION: &str = "station";
 
 struct Labels {
     file: &'static str,
@@ -26,6 +29,9 @@ struct Labels {
     website: &'static str,
     window: &'static str,
     check_updates: &'static str,
+    entry_reception: &'static str,
+    entry_staff: &'static str,
+    station: &'static str,
 }
 
 const AR: Labels = Labels {
@@ -43,6 +49,9 @@ const AR: Labels = Labels {
     website: "موقع tadreb.live",
     window: "النافذة",
     check_updates: "التحقق من التحديثات",
+    entry_reception: "شاشة الاستقبال",
+    entry_staff: "نظام الموظفين",
+    station: "إعدادات هذا الجهاز",
 };
 
 const EN: Labels = Labels {
@@ -60,6 +69,9 @@ const EN: Labels = Labels {
     website: "tadreb.live website",
     window: "Window",
     check_updates: "Check for updates…",
+    entry_reception: "Reception screen",
+    entry_staff: "Staff app",
+    station: "This PC's settings",
 };
 
 fn about<R: Runtime>(app: &AppHandle<R>) -> AboutMetadata<'_> {
@@ -83,6 +95,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
     let zoom_in = MenuItemBuilder::with_id(ZOOM_IN, l.zoom_in).accelerator("CmdOrCtrl+=").build(app)?;
     let zoom_out = MenuItemBuilder::with_id(ZOOM_OUT, l.zoom_out).accelerator("CmdOrCtrl+-").build(app)?;
     let zoom_reset = MenuItemBuilder::with_id(ZOOM_RESET, l.zoom_reset).accelerator("CmdOrCtrl+0").build(app)?;
+    let entry_reception = MenuItemBuilder::with_id(ENTRY_RECEPTION, l.entry_reception).build(app)?;
+    let entry_staff = MenuItemBuilder::with_id(ENTRY_STAFF, l.entry_staff).build(app)?;
+    let station = MenuItemBuilder::with_id(STATION, l.station).build(app)?;
     let website = MenuItemBuilder::with_id(WEBSITE, l.website).build(app)?;
     let check_updates = MenuItemBuilder::with_id(CHECK_UPDATES, l.check_updates).build(app)?;
     let about_item = PredefinedMenuItem::about(app, Some(l.about), Some(about(app)))?;
@@ -101,7 +116,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
             &[
                 &about_item,
                 &check_updates,
+                &station,
                 &sep()?,
+                &entry_reception,
+                &entry_staff,
                 &switch,
                 &sep()?,
                 &PredefinedMenuItem::hide(app, None)?,
@@ -143,7 +161,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
     {
         let _ = (l.edit, l.window);
         let quit = MenuItemBuilder::with_id(QUIT, l.quit).accelerator("CmdOrCtrl+Q").build(app)?;
-        let file = Submenu::with_items(app, l.file, true, &[&switch, &sep()?, &quit])?;
+        let file = Submenu::with_items(app, l.file, true, &[&entry_reception, &entry_staff, &sep()?, &switch, &station, &sep()?, &quit])?;
         let help = Submenu::with_items(app, l.help, true, &[&website, &check_updates, &sep()?, &about_item])?;
         Menu::with_items(app, &[&file, &view, &help])
     }

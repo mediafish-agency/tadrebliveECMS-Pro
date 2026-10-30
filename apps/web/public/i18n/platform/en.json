@@ -1088,7 +1088,12 @@
         "minAboveSoft": "The minimum is above the update suggestion.",
         "softAboveLatest": "The update suggestion is above the latest version.",
         "tooLong": "The text is longer than 500 characters."
-      }
+      },
+      "desktopTitle": "Desktop app",
+      "desktopHint": "The lowest accepted version, and the download links",
+      "desktopMinHint": "The lowest accepted version. An older app shows “This app must be updated” and fetches the update by itself. Leave it empty for no minimum.",
+      "desktopLinks": "Show the “Desktop app” links",
+      "desktopLinksHint": "In the system menu and on the sign-in page. Don't turn it on before a signed build is published. The download page itself works either way."
     },
     "salesAlert": {
       "title": "Sales alert",

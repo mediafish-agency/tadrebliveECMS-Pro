@@ -80,6 +80,7 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
 .cta { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ecms-space-3); margin-block-start: var(--ecms-space-6); }
 .primary { min-inline-size: 280px; font-size: 16px; }
 .sk-btn { display: inline-block; min-inline-size: 280px; block-size: var(--tui-height-l); border-radius: var(--ecms-radius-m); }
+.center-tie { margin: 0; max-inline-size: 34rem; line-height: 1.7; color: var(--ecms-text-2); }
 .cta-meta {
   display: flex;
   flex-wrap: wrap;

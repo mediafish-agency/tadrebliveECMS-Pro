@@ -1,9 +1,23 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "picker",
-  "description": "The bundled center picker (ui/) in the main window, and nothing else. There is deliberately no `remote` block: center pages loaded from https://<host> get no IPC access at all.",
+  "description": "The bundled pages (ui/: the center picker, the first-run approval, this PC's settings) in the main and station windows, and nothing else. There is deliberately no `remote` block: center pages loaded from https://<host> get no IPC access at all.",
   "local": true,
-  "windows": ["main"],
-  "webviews": ["main"],
-  "permissions": ["allow-startup", "allow-check-center", "allow-open-center", "allow-forget-center"]
+  "windows": ["main", "station"],
+  "webviews": ["main", "station"],
+  "permissions": [
+    "allow-startup",
+    "allow-check-center",
+    "allow-open-center",
+    "allow-forget-center",
+    "allow-check-tag",
+    "allow-tag-done",
+    "allow-approve-pc",
+    "allow-skip-approval",
+    "allow-station-info",
+    "allow-set-printer",
+    "allow-set-autostart",
+    "allow-test-print",
+    "allow-update-now"
+  ]
 }

@@ -53,12 +53,6 @@ const pcProfile = z.enum(PC_PROFILES);
 export const PcApprovalCreateSchema = z.object({ name: pcName, profile: pcProfile }).strict();
 export type PcApprovalCreateRequest = z.infer<typeof PcApprovalCreateSchema>;
 
-export const PcUpdateSchema = z
-  .object({ name: pcName.optional(), profile: pcProfile.optional() })
-  .strict()
-  .refine((v) => v.name !== undefined || v.profile !== undefined, { message: 'nothing_to_change' });
-export type PcUpdateRequest = z.infer<typeof PcUpdateSchema>;
-
 export const PcRedeemSchema = z
   .object({
     code: z.string().max(30).transform((v, c) => {
@@ -137,8 +131,6 @@ export const DESKTOP_PATHS = {
   pcApprovals: '/api/pcs/approvals',
   /** DELETE (204) */
   pcApproval: (id: number) => `/api/pcs/approvals/${id}`,
-  /** PATCH PcUpdateRequest (PcDeviceDto) */
-  pc: (id: number) => `/api/pcs/${id}`,
   /** POST (PcDeviceDto; a second call changes nothing) */
   pcRevoke: (id: number) => `/api/pcs/${id}/revoke`,
   /** POST PcRedeemRequest (PcRedeemResponse; 422 pc_code_invalid) — public, 10 / min per address */

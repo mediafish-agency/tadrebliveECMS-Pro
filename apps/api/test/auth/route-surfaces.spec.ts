@@ -76,6 +76,7 @@ describe('route surfaces (Phase 7)', () => {
       'POST /api/public/app/find-center/start',
       'POST /api/public/app/find-center/verify',
       'GET /api/public/app/version',
+      'GET /api/public/desktop/version',
       'POST /api/public/billing/odoo-events',
       'POST /api/public/collect',
       'POST /api/public/csp-report',

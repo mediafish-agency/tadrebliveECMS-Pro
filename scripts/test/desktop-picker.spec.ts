@@ -5,8 +5,8 @@
  *  - Egyptian Modern Standard Arabic (docs/ARABIC-STYLE.md) in the picker, the native menu and the update prompts —
  *    the clear colloquial words and the glossary's «Avoid» terms (the web's Arabic lint does not read apps/desktop);
  *  - never «Odoo» in a text a person reads;
- *  - no script in center pages: the picker's capability grants only the four app commands, to the local picker, with no
- *    `remote` block; no plugin that injects a script into every webview (tauri-plugin-dialog overrides alert/confirm).
+ *  - no script in center pages: the capability grants the app commands only to the bundled pages (windows `main` and `station`),
+ *    with no `remote` block, and nothing evaluates script in a page; no plugin that injects a script into every webview (tauri-plugin-dialog overrides alert/confirm).
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -70,6 +70,11 @@ describe('the picker\'s strings', () => {
     }
   });
 
+  it('say plainly that approval gates nothing online in this release', () => {
+    expect(STRINGS.ar.approveNote).toContain('لا تمنع الموافقة أحدًا من العمل');
+    expect(STRINGS.en.approveNote).toContain('stops nobody from working');
+  });
+
   it('name the console «لوحة تحكم المنصة» and the students\' entry «دخول الطلاب»', () => {
     expect(STRINGS.ar.platform).toBe('لوحة تحكم المنصة');
     expect(STRINGS.ar.students).toBe('دخول الطلاب');
@@ -89,6 +94,7 @@ describe('Egyptian MSA and «mediafish» in every text of the desktop app', () =
     expect(texts['src-tauri/src/update.rs (AR)']).toContain('تم تنزيل الإصدار \\u{2068}{v}\\u{2069}. إعادة التشغيل الآن؟');
     expect(texts['src-tauri/src/update.rs (AR)']).toContain('لاحقًا');
     expect(texts['src-tauri/src/menu.rs (AR)']).toContain('التحقق من التحديثات');
+    expect(texts['src-tauri/src/menu.rs (AR)']).toContain('شاشة الاستقبال');
   });
 
   it('has no colloquial word and no avoided term', () => {
@@ -103,12 +109,16 @@ describe('Egyptian MSA and «mediafish» in every text of the desktop app', () =
 });
 
 describe('no IPC and no script for center pages', () => {
-  it('grants the four app commands to the local picker only', () => {
+  it('grants the app commands to the bundled pages only', () => {
     const cap = JSON.parse(read('src-tauri/capabilities/picker.json'));
     expect(cap).not.toHaveProperty('remote');
     expect(cap.local).toBe(true);
-    expect(cap.windows).toEqual(['main']);
-    expect(cap.permissions).toEqual(['allow-startup', 'allow-check-center', 'allow-open-center', 'allow-forget-center']);
+    expect(cap.windows).toEqual(['main', 'station']);
+    expect(cap.webviews).toEqual(['main', 'station']);
+    expect(cap.permissions).toEqual([
+      'allow-startup', 'allow-check-center', 'allow-open-center', 'allow-forget-center', 'allow-check-tag', 'allow-tag-done', 'allow-approve-pc', 'allow-skip-approval',
+      'allow-station-info', 'allow-set-printer', 'allow-set-autostart', 'allow-test-print', 'allow-update-now',
+    ]);
     expect(JSON.parse(read('src-tauri/tauri.conf.json')).app.security.capabilities).toEqual(['picker']);
   });
 
@@ -121,6 +131,24 @@ describe('no IPC and no script for center pages', () => {
     expect([...lib.matchAll(/\.plugin\(\s*(tauri_plugin_[a-z_]+)/g)].map((m) => m[1])).toEqual([
       'tauri_plugin_single_instance', 'tauri_plugin_store', 'tauri_plugin_window_state', 'tauri_plugin_opener', 'tauri_plugin_updater',
     ]);
+  });
+
+  it('never runs a script in a page, and the shell\'s windows share one set of browser switches', () => {
+    for (const file of ['lib.rs', 'print.rs', 'update.rs', 'win.rs']) {
+      const src = read(`src-tauri/src/${file}`);
+      expect(src, file).not.toMatch(/\.eval\(|ExecuteScript|AddScriptToExecuteOnDocumentCreated|initialization_script/);
+    }
+    const conf = JSON.parse(read('src-tauri/tauri.conf.json'));
+    const args = conf.app.windows[0].additionalBrowserArgs as string;
+    expect(read('src-tauri/src/lib.rs')).toContain(`BROWSER_ARGS: &str = "${args}"`);
+  });
+
+  it('builds Windows with the installer hook, the embedded WebView2 bootstrapper and both installer languages', () => {
+    const win = JSON.parse(read('src-tauri/tauri.conf.json')).bundle.windows;
+    expect(win.nsis.installerHooks).toBe('windows/hooks.nsh');
+    expect(win.nsis.languages).toEqual(['Arabic', 'English']);
+    expect(win.webviewInstallMode).toEqual({ type: 'embedBootstrapper', silent: true });
+    expect(read('src-tauri/windows/hooks.nsh')).toContain('$UpdateMode <> 1');
   });
 
   it('keeps the Phase 9 protected path prefix in protect.rs', () => {

@@ -82,7 +82,8 @@
       "portal": "Student & guardian portal",
       "whatsapp-business": "WhatsApp Business",
       "app": "Mobile app",
-      "reset": "Reset data"
+      "reset": "Reset data",
+      "pcs": "PCs"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -99,7 +100,8 @@
       "portal": "Guardians and students follow attendance and marks",
       "whatsapp-business": "Connect the center’s number, direct sending and chats",
       "app": "The ECMS Pro app and a printable poster",
-      "reset": "Start afresh with empty data"
+      "reset": "Start afresh with empty data",
+      "pcs": "Approving PCs for the ECMS Pro desktop app"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",
@@ -346,6 +348,35 @@
         "attemptsLeft": "Tries left: {{n}}",
         "confirm": "Reset"
       }
+    },
+    "pcs": {
+      "intro": "Approval gives each PC running the ECMS Pro desktop app a permanent number and a name in your center, so you can see its last contact and version here and revoke it at any time.",
+      "notice": "In this release approval stops nobody from working: the system opens from any browser and from the app itself without it. The coming offline releases will need it.",
+      "newTitle": "Approve a new PC",
+      "name": "PC name",
+      "namePlaceholder": "For example: Reception PC 1",
+      "profile": "What it's used for",
+      "reception": "Reception",
+      "attendance": "Attendance",
+      "create": "Create approval code",
+      "codeTitle": "Approval code for “{{name}}”",
+      "codeHint": "Type it in the ECMS Pro app on that PC, on the “Approve this PC” screen. It works once, shows here only once, and lasts {{minutes}} minutes.",
+      "done": "Done",
+      "openCodes": "Codes not used yet",
+      "until": "Valid until {{time}}",
+      "cancelCode": "Cancel code",
+      "pcsTitle": "PCs",
+      "empty": "No PCs yet. Download the app from the desktop app page, then create an approval code and type it there.",
+      "download": "Desktop app page",
+      "deviceNo": "PC no. {{no}}",
+      "version": "Version",
+      "lastContact": "Last contact",
+      "never": "Hasn't connected yet",
+      "revoked": "Approval revoked",
+      "revoke": "Revoke approval",
+      "revokeTitle": "Revoke approval for “{{name}}”?",
+      "revokeText": "The PC loses its token at once and never gets this number back. The app still opens the center on it, and it needs a new code to appear here again under a new number.",
+      "revokeOk": "The PC's approval was revoked."
     }
   },
   "devices": {

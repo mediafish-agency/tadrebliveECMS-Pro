@@ -887,12 +887,15 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "ecms-pro"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
  "gtk",
  "reqwest",
  "rfd",
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "sys-locale",
  "tauri",
  "tauri-build",

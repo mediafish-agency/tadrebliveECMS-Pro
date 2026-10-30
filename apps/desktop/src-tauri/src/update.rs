@@ -8,18 +8,27 @@
 //!   (minisign) before anything is installed, and its signature must name the announced version
 //!   (`requireSignedVersion`: an older, validly signed release announced as a newer one is refused).
 //! * A new version downloads in the background; then a native dialog asks «تم تنزيل الإصدار X. إعادة التشغيل الآن؟».
-//!   «إعادة التشغيل الآن» installs and restarts (Windows: the passive NSIS / MSI installer closes the app, so it runs only
-//!   after the user accepts). «لاحقًا» keeps the download; the next check asks again without downloading it twice.
-//! * A build whose pubkey is still [`PUBKEY_PLACEHOLDER`] (until the owner's key exists) and debug builds never check.
+//!   «إعادة التشغيل الآن» installs and restarts (Windows: the passive NSIS installer closes the app, so it runs only after the
+//!   user accepts). «لاحقًا» keeps the download: in memory and, since D1, in the app's cache folder with its checksum, so
+//!   the next check asks again without downloading it twice, even after a restart. A kept file is used only while the feed
+//!   still announces that very version.
+//! * **Staged rollout (D1):** `latest.json` may carry `rollout: N` (1 to 99; scripts/desktop-manifest.mjs --rollout). An automatic
+//!   check takes the version only when this PC's install id falls in the first N of 100 ([`in_rollout`]). The menu's check and
+//!   an update the server requires (below its minimum version) go ahead regardless.
+//! * **Which file:** the plugin looks for `{os}-{arch}-{bundle type}` in the feed, then falls back to `{os}-{arch}`. Windows ships
+//!   NSIS only, so both keys name the same file; nothing here pins an installer type.
+//! * A build whose pubkey is still [`PUBKEY_PLACEHOLDER`] (until the owner's key exists), debug builds and an MSIX package (the
+//!   Store updates it, and its folder is read-only) never check.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::platform;
+use crate::{platform, station};
 
 /// The committed `plugins.updater.pubkey` until the owner generates the updater key (§5.2, owner item 5).
 pub const PUBKEY_PLACEHOLDER: &str = "UPDATER_PUBLIC_KEY_NOT_SET";
@@ -49,7 +58,57 @@ pub fn disabled_reason<R: Runtime>(app: &AppHandle<R>) -> Option<&'static str> {
     if pubkey.trim().is_empty() || pubkey == PUBKEY_PLACEHOLDER {
         return Some("no updater public key");
     }
+    #[cfg(windows)]
+    if crate::win::package_full_name().is_some() {
+        return Some("an MSIX package: the Store updates it");
+    }
     None
+}
+
+/// Is this PC in the first `percent` of 100 for `version`? The same PC gets the same answer each time, and the order changes
+/// from version to version, so no PC is always first. Anything but 1 to 99 means everyone.
+pub fn in_rollout(install_id: &str, version: &str, percent: Option<u64>) -> bool {
+    let Some(percent) = percent.filter(|p| (1..100).contains(p)) else { return true };
+    let hash = Sha256::digest(format!("{install_id}|{version}").as_bytes());
+    u64::from(u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]])) % 100 < percent
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Where «لاحقًا» keeps a verified download.
+fn kept_path<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
+    Some(app.path().app_cache_dir().ok()?.join("update").join("pending.bin"))
+}
+
+fn keep_download<R: Runtime>(app: &AppHandle<R>, version: &str, bytes: &[u8]) {
+    let Some(path) = kept_path(app) else { return };
+    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, bytes));
+    if written.is_ok() {
+        let hash = sha256_hex(bytes);
+        station::update(app, |s| s.pending_update = Some((version.to_owned(), hash)));
+    }
+}
+
+/// The kept file, when it is `version`'s and still what was verified. The signature was checked when it was downloaded; the
+/// checksum catches a damaged file, not an attacker (anyone who can rewrite it already runs as this user).
+fn kept_download<R: Runtime>(app: &AppHandle<R>, version: &str) -> Option<Vec<u8>> {
+    let (kept, hash) = station::load(app).pending_update?;
+    if kept != version {
+        return None;
+    }
+    let bytes = std::fs::read(kept_path(app)?).ok()?;
+    (sha256_hex(&bytes) == hash).then_some(bytes)
+}
+
+fn drop_kept<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(path) = kept_path(app) {
+        let _ = std::fs::remove_file(path);
+    }
+    if station::load(app).pending_update.is_some() {
+        station::update(app, |s| s.pending_update = None);
+    }
 }
 
 /// `true` when an automatic check is due: never checked, or [`EVERY`] passed (or the clock went backwards).
@@ -95,6 +154,11 @@ pub fn check_from_menu<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// The server says this version is below its minimum: the same check, ignoring the rollout, telling the user how it went.
+pub fn check_required<R: Runtime>(app: &AppHandle<R>) {
+    check_from_menu(app);
+}
+
 /// One check (blocking; call it off the main thread). `manual` = started from the menu.
 fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
     let state = app.state::<UpdateState>();
@@ -105,7 +169,7 @@ fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
         }
         return;
     }
-    let result = tauri::async_runtime::block_on(find(app, &state));
+    let result = tauri::async_runtime::block_on(find(app, &state, manual));
     state.busy.store(false, Ordering::SeqCst);
     match result {
         Ok(Some((update, bytes))) => offer(app, &state, update, bytes),
@@ -124,16 +188,27 @@ fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
 }
 
 /// Ask the server; download (and verify) a new version unless that version is already waiting.
-async fn find<R: Runtime>(app: &AppHandle<R>, state: &UpdateState) -> Result<Option<(Update, Vec<u8>)>, String> {
+async fn find<R: Runtime>(app: &AppHandle<R>, state: &UpdateState, manual: bool) -> Result<Option<(Update, Vec<u8>)>, String> {
     let updater = app.updater_builder().timeout(TIMEOUT).build().map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else { return Ok(None) };
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        drop_kept(app);
+        return Ok(None);
+    };
+    let percent = update.raw_json.get("rollout").and_then(serde_json::Value::as_u64);
+    if !manual && !in_rollout(&station::install_id(app), &update.version, percent) {
+        return Ok(None);
+    }
     if let Some((waiting, bytes)) = state.ready.lock().unwrap().take() {
         if waiting.version == update.version {
             return Ok(Some((waiting, bytes)));
         }
     }
+    if let Some(bytes) = kept_download(app, &update.version) {
+        return Ok(Some((update, bytes)));
+    }
     // `download` checks the signature against the configured public key before returning the bytes.
     let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    drop_kept(app);
     Ok(Some((update, bytes)))
 }
 
@@ -142,6 +217,7 @@ fn offer<R: Runtime>(app: &AppHandle<R>, state: &UpdateState, update: Update, by
     let l = labels();
     let text = l.ready.replace("{v}", &update.version);
     if !ask(app, &text, l.restart, l.later) {
+        keep_download(app, &update.version, &bytes);
         *state.ready.lock().unwrap() = Some((update, bytes));
         return;
     }
@@ -151,6 +227,7 @@ fn offer<R: Runtime>(app: &AppHandle<R>, state: &UpdateState, update: Update, by
         tell(app, l.install_failed, MessageLevel::Error);
         return;
     }
+    drop_kept(app);
     app.restart();
 }
 
@@ -239,6 +316,30 @@ fn tell<R: Runtime>(app: &AppHandle<R>, text: &str, level: MessageLevel) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rollout_takes_about_its_share_and_keeps_its_answer() {
+        let ids: Vec<String> = (0..2000).map(|i| format!("install-{i}")).collect();
+        let share = |percent| ids.iter().filter(|id| in_rollout(id, "0.3.1", Some(percent))).count();
+        let ten = share(10);
+        assert!((120..=280).contains(&ten), "{ten} of 2000 at 10%");
+        // widening never drops a PC that was in
+        for id in &ids {
+            if in_rollout(id, "0.3.1", Some(10)) {
+                assert!(in_rollout(id, "0.3.1", Some(50)));
+            }
+        }
+        // the order changes with the version
+        assert!(ids.iter().any(|id| in_rollout(id, "0.3.1", Some(10)) != in_rollout(id, "0.3.2", Some(10))));
+        assert_eq!(in_rollout("x", "1.0.0", Some(10)), in_rollout("x", "1.0.0", Some(10)));
+    }
+
+    #[test]
+    fn no_rollout_or_a_nonsense_one_means_everyone() {
+        for percent in [None, Some(0), Some(100), Some(1000)] {
+            assert!(in_rollout("x", "1.0.0", percent), "{percent:?}");
+        }
+    }
 
     #[test]
     fn checks_every_six_hours_of_wall_time() {

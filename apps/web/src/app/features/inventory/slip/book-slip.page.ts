@@ -100,11 +100,11 @@ export class BookSlipPage {
     effect(() => {
       if (!this.data() || this.printed || !this.autoprint()) return;
       this.printed = true;
-      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-book-slip-document'));
+      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-book-slip-document'), { document: true });
     });
   }
 
   print() {
-    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-book-slip-document'));
+    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-book-slip-document'), { document: true });
   }
 }

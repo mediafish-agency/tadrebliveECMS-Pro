@@ -23,10 +23,12 @@ import {
   KIND_EXT,
   MANIFEST_URL,
   alternativeFile,
+  centerInstallerName,
   ctaKey,
   detectOs,
   fileKeys,
   groupByOs,
+  hasUnsigned,
   parseManifest,
   primaryFile,
   shortSha,
@@ -104,6 +106,15 @@ export class DownloadPage {
   });
   /** install notes in the same order as the downloads (the visitor's OS first) */
   readonly noteOrder = computed(() => this.groups().map((g) => g.os));
+  /** the page warns about the first-run prompt only while a listed installer really has no signature */
+  readonly unsigned = computed(() => hasUnsigned(this.data()?.files ?? []));
+  readonly unsignedOf = (os: DesktopOs): boolean => hasUnsigned((this.data()?.files ?? []).filter((f) => f.os === os));
+  /** a center host: the same installer, saved under a name that ties the app to this center */
+  readonly centerName = computed(() => {
+    const t = this.ctx.tenant();
+    return t ? this.i18n.l({ ar: t.nameAr, en: t.nameEn }) : null;
+  });
+  readonly saveAs = (f: DesktopFile): string => centerInstallerName(this.ctx.tenant()?.slug, f.kind);
   /** a center host: its address, to type into the app's picker */
   readonly centerHost = computed(() => (this.ctx.tenant() ? (this.win?.location.hostname ?? null) : null));
 

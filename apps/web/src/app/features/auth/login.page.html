@@ -129,7 +129,7 @@
         }
       </section>
 
-      @if (showDesktopLink) {
+      @if (showDesktopLink()) {
         <a tuiLink class="get-app" routerLink="/download" iconStart="@tui.monitor-down" data-testid="login-download-link">
           {{ 'auth.getDesktopApp' | transloco }}
         </a>

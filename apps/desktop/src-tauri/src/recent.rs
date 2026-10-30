@@ -35,6 +35,9 @@ pub struct Recent {
     /// The page last opened there (0.1.0's entries: the staff app).
     #[serde(default)]
     pub entry: Entry,
+    /// D1: the center's logo as a `data:` URL, for the app's own pages (none when it has none, or none was fetched).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
 }
 
 impl Recent {
@@ -47,6 +50,7 @@ impl Recent {
             name_en: info.name_en.clone(),
             last_used: now,
             entry,
+            logo: info.logo.clone(),
         }
     }
 }
@@ -132,6 +136,17 @@ pub fn remember<R: Runtime>(app: &AppHandle<R>, info: &CenterInfo, entry: Entry)
     let _ = store.save();
 }
 
+/// The page this center opens on next time (the menu's «شاشة الاستقبال» / «نظام الموظفين»).
+pub fn set_entry<R: Runtime>(app: &AppHandle<R>, host: &str, entry: Entry) {
+    let mut list = load(app).recent;
+    let Some(item) = list.iter_mut().find(|r| r.host == host) else { return };
+    item.entry = entry;
+    if let Ok(store) = app.store(STORE_FILE) {
+        store.set("recent", json!(list));
+        let _ = store.save();
+    }
+}
+
 /// Remove `host` from the list (and stop auto-opening it). Returns the new list.
 pub fn forget<R: Runtime>(app: &AppHandle<R>, host: &str) -> Vec<Recent> {
     let saved = load(app);
@@ -167,7 +182,7 @@ mod tests {
     use super::*;
 
     fn r(host: &str, t: u64) -> Recent {
-        Recent { host: host.into(), kind: CenterKind::Tenant, slug: None, name_ar: None, name_en: None, last_used: t, entry: Entry::Staff }
+        Recent { host: host.into(), kind: CenterKind::Tenant, slug: None, name_ar: None, name_en: None, last_used: t, entry: Entry::Staff, logo: None }
     }
     fn p(host: &str, t: u64) -> Recent {
         Recent { kind: CenterKind::Platform, ..r(host, t) }

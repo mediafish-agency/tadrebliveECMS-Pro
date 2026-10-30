@@ -272,6 +272,131 @@ button {
   padding-block: 24px;
 }
 
+.approve,
+.failed,
+.must-update,
+.station {
+  display: none;
+}
+
+.shell[data-view='approve'] .approve,
+.shell[data-view='failed'] .failed,
+.shell[data-view='must-update'] .must-update,
+.shell[data-view='station'] .station {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: none;
+}
+
+.center-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.center-card[hidden] {
+  display: none;
+}
+
+.center-card-text {
+  min-inline-size: 0;
+}
+
+.center-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.center-host {
+  margin: 0;
+  color: var(--text-2, inherit);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.avatar.avatar-big {
+  inline-size: 56px;
+  block-size: 56px;
+  font-size: 22px;
+  flex: none;
+}
+
+.avatar-logo {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  background: #fff;
+}
+
+.station-head {
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.station select {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-block-start: 8px;
+  min-block-size: 32px;
+  cursor: pointer;
+  line-height: 1.6;
+}
+
+.check input {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block-start: 3px;
+  accent-color: var(--signal);
+}
+
+.station-pc-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.test-paper {
+  display: none;
+}
+
+@media print {
+  .shell > *:not(.panel),
+  .panel > *:not(.test-paper) {
+    display: none !important;
+  }
+
+  .test-paper {
+    display: block;
+    color: #000;
+    font-size: 12pt;
+    text-align: center;
+  }
+
+  .test-paper-title {
+    font-weight: 700;
+    font-size: 15pt;
+  }
+}
+
 .shell[data-view='picker'] .picker {
   display: block;
   animation: rise var(--dur) var(--ease) both;

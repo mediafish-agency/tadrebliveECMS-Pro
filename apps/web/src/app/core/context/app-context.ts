@@ -100,6 +100,8 @@ export class AppContext {
   });
   /** The center's own subdomain (BootResponse.primaryHost, sent only with `app`): the pairing QR's and the poster's host. */
   readonly primaryHost = computed<string | null>(() => (this.app() ? (this.boot()?.primaryHost ?? null) : null));
+  /** D1 (desktop.ts): the console switched the «تطبيق الكمبيوتر» links on (BootResponse.desktopDownloads; every host). */
+  readonly desktopDownloads = computed<boolean>(() => this.boot()?.desktopDownloads === true);
   /** The media CDN origin while the server stores media on Spaces (BootResponse.mediaBase; mediaHref), else null. */
   readonly mediaBase = computed<string | null>(() => this.boot()?.mediaBase ?? null);
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */

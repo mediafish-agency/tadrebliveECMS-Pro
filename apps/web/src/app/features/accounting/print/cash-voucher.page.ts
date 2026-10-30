@@ -105,11 +105,11 @@ export class CashVoucherPage {
     effect(() => {
       if (!this.data() || this.printed || !this.autoprint()) return;
       this.printed = true;
-      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-acc-voucher-document'));
+      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-acc-voucher-document'), { document: true });
     });
   }
 
   print() {
-    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-acc-voucher-document'));
+    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-acc-voucher-document'), { document: true });
   }
 }

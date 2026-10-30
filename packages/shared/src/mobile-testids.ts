@@ -68,6 +68,7 @@ export const APP_WEB_TID = {
   },
   /** the console's «التطبيقات» (platform settings `apps` and `app_release`) */
   consoleApps: {
+    desktopSave: 'console-apps-desktop-save', desktopMin: 'console-apps-desktop-min', desktopLinks: 'console-apps-desktop-links',
     section: 'console-apps', mobileAll: 'console-apps-all', mobileCenters: 'console-apps-centers', push: 'console-apps-push',
     directory: 'console-apps-directory', release: (platform: string) => `console-apps-release-${platform}`, save: 'console-apps-save',
     /** the centers' picker, the versions card's save, the confirmation's button */
@@ -76,6 +77,11 @@ export const APP_WEB_TID = {
   /** `/app` and `/app/pair` on center hosts */
   appLanding: { page: 'app-landing', badges: 'app-landing-badges', soon: 'app-landing-soon', staff: 'app-landing-staff', portal: 'app-landing-portal', pair: 'app-pair' },
   /** the center settings' «تطبيق المحمول» section (the printable poster QR) */
+  /** the center settings' «أجهزة الكمبيوتر» (desktop.ts) */
+  centerPcs: {
+    section: 'center-pcs', notice: 'center-pcs-notice', name: 'center-pcs-name', profile: 'center-pcs-profile', create: 'center-pcs-create',
+    code: 'center-pcs-code', row: 'center-pcs-row', revoke: 'center-pcs-revoke', approval: 'center-pcs-approval', cancel: 'center-pcs-cancel', empty: 'center-pcs-empty',
+  },
   centerApp: {
     section: 'center-app', poster: 'center-app-poster', print: 'center-app-print',
     /** the rows «جهاز الحضور الذاتي» and «الإشعارات» */

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // the publish script is plain ESM (JSDoc-typed); the web parser is the other side of the manifest contract
 import {
-  buildLatest, buildManifest, classifyAppTar, classifyInstaller, latestStamp, parseSha256Sums, publishedUrl, releaseStamp, sha256SumsText, updaterArchs,
+  buildLatest, buildManifest, classifyAppTar, classifyInstaller, latestStamp, parseSha256Sums, peHasSignature, publishedUrl, releaseStamp, sha256SumsText, updaterArchs,
 } from '../desktop-manifest.mjs';
 import { parseManifest } from '../../apps/web/src/app/features/download/desktop-manifest';
 
@@ -23,6 +23,31 @@ const BUNDLES = [
 ];
 const hashed = (names: string[]) =>
   names.map((n, i) => ({ ...classifyInstaller(n), bytes: 1000 * (i + 1), sha256: String(i).repeat(64) }));
+
+/** A minimal PE32 header whose Security directory has this size. */
+function pe(securitySize: number): Buffer {
+  const b = Buffer.alloc(1024);
+  b.write('MZ', 0, 'latin1');
+  b.writeUInt32LE(0x80, 0x3c);
+  b.write('PE\0\0', 0x80, 'latin1');
+  b.writeUInt16LE(0x10b, 0x80 + 24);
+  b.writeUInt32LE(securitySize, 0x80 + 24 + 96 + 4 * 8 + 4);
+  return b;
+}
+
+describe('peHasSignature (the download page warns only about what really has no signature)', () => {
+  it('reads the Security directory', () => {
+    expect(peHasSignature(pe(0))).toBe(false);
+    expect(peHasSignature(pe(4096))).toBe(true);
+  });
+
+  it('is false for anything that is not a PE', () => {
+    expect(peHasSignature(Buffer.from('exe'))).toBe(false);
+    expect(peHasSignature(Buffer.alloc(1024))).toBe(false);
+    const truncated = pe(4096).subarray(0, 0x90);
+    expect(peHasSignature(truncated)).toBe(false);
+  });
+});
 
 describe('classifyInstaller', () => {
   it('maps every Tauri bundle to an ASCII-safe published name', () => {
@@ -72,6 +97,18 @@ describe('buildManifest', () => {
   it('URL-encodes published names', () => {
     expect(publishedUrl('ecms-pro-0.1.0-x64-setup.exe')).toBe('/downloads/ecms-pro-0.1.0-x64-setup.exe');
     expect(publishedUrl('a b+c.exe')).toBe('/downloads/a%20b%2Bc.exe');
+  });
+});
+
+describe('the staged rollout in latest.json', () => {
+  const art = [{ kind: 'exe', arch: 'x64', version: '0.3.0', name: 'ecms-pro-0.3.0-x64-setup.exe', signature: 'SIG' }];
+  it('is absent at 100% and written below it', () => {
+    expect(buildLatest(art, { pubDate: 'x' })).not.toHaveProperty('rollout');
+    expect(buildLatest(art, { pubDate: 'x', rollout: 100 })).not.toHaveProperty('rollout');
+    expect(buildLatest(art, { pubDate: 'x', rollout: 25 })).toMatchObject({ rollout: 25 });
+  });
+  it('refuses a nonsense share', () => {
+    for (const rollout of [0, 101, 1.5, Number.NaN]) expect(() => buildLatest(art, { pubDate: 'x', rollout })).toThrow(/--rollout/);
   });
 });
 
@@ -251,6 +288,28 @@ describe('publish-desktop.sh', () => {
    * $REAL_RSYNC is set: then it runs the real rsync with «nobody@publish.invalid:<path>» as a local <path> (no ssh).
    * The curl stand-in answers $FAKE_LIVE, or fails when it is unset.
    */
+  it('has no default folder: it must be told which version to publish, and never below 0.2', () => {
+    const script = readFileSync(PUBLISH, 'utf8');
+    expect(script).not.toContain('/mnt/D/tadrebliveECMS-Pro/dist-desktop');
+    const none = spawnSync('bash', [PUBLISH, '--dry-run'], { encoding: 'utf8' });
+    expect(none.status).toBe(2);
+    expect(none.stderr).toContain('there is no default on purpose');
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a version below 0.2, in a dry run too', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-publish-old-'));
+    try {
+      const src = join(dir, 'src');
+      mkdirSync(src);
+      writeFileSync(join(src, 'ECMS Pro_0.1.0_x64-setup.exe'), 'exe');
+      const r = spawnSync('bash', [PUBLISH, src, '--dry-run'], { encoding: 'utf8', env: { ...process.env, STAGE_DIR: join(dir, 'stage') } });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('refusing to publish 0.1.0');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   describe.skipIf(process.platform === 'win32')('after the upload', () => {
     const PUBLISHED_AT = '2026-10-04T19:12:00.000Z';
     const REAL_RSYNC = spawnSync('sh', ['-c', 'command -v rsync'], { encoding: 'utf8' }).stdout.trim();
@@ -265,8 +324,8 @@ describe('publish-desktop.sh', () => {
       stage = join(dir, 'stage');
       bin = join(dir, 'bin');
       for (const d of [src, bin]) mkdirSync(d);
-      writeFileSync(join(src, 'ECMS Pro_0.1.0_x64-setup.exe'), 'exe');
-      writeFileSync(join(src, 'ECMS Pro_0.1.0_amd64.AppImage'), 'appimage');
+      writeFileSync(join(src, 'ECMS Pro_0.3.0_x64-setup.exe'), 'exe');
+      writeFileSync(join(src, 'ECMS Pro_0.3.0_amd64.AppImage'), 'appimage');
       writeFileSync(
         join(bin, 'rsync'),
         [
@@ -333,22 +392,22 @@ describe('publish-desktop.sh', () => {
       const run = publish(staged());
       expect(run.stderr).not.toMatch(/announces/);
       expect(run.status).toBe(0);
-      expect(run.stdout).toContain(`✓ published 0.1.0 ${PUBLISHED_AT}`);
+      expect(run.stdout).toContain(`✓ published 0.3.0 ${PUBLISHED_AT}`);
       expect(readFileSync(join(dir, 'rsync.log'), 'utf8')).toContain('nobody@publish.invalid:/srv/ecms/downloads/manifest.json');
     });
 
     it('fails when the live manifest is an older release, a page that is not a manifest, or missing', () => {
       const older = JSON.stringify({ ...JSON.parse(staged()), publishedAt: '2026-09-01T00:00:00.000Z' });
-      const otherVersion = JSON.stringify({ ...JSON.parse(staged()), version: '0.0.9' });
+      const otherVersion = JSON.stringify({ ...JSON.parse(staged()), version: '0.2.9' });
       for (const [live, got] of [
-        [older, '0.1.0 2026-09-01T00:00:00.000Z'],
-        [otherVersion, `0.0.9 ${PUBLISHED_AT}`],
+        [older, '0.3.0 2026-09-01T00:00:00.000Z'],
+        [otherVersion, `0.2.9 ${PUBLISHED_AT}`],
         ['<!doctype html><title>ECMS Pro</title> "version"', '(no manifest)'],
         [null, '(no manifest)'],
       ] as const) {
         const run = publish(live);
         expect(run.status, String(live)).toBe(1);
-        expect(run.stderr).toContain(`announces «${got}», not «0.1.0 ${PUBLISHED_AT}»`);
+        expect(run.stderr).toContain(`announces «${got}», not «0.3.0 ${PUBLISHED_AT}»`);
       }
     });
 
@@ -380,21 +439,21 @@ describe('publish-desktop.sh', () => {
       const folder = join(dir, 'stage-real');
       const remote = join(dir, 'remote');
       mkdirSync(remote);
-      writeFileSync(join(remote, 'ecms-pro-0.0.9-x64-setup.exe'), 'previous'); // live before this upload: kept
-      writeFileSync(join(remote, 'manifest.json'), JSON.stringify({ version: '0.0.9', publishedAt: '2026-09-01T00:00:00.000Z', files: [] }));
-      writeFileSync(join(remote, 'ecms-pro-0.0.8-x64-setup.exe'), 'older'); // older than that: pruned
+      writeFileSync(join(remote, 'ecms-pro-0.2.9-x64-setup.exe'), 'previous'); // live before this upload: kept
+      writeFileSync(join(remote, 'manifest.json'), JSON.stringify({ version: '0.2.9', publishedAt: '2026-09-01T00:00:00.000Z', files: [] }));
+      writeFileSync(join(remote, 'ecms-pro-0.2.8-x64-setup.exe'), 'older'); // older than that: pruned
       writeFileSync(join(remote, 'robots.txt'), 'kept'); // not ours: left alone
       const live = join(remote, 'manifest.json'); // the stand-in curl serves what is in the remote folder
       const r = run(['--yes', '--published-at', PUBLISHED_AT], { STAGE_DIR: folder, DOWNLOADS_DIR: remote, REAL_RSYNC, FAKE_LIVE: live, FAKE_LATE: folder });
       expect(r.stderr).toBe('');
       expect(r.status).toBe(0);
-      expect(r.stdout).toContain('→ 4/4 prune older versions (keeping 0.0.9)');
+      expect(r.stdout).toContain('→ 4/4 prune older versions (keeping 0.2.9)');
       expect(existsSync(join(folder, 'leak.txt'))).toBe(true); // the late arrival really was in the staging folder
       expect(readdirSync(remote).sort()).toEqual([
-        'SHA256SUMS', 'ecms-pro-0.0.9-x64-setup.exe', 'ecms-pro-0.1.0-amd64.AppImage', 'ecms-pro-0.1.0-x64-setup.exe', 'manifest.json', 'robots.txt',
+        'SHA256SUMS', 'ecms-pro-0.2.9-x64-setup.exe', 'ecms-pro-0.3.0-amd64.AppImage', 'ecms-pro-0.3.0-x64-setup.exe', 'manifest.json', 'robots.txt',
       ]);
-      expect(readFileSync(join(remote, 'ecms-pro-0.1.0-x64-setup.exe'), 'utf8')).toBe('exe');
-      expect(JSON.parse(readFileSync(live, 'utf8'))).toMatchObject({ version: '0.1.0', publishedAt: PUBLISHED_AT });
+      expect(readFileSync(join(remote, 'ecms-pro-0.3.0-x64-setup.exe'), 'utf8')).toBe('exe');
+      expect(JSON.parse(readFileSync(live, 'utf8'))).toMatchObject({ version: '0.3.0', publishedAt: PUBLISHED_AT });
     });
 
     it.skipIf(!REAL_RSYNC)('a signed release: latest.json goes up after the files and before manifest.json, and both are checked live (real rsync)', () => {
@@ -405,7 +464,7 @@ describe('publish-desktop.sh', () => {
       const remote = join(dir, 'remote-signed');
       mkdirSync(remote);
       // nothing was live before (no manifest): nothing is pruned
-      writeFileSync(join(remote, 'ecms-pro-0.1.0-x64-setup.exe'), 'unknown age');
+      writeFileSync(join(remote, 'ecms-pro-0.3.0-x64-setup.exe'), 'unknown age');
       writeFileSync(join(dir, 'rsync.log'), '');
       const r = run(['--yes', '--published-at', PUB, '--notes', 'تحديث تجريبي'], { STAGE_DIR: folder, DOWNLOADS_DIR: remote, REAL_RSYNC, FAKE_LIVE_DIR: remote }, signed);
       expect(r.stderr).toBe('');
@@ -418,7 +477,7 @@ describe('publish-desktop.sh', () => {
       expect(latest.notes).toBe('تحديث تجريبي');
       expect(latest.platforms['windows-x86_64'].url).toBe('https://publish.invalid/downloads/ecms-pro-0.2.0-x64-setup.exe');
       expect(readdirSync(remote).filter((n) => n.endsWith('.sig'))).toEqual([]);
-      expect(readdirSync(remote)).toContain('ecms-pro-0.1.0-x64-setup.exe');
+      expect(readdirSync(remote)).toContain('ecms-pro-0.3.0-x64-setup.exe');
       // the order of the uploads
       const calls = readFileSync(join(dir, 'rsync.log'), 'utf8').trim().split('\n');
       expect(calls).toHaveLength(3);

@@ -4,12 +4,6 @@ import {
 } from '@ecms/shared';
 
 /**
- * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
- * The /download page and the Caddy /downloads route stay in place; flip to true once installers are published.
- */
-export const DESKTOP_DOWNLOADS_ENABLED = false;
-
-/**
  * OWNER: F1. Sidebar navigation (TuiNavigation aside, `sidebar.ts`). Labels are core i18n keys (`nav.*`); visibility is
  * permission-aware at two levels (`perms` on a section and on an item: shown when the user has ANY of them; no perms =
  * always visible). An untitled section's items sit at the top level; every titled section is an accordion group.
@@ -27,6 +21,8 @@ export interface MenuItem {
   testId?: string;
   /** browser only: hidden inside the desktop app (e.g. the «تطبيق الكمبيوتر» download page) */
   webOnly?: boolean;
+  /** a link to the desktop app's download page: only while the console switched the links on (visibleMenu `desktopLinks`) */
+  desktopLink?: boolean;
   /**
    * count badge (shown while the menu is expanded; a dot on the group in the rail): a center's NAV_BADGES key, or on
    * the platform console a PlatformBadges key (GET API.platform.badges, features/admin/platform-badges.ts)
@@ -234,7 +230,8 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
       { key: 'audit', label: 'nav.audit', icon: 'scroll-text', link: '/audit', perms: read('platform-audit') },
       { key: 'health', label: 'nav.health', icon: 'activity', link: '/health', perms: ['ops-alert:read', 'tenant:provision'], badge: 'alertsOpen' },
       { key: 'me', label: 'nav.mySettings', icon: 'user-cog', link: '/settings/me' },
-      ...(DESKTOP_DOWNLOADS_ENABLED ? [{ key: 'download', label: 'nav.desktopApp', icon: 'monitor-down', link: '/download', webOnly: true }] : []),
+      // the console's switch (`desktop_release.downloads`, AppContext.desktopDownloads); the page itself always answers
+      { key: 'download', label: 'nav.desktopApp', icon: 'monitor-down', link: '/download', webOnly: true, desktopLink: true },
     ],
   },
 ];
@@ -302,13 +299,13 @@ export function platformNavCan(user: PermUser | null | undefined): (perm: string
  * desktop app; an item of a center feature while that feature is off), then the sections left empty.
  */
 export function visibleMenu(
-  sections: readonly MenuSection[], can: (perm: string) => boolean, opts: { desktopApp?: boolean; features?: (f: MenuFeature) => boolean } = {},
+  sections: readonly MenuSection[], can: (perm: string) => boolean, opts: { desktopApp?: boolean; desktopLinks?: boolean; features?: (f: MenuFeature) => boolean } = {},
 ): MenuSection[] {
   return sections
     .filter((s) => allowed(s.perms, can))
     .map((s) => ({
       ...s,
-      items: s.items.filter((i) => allowed(i.perms, can) && !(opts.desktopApp && i.webOnly) && (!i.feature || opts.features?.(i.feature) === true)),
+      items: s.items.filter((i) => allowed(i.perms, can) && !(opts.desktopApp && i.webOnly) && (!i.desktopLink || opts.desktopLinks === true) && (!i.feature || opts.features?.(i.feature) === true)),
     }))
     .filter((s) => s.items.length > 0);
 }

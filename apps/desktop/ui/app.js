@@ -1,6 +1,7 @@
-// ECMS Pro desktop — center picker. Runs only from the bundled files (tauri://localhost); it is the one page
-// allowed to call the shell's commands: startup, check_center, open_center, forget_center.
-// No framework, no build step: plain ES modules (the texts are in strings.js).
+// ECMS Pro desktop — the app's own pages: the center picker, the first-run approval, the load-failure screen, «يجب تحديث
+// البرنامج» and this PC's settings. Runs only from the bundled files (tauri://localhost); these pages, in the windows `main` and
+// `station`, are the only ones allowed to call the shell's commands (capabilities/picker.json). The failure screen also shows
+// in a pop-up, which has no IPC: it works without it. No framework, no build step: plain ES modules (texts: strings.js).
 import { STRINGS } from './strings.js';
 
 const LANG_KEY = 'ecms.desktop.lang';
@@ -9,6 +10,8 @@ const CONSOLE_HOST_FALLBACK = 'admin.ecms.tadreb.live';
 /** Which page of a center opens: the staff app (the console for the platform) or «دخول الطلاب» (/portal/login). */
 const STAFF = 'staff';
 const STUDENTS = 'students';
+const RECEPTION = 'reception';
+const PARAMS = new URLSearchParams(location.search);
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -30,6 +33,22 @@ const els = {
   cancel: $('cancel'),
   version: $('version'),
   template: $('recent-item'),
+  approveForm: $('approve-form'),
+  approveAvatar: $('approve-avatar'),
+  approveName: $('approve-name'),
+  approveHost: $('approve-host'),
+  approveCode: $('approve-code'),
+  approveError: $('approve-error'),
+  approveErrorText: $('approve-error-text'),
+  approveSubmit: $('approve-submit'),
+  approveSkip: $('approve-skip'),
+  failedCenter: $('failed-center'),
+  failedAvatar: $('failed-avatar'),
+  failedName: $('failed-name'),
+  failedHost: $('failed-host'),
+  failedRetry: $('failed-retry'),
+  failedPicker: $('failed-picker'),
+  mustUpdateNow: $('must-update-now'),
 };
 
 const state = {
@@ -42,6 +61,13 @@ const state = {
   ticket: 0,
   lastError: null,
   connectingTo: null,
+  /** the center the first-run page is about */
+  approving: null,
+  /** a center's slug from the installer's name, while the page is dealing with it */
+  tag: null,
+  pcs: [],
+  skipped: [],
+  station: null,
 };
 
 /* ------------------------------------------------------------------ IPC */
@@ -84,6 +110,8 @@ function applyLang() {
   if (!state.busy) els.submitLabel.textContent = t('open');
   if (state.lastError) showError(state.lastError);
   if (state.connectingTo) els.connectingTitle.textContent = t('connecting', { name: displayName(state.connectingTo) });
+  if (state.approving) renderApproving();
+  if (state.station) renderStation();
   updatePreview();
   renderRecent();
 }
@@ -159,6 +187,22 @@ function clearError() {
   els.address.removeAttribute('aria-invalid');
 }
 
+/* ------------------------------------------------------------------ the center's face */
+
+/** The center's logo, else its initial, in an avatar. The logo is a data: URL from the shell (the CSP takes nothing else). */
+function fillAvatar(el, c) {
+  el.replaceChildren();
+  if (typeof c.logo === 'string' && c.logo.startsWith('data:image/')) {
+    const img = document.createElement('img');
+    img.className = 'avatar-logo';
+    img.alt = '';
+    img.src = c.logo;
+    el.append(img);
+  } else {
+    el.textContent = initials(c);
+  }
+}
+
 /* ------------------------------------------------------------------ recent list */
 
 function initials(c) {
@@ -175,7 +219,7 @@ function renderRecent() {
     const node = els.template.content.firstElementChild.cloneNode(true);
     const open = node.querySelector('.recent-open');
     const avatar = node.querySelector('.avatar');
-    avatar.textContent = initials(c);
+    fillAvatar(avatar, c);
     avatar.classList.toggle('avatar-platform', c.kind === 'platform');
     node.querySelector('.recent-name').textContent = displayName(c);
     node.querySelector('.recent-host').textContent = c.host;
@@ -186,7 +230,7 @@ function renderRecent() {
     open.addEventListener('click', () => {
       els.address.value = c.host;
       updatePreview();
-      connect(c.host, c.entry === STUDENTS ? STUDENTS : STAFF);
+      connect(c.host, c.entry === STUDENTS || c.entry === RECEPTION ? c.entry : STAFF);
     });
     const remove = node.querySelector('.recent-remove');
     remove.setAttribute('aria-label', t('remove', { name: displayName(c) }));
@@ -215,8 +259,14 @@ async function connect(input, entry = STAFF) {
   try {
     const info = await invoke('check_center', { host: input });
     if (ticket !== state.ticket) return;
+    // a center this PC has not met: offer the approval first (never for students, never for the console)
+    if (entry === STAFF && shouldOfferApproval(info)) {
+      setBusy(false);
+      showApproval(info);
+      return;
+    }
     setBusy(true, 'opening');
-    await invoke('open_center', { host: info.host, entry });
+    await invoke('open_center', { host: info.host, entry: entryFor(info, entry) });
     // The window is navigating to the center and this page is about to go away. If it is somehow still
     // here after a while (navigation refused by the OS webview), give the controls back.
     setTimeout(() => {
@@ -231,6 +281,250 @@ async function connect(input, entry = STAFF) {
   }
 }
 
+function shouldOfferApproval(info) {
+  return info.kind === 'tenant' && !state.pcs.some((p) => p.host === info.host) && !state.skipped.includes(info.host);
+}
+
+/** An approved reception PC opens on the reception screen; everything else keeps what was asked. */
+function entryFor(info, entry) {
+  const pc = state.pcs.find((p) => p.host === info.host);
+  return entry === STAFF && pc?.profile === RECEPTION ? RECEPTION : entry;
+}
+
+/* ------------------------------------------------------------------ first run: approve this PC */
+
+function renderApproving() {
+  const c = state.approving;
+  fillAvatar(els.approveAvatar, c);
+  els.approveName.textContent = displayName(c);
+  els.approveHost.textContent = c.host;
+}
+
+function showApproval(info) {
+  state.approving = info;
+  renderApproving();
+  els.approveError.hidden = true;
+  els.approveCode.value = '';
+  setView('approve');
+  queueMicrotask(() => els.approveCode.focus());
+}
+
+function setApproveError(err) {
+  const code = err && STRINGS.ar.errors[err.code] ? err.code : 'generic';
+  els.approveErrorText.textContent = t(`errors.${code}`);
+  els.approveError.hidden = false;
+}
+
+async function leaveApproval(entry) {
+  const info = state.approving;
+  if (state.tag) await invoke('tag_done', { slug: state.tag }).catch(() => undefined);
+  await invoke('open_center', { host: info.host, entry }).catch((err) => {
+    setView('picker');
+    showError(err);
+  });
+}
+
+els.approveForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = els.approveCode.value.trim();
+  if (!code) {
+    setApproveError({ code: 'code_invalid' });
+    return;
+  }
+  els.approveSubmit.disabled = true;
+  els.approveSkip.disabled = true;
+  els.approveSubmit.setAttribute('aria-busy', 'true');
+  els.approveError.hidden = true;
+  try {
+    const pc = await invoke('approve_pc', { host: state.approving.host, code });
+    state.pcs = [...state.pcs.filter((p) => p.host !== pc.host), pc];
+    await leaveApproval(pc.profile === RECEPTION ? RECEPTION : STAFF);
+  } catch (err) {
+    setApproveError(err);
+  } finally {
+    els.approveSubmit.disabled = false;
+    els.approveSkip.disabled = false;
+    els.approveSubmit.removeAttribute('aria-busy');
+  }
+});
+
+els.approveSkip.addEventListener('click', async () => {
+  await invoke('skip_approval', { host: state.approving.host }).catch(() => undefined);
+  await leaveApproval(STAFF);
+});
+
+/* ------------------------------------------------------------------ the installer's name: a center, once verified */
+
+async function openTag(slug) {
+  const ticket = ++state.ticket;
+  state.tag = slug;
+  state.connectingTo = { kind: 'tenant', host: `${slug}.${state.baseDomain}`, nameAr: null, nameEn: null };
+  els.connectingTitle.textContent = t('connecting', { name: state.connectingTo.host });
+  els.connectingHost.textContent = state.connectingTo.host;
+  setView('connecting');
+  try {
+    const info = await invoke('check_tag', { slug });
+    if (ticket !== state.ticket) return;
+    if (shouldOfferApproval(info)) {
+      showApproval(info);
+      return;
+    }
+    await invoke('tag_done', { slug });
+    await invoke('open_center', { host: info.host, entry: entryFor(info, STAFF) });
+  } catch (err) {
+    if (ticket !== state.ticket) return;
+    // the name is only a hint: anything wrong with it falls back to typing the address. No internet is no verdict: ask again next time.
+    if (err?.code !== 'offline' && err?.code !== 'unreachable' && err?.code !== 'server' && err?.code !== 'unavailable') {
+      await invoke('tag_done', { slug }).catch(() => undefined);
+    }
+    els.address.value = err?.code === 'offline' || err?.code === 'unreachable' ? `${slug}.${state.baseDomain}` : '';
+    updatePreview();
+    setView('picker');
+    showError(err);
+  }
+}
+
+/* ------------------------------------------------------------------ a center page failed to load */
+
+async function showFailed() {
+  const url = PARAMS.get('u') ?? '';
+  let host = '';
+  try {
+    host = new URL(url).host;
+  } catch { /* a crash with no address */ }
+  els.failedHost.textContent = host;
+  setView('failed');
+  els.failedRetry.addEventListener('click', () => {
+    // the navigation guard still decides; a page that is not the center cannot be reached from here
+    if (/^https:\/\//.test(url)) location.replace(url);
+    else location.replace('index.html');
+  });
+  els.failedPicker.addEventListener('click', () => location.replace('index.html'));
+  try {
+    const start = await invoke('startup');
+    const c = (start.recent ?? []).find((r) => r.host === host);
+    if (c) {
+      els.failedCenter.hidden = false;
+      fillAvatar(els.failedAvatar, c);
+      els.failedName.textContent = displayName(c);
+    }
+    els.version.textContent = start.version ? `v${start.version}` : '';
+  } catch {
+    // a pop-up: no IPC, and none needed. It can only try again; it has no picker to go to.
+    els.failedPicker.hidden = true;
+  }
+}
+
+/* ------------------------------------------------------------------ the server's minimum version */
+
+async function showMustUpdate() {
+  setView('must-update');
+  els.mustUpdateNow.addEventListener('click', () => invoke('update_now').catch(() => undefined));
+  try {
+    const start = await invoke('startup');
+    els.version.textContent = start.version ? `v${start.version}` : '';
+  } catch { /* nothing else on this page needs it */ }
+}
+
+/* ------------------------------------------------------------------ this PC's settings */
+
+const stationEls = () => ({
+  printOff: $('station-print-off'),
+  print: $('station-print'),
+  printer: $('station-printer'),
+  silent: $('station-silent'),
+  test: $('station-test'),
+  autoBlock: $('station-autostart-block'),
+  auto: $('station-autostart'),
+  none: $('station-pc-none'),
+  yes: $('station-pc-yes'),
+  name: $('station-pc-name'),
+  contact: $('station-pc-contact'),
+  form: $('station-pc-form'),
+  code: $('station-code'),
+  error: $('station-error'),
+  errorText: $('station-error-text'),
+  approve: $('station-approve'),
+});
+
+function renderStation() {
+  const s = state.station;
+  const e = stationEls();
+  e.printOff.hidden = s.canPrint;
+  e.print.hidden = !s.canPrint;
+  e.autoBlock.hidden = !s.canAutostart;
+  e.auto.checked = s.autostart;
+  e.silent.checked = s.silentPrint;
+  e.silent.disabled = !s.printer;
+  e.test.disabled = !(s.silentPrint && s.printer);
+  e.printer.replaceChildren();
+  const options = [{ value: '', label: t('stationNoPrinter') }, ...s.printers.map((p) => ({ value: p, label: p === s.defaultPrinter ? `${p} ${t('stationDefault')}` : p }))];
+  // a chosen printer that is gone stays visible, so nobody thinks it is still there unchanged
+  if (s.printer && !s.printers.includes(s.printer)) options.push({ value: s.printer, label: s.printer });
+  for (const o of options) {
+    const el = document.createElement('option');
+    el.value = o.value;
+    el.textContent = o.label;
+    e.printer.append(el);
+  }
+  e.printer.value = s.printer ?? '';
+  const c = s.center;
+  e.none.hidden = !!c && c.kind === 'tenant';
+  e.yes.hidden = !s.pc;
+  e.form.hidden = !c || c.kind !== 'tenant' || !!s.pc;
+  if (s.pc) {
+    const profile = t(s.pc.profile === RECEPTION ? 'stationPcReception' : 'stationPcAttendance');
+    e.name.textContent = `${t('approved', { no: s.pc.deviceNo, name: s.pc.name })} (${profile})`;
+    e.contact.textContent = s.pc.lastContact
+      ? t('stationPcContact', { time: new Date(s.pc.lastContact * 1000).toLocaleString(state.lang === 'ar' ? 'ar-EG' : 'en-GB') })
+      : '';
+  }
+}
+
+async function loadStation() {
+  state.station = await invoke('station_info');
+  renderStation();
+}
+
+async function showStation() {
+  setView('station');
+  const e = stationEls();
+  const save = async () => {
+    await invoke('set_printer', { printer: e.printer.value || null, silent: e.silent.checked && !!e.printer.value }).catch(() => undefined);
+    await loadStation();
+  };
+  e.printer.addEventListener('change', save);
+  e.silent.addEventListener('change', save);
+  e.test.addEventListener('click', () => invoke('test_print').catch(() => undefined));
+  e.auto.addEventListener('change', async () => {
+    await invoke('set_autostart', { on: e.auto.checked }).catch(() => undefined);
+    await loadStation();
+  });
+  e.form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const code = e.code.value.trim();
+    e.error.hidden = true;
+    e.approve.disabled = true;
+    try {
+      await invoke('approve_pc', { host: state.station.center.host, code });
+      e.code.value = '';
+      await loadStation();
+    } catch (err) {
+      const key = err && STRINGS.ar.errors[err.code] ? err.code : 'generic';
+      e.errorText.textContent = t(`errors.${key}`);
+      e.error.hidden = false;
+    } finally {
+      e.approve.disabled = false;
+    }
+  });
+  try {
+    await loadStation();
+    els.version.textContent = state.station.version ? `v${state.station.version}` : '';
+  } catch (err) {
+    console.warn('[ecms] station failed', err);
+  }
+}
+
 async function autoOpen(c) {
   const ticket = ++state.ticket;
   state.connectingTo = c;
@@ -240,7 +534,7 @@ async function autoOpen(c) {
   try {
     const info = await invoke('check_center', { host: c.host });
     if (ticket !== state.ticket) return;
-    await invoke('open_center', { host: info.host, entry: c.entry === STUDENTS ? STUDENTS : STAFF });
+    await invoke('open_center', { host: info.host, entry: c.entry === STUDENTS || c.entry === RECEPTION ? c.entry : STAFF });
   } catch (err) {
     if (ticket !== state.ticket) return;
     els.address.value = c.host;
@@ -293,6 +587,10 @@ document.addEventListener('keydown', (e) => {
 
 async function boot() {
   applyLang();
+  const view = PARAMS.get('view');
+  if (view === 'failed') return showFailed();
+  if (view === 'must-update') return showMustUpdate();
+  if (view === 'station') return showStation();
   let start = null;
   try {
     start = await invoke('startup');
@@ -303,10 +601,13 @@ async function boot() {
     state.baseDomain = start.baseDomain || BASE_DOMAIN_FALLBACK;
     state.consoleHost = start.consoleHost || CONSOLE_HOST_FALLBACK;
     state.recent = Array.isArray(start.recent) ? start.recent : [];
+    state.pcs = Array.isArray(start.pcs) ? start.pcs : [];
+    state.skipped = Array.isArray(start.skipped) ? start.skipped : [];
     els.version.textContent = start.version ? `v${start.version}` : '';
   }
   renderRecent();
-  if (start?.autoOpen) autoOpen(start.autoOpen);
+  if (start?.tag) openTag(start.tag);
+  else if (start?.autoOpen) autoOpen(start.autoOpen);
   else setView('picker');
 }
 

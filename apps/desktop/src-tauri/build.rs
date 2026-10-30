@@ -6,6 +6,15 @@ fn main() {
         "check_center",
         "open_center",
         "forget_center",
+        "check_tag",
+        "tag_done",
+        "approve_pc",
+        "skip_approval",
+        "station_info",
+        "set_printer",
+        "set_autostart",
+        "test_print",
+        "update_now",
     ])))
     .expect("failed to run tauri-build");
 }

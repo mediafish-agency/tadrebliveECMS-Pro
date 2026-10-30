@@ -4,14 +4,16 @@
 # on the app VPS. Caddy serves that folder at /downloads/* on every host (deploy/Caddyfile): the «تطبيق الكمبيوتر» page
 # (/download) reads /downloads/manifest.json, the installed apps read /downloads/latest.json (a 204 while there is none).
 #
-# Usage: bash scripts/publish-desktop.sh [SRC_DIR] [--yes | --dry-run] [--published-at <ISO>] [--notes <text>]
-#   SRC_DIR       Tauri bundles + SHA256SUMS, and from 0.2.0 their .sig files and «ECMS Pro.app.tar.gz»
-#                 (default: /mnt/D/tadrebliveECMS-Pro/dist-desktop)
+# Usage: bash scripts/publish-desktop.sh <SRC_DIR> [--yes | --dry-run] [--published-at <ISO>] [--notes <text>] [--rollout <1-100>]
+#   SRC_DIR       required, no default: one version's folder, dist-desktop/<version>/ (Tauri bundles + SHA256SUMS, their .sig
+#                 files). The old dist-desktop/ holds forbidden 0.1.0 files; a version below MIN_VERSION is refused.
 #   --dry-run     the default: stage and print what would be uploaded; nothing leaves this machine
 #   --yes         upload for real, in this order: installers + updater artifacts + SHA256SUMS, latest.json, manifest.json,
 #                 then the prune of older versions — which KEEPS the version live before this upload (an app that read
 #                 the old latest.json just before the swap still finds its files)
 #   --notes       latest.json's release notes (default «ECMS Pro <version>»)
+#   --rollout     latest.json: only N% of the installed apps take this version (scripts/desktop-manifest.mjs); republish
+#                 the same folder with a higher N, then without it, to widen (docs/OPS.md §20.4). The download page is not staged.
 # Env: DEPLOY_HOST (root@162.243.84.124), DOWNLOADS_DIR (/srv/ecms/downloads), PUBLIC_URL (https://ecms.tadreb.live; also
 #      latest.json's URL base), STAGE_DIR (<repo>/.deploy-downloads; refused unless it holds only ecms-pro-* files,
 #      SHA256SUMS, manifest.json and latest.json)
@@ -23,19 +25,22 @@ HOST=${DEPLOY_HOST:-root@162.243.84.124}
 DEST=${DOWNLOADS_DIR:-/srv/ecms/downloads}
 PUBLIC_URL=${PUBLIC_URL:-https://ecms.tadreb.live}
 STAGE=${STAGE_DIR:-$ROOT/.deploy-downloads}
-SRC=/mnt/D/tadrebliveECMS-Pro/dist-desktop
+SRC=''
+# 0.1.0 opened a center's `/` (its public site once it publishes; docs/OPS.md §12.5): it must never go out again
+MIN_VERSION=0.2.0
 APPLY=0
 DRY=0
 MANIFEST_ARGS=()
 
 NOTES=()
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
 while (($#)); do
   case "$1" in
     --yes) APPLY=1 ;;
     --dry-run | -n) DRY=1 ;;
     --published-at) MANIFEST_ARGS+=(--published-at "${2:?--published-at needs a value}"); shift ;;
     --notes) NOTES=(--notes "${2:?--notes needs a value}"); shift ;;
+    --rollout) NOTES+=(--rollout "${2:?--rollout needs a value}"); shift ;;
     -h | --help) usage; exit 0 ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
     *) SRC=$1 ;;
@@ -43,6 +48,7 @@ while (($#)); do
   shift
 done
 ((DRY)) && APPLY=0 # --dry-run always wins
+[[ -n "$SRC" ]] || { echo "give the folder of one version: dist-desktop/<version>/ (there is no default on purpose)" >&2; usage >&2; exit 2; }
 [[ -d "$SRC" ]] || { echo "no such folder: $SRC" >&2; exit 1; }
 
 # The staging folder is mirrored onto a public folder (and pruned with --delete): a STAGE_DIR pointed at the repo or
@@ -88,6 +94,11 @@ prune_step() {
   STEP_PRUNE+=("${ONLY[@]}" "$STAGE/" "$HOST:$DEST/")
 }
 version=$(node scripts/desktop-manifest.mjs --stamp <"$STAGE/manifest.json" | cut -d' ' -f1)
+# sort -V: is MIN_VERSION the lower one (or the same)?
+if [[ $(printf '%s\n%s\n' "$MIN_VERSION" "${version%%-*}" | sort -V | head -n1) != "$MIN_VERSION" ]]; then
+  echo "refusing to publish $version: versions below $MIN_VERSION must never go out" >&2
+  exit 1
+fi
 
 if ((!APPLY)); then
   prune_step '<the version live at upload time>'

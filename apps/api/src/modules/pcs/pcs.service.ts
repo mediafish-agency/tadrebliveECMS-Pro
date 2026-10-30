@@ -10,10 +10,10 @@
  * D1: nothing here gates anything else. No guard, no staff route and no page reads these tables.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, count, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
   PC_CODE_ALPHABET, PC_ERRORS, PC_LIMITS, type PcApprovalCreateRequest, type PcApprovalCreateResponse, type PcDeviceDto, type PcHeartbeatResponse,
-  type PcListResponse, type PcRedeemResponse, type PcUpdateRequest,
+  type PcListResponse, type PcRedeemResponse,
 } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 import { currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
@@ -48,7 +48,7 @@ const dto = (r: PcRow): PcDeviceDto => ({
 /** GET: every PC, the working ones first, newest first; and the codes still open. */
 export async function listPcs(): Promise<PcListResponse> {
   return runInTx(async (tx) => {
-    const rows = await tx.select().from(pcDevices).orderBy(asc(pcDevices.revokedAt), desc(pcDevices.deviceNo));
+    const rows = await tx.select().from(pcDevices).orderBy(sql`${pcDevices.revokedAt} asc nulls first`, desc(pcDevices.deviceNo));
     const open = await tx
       .select({ id: pcApprovals.id, name: pcApprovals.name, profile: pcApprovals.profile, expiresAt: pcApprovals.expiresAt })
       .from(pcApprovals)
@@ -83,21 +83,6 @@ export async function cancelPcApproval(id: number, ip: string | null): Promise<v
   await runInTx(async (tx) => {
     const gone = await tx.delete(pcApprovals).where(and(eq(pcApprovals.id, id), isNull(pcApprovals.usedAt))).returning({ id: pcApprovals.id });
     if (gone.length) await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-device', recordId: id, action: 'update', ip, changes: { approvalCode: ['open', null] } });
-  });
-}
-
-/** PATCH: the name and the profile. A revoked PC stays as it is (404: it is a record now). */
-export async function updatePc(id: number, req: PcUpdateRequest, ip: string | null): Promise<PcDeviceDto> {
-  const actor = currentUser();
-  return runInTx(async (tx) => {
-    const [before] = await tx.select().from(pcDevices).where(and(eq(pcDevices.id, id), isNull(pcDevices.revokedAt))).for('update').limit(1);
-    if (!before) throw tableError(PC_ERRORS, 'pc_not_found');
-    const [after] = await tx.update(pcDevices).set({ name: req.name ?? before.name, profile: req.profile ?? before.profile }).where(eq(pcDevices.id, id)).returning();
-    const changes: Record<string, [unknown, unknown]> = {};
-    if (after!.name !== before.name) changes['name'] = [before.name, after!.name];
-    if (after!.profile !== before.profile) changes['profile'] = [before.profile, after!.profile];
-    if (Object.keys(changes).length) await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-device', recordId: id, action: 'update', ip, changes });
-    return dto(after!);
   });
 }
 

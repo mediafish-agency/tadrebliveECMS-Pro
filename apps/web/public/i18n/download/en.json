@@ -61,7 +61,7 @@
   },
   "install": {
     "title": "How to install",
-    "unsigned": "These builds aren't code-signed yet, so Windows and macOS ask once on the first run. Only download the app from this page.",
+    "unsigned": "This copy isn't digitally signed yet, so the system asks for a confirmation the first time you run it. Download the app from this page only.",
     "windows": {
       "step1": "Open the file you downloaded:",
       "step2": "If you see “Windows protected your PC” (SmartScreen), click “More info” → “Run anyway”.",
@@ -76,7 +76,7 @@
     "linux": {
       "deb": "Ubuntu and Debian: open a terminal in your Downloads folder and run:",
       "appimage": "AppImage on any distribution: make it executable and run it:",
-      "fuse": "If it doesn't start and mentions FUSE or libfuse.so.2, install FUSE\u00a02 (Ubuntu 24.04 or later):",
+      "fuse": "If it doesn't start and mentions FUSE or libfuse.so.2, install FUSE 2 (Ubuntu 24.04 or later):",
       "fuseOther": "On Ubuntu 22.04, Debian 12 or older use libfuse2 instead of libfuse2t64; on Fedora: sudo dnf install fuse-libs."
     },
     "verify": {
@@ -91,8 +91,8 @@
       "text": "One small file; installing takes seconds."
     },
     "step2": {
-      "title": "Pick your center once",
-      "text": "Type your center's name (like demo) or its address; the app checks it and remembers it."
+      "title": "Tied to your center",
+      "text": "Download it from your center's address and it opens there directly. Otherwise type your center's name (like demo) or address once; the app checks it and remembers it."
     },
     "step3": {
       "title": "Open and get to work",
@@ -100,5 +100,6 @@
     },
     "yourCenter": "This center's address:",
     "switch": "Need another center? Hold Shift while starting the app, or press Ctrl+Shift+O inside it (Cmd+Shift+O on a Mac)."
-  }
+  },
+  "centerTie": "This copy is for {{name}}: after installing, the app opens the center directly, with no address to type."
 }

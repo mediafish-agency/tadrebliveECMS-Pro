@@ -3,7 +3,7 @@ import {
   KIOSK_PERM, MODELS, PLATFORM_ROLES, POS_PERMS, SEEDED_ROLES, platformPermsFor, type NavBadges, type PermUser, type PlatformBadges, type PlatformRole,
 } from '@ecms/shared';
 import {
-  DESKTOP_DOWNLOADS_ENABLED, MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, platformNavCan, urlPath, visibleMenu,
+  MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, platformNavCan, urlPath, visibleMenu,
   type MenuSection,
 } from './menu';
 
@@ -11,22 +11,22 @@ const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) 
 const sectionKeys = (sections: ReturnType<typeof visibleMenu>) => sections.map((s) => s.key);
 const all = () => true;
 
-describe.skipIf(!DESKTOP_DOWNLOADS_ENABLED)('visibleMenu: the «تطبيق الكمبيوتر» link', () => {
+describe('visibleMenu: the «تطبيق الكمبيوتر» link, once the console switched it on', () => {
   it('shows in the platform console sidebar in a browser', () => {
-    expect(keys(visibleMenu(PLATFORM_MENU, all))).toContain('download');
-    expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopApp: false }))).toContain('download');
+    expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopLinks: true }))).toContain('download');
+    expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopLinks: true, desktopApp: false }))).toContain('download');
   });
 
   it('is hidden inside the desktop app, without touching the other items', () => {
-    const web = keys(visibleMenu(PLATFORM_MENU, all));
-    const desk = keys(visibleMenu(PLATFORM_MENU, all, { desktopApp: true }));
+    const web = keys(visibleMenu(PLATFORM_MENU, all, { desktopLinks: true }));
+    const desk = keys(visibleMenu(PLATFORM_MENU, all, { desktopLinks: true, desktopApp: true }));
     expect(desk).not.toContain('download');
     expect(desk).toEqual(web.filter((k) => k !== 'download'));
-    expect(keys(visibleMenu(TENANT_MENU, all, { desktopApp: true }))).toEqual(keys(visibleMenu(TENANT_MENU, all)));
+    expect(keys(visibleMenu(TENANT_MENU, all, { desktopLinks: true, desktopApp: true }))).toEqual(keys(visibleMenu(TENANT_MENU, all, { desktopLinks: true })));
   });
 });
 
-describe.skipIf(DESKTOP_DOWNLOADS_ENABLED)('visibleMenu while desktop downloads are paused', () => {
+describe('visibleMenu while the console keeps the desktop links off (the default)', () => {
   it('has no download item anywhere (web and desktop)', () => {
     for (const desktopApp of [false, true]) {
       expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopApp }))).not.toContain('download');
@@ -436,7 +436,7 @@ describe('Phase 8 (the «ECMS Pro» app) ships OFF: the menus are the ones befor
   // p8-0's G0 pin: every seeded role's staff menu (with no feature, the inbox, «التعلّم», both) and every platform role's
   // console menu, written once from the menus BEFORE Phase 8 (menu-phase8-off.snap.txt). A Phase 8 work package that
   // needs a menu entry shows it only while BootResponse.app is present (AppContext.app()); the menu without `app` must
-  // stay these lines. «تطبيق الكمبيوتر» stays hidden until R2 (DESKTOP_DOWNLOADS_ENABLED).
+  // stay these lines. «تطبيق الكمبيوتر» stays hidden while the console's `desktop_release.downloads` is off.
   it('every role\'s menu while BootResponse.app is absent', async () => {
     const lines: string[] = [];
     for (const r of SEEDED_ROLES) {
@@ -449,7 +449,6 @@ describe('Phase 8 (the «ECMS Pro» app) ships OFF: the menus are the ones befor
       const u = ({ id: 5, roles: role ? [role] : [], perms: [...platformPermsFor(role)], isOwner: role === 'owner' }) as unknown as PermUser;
       lines.push(`platform ${role ?? 'none'}: ${keys(visibleMenu(PLATFORM_MENU, platformNavCan(u)))}`);
     }
-    expect(DESKTOP_DOWNLOADS_ENABLED).toBe(false);
     await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('./menu-phase8-off.snap.txt');
   });
 });

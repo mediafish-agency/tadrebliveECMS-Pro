@@ -70,6 +70,12 @@ describe('on a copy of the files', () => {
     expect(() => writeVersion(root, '1.0')).toThrow(/not x\.y\.z/);
   });
 
+  it('reads a Windows checkout the same (CRLF line ends: core.autocrlf on the runners)', () => {
+    const want = readVersions(root);
+    for (const f of Object.values(FILES)) writeFileSync(join(root, f), readFileSync(join(root, f), 'utf8').replace(/\n/g, '\r\n'));
+    expect(readVersions(root)).toEqual(want);
+  });
+
   it('--check passes on agreement and fails on any difference, or against another tag', () => {
     expect(cli('--check').status).toBe(0);
     expect(cli('--check', 'desktop-v0.2.0').stdout).toContain('desktop version 0.2.0 = tag desktop-v0.2.0');

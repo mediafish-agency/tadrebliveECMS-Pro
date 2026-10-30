@@ -31,6 +31,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 sys-locale = "0.3"
+# A center's logo for the app's own pages (their CSP takes only `self` and `data:`); the kept update's checksum and the rollout.
+base64 = "0.22"
+sha2 = "0.10"
+getrandom = "0.3"
 # Center validation runs in Rust (no CORS, no webview involvement). rustls + ring keeps the
 # build free of C toolchains beyond what Tauri already needs; roots come from the OS trust store.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "http2", "charset", "system-proxy"] }

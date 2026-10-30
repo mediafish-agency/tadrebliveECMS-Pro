@@ -82,6 +82,8 @@ GET     /api/chat/media/:id                                   tenant -       -  
 POST    /api/chat/start                                       tenant -       -    -     tenant
 GET     /api/chat/templates                                   tenant -       -    -     tenant
 GET     /api/dashboard                                        tenant -       -    -     tenant
+POST    /api/desktop/pc/heartbeat                             tenant -       -    -     tenant  public
+POST    /api/desktop/pc/redeem                                tenant -       -    -     tenant  public
 POST    /api/exams                                            tenant -       -    -     tenant
 DELETE  /api/exams/:id/publish                                tenant -       -    -     tenant
 POST    /api/exams/:id/publish                                tenant -       -    -     tenant
@@ -247,6 +249,10 @@ POST    /api/onboarding/dismiss                               tenant -       -  
 POST    /api/payments                                         tenant -       -    -     tenant
 GET     /api/payments/:id/receipt                             tenant -       -    -     tenant
 POST    /api/payments/:id/void                                tenant -       -    -     tenant
+GET     /api/pcs                                              tenant -       -    -     tenant
+POST    /api/pcs/:id/revoke                                   tenant -       -    -     tenant
+POST    /api/pcs/approvals                                    tenant -       -    -     tenant
+DELETE  /api/pcs/approvals/:id                                tenant -       -    -     tenant
 POST    /api/plans/preview                                    tenant -       -    -     tenant
 GET     /api/platform/badges                                  -      console -    both  platform
 GET     /api/platform/billing/aging                           -      console -    both  platform
@@ -417,6 +423,7 @@ POST    /api/public/billing/odoo-events                       tenant console sit
 GET     /api/public/center-logo                               tenant -       -    -     tenant  public
 POST    /api/public/collect                                   tenant console site both  any  site-safe  public
 POST    /api/public/csp-report                                tenant console site both  any  site-safe  public
+GET     /api/public/desktop/version                           tenant console site both  any  site-safe  public
 POST    /api/public/find-center/start                         -      -       site both  site  public
 POST    /api/public/find-center/verify                        -      -       site both  site  public
 GET     /api/public/form-token                                tenant console site both  any  site-safe  public

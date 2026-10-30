@@ -21,6 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// `/api/boot` is a few hundred bytes; anything far bigger is not ECMS.
 const MAX_BODY: usize = 256 * 1024;
+/// A center logo in the app's own pages and its saved list.
+const MAX_LOGO: usize = 96 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -46,6 +48,12 @@ pub struct CenterInfo {
     /// Phase 8: the center's primary host, sent only while the mobile app is on for it (read, not used yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary_host: Option<String>,
+    /// D1: the uploaded logo as a `data:` URL for the app's own pages (fetched by [`with_logo`]; their CSP allows nothing else).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// The logo's same-origin path from the boot; read by [`with_logo`], never sent to a page.
+    #[serde(skip)]
+    pub logo_path: Option<String>,
 }
 
 /// Which page of a center the window opens.
@@ -57,17 +65,20 @@ pub enum Entry {
     Staff,
     /// Students and guardians: `https://<center>/portal/login` (the portal, with the code sign-in when learning is on).
     Students,
+    /// The reception screen: `https://<center>/pos` (it keeps working at the root when the center's website is on).
+    Reception,
 }
 
 /// Where `open_center` sends the window: the staff app or the portal of a center, the console's root.
 pub fn entry_url(info: &CenterInfo, entry: Entry) -> Result<Url, CheckError> {
     let path = match (info.kind, entry) {
         (CenterKind::Tenant, Entry::Staff) => "/admin",
+        (CenterKind::Tenant, Entry::Reception) => "/pos",
         (CenterKind::Tenant, Entry::Students) if info.students => "/portal/login",
         (CenterKind::Tenant, Entry::Students) | (CenterKind::Platform, Entry::Students) => {
             return Err(CheckError::new(ErrorCode::NoStudents).at(&info.host));
         }
-        (CenterKind::Platform, Entry::Staff) => "/",
+        (CenterKind::Platform, Entry::Staff | Entry::Reception) => "/",
     };
     Url::parse(&format!("https://{}{path}", info.host))
         .map_err(|e| CheckError::new(ErrorCode::Invalid).at(&info.host).detail(e.to_string()))
@@ -97,6 +108,8 @@ pub enum ErrorCode {
     NotVerified,
     /// «دخول الطلاب» for a center whose portal is off (or for the console).
     NoStudents,
+    /// The approval code was refused: wrong, used, cancelled or expired.
+    CodeInvalid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -228,6 +241,8 @@ struct TenantBody {
     name_ar: String,
     name_en: Option<String>,
     status: String,
+    #[serde(default)]
+    logo_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -288,8 +303,12 @@ pub fn classify(host: &str, status: u16, body: &[u8]) -> Result<Boot, CheckError
                     version: boot.version,
                     students: false,
                     primary_host: None,
+                    logo: None,
+                    logo_path: None,
                 })),
                 ("tenant", Some(t)) if t.status == "active" => Ok(Boot::Center(CenterInfo {
+                    logo: None,
+                    logo_path: t.logo_url.filter(|p| same_origin_path(p)),
                     host: host.to_owned(),
                     kind: CenterKind::Tenant,
                     slug: Some(t.slug),
@@ -315,6 +334,39 @@ pub fn classify(host: &str, status: u16, body: &[u8]) -> Result<Boot, CheckError
         500..=599 => Err(fail(ErrorCode::Server).detail(format!("HTTP {status}"))),
         _ => Err(fail(ErrorCode::NotEcms).detail(format!("HTTP {status}"))),
     }
+}
+
+/// A logo path we are willing to fetch: on the center's own origin, nothing else.
+fn same_origin_path(p: &str) -> bool {
+    p.starts_with('/') && !p.starts_with("//") && !p.contains(['\\', '\r', '\n'])
+}
+
+/// `data:` URL of an image answer, only for the types a logo upload produces and only when it is small. SVG is refused: this
+/// goes into the one page that has IPC, and even as an `<img>` there is no reason to take the chance.
+pub fn logo_data_url(status: u16, content_type: &str, body: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let mime = content_type.split(';').next()?.trim().to_ascii_lowercase();
+    let ok = status == 200 && matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp");
+    (ok && !body.is_empty() && body.len() <= MAX_LOGO).then(|| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(body)))
+}
+
+/// Add the center's logo for the app's own pages. A logo that does not come is not an error: the page shows the initial.
+pub async fn with_logo(client: &reqwest::Client, mut info: CenterInfo) -> CenterInfo {
+    let Some(path) = info.logo_path.take() else { return info };
+    let sent = client.get(format!("https://{}{path}", info.host)).timeout(PROBE_TIMEOUT).send().await;
+    if let Ok(mut resp) = sent {
+        let status = resp.status().as_u16();
+        let content_type = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+        let mut body = Vec::new();
+        while let Ok(Some(chunk)) = resp.chunk().await {
+            body.extend_from_slice(&chunk);
+            if body.len() > MAX_LOGO {
+                return info;
+            }
+        }
+        info.logo = logo_data_url(status, &content_type, &body);
+    }
+    info
 }
 
 /// One shared client: rustls with the `ring` provider, OS trust store, no redirects (a center answers
@@ -515,6 +567,32 @@ mod tests {
         assert_eq!(entry_url(&console, Entry::Students).unwrap_err().code, ErrorCode::NoStudents);
         assert_eq!(serde_json::from_str::<Entry>(r#""students""#).unwrap(), Entry::Students);
         assert!(serde_json::from_str::<Entry>(r#""admin""#).is_err());
+    }
+
+    #[test]
+    fn the_reception_entry_is_the_pos_screen() {
+        let tenant =
+            center(HOST, 200, r#"{"kind":"tenant","tenant":{"slug":"demo","nameAr":"م","status":"active"},"platformHost":"p"}"#.as_bytes());
+        assert_eq!(entry_url(&tenant, Entry::Reception).unwrap().as_str(), "https://demo.ecms.tadreb.live/pos");
+        let console = center(CONSOLE_HOST, 200, br#"{"kind":"platform","tenant":null,"platformHost":"ecms.tadreb.live","surface":"console"}"#);
+        assert_eq!(entry_url(&console, Entry::Reception).unwrap().as_str(), "https://admin.ecms.tadreb.live/");
+        assert_eq!(serde_json::from_str::<Entry>(r#""reception""#).unwrap(), Entry::Reception);
+    }
+
+    #[test]
+    fn only_a_small_raster_logo_from_the_center_itself_is_kept() {
+        let boot = |logo: &str| format!(r#"{{"kind":"tenant","tenant":{{"slug":"d","nameAr":"م","status":"active","logoUrl":{logo}}},"platformHost":"p"}}"#);
+        assert_eq!(center(HOST, 200, boot(r#""/api/public/center-logo?v=1""#).as_bytes()).logo_path.as_deref(), Some("/api/public/center-logo?v=1"));
+        for bad in [r#""https://evil.com/x.png""#, r#""//evil.com/x.png""#, "null", r#""x.png""#] {
+            assert_eq!(center(HOST, 200, boot(bad).as_bytes()).logo_path, None, "{bad}");
+        }
+        assert_eq!(logo_data_url(200, "image/png", b"abc").as_deref(), Some("data:image/png;base64,YWJj"));
+        assert_eq!(logo_data_url(200, "IMAGE/WEBP; x=1", b"abc").as_deref(), Some("data:image/webp;base64,YWJj"));
+        assert_eq!(logo_data_url(200, "image/svg+xml", b"<svg/>"), None);
+        assert_eq!(logo_data_url(200, "text/html", b"<html>"), None);
+        assert_eq!(logo_data_url(404, "image/png", b"abc"), None);
+        assert_eq!(logo_data_url(200, "image/png", b""), None);
+        assert_eq!(logo_data_url(200, "image/png", &vec![0; MAX_LOGO + 1]), None);
     }
 
     #[test]

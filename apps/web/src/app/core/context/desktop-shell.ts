@@ -11,6 +11,17 @@ export function isDesktopShell(win: { navigator?: { userAgent?: string } } | nul
   return /\bTauri\b|ECMS-Pro-Desktop/i.test(win.navigator?.userAgent ?? '');
 }
 
+/** The path a page opens to ask the shell to print it (apps/desktop/src-tauri/src/nav.rs PRINT_PATH): no IPC, no script. */
+export const DESKTOP_PRINT_PATH = '/__ecms_desktop/print';
+
+/**
+ * The shell prints this page itself, with no dialog, on the printer this PC chose: its user agent carries ` np/1` only while
+ * «الطباعة الصامتة» is on and a printer is chosen. A hint from our own app to our own page, never a trust signal.
+ */
+export function desktopPrintsNatively(win: { navigator?: { userAgent?: string } } | null | undefined): boolean {
+  return /\bECMS-Pro-Desktop\/\S+ np\/1\b/.test(win?.navigator?.userAgent ?? '');
+}
+
 export const IS_DESKTOP_APP = new InjectionToken<boolean>('IS_DESKTOP_APP', {
   providedIn: 'root',
   factory: () => isDesktopShell(inject(DOCUMENT).defaultView),

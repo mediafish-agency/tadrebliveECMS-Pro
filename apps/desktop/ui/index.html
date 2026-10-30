@@ -38,6 +38,93 @@
         <button type="button" class="btn btn-secondary" id="cancel" data-i18n="chooseAnother"></button>
       </section>
 
+      <!-- First run: a center is known; approve this PC, or go on without (approval gates nothing online in this release) -->
+      <section class="approve" id="approve">
+        <div class="center-card">
+          <span class="avatar avatar-big" id="approve-avatar" aria-hidden="true"></span>
+          <div class="center-card-text">
+            <h1 class="center-name" id="approve-name"></h1>
+            <p class="center-host ltr" id="approve-host" dir="ltr"></p>
+          </div>
+        </div>
+        <h2 class="signal-title" data-i18n="approveTitle"></h2>
+        <p class="lead" data-i18n="approveLead"></p>
+        <form id="approve-form" novalidate autocomplete="off">
+          <label class="field-label" for="approve-code" data-i18n="approveCode"></label>
+          <div class="field">
+            <input id="approve-code" type="text" dir="ltr" spellcheck="false" autocapitalize="characters" autocorrect="off" maxlength="30" placeholder="XXXX-XXXX">
+          </div>
+          <div class="alert" id="approve-error" role="alert" hidden>
+            <span class="alert-icon" aria-hidden="true">!</span>
+            <div class="alert-body"><p class="alert-text" id="approve-error-text"></p></div>
+          </div>
+          <button type="submit" class="btn btn-accent" id="approve-submit">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-label" data-i18n="approveSubmit"></span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-wide" id="approve-skip" data-i18n="approveSkip"></button>
+          <p class="hint" data-i18n="approveNote"></p>
+        </form>
+      </section>
+
+      <!-- A center page failed to load (also in a pop-up, which has no IPC: everything here works without it) -->
+      <section class="failed" id="failed" role="alert">
+        <div class="center-card" id="failed-center" hidden>
+          <span class="avatar avatar-big" id="failed-avatar" aria-hidden="true"></span>
+          <div class="center-card-text"><p class="center-name" id="failed-name"></p></div>
+        </div>
+        <h1 class="signal-title" data-i18n="failedTitle"></h1>
+        <p class="lead" data-i18n="failedLead"></p>
+        <p class="center-host ltr" id="failed-host" dir="ltr"></p>
+        <button type="button" class="btn btn-accent btn-wide" id="failed-retry" data-i18n="failedRetry"></button>
+        <button type="button" class="btn btn-secondary btn-wide" id="failed-picker" data-i18n="chooseAnother"></button>
+      </section>
+
+      <!-- The server's minimum version -->
+      <section class="must-update" id="must-update" role="alert">
+        <h1 class="signal-title" data-i18n="mustUpdateTitle"></h1>
+        <p class="lead" data-i18n="mustUpdateLead"></p>
+        <button type="button" class="btn btn-accent btn-wide" id="must-update-now" data-i18n="mustUpdateNow"></button>
+        <p class="hint" data-i18n="mustUpdateHint"></p>
+      </section>
+
+      <!-- This PC's settings -->
+      <section class="station" id="station">
+        <h1 class="signal-title" data-i18n="stationTitle"></h1>
+
+        <h2 class="station-head" data-i18n="stationPrintTitle"></h2>
+        <p class="hint" id="station-print-off" data-i18n="stationPrintWindowsOnly" hidden></p>
+        <div id="station-print">
+          <label class="field-label" for="station-printer" data-i18n="stationPrinter"></label>
+          <div class="field"><select id="station-printer"></select></div>
+          <label class="check"><input type="checkbox" id="station-silent"><span data-i18n="stationSilent"></span></label>
+          <p class="hint" data-i18n="stationSilentHint"></p>
+          <button type="button" class="btn btn-secondary btn-wide" id="station-test" data-i18n="stationTest"></button>
+        </div>
+
+        <div id="station-autostart-block">
+          <h2 class="station-head" data-i18n="stationAutostartTitle"></h2>
+          <label class="check"><input type="checkbox" id="station-autostart"><span data-i18n="stationAutostart"></span></label>
+        </div>
+
+        <h2 class="station-head" data-i18n="stationPcTitle"></h2>
+        <p class="hint" id="station-pc-none" data-i18n="stationPcNoCenter" hidden></p>
+        <div id="station-pc-yes" hidden>
+          <p class="station-pc-name" id="station-pc-name"></p>
+          <p class="hint" id="station-pc-contact"></p>
+        </div>
+        <form id="station-pc-form" novalidate autocomplete="off" hidden>
+          <p class="hint" data-i18n="approveNote"></p>
+          <label class="field-label" for="station-code" data-i18n="approveCode"></label>
+          <div class="field"><input id="station-code" type="text" dir="ltr" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX"></div>
+          <div class="alert" id="station-error" role="alert" hidden>
+            <span class="alert-icon" aria-hidden="true">!</span>
+            <div class="alert-body"><p class="alert-text" id="station-error-text"></p></div>
+          </div>
+          <button type="submit" class="btn btn-accent" id="station-approve"><span class="spinner" aria-hidden="true"></span><span class="btn-label" data-i18n="approveSubmit"></span></button>
+        </form>
+      </section>
+
       <!-- Picker -->
       <section class="picker" id="picker">
         <h1 class="signal-title" data-i18n="title"></h1>
@@ -76,6 +163,14 @@
 
         <p class="tip" data-i18n="tip"></p>
       </section>
+
+      <!-- only on paper: the settings page's test print -->
+      <div class="test-paper" aria-hidden="true">
+        <p class="test-paper-title" dir="ltr">ECMS Pro</p>
+        <p data-i18n="stationTestPaper"></p>
+        <p class="test-paper-rule">------------------------</p>
+        <p dir="ltr">0123456789 ABC</p>
+      </div>
 
       <footer class="powered" dir="ltr">
         <span data-i18n="poweredBy"></span>
