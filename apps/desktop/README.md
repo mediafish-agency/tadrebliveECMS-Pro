@@ -120,6 +120,59 @@ WKWebView), against a local API and `ng serve`:
 No page error and no breakage met: the protection stays on. If a later release of the web app breaks under it, set it
 to `false` here with the reason (the picker has no third-party code, so the loss is small).
 
+### Native print
+How a page asks: `docs/CONTRACTS.md` «Desktop D1». Off by default. On the runner a job to a named printer ended `Done` and left a one-page PDF with Windows' «printed» event (307), and a printer that does not exist answered `PrinterUnavailable` in 2 ms. That printer was Microsoft Print to PDF, so a thermal printer's paper handling is still open: see the checklist below.
+
+### The Windows spike's results
+Run `41098044855` on commit `8d3d25eb` (2026-10-30), `windows-latest`: Windows Server 2025 Datacenter, build 26100, **elevated**, WebView2 156. It is a server under an administrator, not Windows 10 or 11 under a staff account. All 51 Rust unit tests passed on Windows.
+
+| Check | Result |
+|---|---|
+| The center's name from the installer's file | Passed: as served, the browsers' ` (1)` and `(2)` renames, another case; the generic file keeps the tie it found |
+| Update 0.2.0 → 0.2.1 | Passed: the old uninstaller with `/UPDATE` and the new setup keep the tie and the app's data |
+| Uninstall | The exe and the tie go. The app's data stays after a silent uninstall |
+| A signed installer, renamed | The signature stays valid and timestamped, and the tie is recorded |
+| WebView2 missing | Passed: the silent installer ran the bootstrapper (exit 0, 56 s) and the runtime came back. It leaves the bootstrapper in `%TEMP%` |
+| Load failures | 404, 502, a refused connection and a DNS failure all report as failed; a good page does not |
+| Credential Manager, DPAPI, autostart value | Passed, in the installed app and in the package |
+| Signing wiring (a stand-in for CodeSignTool, a test certificate) | The build asked for two signings, `ecms-pro.exe` and the setup; the setup came out valid and timestamped |
+
+**`signingWiring.appExe` says `NotSigned`, and that does not mean the shipped exe is unsigned.** The spike read `target\release\ecms-pro.exe` after the build, and the bundler restores that file to its unsigned bytes once it has packaged the signed one. `esign.ps1` had already reported that file valid, or the build would have failed. This comes from reading the bundler's source on Tauri's `dev` branch, not the pinned 2.12.1, and the signed setup was not kept, so `docs/OPS.md` §20.3 checks the exe inside the first real setup.
+
+**Not proven by the spike:** the real CodeSignTool (only its download and its help were run), a real certificate, SmartScreen, a staff account without administrator rights, and an update over the real feed.
+
+### The Microsoft Store route
+**The owner chose this route on 2026-10-30: the Microsoft partner account, no certificate.** The Store signs only what it distributes, so an installer downloaded from our own site stays unsigned and meets SmartScreen. Making the package for upload is not built yet: `ci/make-msix.ps1` is still the spike's, with its alias.
+
+**The app runs from an MSIX package, but D1's main idea does not exist there, and the Store itself is untested.** The package was signed with a test certificate and never uploaded, so Store certification and Microsoft's approval of `runFullTrust` are still open. Inside the package:
+
+| | NSIS | MSIX (the Store) |
+|---|---|---|
+| Center tie | From the file's name | **None:** one listing for everyone, so the owner types the center in the picker |
+| Autostart | Run key | **Hidden** (`can_autostart`): a Run key written inside the package does not reach Windows. The manifest declares a `startupTask`, but no code uses it |
+| Updates | Our feed, staged rollout | The Store's; the app's updater is off |
+| Silent print | `Done` | `Done` |
+| AppData on uninstall | Stays | **Deleted**, with the centers list and this PC's settings |
+| Cost | A certificate | No certificate |
+
+For the offline releases, a database in AppData would die with the package. With `unvirtualizedResources` (a restricted capability, so Microsoft must approve it) the files sat at the real paths and survived. Without it, `%USERPROFILE%\ECMS-Pro-Data` and `%ProgramData%\ECMS-Pro` also survived, measured elevated. **The `excluded` variant proved nothing:** the package installed, but the self-test never writes under `live.tadreb.ecms\data`, the one folder it excludes. Add that write to `ci_selftest.rs` before relying on it.
+
+**On both routes, the device token is not tied to the app.** Credential Manager and DPAPI are per Windows user: another program of that user could read the entry (`dpapiBlobDecryptedOutsideThePackage`), and the entry survived the package's uninstall. The NSIS uninstaller has no step that removes it either. To retire a PC, revoke it in «أجهزة الكمبيوتر». D1's approval gates nothing, so the offline releases must decide this before the token protects any data.
+
+### The real-hardware checklist
+The server part must be deployed first (`docs/OPS.md` §20.7) for the steps marked **S**, because the live site does not have it yet. The rest need only the unsigned setup from a manual run, renamed `ECMS-Pro-Setup-<slug>.exe`, which meets SmartScreen because it is unsigned.
+
+1. Windows 10 and Windows 11, on a staff account without administrator rights: install, and the center opens with no picker.
+2. Cut the network: the load-failure screen with the center's name, then «حاول مرة أخرى».
+3. «التشغيل مع ويندوز», then restart the PC.
+4. This PC's settings: choose a printer, turn silent printing on, and print the test page.
+5. **S** A real receipt on the **thermal printer**: one paper per job, the 80 mm width, the cut. Then the printer off or unplugged. Student cards and labels must still show the dialog.
+6. **S** The **barcode scanner** on the reception screen.
+7. **S** A code from «أجهزة الكمبيوتر»: approve, see the PC reporting in, revoke, and the app goes on working.
+8. **S** The minimum version: set one above the app's version, see «يجب تحديث البرنامج», clear it.
+9. Uninstall, reinstall from a center's file, and F11.
+10. The first signed release only: SmartScreen, and `docs/OPS.md` §20.3 steps 5 and 6.
+
 ### Layout
 | Path | What |
 |---|---|

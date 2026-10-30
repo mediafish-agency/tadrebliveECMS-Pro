@@ -2547,6 +2547,7 @@ tag, no key, no certificate.**
 4. `bash scripts/publish-desktop.sh dist-desktop/<x.y.z> --rollout 10 --dry-run`, read it, then again with `--yes`.
    The script has no default folder and refuses versions below 0.2.0.
 5. **First release only:** check the upgrade on a real PC: publish the next patch to a staging folder and confirm that the first updates itself.
+   Also open the setup with 7-Zip, extract `ecms-pro.exe`, and run `Get-AuthenticodeSignature` on it: it must say `Valid` and carry a timestamp. The spike could not prove this (README, «The Windows spike's results»). Don't read `target\release\ecms-pro.exe`: the bundler restores it to unsigned.
 6. **Turn on the links:** the console → Settings → «التطبيقات» → «برنامج الكمبيوتر» → «إظهار روابط تطبيق الكمبيوتر». The page `/download` always answers;
    the switch is only the links in the menu and on the login page. Don't turn it on before a signed build is out.
 
