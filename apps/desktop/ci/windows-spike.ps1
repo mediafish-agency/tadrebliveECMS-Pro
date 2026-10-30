@@ -199,7 +199,7 @@ foreach ($variant in 'default', 'unvirtualized', 'excluded') {
   Try-Step "msix.$variant" {
     Clean-Markers
     $file = Join-Path $work "ecms-$variant.msix"
-    & (Join-Path $PSScriptRoot 'make-msix.ps1') -Exe $AppExe -Icons $Icons -Version '1.0.0' -Out $file -Variant $variant | Out-Null
+    & (Join-Path $PSScriptRoot 'make-msix.ps1') -Exe $AppExe -Icons $Icons -Version '1.0.0' -Out $file -Variant $variant -Alias 'ecms-pro-spike.exe' | Out-Null
     & $script:signtool sign /fd SHA256 /a /f $script:pfx /p $script:pfxPw $file | Out-Null
     Rec "msix.$variant.built" ([ordered]@{ exists = (Test-Path $file); bytes = (Get-Item $file).Length; signtoolExit = $LASTEXITCODE })
     $added = Timed { param($f) try { Add-AppxPackage -Path $f -ErrorAction Stop; 'ok' } catch { "failed: $($_.Exception.Message)" } } @($file) 180

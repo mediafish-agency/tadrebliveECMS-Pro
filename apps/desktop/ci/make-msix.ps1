@@ -1,9 +1,10 @@
 # Wrap the Tauri app's exe in a full-trust MSIX: repeatable, no Visual Studio. Tauri makes no MSIX itself.
-# Spike only until the owner chooses the Store route: the package is signed with a throwaway test certificate here and is
-# never published. The identity below is the owner's real one, reserved in Partner Center (not secret; docs/OPS.md §20);
-# a test certificate must carry the same CN= as its subject or the package will not install. Microsoft re-signs a Store upload.
+# The Store package (desktop.yml, input store=true): unsigned, because Microsoft signs what the Store distributes. The spike also
+# uses it, signs with a throwaway test certificate and never publishes. The identity below is the owner's real one, reserved in
+# Partner Center (not secret; docs/OPS.md §20); a test certificate must carry the same CN= as its subject or the package will not install.
 #   make-msix.ps1 -Exe <ecms-pro.exe> -Icons <src-tauri/icons> -Version 1.2.3 -Out <file.msix>
 #                 [-Identity mediafish.ECMSPro] [-Publisher "CN=..."] [-Variant default|unvirtualized|excluded] [-Alias x.exe]
+#   -Alias         a command-line alias: the spike's way to start the packaged app; the Store package has none
 #   default        AppData writes are virtualized (Microsoft: removed with the package)
 #   unvirtualized  desktop6:FileSystemWriteVirtualization disabled + the unvirtualizedResources restricted capability
 #   excluded       only %LOCALAPPDATA%\live.tadreb.ecms\data unvirtualized (the Windows 11 syntax), same capability
@@ -16,7 +17,7 @@ param(
   [string] $Publisher = 'CN=371B97F0-5B68-46C5-8BCA-649E08DFE49B',
   [string] $PublisherDisplayName = 'mediafish',
   [ValidateSet('default', 'unvirtualized', 'excluded')] [string] $Variant = 'default',
-  [string] $Alias = 'ecms-pro-spike.exe'
+  [string] $Alias = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be x.y.z (the package adds .0): $Version" }
@@ -38,6 +39,10 @@ if ($Variant -eq 'unvirtualized') {
 if ($Variant -eq 'excluded') {
   $props = '<virtualization:FileSystemWriteVirtualization><virtualization:ExcludedDirectories><virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\live.tadreb.ecms\data</virtualization:ExcludedDirectory></virtualization:ExcludedDirectories></virtualization:FileSystemWriteVirtualization>'
   $caps += '<rescap:Capability Name="unvirtualizedResources" />'
+}
+$aliasExt = ''
+if ($Alias) {
+  $aliasExt = "<uap5:Extension Category=`"windows.appExecutionAlias`" Executable=`"ecms-pro.exe`" EntryPoint=`"Windows.FullTrustApplication`"><uap5:AppExecutionAlias><uap5:ExecutionAlias Alias=`"$Alias`" /></uap5:AppExecutionAlias></uap5:Extension>"
 }
 
 @"
@@ -69,9 +74,7 @@ if ($Variant -eq 'excluded') {
       <uap:VisualElements DisplayName="ECMS Pro" Description="ECMS Pro" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
-        <uap5:Extension Category="windows.appExecutionAlias" Executable="ecms-pro.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="$Alias" /></uap5:AppExecutionAlias>
-        </uap5:Extension>
+        $aliasExt
         <desktop:Extension Category="windows.startupTask" Executable="ecms-pro.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="EcmsProAutostart" Enabled="false" DisplayName="ECMS Pro" />
         </desktop:Extension>

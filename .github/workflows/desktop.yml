@@ -2,7 +2,7 @@
 # Runs ONLY when started by hand (Actions → "Desktop build" → Run workflow) or when a `desktop-v*` tag is pushed.
 #   • manual run (no tag) → UNSIGNED Windows installer, no updater artifacts, attached to the run as a workflow artifact; no
 #     secret is read and nothing is signed. Inputs: `platforms: all` adds macOS and Linux; `spike: true` runs the Windows
-#     spike (apps/desktop/ci/windows-spike.ps1).
+#     spike (apps/desktop/ci/windows-spike.ps1); `store: true` adds the unsigned MSIX for Partner Center (docs/OPS.md §20.8).
 #   • tag `desktop-v0.3.0` → the jobs run in the `release` environment (required reviewers approve them): the versions
 #     must equal the tag and the updater public key must be set (scripts/desktop-version.mjs --check <tag> --release);
 #     Windows is signed where the environment holds the eSigner secrets, the updater artifact (*.sig) is built with the
@@ -30,6 +30,10 @@ on:
         default: windows
       spike:
         description: 'Run the Windows spike on a throwaway runner (self-test build, nothing signed for real, nothing published)'
+        type: boolean
+        default: false
+      store:
+        description: 'Also build the MSIX for Partner Center (unsigned: Microsoft signs what the Store distributes; nothing is uploaded)'
         type: boolean
         default: false
   push:
@@ -278,6 +282,44 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${GITHUB_REF#refs/tags/}" dist/* --clobber
+
+  # The package to upload to Partner Center by hand (docs/OPS.md §20.8). No secret.
+  store:
+    name: Microsoft Store package
+    if: ${{ inputs.store == true }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: npm ci (root)
+        shell: bash
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: store
+      - name: Build the app
+        shell: bash
+        working-directory: apps/desktop
+        run: node ../../node_modules/@tauri-apps/cli/tauri.js build --ci --no-bundle --config src-tauri/unsigned.conf.json
+      - name: Package
+        shell: powershell
+        run: |
+          $version = (Get-Content apps\desktop\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force dist-store | Out-Null
+          $out = Join-Path (Resolve-Path dist-store).Path "ECMSPro_${version}_x64.msix"
+          & apps\desktop\ci\make-msix.ps1 -Exe (Resolve-Path apps\desktop\src-tauri\target\release\ecms-pro.exe).Path -Icons (Resolve-Path apps\desktop\src-tauri\icons).Path -Version $version -Out $out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecms-pro-store-msix
+          path: dist-store/*.msix
+          if-no-files-found: error
+          retention-days: 30
 
   # D1's questions a runner can answer (apps/desktop/README.md, «Windows spike»). No secret; the throwaway test certificate it
   # makes lives and dies on the runner, and only the results are uploaded.
