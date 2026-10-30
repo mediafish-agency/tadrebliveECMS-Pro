@@ -100,7 +100,7 @@ export const PRICING_PAGE: SeedPage = {
             ['المستحقات والمتأخرات لكل طالب', 'Dues and overdue amounts per student'],
             ['الاسترداد بإيصال خاص', 'Refunds with their own voucher'],
             // 2026-10-29: «الحسابات» in the back office
-            ['الحسابات: قيود تلقائية وقائمة الدخل وميزان المراجعة', 'Accounting: automatic entries, the income statement and the trial balance'],
+            ['الحسابات: قيود تلقائية وقائمة الدخل وميزان المراجعة والميزانية', 'Accounting: automatic entries, the income statement, the trial balance and the balance sheet'],
           ]),
           group('graduation-cap', 'الدرجات والنتائج', 'Marks and results', [
             ['التسميع والواجب في كشف الحضور', 'Recitation and homework on the register'],

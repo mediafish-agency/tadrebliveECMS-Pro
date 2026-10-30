@@ -394,7 +394,7 @@ describe('CMS seed: posts, categories, plan', () => {
     // ACC-2 (2026-10-30): four more in «الحسابات» (files 46–48 and 50; 49 is SEO-B's). // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
     // مركزك في جوجل» (file 49)
     expect(HELP_ARTICLES).toHaveLength(50);
-    expect(SEED_POSTS).toHaveLength(70);
+    expect(SEED_POSTS).toHaveLength(74);
     // SEO-D: the pillar is the featured post (posts.ts BLOG_ORDER's first)
     expect(SEED_POSTS.filter((p) => p.kind === 'blog' && p.featured).map((p) => p.slug)).toEqual(['private-tutoring-center-guide']);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));

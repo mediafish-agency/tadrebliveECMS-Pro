@@ -14,6 +14,8 @@
  * shots and the English page the English ones (two sections, each hidden in the other language). Without the media
  * (a run without the manifest's files) neither section is written: the page is Phase 6's.
  */
+import type { SiteLink } from '@ecms/shared';
+import { link } from '../kit.js';
 import { LEARNING_COPY_FACTS } from '../plans.js';
 
 type Pair = [string, string];
@@ -29,6 +31,8 @@ export interface ShotRow {
   title: Pair;
   text: Pair;
   bullets?: Pair[];
+  /** a link under the row's text (ACC-2's rows: the help article) */
+  more?: SiteLink;
 }
 
 export interface HowStep {
@@ -1128,6 +1132,60 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
           'This month’s net profit with its revenue and expenses, and the cash in the treasuries with the expenses awaiting approval, for whoever sees the financial reports.'],
       },
     ],
+    // 2026-10-30, ACC-2 (docs/ACCOUNTING.md §16–§20; the seed's vendors; help 46–48 and 50)
+    tools: {
+      title: ['الموردون والميزانية', 'Vendors and the balance sheet'],
+      subtitle: ['فواتير الموردين وسدادها، وأعمار الديون، والميزانية، وإقفال الفترة، والأرصدة الافتتاحية، كما تظهر في ECMS Pro.',
+        'Vendor bills and payments, aging, the balance sheet, the period lock and opening balances, as they look in ECMS Pro.'],
+      rows: [
+        {
+          shot: 'feat.accounting.vendors', device: 'desk', path: A('/accounting/vendors'),
+          title: ['الموردون وفواتيرهم', 'Vendors and their bills'],
+          text: ['كل مورد برصيده المستحق وفواتيره المفتوحة وما تأخر منها ودفعاته المقدمة وأذون الاستلام التي لم تصدر لها فاتورة، مع كشف حساب لكل مورد.',
+            'Every vendor with its balance, open bills, what is overdue, its advances and the goods receipts not billed yet, with a statement for each vendor.'],
+          more: link('دليل الموردين وفواتيرهم', 'Vendors and their bills', '/help/accounting/vendors-and-bills'),
+        },
+        {
+          shot: 'feat.accounting.vendor-bill', device: 'desk', path: A('/accounting/vendor-bills/new'),
+          title: ['فاتورة من إذن الاستلام أو بالآجل', 'A bill from a goods receipt, or on credit'],
+          text: ['حدد أذون الاستلام واكتب مبلغ فاتورة المورد: يظهر فرق السعر ويُسجَّل في حسابه دون أن يغير متوسط التكلفة. ولما يُشترى بالآجل، بنود على حسابات المصروفات أو الأصول، مع صورة الفاتورة وتاريخ استحقاقها.',
+            'Tick the goods receipts and enter the vendor’s invoice amount: the price variance shows and goes to its own account, leaving the average cost alone. For what is bought on credit, lines on expense or asset accounts, with the invoice photo and its due date.'],
+        },
+        {
+          shot: 'feat.accounting.vendor-pay', device: 'desk', path: A('/accounting/vendor-payments/new'),
+          title: ['سداد الموردين', 'Vendor payments'],
+          text: ['سدد من خزينة أو من صندوق ورديتك أو من «جاري المالك»، ويتوزع المبلغ على الفواتير بدءًا بالأقدم أو كما تحدد، وما يزيد يبقى دفعة مقدمة تخصمها الفاتورة التالية. وفي الأدوار الجاهزة يسدد المالك والمدير والمحاسب.',
+            'Pay from a treasury, your shift’s drawer or the owner’s current account; the amount goes to the bills oldest first or as you choose, and any excess stays as an advance the next bill takes. In the ready-made roles the owner, the administrator and the accountant pay.'],
+          more: link('دليل سداد الموردين', 'Vendor payments', '/help/accounting/vendor-payments'),
+        },
+        {
+          shot: 'feat.accounting.aging', device: 'desk', path: A('/accounting/aging'),
+          title: ['أعمار الديون', 'Aging'],
+          text: ['ما على المركز لكل مورد وما على كل طالب حسب أيام التأخير: 0–30 و31–60 و61–90 وأكثر من 90 يومًا، مع تصفية ديون الطلاب بالمجموعة والمدرس والصف، ومطابقة الإجمالي للدفاتر.',
+            'What the center owes each vendor and what each student owes, by days late: 0–30, 31–60, 61–90 and over 90, with receivables filtered by group, teacher and grade, and the total checked against the books.'],
+        },
+        {
+          shot: 'feat.accounting.balance-sheet', device: 'phone',
+          title: ['الميزانية', 'The balance sheet'],
+          text: ['الأصول والخصوم وحقوق الملكية في أي تاريخ، وصافي ربح العام حتى التاريخ، والمقارنة بتاريخ آخر، وتأكيد أن الميزانية متوازنة، مع التصدير إلى إكسل والطباعة.',
+            'Assets, liabilities and equity at any date, this year’s result to date, a comparison with another date and the check that it balances, with Excel export and printing.'],
+          more: link('دليل أعمار الديون والميزانية', 'Aging and the balance sheet', '/help/accounting/aging-and-balance-sheet'),
+        },
+        {
+          shot: 'feat.accounting.period-lock', device: 'desk', path: A('/accounting/period-lock'),
+          title: ['إقفال الفترة', 'The period lock'],
+          text: ['بعد مراجعة الشهر يغلقه المالك أو مدير المركز، فلا يُسجَّل فيه مستند بتاريخ قديم، وما يتولد تلقائيًا يُسجَّل في أول يوم مفتوح. وفتحه للمالك وحده بسبب يُحفظ في السجل.',
+            'After reviewing a month the owner or the administrator locks it: no document can be dated in it, and what is generated automatically posts on the first open day. Reopening is the owner’s alone, with a reason kept in the history.'],
+        },
+        {
+          shot: 'feat.accounting.opening', device: 'desk', path: A('/accounting/opening'),
+          title: ['الأرصدة الافتتاحية', 'Opening balances'],
+          text: ['ما على المركز وما له قبل بدء حساباته: أرصدة الموردين تصبح فواتير تُسدَّد كغيرها، والأصول الثابتة ورأس المال وغيرها في قيد واحد، والفرق في حساب «أرصدة افتتاحية».',
+            'What the center owed and owned before its accounting started: vendors’ balances become bills paid like any other, fixed assets, capital and the like go into one entry, and the difference onto “Opening balances”.'],
+          more: link('دليل إقفال الفترة والأرصدة الافتتاحية', 'The period lock and opening balances', '/help/accounting/period-lock-and-opening-balances'),
+        },
+      ],
+    },
     how: {
       guide: ['وردية الصندوق في شاشة الاستقبال', 'Cash shifts at the reception screen'], href: '/help/accounting/cash-shifts',
       steps: [

@@ -672,8 +672,8 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'accounting', key: 'accounting', order: 20, mock: 'accounting', isNew: true,
     title: ['الحسابات', 'Accounting'],
-    lead: ['حسابات مركزك تُسجَّل وحدها: كل تحصيل واسترداد وبيع ومصروف قيدٌ مزدوج في الدفاتر، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، والتقارير المالية جاهزة متى أردتها.',
-      'Your center’s books keep themselves: every payment, refund, sale and expense is posted as a double entry, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, and the financial reports are ready whenever you want them.'],
+    lead: ['حسابات مركزك تُسجَّل وحدها: كل تحصيل واسترداد وبيع ومصروف قيدٌ مزدوج في الدفاتر، ونقدية الاستقبال في ورديات تُغلق بعدّ الصندوق، والمصروفات بحد يومي واعتماد، وفواتير الموردين وسدادها في مكان واحد، والتقارير المالية والميزانية جاهزة متى أردتها.',
+      'Your center’s books keep themselves: every payment, refund, sale and expense is posted as a double entry, the front desk’s cash runs in shifts closed with a count, expenses have a daily limit and an approval, supplier bills and payments sit in one place, and the financial reports and the balance sheet are ready whenever you want them.'],
     rows: [
       ['قيد مزدوج من كل عملية', 'كل إيصال واسترداد ومستحق وبيع كتاب واستلام بضاعة ومصروف وإيراد يُسجَّل قيدًا مزدوجًا تلقائيًا، مدينه يساوي دائنه، على شجرة حسابات جاهزة على النمط المصري تضيف إليها حساباتك الفرعية. ولا تُعدَّل القيود ولا تُحذف: يُصحَّح الخطأ بإلغاء المستند نفسه أو بقيد عكسي، وللمحاسب القيود اليدوية.',
         'A double entry from every operation', 'Every receipt, refund, charge, book sale, goods receipt, expense and income is posted automatically as a double entry, its debit equal to its credit, on a ready Egyptian-style chart of accounts you add your own sub-accounts to. Entries are never edited or deleted: a mistake is corrected by voiding the document itself or with a reversal, and the accountant posts manual journals.',
@@ -706,8 +706,8 @@ const FEATURES: FeatureCopy[] = [
     ],
     tryName: ['الحسابات', 'accounting'],
     related: 'accounting',
-    seo: ['برنامج حسابات المراكز التعليمية', 'قيود مزدوجة تلقائية من كل عملية، ووردية الصندوق في شاشة الاستقبال، والمصروفات بحد يومي واعتماد، والخزائن، وقائمة الدخل وميزان المراجعة، في الباقتين.',
-      'Accounting for education centers', 'Automatic double entries from every operation, cash shifts at the front desk, expenses with a daily limit and approval, the income statement and trial balance.'],
+    seo: ['برنامج حسابات المراكز التعليمية', 'قيود مزدوجة تلقائية، ووردية الصندوق في الاستقبال، والمصروفات بحد يومي واعتماد، وفواتير الموردين وسدادها، وأعمار الديون والميزانية، في الباقتين.',
+      'Accounting for education centers', 'Automatic double entries, cash shifts at the front desk, expenses with approval, supplier bills and payments, aging and the balance sheet, in both plans.'],
   },
 ];
 
@@ -746,7 +746,7 @@ function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; too
   const rowSections = (id: string, rows: FeatureShots['rows'], title: L, subtitle: L, band: 'paper' | 'white') => (['ar', 'en'] as const).flatMap((lang) => {
     const items = rows.flatMap((r) => {
       const shot = shotOf(m, r, lang);
-      return shot ? [{ title: l(...r.title), text: l(...r.text), bullets: (r.bullets ?? []).map((b) => l(...b)), mock: null, link: null, before: noText(), ...shot }] : [];
+      return shot ? [{ title: l(...r.title), text: l(...r.text), bullets: (r.bullets ?? []).map((b) => l(...b)), mock: null, link: r.more ?? null, before: noText(), ...shot }] : [];
     });
     return items.length ? [section(`f${f.key}${id}${lang}`, 'feature-rows', 'alternate', { title, subtitle, items }, { band, hidden: HIDDEN_IN[lang] })] : [];
   });
