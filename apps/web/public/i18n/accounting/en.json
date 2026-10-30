@@ -505,7 +505,7 @@
     }
   },
   "vendorDoc": {
-    "voidBillBody": "A reversal is posted today. What was paid on this bill becomes the vendor's advance, and its goods receipts can be billed again.",
+    "voidBillBody": "A reversal is posted today. What was paid on this bill goes to the vendor's other open bills and any rest stays as an advance, and its goods receipts can be billed again.",
     "voidPaymentBody": "A reversal is posted today, the cash goes back to the treasury, and the bills it paid reopen.",
     "void": "Void",
     "open": "Left to pay: {{amount}}",

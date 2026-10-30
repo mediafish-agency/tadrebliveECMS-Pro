@@ -9,7 +9,7 @@ import { ACC_LIMITS, TID, addDays, cairoToday, canLockPeriod, canReadAccounts, c
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../../core/i18n/pipes';
+import { AppDatePipe, I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../../core/ui/page-header';
 import { isoToDay } from '../../../core/ui/taiga.providers';
@@ -134,6 +134,7 @@ export class PeriodLockPage {
   private confirm = inject(ConfirmService);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
+  private appDate = new AppDatePipe();
   protected readonly TID = TID;
   private readonly today = cairoToday();
   protected readonly maxDay = isoToDay(addDays(this.today, -1));
@@ -170,7 +171,7 @@ export class PeriodLockPage {
     if (this.lockError() || this.busy() || !canLockPeriod(this.auth.user())) return;
     const ok = await this.confirm.ask({
       title: this.i18n.t('accounting.lock.confirmTitle'),
-      message: this.i18n.t('accounting.lock.confirmBody', { date: this.date() }),
+      message: this.i18n.t('accounting.lock.confirmBody', { date: this.appDate.transform(this.date()) }),
       confirmText: this.i18n.t('accounting.lock.lock'), icon: 'lock', confirmTestId: TID.acc.lockConfirm,
     });
     if (!ok) return;
