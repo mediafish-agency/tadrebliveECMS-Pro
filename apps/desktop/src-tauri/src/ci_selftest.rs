@@ -36,6 +36,7 @@ fn arg_after(args: &[String], flag: &str) -> Option<String> {
 }
 
 /// Runs the self-test when asked to; hands the context back otherwise.
+#[allow(clippy::result_large_err)]
 pub fn maybe_run(context: Context) -> Result<(), Context> {
     let args: Vec<String> = std::env::args().collect();
     let Some(out) = arg_after(&args, "--ci-selftest") else { return Err(context) };
