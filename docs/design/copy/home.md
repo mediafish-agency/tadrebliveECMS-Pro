@@ -186,6 +186,19 @@ Four cards (`feature-grid`, four columns): a one-line promise and four checks ea
 | teacher | **المدرس** — حصصه ودرجات طلابه، دون المبالغ. / كشف الحضور بالأرقام أو بمسح البطاقة. / التسميع والواجب في الكشف نفسه. / اختبارات تُنشر نتائجها متى قرر. / رسائل الدرجات لمجموعاته بنفسه. | **The teacher** — Their sessions and students’ marks, never the money. / The register by number keys or card scans. / Recitation and homework on the same register. / Exams whose results they publish when they decide. / Marks messages for their own groups. |
 | parent | **ولي الأمر** — يعرف كل شيء عن ابنه من هاتفه. / رسالة الغياب في يومها، والدرجات بعد الحصة. / رابط نتائج خاص لكل طالب. / بوابة بالحضور والدرجات والمواعيد. / إيصال برمز QR يفتح على الهاتف. | **The parent** — Knows how their child is doing from their phone. / The absence message on the day, marks after the session. / A private results link for every student. / A portal with attendance, marks and the schedule. / A receipt with a QR code that opens on the phone. |
 
+
+## «مدرس وحدك أم صاحب مركز؟» (`#audiences`, 2026-10-30)
+
+The three audience pages' internal links (`audiences.md`), a `feature-grid` after «لمن ECMS Pro؟»; a card's link is its title. The h1, title and description did not move.
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | مدرس وحدك أم صاحب مركز؟ | On your own, or running a center? |
+| lead | اختر ما يشبه عملك، واقرأ ما كتبناه لك. | Pick what looks like your work, and read what we wrote for you. |
+| tutors → `/features/private-tutors`, the link’s words K51’s «برنامج لمدرسي الدروس الخصوصية» / “Software for private tutors” | **مدرسو الدروس الخصوصية** — تدير مجموعاتك بنفسك من هاتفك، دون موظفين ودون قارئ رموز. | **Private tutors** — You run your own groups from your phone, with no staff and no scanner. |
+| teachers → `/features/teachers`, the link’s words K52’s «برنامج للمدرسين» / “Software for teachers” | **المدرسون** — تنظّم طلابك ودرجاتهم، وتعلّمهم خارج القاعة في باقة التعلّم. | **Teachers** — You organize your students and their marks, and teach beyond the room with the Learning plan. |
+| centers → `/features/tutoring-centers`, the link’s words K53’s «برنامج إدارة مراكز الدروس الخصوصية» / “Tutoring center management software” | **مراكز الدروس الخصوصية** — عدة مدرسين وموظف استقبال ومحاسب، ولكل منهم شاشته وصلاحياته. | **Tutoring centers** — Several teachers, a receptionist and an accountant, each with their own screen and permissions. |
+
 ## Product tour (6 tabs: the five daily screens and the WhatsApp inbox, second)
 
 **Phase 7 (P7-E):** when the media library holds the showcase's pictures, each tab shows the real screen instead of its

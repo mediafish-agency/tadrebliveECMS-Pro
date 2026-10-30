@@ -15,6 +15,7 @@
 import type { L, MockScreen, SiteLink, SiteMediaRef, SiteSection } from '@ecms/shared';
 import { BOOK_DEMO, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import { withMedia } from '../media/resolve.js';
+import { AUDIENCE_CARDS } from './audiences.js';
 import { tourVideoSections } from './tour-video.js';
 import type { SeedMedia } from '../media/types.js';
 import { LEARNING_COPY_FACTS } from '../plans.js';
@@ -893,6 +894,8 @@ const overview: SeedPage = {
           'Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
+      // 2026-10-30: the three audience pages (pages/audiences.ts), on the hero's paper: they close it, and the bands below keep alternating
+      group('featuresaudiences', l('لمن ECMS Pro؟', 'Who ECMS Pro is for'), AUDIENCE_CARDS.map((c) => ({ ...card(c.icon, c.slug, c.title, c.text), link: link(c.link[0], c.link[1], `/features/${c.slug}`) })), 'paper'),
       // 2026-10-29: «الحسابات», the newest, first, then «الكتب والمذكرات» (six cards: three columns, two rows)
       group('featuresnew', l('الجديد', 'New'), [
         card('calculator', 'accounting', ['الحسابات', 'Accounting'],
