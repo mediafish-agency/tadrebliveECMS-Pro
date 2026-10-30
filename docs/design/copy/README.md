@@ -19,6 +19,7 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
 |---|---|
 | `home.md` | Home page, every section |
 | `features.md` | «المزايا» overview and one page per feature (19; Phase 11 added the dashboard, groups and schedules, and students; 2026-10-29 the books and handouts, then «الحسابات» with the site's first INTERACTIVE mock screen), plus the «قريبًا» desktop page |
+| `audiences.md` | The three audience pages (2026-10-30): `/features/private-tutors`, `/features/teachers`, `/features/tutoring-centers`, printed from the seed (`pages/audiences.ts`) |
 | `landing.md` | The seven ad landing pages (`/p/*`, Phase 7; `/p/learning-video` Phase 10; `/p/books` and `/p/accounting` 2026-10-29): noindex, one benefit each, the inline demo form (printed from the seed) |
 | `pricing.md` | Pricing page, both price states, trial terms, payment methods, billing FAQ |
 | `demo-contact.md` | `/demo` and `/contact`: form labels, hints, validation errors, success and failure messages |
