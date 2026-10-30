@@ -35,6 +35,13 @@ function Run-Timed($file, $args2, $seconds = 240) {
   return $p.ExitCode
 }
 function Run-Setup($file, $args2) { return (Run-Timed $file $args2) }
+# Anything else that could block forever runs in a job of its own: the second run lost 40 minutes to a single read of the print evidence.
+function Timed([scriptblock] $block, [object[]] $argv = @(), [int] $seconds = 60) {
+  $j = Start-Job -ScriptBlock $block -ArgumentList $argv
+  if (Wait-Job $j -Timeout $seconds) { $r = Receive-Job $j -ErrorAction SilentlyContinue; Remove-Job $j -Force; return $r }
+  Stop-Job $j -ErrorAction SilentlyContinue; Remove-Job $j -Force -ErrorAction SilentlyContinue
+  return "HUNG: gave up after $seconds s"
+}
 function Named($src, $name) { $dir = Join-Path $work ([guid]::NewGuid()); New-Item -ItemType Directory -Path $dir | Out-Null; $to = Join-Path $dir $name; Copy-Item $src $to; return $to }
 function Installed-Version { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ECMS Pro' -ErrorAction SilentlyContinue).DisplayVersion }
 
@@ -147,11 +154,10 @@ Try-Step 'selftest' {
   $code = Self-Test "$INST\ecms-pro.exe" $json @()
   Rec 'selftest.nsis.exit' $code
   if (Test-Path $json) { Rec 'selftest.nsis' (Get-Content $json -Raw | ConvertFrom-Json) }
-  Rec 'selftest.nsis.printEvidence' ([ordered]@{
-    fileExists = (Test-Path $PDF); bytes = $(if (Test-Path $PDF) { (Get-Item $PDF).Length } else { 0 });
-    head = $(if (Test-Path $PDF) { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($PDF), 0, 8) } else { '' });
-    jobsPrintedEvent307 = @(Get-WinEvent -LogName Microsoft-Windows-PrintService/Operational -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 307 } | ForEach-Object { $_.Message.Substring(0, [Math]::Min(160, $_.Message.Length)) });
-    pageLog = @(Get-Content $serverLog -ErrorAction SilentlyContinue) })
+  $fileFacts = Timed { param($p) if (Test-Path $p) { $i = Get-Item $p; "exists, $($i.Length) bytes" } else { 'no file' } } @($PDF) 30
+  $head = Timed { param($p) $f = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite'); try { $b = New-Object byte[] 8; [void]$f.Read($b, 0, 8); [Text.Encoding]::ASCII.GetString($b) } finally { $f.Close() } } @($PDF) 30
+  $events = Timed { & wevtutil qe Microsoft-Windows-PrintService/Operational '/q:*[System[(EventID=307)]]' /f:text /c:10 /rd:true 2>&1 | Select-String -Pattern 'Event ID|Document [0-9]+' | ForEach-Object { "$_".Trim() } } @() 45
+  Rec 'selftest.nsis.printEvidence' ([ordered]@{ file = $fileFacts; head = $head; jobsPrintedEvent307 = @($events); pageLog = @(Get-Content $serverLog -ErrorAction SilentlyContinue) })
   Rec 'selftest.nsis.runKeyOutside' (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue).'ECMS Pro'
   Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue
   Run-Timed "$INST\uninstall.exe" "/S _?=$INST" | Out-Null
@@ -194,8 +200,10 @@ foreach ($variant in 'default', 'unvirtualized', 'excluded') {
     & (Join-Path $PSScriptRoot 'make-msix.ps1') -Exe $AppExe -Icons $Icons -Version '1.0.0' -Out $file -Variant $variant | Out-Null
     & $script:signtool sign /fd SHA256 /a /f $script:pfx /p $script:pfxPw $file | Out-Null
     Rec "msix.$variant.built" ([ordered]@{ exists = (Test-Path $file); bytes = (Get-Item $file).Length; signtoolExit = $LASTEXITCODE })
-    Add-AppxPackage -Path $file
+    $added = Timed { param($f) try { Add-AppxPackage -Path $f -ErrorAction Stop; 'ok' } catch { "failed: $($_.Exception.Message)" } } @($file) 180
+    Rec "msix.$variant.addAppxPackage" $added
     $pkg = Get-AppxPackage -Name 'mediafish.ECMSPro'
+    if (-not $pkg) { throw "not installed: $added" }
     Rec "msix.$variant.installed" ([ordered]@{ full = $pkg.PackageFullName; location = $pkg.InstallLocation; status = "$($pkg.Status)"; signatureKind = "$($pkg.SignatureKind)" })
 
     $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\ecms-pro-spike.exe"
@@ -210,7 +218,7 @@ foreach ($variant in 'default', 'unvirtualized', 'excluded') {
     $inCache = @(); if (Test-Path $cache) { $inCache = @(Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -in 'spike-db.bin' } | ForEach-Object { $_.FullName.Replace($cache, '') }) }
     Rec "msix.$variant.beforeUninstall" ([ordered]@{ seenAtTheRealPaths = (Look); inLocalCache = $inCache; runKeySeenOutside = [bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue); credSeenOutside = [bool]((cmdkey /list:ecms-spike-token) -match 'ecms-spike-token') })
 
-    Remove-AppxPackage -Package $pkg.PackageFullName
+    Rec "msix.$variant.removeAppxPackage" (Timed { param($n) try { Remove-AppxPackage -Package $n -ErrorAction Stop; 'ok' } catch { "failed: $($_.Exception.Message)" } } @($pkg.PackageFullName) 180)
     $dpapiOutside = 'no blob'
     $blob = "$env:USERPROFILE\ECMS-Pro-Data\dpapi.bin"
     if ((Test-Path $blob) -and $AddTypeOk) {
@@ -223,12 +231,10 @@ foreach ($variant in 'default', 'unvirtualized', 'excluded') {
 # ------------------------------------------------------------------------------------------- 7. CodeSignTool's own words
 Try-Step 'codesigntool' {
   $zip = Join-Path $work 'cst.zip'
-  Invoke-WebRequest 'https://www.ssl.com/download/codesigntool-for-windows/' -OutFile $zip -UseBasicParsing
+  Invoke-WebRequest 'https://www.ssl.com/download/codesigntool-for-windows/' -OutFile $zip -UseBasicParsing -TimeoutSec 120
   Expand-Archive $zip (Join-Path $work 'cst') -Force
   $bat = Get-ChildItem (Join-Path $work 'cst') -Recurse -Filter CodeSignTool.bat | Select-Object -First 1
-  Push-Location $bat.DirectoryName
-  $help = (& cmd /c "CodeSignTool.bat sign --help" 2>&1 | Out-String)
-  Pop-Location
+  $help = Timed { param($d) Set-Location $d; (& cmd /c "CodeSignTool.bat sign --help < nul" 2>&1 | Out-String) } @($bat.DirectoryName) 90
   Rec 'codesigntool' ([ordered]@{ zipSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash; zipBytes = (Get-Item $zip).Length; sawConfig = @(Get-ChildItem $bat.DirectoryName -Recurse -Filter '*.properties' | ForEach-Object { $_.Name }); signHelp = $help })
 }
 
