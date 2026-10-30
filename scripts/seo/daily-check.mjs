@@ -4,10 +4,14 @@
 // the sitemap are sane; the last 24 h of Caddy's access log (5xx, 404, what Googlebot and Bingbot got). No dependencies,
 // no write to any site: it reads public pages and the log, writes a report to SEO_OUT and raises `seo_daily` alerts on the
 // console's «تحتاج متابعة» card. The report holds paths only: no query strings, IPs or long tokens.
+// With the owner's Google credentials (read-only: SEO_GOOGLE_KEY, a service account added to Search Console as Restricted;
+// SEO_GOOGLE_ENV, PSI_API_KEY=…) it adds Search Console's clicks, positions and page-2 queries, sitemap status, a rotating
+// sample of URL inspections, and PageSpeed scores. A Google failure never stops the technical check.
 //   node --env-file=/etc/ecms/api.env /usr/local/sbin/ecms-seo-daily.mjs [--no-alert]
 import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
+import { createSign } from 'node:crypto';
 import { createGunzip } from 'node:zlib';
 
 const BASE = (process.env.SEO_BASE ?? 'https://ecms.tadreb.live').replace(/\/+$/, '');
@@ -15,6 +19,15 @@ const OUT = process.env.SEO_OUT ?? '/var/lib/ecms/seo-daily';
 const LOG_DIR = process.env.SEO_LOG_DIR ?? '/var/log/caddy';
 const OPS_ALERTS = process.env.SEO_OPS_ALERTS ?? '/srv/ecms/current/api/dist/platform/ops-alerts.js';
 const UA = 'ECMS-SEO-Check/1.0 (+https://ecms.tadreb.live)';
+const GOOGLE_KEY = process.env.SEO_GOOGLE_KEY ?? '/etc/ecms/seo-google.json';
+const GOOGLE_ENV = process.env.SEO_GOOGLE_ENV ?? '/etc/ecms/seo-google.env';
+const GSC_SITE = 'sc-domain:tadreb.live';
+const GSC_HOST = 'ecms.tadreb.live'; // the property is the whole domain: this keeps the platform and the center sites only
+const GSC_DELAY_DAYS = 3; // Search Console's numbers settle after about this long
+const INSPECT_PER_DAY = 30; // of the 2,000 a day Google allows: every sitemap URL about once a week
+const PSI_PAGES = ['/', '/pricing', '/features/accounting', '/blog/private-tutoring-center-guide'];
+const PSI_ALERT_BELOW = 70; // a mobile score under this is an alert; PageSpeed varies by a few points between runs
+const DROP_MIN_IMPRESSIONS = 100; // a week's impressions below this are too few to call a drop
 const KEEP_DAYS = 90;
 const WORKERS = 3;
 const DAY_MS = 86_400_000;
@@ -129,6 +142,7 @@ async function checkSite() {
 
   timings.sort((a, b) => a.ms - b.ms);
   return {
+    locs,
     problems,
     counts: { sitemapUrls: locs.length, internalLinks: linkSources.size, images: imageSources.size, redirects: redirects.length, missingDescription: missingDescription.length },
     redirects: redirects.slice(0, 20),
@@ -171,6 +185,110 @@ async function readLogs() {
   return { available: true, files: files.length, stats, fiveXX: topN(fiveXX), notFound: topN(notFound), botProblems: topN(botProblems) };
 }
 
+const round = (n, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
+const googleErrors = [];
+const noteGoogle = (what, e) => googleErrors.push(`${what}: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`);
+
+async function googleToken() {
+  const sa = JSON.parse(readFileSync(GOOGLE_KEY, 'utf8'));
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const claims = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/webmasters.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3000 })}`;
+  const assertion = `${claims}.${createSign('RSA-SHA256').update(claims).sign(sa.private_key).toString('base64url')}`;
+  const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }), signal: AbortSignal.timeout(30_000) });
+  const j = await res.json();
+  if (!j.access_token) throw new Error(`token ${res.status} ${j.error ?? ''}`);
+  return j.access_token;
+}
+
+async function googleJson(token, url, body) {
+  const res = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const j = await res.json();
+  if (!res.ok) throw new Error(`${res.status} ${j.error?.message ?? ''}`);
+  return j;
+}
+
+async function searchConsole(locs) {
+  const token = await googleToken();
+  const site = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(GSC_SITE)}`;
+  const back = (n) => cairoDay(Date.now() - n * DAY_MS);
+  const query = async (start, end, dimensions, rowLimit = 1000) => (await googleJson(token, `${site}/searchAnalytics/query`, {
+    startDate: back(start), endDate: back(end), dimensions, rowLimit,
+    dimensionFilterGroups: [{ filters: [{ dimension: 'page', operator: 'contains', expression: GSC_HOST }] }],
+  })).rows ?? [];
+  const totals = (rows) => {
+    const t = rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+    return { clicks: t.clicks, impressions: t.impressions, ctr: round(t.ctr * 100), position: round(t.position) };
+  };
+  const out = { last7: null, previous7: null, topQueries: [], quickWins: [], topPages: [], sitemaps: null, inspection: null, window: `${back(GSC_DELAY_DAYS + 6)} to ${back(GSC_DELAY_DAYS)}` };
+  try {
+    out.last7 = totals(await query(GSC_DELAY_DAYS + 6, GSC_DELAY_DAYS, []));
+    out.previous7 = totals(await query(GSC_DELAY_DAYS + 13, GSC_DELAY_DAYS + 7, []));
+    const line = (r) => ({ clicks: r.clicks, impressions: r.impressions, position: round(r.position) });
+    const label = (u) => { const x = new URL(u); return `${x.hostname === GSC_HOST ? '' : x.hostname.replace(`.${GSC_HOST}`, ' ')}${safePath(x.pathname)}`; };
+    const byImpressions = (a, b) => b.impressions - a.impressions;
+    out.topQueries = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['query'])).sort(byImpressions).slice(0, 15).map((r) => ({ query: r.keys[0], ...line(r) }));
+    out.topPages = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['page'])).sort(byImpressions).slice(0, 10).map((r) => ({ page: label(r.keys[0]), ...line(r) }));
+    out.quickWins = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['query', 'page'], 5000)).filter((r) => r.position >= 11 && r.position <= 20).sort(byImpressions).slice(0, 15).map((r) => ({ query: r.keys[0], page: label(r.keys[1]), ...line(r) }));
+  } catch (e) { noteGoogle('search analytics', e); }
+  try {
+    const list = (await googleJson(token, `${site}/sitemaps`)).sitemap ?? [];
+    out.sitemaps = list.filter((m) => m.path.includes(GSC_HOST)).map((m) => ({ path: m.path, lastDownloaded: m.lastDownloaded ?? null, pending: !!m.isPending, errors: Number(m.errors ?? 0), warnings: Number(m.warnings ?? 0) }));
+  } catch (e) { noteGoogle('sitemaps', e); }
+  if (locs.length) {
+    const dayNumber = Math.floor(Date.now() / DAY_MS);
+    const first = (dayNumber * INSPECT_PER_DAY) % locs.length;
+    const sample = Array.from({ length: Math.min(INSPECT_PER_DAY, locs.length) }, (_, i) => locs[(first + i) % locs.length]);
+    const states = new Map();
+    const failed = [];
+    const canonicals = [];
+    let done = 0;
+    for (const url of sample) {
+      try {
+        const r = (await googleJson(token, 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', { inspectionUrl: url, siteUrl: GSC_SITE })).inspectionResult?.indexStatusResult ?? {};
+        done += 1;
+        states.set(r.coverageState ?? 'unknown', (states.get(r.coverageState ?? 'unknown') ?? 0) + 1);
+        const path = new URL(url).pathname;
+        if (r.verdict === 'FAIL') failed.push(`${path}: ${r.coverageState}`);
+        if (r.googleCanonical && r.userCanonical && r.googleCanonical !== r.userCanonical) canonicals.push(`${path}: Google chose ${safePath(new URL(r.googleCanonical).pathname)}`);
+      } catch (e) { noteGoogle('url inspection', e); break; }
+    }
+    out.inspection = { sampled: done, states: [...states.entries()].sort((a, b) => b[1] - a[1]).map(([state, count]) => ({ state, count })), failed, canonicals };
+  }
+  return out;
+}
+
+async function pageSpeed() {
+  const key = /^PSI_API_KEY=(\S+)/m.exec(readFileSync(GOOGLE_ENV, 'utf8'))?.[1];
+  if (!key) throw new Error('no PSI_API_KEY');
+  const results = [];
+  for (const path of PSI_PAGES) {
+    for (const strategy of ['mobile', 'desktop']) {
+      try {
+        const url = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(BASE + path)}&strategy=${strategy}&category=performance&key=${key}`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+        const j = await res.json();
+        if (!res.ok) throw new Error(`${res.status} ${j.error?.status ?? ''}`);
+        const a = j.lighthouseResult?.audits ?? {};
+        results.push({
+          path, strategy,
+          score: Math.round((j.lighthouseResult?.categories?.performance?.score ?? 0) * 100),
+          lcp: a['largest-contentful-paint']?.displayValue ?? null,
+          cls: a['cumulative-layout-shift']?.displayValue ?? null,
+          tbt: a['total-blocking-time']?.displayValue ?? null,
+          field: j.loadingExperience?.overall_category ?? null,
+        });
+      } catch (e) { noteGoogle(`pagespeed ${path} ${strategy}`, e); }
+    }
+  }
+  return results;
+}
+
 function yesterdayOf(day) {
   const file = join(OUT, `${cairoDay(new Date(`${day}T12:00:00Z`).getTime() - DAY_MS)}.json`);
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
@@ -179,13 +297,29 @@ function yesterdayOf(day) {
 function markdown(r) {
   const list = (title, items) => (items.length ? [`### ${title} (${items.length})`, ...items.slice(0, 30).map((i) => `- ${i}`), ''] : []);
   const top = (title, items) => (items.length ? [`### ${title}`, ...items.map((i) => `- ${i.count} × ${i.path}`), ''] : []);
-  const { site, logs } = r;
+  const { site, logs, search, speed } = r;
   const p = site.problems;
+  const change = (now, was) => (was ? ` (${now >= was ? '+' : ''}${Math.round(((now - was) / was) * 100)}%)` : '');
+  const googleLines = [];
+  if (search?.last7) {
+    const a = search.last7; const b = search.previous7;
+    googleLines.push(`## Google Search (${search.window}; the numbers lag ${GSC_DELAY_DAYS} days)`, '',
+      `Clicks ${a.clicks}${change(a.clicks, b.clicks)}, impressions ${a.impressions}${change(a.impressions, b.impressions)}, CTR ${a.ctr}%, average position ${a.position}. Week before: ${b.clicks} clicks, ${b.impressions} impressions.`, '');
+    const row = (x) => `${x.impressions} impressions, ${x.clicks} clicks, position ${x.position}`;
+    if (search.quickWins.length) googleLines.push('### Page 2: closest to page 1 (28 days)', ...search.quickWins.map((x) => `- «${x.query}» on ${x.page}: ${row(x)}`), '');
+    if (search.topQueries.length) googleLines.push('### Top searches (28 days)', ...search.topQueries.map((x) => `- «${x.query}»: ${row(x)}`), '');
+    if (search.topPages.length) googleLines.push('### Top pages (28 days)', ...search.topPages.map((x) => `- ${x.page}: ${row(x)}`), '');
+  }
+  if (search?.sitemaps) googleLines.push('### Sitemaps in Search Console', ...(search.sitemaps.length ? search.sitemaps.map((m) => `- ${m.path}: read ${m.lastDownloaded ?? 'not yet'}, ${m.errors} errors, ${m.warnings} warnings${m.pending ? ', pending' : ''}`) : ['- None submitted for this site.']), '');
+  if (search?.inspection) googleLines.push(`### Index status (${search.inspection.sampled} pages sampled today)`, ...search.inspection.states.map((x) => `- ${x.count} × ${x.state}`), ...search.inspection.failed.map((x) => `- FAILED ${x}`), ...search.inspection.canonicals.map((x) => `- ${x}`), '');
+  if (speed?.length) googleLines.push('## PageSpeed', ...speed.map((x) => `- ${x.path} ${x.strategy}: ${x.score}, LCP ${x.lcp}, CLS ${x.cls}, TBT ${x.tbt}${x.field ? `, real users ${x.field}` : ''}`), '');
+  if (r.googleErrors.length) googleLines.push('## Google data not read', ...r.googleErrors.map((x) => `- ${x}`), '');
   return [
     `# SEO daily check ${r.day}`, '',
     `**Problems: ${r.problemCount}**. Sitemap URLs ${site.counts.sitemapUrls}${r.delta.sitemapUrls ? ` (${r.delta.sitemapUrls > 0 ? '+' : ''}${r.delta.sitemapUrls})` : ''}, internal links ${site.counts.internalLinks}, images ${site.counts.images}, median page ${site.medianMs} ms.`, '',
     ...list('robots.txt', p.robots), ...list('Sitemap', p.sitemap), ...list('Pages', p.pages), ...list('Broken internal links', p.links), ...list('Broken images', p.images),
     ...list('Internal links that redirect', site.redirects), ...list('Pages without a description', site.missingDescription),
+    ...googleLines,
     '## Last 24 h (server log)', '',
     logs.available
       ? `${logs.stats.requests} requests: ${logs.stats.s2xx} 2xx, ${logs.stats.s3xx} 3xx, ${logs.stats.s4xx} 4xx, ${logs.stats.s5xx} 5xx. Googlebot ${logs.stats.googlebot}, Bingbot ${logs.stats.bingbot}.`
@@ -206,6 +340,13 @@ async function raiseAlerts(r) {
   if (p.links.length || p.images.length) await raise('broken links / images', 'warning', { day: r.day, links: p.links.length, images: p.images.length, first: [...p.links, ...p.images].slice(0, 10) });
   if (r.logs.stats.s5xx >= FIVE_XX_ALERT) await raise('5xx', 'warning', { day: r.day, count: r.logs.stats.s5xx, top: r.logs.fiveXX.slice(0, 5) });
   if (r.logs.botProblems.some((b) => /^\S+ 5\d\d /.test(b.path))) await raise('search bots got 5xx', 'warning', { day: r.day, top: r.logs.botProblems.slice(0, 5) });
+  const s = r.search;
+  if (s?.last7 && s.previous7.impressions >= DROP_MIN_IMPRESSIONS && s.last7.impressions < s.previous7.impressions / 2) await raise('search impressions halved', 'warning', { day: r.day, last7: s.last7, previous7: s.previous7 });
+  if (s?.sitemaps && (!s.sitemaps.length || s.sitemaps.some((m) => m.errors > 0))) await raise('search console sitemap', 'warning', { day: r.day, sitemaps: s.sitemaps });
+  if (s?.inspection?.failed.length) await raise('google could not index pages', 'warning', { day: r.day, first: s.inspection.failed.slice(0, 10) });
+  const slow = (r.speed ?? []).filter((x) => x.strategy === 'mobile' && x.score < PSI_ALERT_BELOW);
+  if (slow.length) await raise('pagespeed', 'warning', { day: r.day, slow });
+  if (r.googleErrors.length) await raise('google data not read', 'info', { day: r.day, errors: r.googleErrors.slice(0, 5) });
 }
 
 async function main() {
@@ -213,10 +354,15 @@ async function main() {
   const day = cairoDay();
   const site = await checkSite();
   const logs = await readLogs();
+  const { locs, ...siteReport } = site;
+  let search = null;
+  let speed = null;
+  if (existsSync(GOOGLE_KEY)) { try { search = await searchConsole(locs); } catch (e) { noteGoogle('search console', e); } }
+  if (existsSync(GOOGLE_ENV)) { try { speed = await pageSpeed(); } catch (e) { noteGoogle('pagespeed', e); } }
   const prev = yesterdayOf(day);
   const p = site.problems;
   const problemCount = p.robots.length + p.sitemap.length + p.pages.length + p.links.length + p.images.length;
-  const report = { day, at: new Date().toISOString(), problemCount, delta: { sitemapUrls: prev ? site.counts.sitemapUrls - prev.site.counts.sitemapUrls : 0 }, site, logs };
+  const report = { day, at: new Date().toISOString(), problemCount, delta: { sitemapUrls: prev ? site.counts.sitemapUrls - prev.site.counts.sitemapUrls : 0 }, site: siteReport, logs, search, speed, googleErrors };
   writeFileSync(join(OUT, `${day}.json`), JSON.stringify(report, null, 2));
   writeFileSync(join(OUT, `${day}.md`), markdown(report));
   await raiseAlerts(report);
