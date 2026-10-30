@@ -20,6 +20,7 @@ the titles and descriptions are in `seo.md`. `/features/desktop` is `noindex` un
 |---|---|---|
 | h1 (SEO-D, K02) | كل مزايا إدارة الدروس الخصوصية في نظام واحد | Every feature for running a tuition center |
 | lead | كل ما يحتاجه المركز التعليمي، من لوحة المتابعة والمجموعات والحضور حتى رسالة ولي الأمر وموقع المركز، دون رسوم على عدد الطلاب. و«التعلّم» في «باقة التعلّم». | Everything an education center needs, from the dashboard, groups and attendance to the parent’s message and the center’s website, with no per-student fees. “Learning” is in the Learning plan. |
+| group.audiences (2026-10-30, the audience pages, `audiences.md`: on the hero's paper) | لمن ECMS Pro؟ | Who ECMS Pro is for |
 | group.new | الجديد | New |
 | group.daily | العمل اليومي | Day to day |
 | group.org | المجموعات والطلاب | Groups and students |
@@ -31,6 +32,9 @@ the titles and descriptions are in `seo.md`. `/features/desktop` is `noindex` un
 
 | Group | Slug | AR card (title — one line) | EN card (title — one line) |
 |---|---|---|---|
+| audiences | `private-tutors` | مدرسو الدروس الخصوصية — تدير مجموعاتك بنفسك من هاتفك، دون موظفين ودون قارئ رموز. | Private tutors — You run your own groups from your phone, with no staff and no scanner. |
+| audiences | `teachers` | المدرسون — تنظّم طلابك ودرجاتهم، وتعلّمهم خارج القاعة في باقة التعلّم. | Teachers — You organize your students and their marks, and teach beyond the room with the Learning plan. |
+| audiences | `tutoring-centers` | مراكز الدروس الخصوصية — عدة مدرسين وموظف استقبال ومحاسب، ولكل منهم شاشته وصلاحياته. | Tutoring centers — Several teachers, a receptionist and an accountant, each with their own screen and permissions. |
 | new | `accounting` | الحسابات «جديد» — قيود تلقائية من كل عملية، ووردية الصندوق في الاستقبال، وقائمة الدخل. | Accounting (new) — Automatic entries from every operation, cash shifts at the front desk and the income statement. |
 | new | `books` | الكتب والمذكرات «جديد» — أصناف برموزها الشريطية، وبيع ونسخ مجانية من شاشة الاستقبال. | Books and handouts (new) — Items with barcodes, and sales and free copies at the reception. |
 | new | `whatsapp-business` | واتساب للأعمال «جديد» — رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة. | WhatsApp Business (new) — The center’s messages from its own number, with delivered and read ticks. |

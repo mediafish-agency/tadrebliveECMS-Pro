@@ -28,7 +28,7 @@ const COLLOQUIAL: Record<string, string> = {
 
 /** Glossary «Avoid» column: words that are never the right term in the UI. */
 const AVOID: Record<string, string> = {
-  'السنتر': 'المركز', 'سنتر': 'مركز', 'الجوال': 'المحمول', 'الموبايل': 'المحمول', 'موبايل': 'محمول', 'الباسورد': 'كلمة المرور',
+  'السنتر': 'المركز', 'السناتر': 'المراكز', 'سنتر': 'مركز', 'الجوال': 'المحمول', 'الموبايل': 'المحمول', 'موبايل': 'محمول', 'الباسورد': 'كلمة المرور',
   'كلمة السر': 'كلمة المرور', 'الفلاتر': 'التصفية', 'الشيت': 'ورقة العمل', 'الكورس': 'الدورة', 'الكورسات': 'الدورات', 'اللينك': 'الرابط',
   'اللوجو': 'الشعار', 'السيرفر': 'الخادم', 'السيستم': 'النظام', 'الباركود': 'الرمز الشريطي', 'الكيوسك': 'جهاز الحضور الذاتي',
   'غايب': 'غائب', 'ميعاد': 'موعد', 'الإنستانس': 'الموقع التعليمي', 'الهوم ورك': 'الواجب', 'الامتحان': 'الاختبار',
@@ -62,6 +62,32 @@ const ALLOW_PHRASES: { file: string; phrase: string; word: string; reason: strin
   {
     file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'يسمّيه كثيرون «برنامج السنتر»', word: 'السنتر',
     reason: 'the pillar post «دليل إدارة مركز الدروس الخصوصية» (/blog/private-tutoring-center-guide), its intro: the searched phrase of K01 / K23, quoted',
+  },
+  // 2026-10-30: «السناتر» joined the «Avoid» words, so a new use cannot slip in; the four quoted mentions the posts already had are on record here
+  {
+    file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'عن «برنامج إدارة السناتر» لسبب', word: 'السناتر',
+    reason: 'post 04 (whatsapp-business): the searched phrase, quoted (already published)',
+  },
+  {
+    file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'تبحث عن «برنامج إدارة السناتر» تجد', word: 'السناتر',
+    reason: 'post 11 (choosing a system): the searched phrase, quoted (already published)',
+  },
+  {
+    file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'تحت «تنظيم حسابات السناتر»', word: 'السناتر',
+    reason: 'post 13 (accounting): the searched phrase, quoted (already published)',
+  },
+  {
+    file: 'apps/api/src/cms/seed/content/blog.ts', phrase: 'أو «سيستم السناتر»', word: 'السناتر',
+    reason: 'the pillar post 15: the searched phrase beside «برنامج السنتر», quoted (already published)',
+  },
+  // 2026-10-30, the owner's O1 again for the audience pages: exactly one quoted mention on each, never in a title or an h1
+  {
+    file: 'apps/api/src/cms/seed/pages/audiences.ts', phrase: 'ما يسمّيه كثيرون «السنتر»', word: 'السنتر',
+    reason: '/features/private-tutors, its first question «أعمل وحدي وليس لدي مركز»: the word tutors search with (K51), quoted as theirs',
+  },
+  {
+    file: 'apps/api/src/cms/seed/pages/audiences.ts', phrase: 'ما يسمّيه كثيرون «السناتر»', word: 'السناتر',
+    reason: '/features/tutoring-centers, the subtitle of its first section: the word owners search with (K53), quoted as theirs',
   },
 ];
 const allowedPhrase = (rel: string, text: string, word: string) => ALLOW_PHRASES.some((a) => a.file === rel && a.word === word && text.includes(a.phrase));

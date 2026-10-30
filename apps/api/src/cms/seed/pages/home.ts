@@ -14,6 +14,7 @@ import type { BentoVisual, MockScreen, SiteSection } from '@ecms/shared';
 import { withMedia } from '../media/resolve.js';
 import type { SeedMedia } from '../media/types.js';
 import type { SeedPage } from '../types.js';
+import { AUDIENCE_CARDS } from './audiences.js';
 import { tourVideoSections } from './tour-video.js';
 
 const hero = section('homehero', 'hero', 'split', {
@@ -341,6 +342,20 @@ const who = section('homewho', 'feature-grid', 'cards', {
   ],
 }, { band: 'paper', anchor: 'who' });
 
+/**
+ * 2026-10-30: the three audience pages (pages/audiences.ts), right after the people inside a center: a tutor or a teacher on
+ * their own finds their page from here. A recorded addition to the mock's blocks (test/cms-seed/mock-fidelity.spec.ts);
+ * the h1, the title and the description stay K01's.
+ */
+const audiences = section('homeaudiences', 'feature-grid', 'cards', {
+  title: l('مدرس وحدك أم صاحب مركز؟', 'On your own, or running a center?'),
+  subtitle: l('اختر ما يشبه عملك، واقرأ ما كتبناه لك.', 'Pick what looks like your work, and read what we wrote for you.'),
+  columns: 3,
+  items: AUDIENCE_CARDS.map((c) => ({
+    icon: c.icon, title: l(...c.title), text: l(...c.text), link: link(c.link[0], c.link[1], `/features/${c.slug}`), bullets: [],
+  })),
+}, { band: 'white', anchor: 'audiences' });
+
 type Tab = {
   icon: string; label: [string, string]; title: [string, string]; text: [string, string]; bullets: [string, string][];
   more: [string, string, string]; mock: MockScreen; isNew?: boolean;
@@ -630,7 +645,7 @@ export const HOME_PAGE: SeedPage = {
   // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's;
   // Phase 11: the ~3-minute tour video under it (tour-video.ts)
   ...withMedia((m) => ({
-    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), ...tourVideoSections(m, 'hometourvideo', 'paper'), security, steps, quotes, teaser, faq, cta],
+    sections: [hero, trust, pairs, bentoOf(m), showcase, who, audiences, ...tourSections(m), ...tourVideoSections(m, 'hometourvideo', 'paper'), security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'برنامج إدارة المراكز التعليمية في مصر',
       'برنامج عربي لإدارة المراكز التعليمية والدروس الخصوصية: الحضور بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',

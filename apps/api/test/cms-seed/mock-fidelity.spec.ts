@@ -184,12 +184,14 @@ describe('the seed reproduces the approved M1.1 mock', () => {
   });
 
   it('home and pricing use the mock’s blocks in the mock’s order (DESIGN.md §9.5), with Phase 6’s sections between them', () => {
-    // Phase 6 added: the «الجديد» showcase (feature-rows:alternate), «لمن ECMS Pro؟» and the trust section (feature-grid:cards)
+    // Phase 6 added: the «الجديد» showcase (feature-rows:alternate), «لمن ECMS Pro؟» and the trust section (feature-grid:cards);
+    // 2026-10-30, on purpose: the audience block `homeaudiences` (feature-grid:cards) after «لمن ECMS Pro؟», the three audience
+    // pages' internal links (pages/audiences.ts); the h1, title and description did not move
     expect(blocks('home')).toEqual([
-      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'feature-rows:alternate', 'feature-grid:cards', 'product-tour:tabs',
+      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'feature-rows:alternate', 'feature-grid:cards', 'feature-grid:cards', 'product-tour:tabs',
       'feature-grid:cards', 'steps:row', 'testimonials:cards', 'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',
     ]);
-    const PHASE6 = new Set(['homenew', 'homewho', 'homesafe']);
+    const PHASE6 = new Set(['homenew', 'homewho', 'homeaudiences', 'homesafe']);
     expect(SEED_PAGES.find((p) => p.slug === 'home')!.doc.sections.filter((s) => !PHASE6.has(s.id)).map((s) => `${s.type}:${s.variant}`)).toEqual([
       'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'product-tour:tabs', 'steps:row', 'testimonials:cards',
       'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',

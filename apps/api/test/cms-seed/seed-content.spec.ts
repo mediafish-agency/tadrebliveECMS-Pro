@@ -71,6 +71,8 @@ describe('CMS seed: pages', () => {
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
       'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address',
       'features/dashboard', 'features/groups-schedules', 'features/students', 'features/books', 'features/accounting', 'features/desktop',
+      // 2026-10-30: the audience pages (pages/audiences.ts)
+      'features/private-tutors', 'features/teachers', 'features/tutoring-centers',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
       'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', 'p/books', 'p/accounting', '404', '500',
     ]);
@@ -141,9 +143,10 @@ describe('CMS seed: pages', () => {
     const all = JSON.stringify(SEED_PAGES);
     expect(all).not.toMatch(/ج\.م|EGP/);
     const pricing = SEED_PAGES.flatMap((p) => p.doc.sections).filter((s) => s.type === 'pricing') as SiteSection<'pricing'>[];
-    expect(pricing.map((s) => s.variant)).toEqual(['teaser', 'cards', 'payments']);
+    // 2026-10-30: the three audience pages show the plans' cards too (the honest answer on price, bound like /pricing's)
+    expect(pricing.map((s) => s.variant)).toEqual(['teaser', 'cards', 'cards', 'cards', 'cards', 'payments']);
     // every public plan, but the home teaser: its one card is the Learning plan (Phase 10: the highlighted plan the trial runs on)
-    expect(pricing.map((s) => s.data.planCodes)).toEqual([['learning'], [], []]);
+    expect(pricing.map((s) => s.data.planCodes)).toEqual([['learning'], [], [], [], [], []]);
   });
 
   it('keeps unproven or not-yet-true content off the live site, and shows what is live', () => {
@@ -199,12 +202,14 @@ describe('CMS seed: pages', () => {
 
   it('the home page follows the M1.1 mock as Phase 6 extended it, block by block', () => {
     expect(HOME.doc.sections.map((s) => `${s.type}:${s.variant}`)).toEqual([
-      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'feature-rows:alternate', 'feature-grid:cards', 'product-tour:tabs',
+      // 2026-10-30: the audience block after «لمن ECMS Pro؟» (pages/audiences.ts), the three audience pages' links
+      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'feature-rows:alternate', 'feature-grid:cards', 'feature-grid:cards', 'product-tour:tabs',
       'feature-grid:cards', 'steps:row', 'testimonials:cards', 'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',
     ]);
-    const [hero, , , bento, showcase, who, tour] = HOME.doc.sections as [
-      SiteSection<'hero'>, SiteSection, SiteSection, SiteSection<'feature-bento'>, SiteSection<'feature-rows'>, SiteSection<'feature-grid'>, SiteSection<'product-tour'>,
+    const [hero, , , bento, showcase, who, audiences, tour] = HOME.doc.sections as [
+      SiteSection<'hero'>, SiteSection, SiteSection, SiteSection<'feature-bento'>, SiteSection<'feature-rows'>, SiteSection<'feature-grid'>, SiteSection<'feature-grid'>, SiteSection<'product-tour'>,
     ];
+    expect(audiences.data.items.map((i) => i.link?.href)).toEqual(['/features/private-tutors', '/features/teachers', '/features/tutoring-centers']);
     expect(hero.data.mock).toBe('pos'); // the composed stage
     expect(hero.data.flow).toHaveLength(4);
     // 7+5, 5+7, 4+4+4 twice, 7+5 (§9.7): the twelve tiles the catalog allows
@@ -309,15 +314,17 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
   });
 
   // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
-  it('the 19 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  it('the 22 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
     // 2026-10-29 (acc-content): «الحسابات», the 19th live one (20 with the desktop app's «قريبًا» page)
-    expect(features.map(({ p }) => p.slug)).toHaveLength(20);
+    // 2026-10-30: the three audience pages (22 live, 23 with it): no media of their own, so an existing share image
+    expect(features.map(({ p }) => p.slug)).toHaveLength(23);
+    const AUDIENCE_OG: Record<string, string> = { 'features/private-tutors': 'attendance', 'features/teachers': 'marks', 'features/tutoring-centers': 'reception' };
     for (const { p, doc } of features) {
-      expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
+      expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${AUDIENCE_OG[p.slug] ?? p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
       for (const lang of ['ar', 'en'] as const) {
-        const shots = doc.sections.find((x) => x.type === 'feature-rows' && x.id.endsWith(`shots${lang}`)) as SiteSection<'feature-rows'> | undefined;
+        const shots = doc.sections.find((x) => x.type === 'feature-rows' && (x.id.endsWith(`shots${lang}`) || (p.slug in AUDIENCE_OG && x.id.endsWith(lang)))) as SiteSection<'feature-rows'> | undefined;
         expect(shots?.data.items.length ?? 0, `${p.slug} ${lang}`).toBeGreaterThan(0);
         for (const it of shots!.data.items) expect([it.frame, it.media !== null], `${p.slug} ${lang}`).toEqual([expect.stringMatching(/^(browser|phone)$/), true]);
       }

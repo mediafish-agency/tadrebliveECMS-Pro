@@ -14,7 +14,7 @@ AR = '؀-ۿ'
 COLLOQUIAL = ['مش', 'ده', 'دي', 'اللي', 'عايز', 'عايزة', 'لسه', 'إيه', 'ايه', 'فين', 'كده', 'دلوقتي', 'النهارده', 'بكرة', 'امبارح',
               'تاني', 'تانية', 'عشان', 'علشان', 'مفيش', 'خلاص', 'برضه', 'برضو', 'كمان', 'إزاي', 'ازاي', 'زي', 'بتاع', 'بتاعة', 'هيتم',
               'هيكون', 'هتكون', 'بيتم', 'اتلغى', 'اتحفظ', 'ياريت', 'معلش']
-AVOID = ['السنتر', 'سنتر', 'الجوال', 'الموبايل', 'موبايل', 'الباسورد', 'كلمة السر', 'الفلاتر', 'الشيت', 'الكورس', 'الكورسات', 'اللينك',
+AVOID = ['السنتر', 'السناتر', 'سنتر', 'الجوال', 'الموبايل', 'موبايل', 'الباسورد', 'كلمة السر', 'الفلاتر', 'الشيت', 'الكورس', 'الكورسات', 'اللينك',
          'اللوجو', 'السيرفر', 'السيستم', 'الباركود', 'الكيوسك', 'غايب', 'ميعاد', 'الإنستانس', 'الهوم ورك', 'الامتحان',
          # site terms (copy/README.md)
          'الكوكيز', 'ديمو', 'الديمو', 'التريال', 'السيلز', 'الليد', 'البلان']
@@ -61,6 +61,14 @@ ALLOW = {
     # as the site's own term (the site says «المركز»); nowhere else
     ('home.md', 'كثيرون يسمّونه «برنامج السنتر»'): 'the home FAQ «هل يصلح ECMS Pro لإدارة مركز الدروس الخصوصية؟»: the searched phrase (K01), quoted (O1)',
     ('15-private-tutoring-center-guide.md', 'يسمّيه كثيرون «برنامج السنتر»'): 'the pillar post’s intro: the searched phrase (K01, K23), quoted (O1)',
+    # 2026-10-30: «السناتر» joined AVOID, so a new use cannot slip in; the four quoted mentions the posts already had, on record
+    ('04-whatsapp-business.md', 'عن «برنامج إدارة السناتر» لسبب'): 'post 04: the searched phrase, quoted (already published)',
+    ('11-choosing-a-center-management-system.md', 'تبحث عن «برنامج إدارة السناتر» تجد'): 'post 11: the searched phrase, quoted (already published)',
+    ('13-accounting-for-education-centers.md', 'تحت «تنظيم حسابات السناتر»'): 'post 13: the searched phrase, quoted (already published)',
+    ('15-private-tutoring-center-guide.md', 'أو «سيستم السناتر»'): 'the pillar post: the searched phrase beside «برنامج السنتر», quoted (already published)',
+    # 2026-10-30: the audience pages, exactly one quoted mention on each (O1 again), never in a title or an h1
+    ('audiences.md', 'ما يسمّيه كثيرون «السنتر»'): '/features/private-tutors, its first question: the word tutors search with (K51), quoted (O1)',
+    ('audiences.md', 'ما يسمّيه كثيرون «السناتر»'): '/features/tutoring-centers, the subtitle of its first section: the word owners search with (K53), quoted (O1)',
 }
 
 def lint(root):

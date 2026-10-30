@@ -103,3 +103,17 @@ Rows 38 and 39 close, and row 37 gains its kit concept, when the branch `acc-con
 101 new pictures — 741 → 842 —, `media-ship`, cms-sync) and the owner publishes the kit's add-on archive
 `ECMS-Pro-campaign-kit-2026-10-29b.zip` (concepts `accounting`, `camera`, `start`; docs/CAMPAIGNS.md §13.6). The product
 tour video is not re-rendered.
+
+## The audience pages (2026-10-30): the same features, for three readers
+
+Owner, 2026-10-30, target audience in Egypt: private tutors, teachers in general, tutoring centers. No new feature, so no new row
+above: `/features/private-tutors` (K51), `/features/teachers` (K52) and `/features/tutoring-centers` (K53) sell the rows
+already closed here, with existing `feat.*` screenshots and share images, so **no media ships** and no help article, kit
+concept or tour chapter is added. They close when the branch `seo-audiences` is deployed and `cms-sync --apply` has
+run. Copy: `audiences.md`; each claim’s check against the code: the header of `apps/api/src/cms/seed/pages/audiences.ts`.
+
+| Page | Rows it sells | Links in |
+|---|---|---|
+| `/features/private-tutors` | 3, 8, 10, 11, 13, 14, 15, 39, 1, 7 | home `homeaudiences`, `/features`, pillar, `organizing-tutoring-groups`, `/features/teachers`, `/features/tutoring-centers` |
+| `/features/teachers` | 5, 6, 7, 13, 14, 19, 20, 21, 22 | home `homeaudiences`, `/features`, `online-learning-platform-for-teachers` |
+| `/features/tutoring-centers` | 1, 3, 10, 12, 17, 19, 24, 35, 38 | home `homeaudiences`, `/features`, pillar, `running-the-center-team`, `/features/private-tutors` |
