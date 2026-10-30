@@ -67,7 +67,11 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 43 | `43-treasuries-and-transfers.md` | accounting | الخزائن والتحويلات وطرق الدفع | Treasuries, transfers and payment methods |
 | 44 | `44-chart-of-accounts-and-journal.md` | accounting | شجرة الحسابات والقيود | The chart of accounts and journal entries |
 | 45 | `45-financial-reports.md` | accounting | التقارير المالية | Financial reports |
+| 46 | `46-vendors-and-bills.md` | accounting | الموردون وفواتيرهم | Vendors and their bills |
+| 47 | `47-vendor-payments.md` | accounting | سداد الموردين | Vendor payments |
+| 48 | `48-aging-and-balance-sheet.md` | accounting | أعمار الديون والميزانية | Aging and the balance sheet |
 | 49 | `49-center-website-google.md` | website | ظهور موقع مركزك في جوجل | Get your center’s website on Google |
+| 50 | `50-period-lock-and-opening-balances.md` | accounting | إقفال الفترة والأرصدة الافتتاحية | The period lock and opening balances |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and

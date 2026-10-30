@@ -63,7 +63,7 @@ excerpt_en: A ready Egyptian-style chart of accounts, a double entry for every o
 
 ### 6. الفترات المغلقة
 
-إذا أُغلقت فترة محاسبية لا يُسجَّل فيها شيء: يُرفض القيد اليدوي أو المصروف بتاريخ داخلها، ويُسجَّل أي قيد تلقائي متأخر (مثل إلغاء إيصال قديم) في أول يوم بعدها.
+إذا أُغلقت فترة محاسبية لا يُسجَّل فيها شيء: يُرفض القيد اليدوي أو المصروف بتاريخ داخلها، ويُسجَّل أي قيد تلقائي متأخر في أول يوم بعدها. ويغلقها المالك أو «مدير المركز» من [إقفال الفترة](/help/accounting/period-lock-and-opening-balances).
 
 ## English
 
@@ -121,4 +121,4 @@ A manual journal is never edited after it is saved: to correct it, press “Reve
 
 ### 6. Closed periods
 
-Once an accounting period is closed nothing is recorded in it: a manual journal or an expense dated inside it is refused, and any late automatic entry (such as voiding an old receipt) is recorded on the first day after it.
+Once an accounting period is closed nothing is recorded in it: a manual journal or an expense dated inside it is refused, and any late automatic entry is recorded on the first day after it. The owner or the Administrator locks it under [the period lock](/help/accounting/period-lock-and-opening-balances).

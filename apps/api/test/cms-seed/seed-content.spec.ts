@@ -380,7 +380,7 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('24 blog posts and 46 help articles, each in an existing category of its kind', () => {
+  it('24 blog posts and 50 help articles, each in an existing category of its kind', () => {
     // Phase 10: the 12th, «باقة التعلّم» (news); 2026-10-29 (acc-content): the 13th and 14th, the accounting guides; SEO-D
     // phase 2: the 15th to 24th, the pillar guide (the newest, featured) and its nine cluster guides
     expect(BLOG_POSTS).toHaveLength(24);
@@ -391,9 +391,9 @@ describe('CMS seed: posts, categories, plan', () => {
     // 34th, «إعادة تهيئة بيانات المركز» (the owner's reset); the 35th, «الكتب والمذكرات: الأصناف والمخزون والبيع في
     // الاستقبال» (docs/INVENTORY.md); 2026-10-29: the category «الكتب والمذكرات» with 35 rewritten and the 36th to 38th
     // (receiving and counts, the reception, orders and returns); the guided tours (tour-int): the 39th, «الجولة الإرشادية
-    // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
+    // ACC-2 (2026-10-30): four more in «الحسابات» (files 46–48 and 50; 49 is SEO-B's). // وقائمة البدء»; ACC-1: the 40th to 45th, the category «الحسابات» (docs/ACCOUNTING.md); SEO-B: the 46th, «ظهور موقع
     // مركزك في جوجل» (file 49)
-    expect(HELP_ARTICLES).toHaveLength(46);
+    expect(HELP_ARTICLES).toHaveLength(50);
     expect(SEED_POSTS).toHaveLength(70);
     // SEO-D: the pillar is the featured post (posts.ts BLOG_ORDER's first)
     expect(SEED_POSTS.filter((p) => p.kind === 'blog' && p.featured).map((p) => p.slug)).toEqual(['private-tutoring-center-guide']);

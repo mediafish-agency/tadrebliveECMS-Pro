@@ -201,7 +201,7 @@ const ALT = {
   pay: { ar: '«سداد مورد»: المبلغ والخزينة ورقم التحويل، وتوزيعه تلقائيًا على فواتير المورد بدءًا بالأقدم', en: 'Pay a vendor: the amount, the treasury and the transfer number, allocated automatically to the vendor’s bills oldest first' },
   aging: { ar: '«أعمار الديون»، «ديون الموردين»: لكل مورد ما لم يُستحق بعد وما تأخر 0–30 و31–60 و61–90 وأكثر من 90 يومًا، والإجمالي مطابق لرصيد الحساب', en: 'Aging, payables: each vendor’s amounts not due yet and 0–30, 31–60, 61–90 and over 90 days late, the total matching the account’s balance' },
   sheet: { ar: '«الميزانية»: الأصول والخصوم وحقوق الملكية في تاريخ، وصافي ربح العام حتى التاريخ، و«الميزانية متوازنة»', en: 'The balance sheet: assets, liabilities and equity at a date, this year’s result, and the note that it balances' },
-  lock: { ar: '«إقفال الفترة»: الفترة مغلقة حتى آخر الشهر الماضي، وتاريخ الإقفال، وما يتركه خلفه من مصروفات منتظرة وورديات مفتوحة، وسجل الإقفال', en: 'The period lock: locked until the end of last month, the lock date, what it leaves behind (expenses waiting, open shifts), and the lock history' },
+  lock: { ar: '«إقفال الفترة»: الفترة مغلقة حتى آخر الشهر الماضي، و«تاريخ الإقفال»، وما يتركه خلفه من مصروفات منتظرة وورديات مفتوحة، و«سجل الإقفال»', en: 'The period lock: locked until the end of last month, the lock date, what it leaves behind (expenses waiting, open shifts), and the lock history' },
   opening: { ar: '«الأرصدة الافتتاحية»: رصيد مورد يصبح فاتورة افتتاحية، وأصل ثابت ورأس مال، والفرق على «أرصدة افتتاحية»', en: 'Opening balances: a vendor’s balance that becomes an opening bill, a fixed asset and capital, the difference on “Opening balances”' },
 } as const;
 
@@ -289,11 +289,11 @@ export const ACC2_SHOTS: Shot[] = [
   { key: 'help.period-lock-and-opening-balances.step1', ...lock, views: DESK, prepare: lockDate, highlights: [{ target: tid(TID.acc.lockChecks), step: 1 }], alt: ALT.lock },
   {
     key: 'help.period-lock-and-opening-balances.step2', ...lock, views: DESK, prepare: lockConfirm,
-    alt: { ar: 'تأكيد الإقفال: لن يُسجَّل بعد ذلك أي مستند بتاريخ في هذه الفترة', en: 'Confirming the lock: no document dated in this period can be recorded afterwards' },
+    alt: { ar: 'تأكيد إغلاق الفترة: لن يُسجَّل بعد ذلك أي مستند بتاريخ في هذه الفترة', en: 'Confirming the lock: no document dated in this period can be recorded afterwards' },
   },
   {
     key: 'help.period-lock-and-opening-balances.step3', ...lock, views: DESK, prepare: unlockForm,
-    alt: { ar: '«فتح فترة مغلقة» لصاحب المركز: تاريخ أقدم أو تركه فارغًا، والسبب، وسجل الإقفال', en: 'Reopening a locked period, for the owner: an earlier date or none, the reason, and the lock history' },
+    alt: { ar: '«فتح فترة مغلقة» لصاحب المركز: تاريخ أقدم أو تركه فارغًا، والسبب، و«سجل الإقفال»', en: 'Reopening a locked period, for the owner: an earlier date or none, the reason, and the lock history' },
   },
   { key: 'help.period-lock-and-opening-balances.step4', ...opening, views: DESK, prepare: openingForm, highlights: [{ target: tid(TID.acc.openingBalance), step: 4 }], alt: ALT.opening },
   {

@@ -7,7 +7,7 @@ import { centerStep, defineTour } from './helpers';
  * الحسابات»); an expense's record page (`form-expense`). The documents' lists are engine lists (`/m/expense`,
  * `/m/income`, … — the `list` tour with each model's line). The reception's shift and «إيرادات ومصروفات أخرى» are steps
  * of the `pos` tour. Never a teacher-limited user's (navCan); each tour carries its route's permissions.
- * ACC-2 (help 46–49 to come): vendors and their bills and payments, a vendor's page, the two record pages, aging, the
+ * ACC-2 (help 46–48 and 50): vendors and their bills and payments, a vendor's page, the two record pages, aging, the
  * balance sheet, the period lock and the opening balances; the bills' and payments' lists are engine lists (`list`).
  */
 const HELP = (slug: string) => `/help/accounting/${slug}`;
@@ -168,16 +168,12 @@ export const ACC_SETTINGS_TOUR = defineTour({
 
 /* ------------------------------------------------------------------ ACC-2 (docs/ACCOUNTING.md §16–§20) */
 
-/**
- * ACC-2's guides: the closest existing article until the content release adds its own (vendors and bills, vendor
- * payments, aging and the balance sheet, the period lock and the opening balances — docs/ACCOUNTING.md §22); the
- * help-url spec requires an article of the deck.
- */
+/** ACC-2's guides (help 46–48 and 50; docs/ACCOUNTING.md §22): the help-url spec requires an article of the deck. */
 const ACC2_HELP = {
-  vendors: HELP('expenses-and-approval'),
-  payments: HELP('treasuries-and-transfers'),
-  reports: HELP('financial-reports'),
-  closing: HELP('chart-of-accounts-and-journal'),
+  vendors: HELP('vendors-and-bills'),
+  payments: HELP('vendor-payments'),
+  reports: HELP('aging-and-balance-sheet'),
+  closing: HELP('period-lock-and-opening-balances'),
 } as const;
 
 /** «الموردون وفواتيرهم» (/accounting/vendors): the balances, a new bill, a payment, a vendor's page. */
