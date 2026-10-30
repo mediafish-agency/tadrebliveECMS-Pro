@@ -225,13 +225,14 @@ async function searchConsole(locs) {
     const t = rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0 };
     return { clicks: t.clicks, impressions: t.impressions, ctr: round(t.ctr * 100), position: round(t.position) };
   };
-  const out = { last7: null, previous7: null, topQueries: [], quickWins: [], topPages: [], sitemaps: null, inspection: null, window: `${back(GSC_DELAY_DAYS + 6)} to ${back(GSC_DELAY_DAYS)}` };
+  const out = { last7: null, previous7: null, byCountry: [], topQueries: [], quickWins: [], topPages: [], sitemaps: null, inspection: null, window: `${back(GSC_DELAY_DAYS + 6)} to ${back(GSC_DELAY_DAYS)}` };
   try {
     out.last7 = totals(await query(GSC_DELAY_DAYS + 6, GSC_DELAY_DAYS, []));
     out.previous7 = totals(await query(GSC_DELAY_DAYS + 13, GSC_DELAY_DAYS + 7, []));
     const line = (r) => ({ clicks: r.clicks, impressions: r.impressions, position: round(r.position) });
     const label = (u) => { const x = new URL(u); return `${x.hostname === GSC_HOST ? '' : x.hostname.replace(`.${GSC_HOST}`, ' ')}${safePath(x.pathname)}`; };
     const byImpressions = (a, b) => b.impressions - a.impressions;
+    out.byCountry = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['country'])).sort(byImpressions).slice(0, 5).map((r) => ({ country: r.keys[0], ...line(r) }));
     out.topQueries = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['query'])).sort(byImpressions).slice(0, 15).map((r) => ({ query: r.keys[0], ...line(r) }));
     out.topPages = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['page'])).sort(byImpressions).slice(0, 10).map((r) => ({ page: label(r.keys[0]), ...line(r) }));
     out.quickWins = (await query(GSC_DELAY_DAYS + 27, GSC_DELAY_DAYS, ['query', 'page'], 5000)).filter((r) => r.position >= 11 && r.position <= 20).sort(byImpressions).slice(0, 15).map((r) => ({ query: r.keys[0], page: label(r.keys[1]), ...line(r) }));
@@ -308,6 +309,8 @@ function markdown(r) {
     googleLines.push(`## Google Search (${search.window}; the numbers lag ${GSC_DELAY_DAYS} days)`, '',
       `Clicks ${a.clicks}${change(a.clicks, b.clicks)}, impressions ${a.impressions}${change(a.impressions, b.impressions)}, CTR ${a.ctr}%, average position ${a.position}. Week before: ${b.clicks} clicks, ${b.impressions} impressions.`, '');
     const row = (x) => `${x.impressions} impressions, ${x.clicks} clicks, position ${x.position}`;
+    const egypt = search.byCountry.find((x) => x.country === 'egy');
+    googleLines.push('### Countries (28 days; the audience is Egypt)', egypt ? `- Egypt: ${row(egypt)}` : '- Egypt: no impressions yet', ...search.byCountry.filter((x) => x !== egypt).map((x) => `- ${x.country}: ${row(x)}`), '');
     if (search.quickWins.length) googleLines.push('### Page 2: closest to page 1 (28 days)', ...search.quickWins.map((x) => `- «${x.query}» on ${x.page}: ${row(x)}`), '');
     if (search.topQueries.length) googleLines.push('### Top searches (28 days)', ...search.topQueries.map((x) => `- «${x.query}»: ${row(x)}`), '');
     if (search.topPages.length) googleLines.push('### Top pages (28 days)', ...search.topPages.map((x) => `- ${x.page}: ${row(x)}`), '');
