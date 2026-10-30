@@ -56,10 +56,19 @@ pub fn read_redeem(host: &str, status: u16, body: &[u8]) -> Result<Redeemed, Che
     }
 }
 
+fn error_code(body: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Failure {
+        code: String,
+    }
+    serde_json::from_slice::<Failure>(body).ok().map(|f| f.code)
+}
+
 pub fn read_beat(status: u16, body: &[u8]) -> BeatResult {
     match status {
         200 => serde_json::from_slice(body).map_or(BeatResult::Unknown, BeatResult::Alive),
-        401 => BeatResult::Revoked,
+        // a proxy or a repointed domain can answer 401 too, and a token cannot be taken back once it is deleted
+        401 if error_code(body).as_deref() == Some("pc_revoked") => BeatResult::Revoked,
         _ => BeatResult::Unknown,
     }
 }
@@ -159,8 +168,10 @@ mod tests {
     }
 
     #[test]
-    fn only_a_401_means_revoked() {
-        assert_eq!(read_beat(401, b""), BeatResult::Revoked);
+    fn only_the_servers_own_401_means_revoked() {
+        assert_eq!(read_beat(401, br#"{"statusCode":401,"code":"pc_revoked"}"#), BeatResult::Revoked);
+        assert_eq!(read_beat(401, b""), BeatResult::Unknown);
+        assert_eq!(read_beat(401, br#"{"code":"unauthorized"}"#), BeatResult::Unknown);
         assert_eq!(read_beat(500, b""), BeatResult::Unknown);
         assert_eq!(read_beat(200, b"nope"), BeatResult::Unknown);
         let ok = read_beat(200, br#"{"deviceNo":1,"name":"x","profile":"attendance"}"#);

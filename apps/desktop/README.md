@@ -167,9 +167,10 @@ The server part must be deployed first (`docs/OPS.md` §20.7) for the steps mark
 3. «التشغيل مع ويندوز», then restart the PC.
 4. This PC's settings: choose a printer, turn silent printing on, and print the test page.
 5. **S** A real receipt on the **thermal printer**: one paper per job, the 80 mm width, the cut. Then the printer off or unplugged. Student cards and labels must still show the dialog.
-6. **S** The **barcode scanner** on the reception screen.
+   Then two payments within 2 seconds: two papers, each with its own receipt, with the printer on; with it off, a dialog or the message «لم يُطبع أحد الإيصالات», never silence.
+6. **S** The **barcode scanner** on the reception screen. Also open a student's attachment in the app: it must download, with no load-failure screen (WebView2's end code for a download is not confirmed).
 7. **S** A code from «أجهزة الكمبيوتر»: approve, see the PC reporting in, revoke, and the app goes on working.
-8. **S** The minimum version: set one above the app's version, see «يجب تحديث البرنامج», clear it.
+8. **S** The minimum version: set one above the app's version, answer «لاحقًا» and go on working, restart, answer «تحديث الآن», see «يجب تحديث البرنامج», clear it.
 9. Uninstall, reinstall from a center's file, and F11.
 10. The first signed release only: SmartScreen, and `docs/OPS.md` §20.3 steps 5 and 6.
 

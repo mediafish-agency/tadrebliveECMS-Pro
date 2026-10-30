@@ -373,8 +373,8 @@ async function openTag(slug) {
     await invoke('open_center', { host: info.host, entry: entryFor(info, STAFF) });
   } catch (err) {
     if (ticket !== state.ticket) return;
-    // the name is only a hint: anything wrong with it falls back to typing the address. No internet is no verdict: ask again next time.
-    if (err?.code !== 'offline' && err?.code !== 'unreachable' && err?.code !== 'server' && err?.code !== 'unavailable') {
+    // the name is only a hint: anything wrong with it falls back to typing the address. No internet is no verdict, and a suspended center can come back: ask again next time.
+    if (err?.code !== 'offline' && err?.code !== 'unreachable' && err?.code !== 'server' && err?.code !== 'unavailable' && err?.code !== 'suspended') {
       await invoke('tag_done', { slug }).catch(() => undefined);
     }
     els.address.value = err?.code === 'offline' || err?.code === 'unreachable' ? `${slug}.${state.baseDomain}` : '';

@@ -164,6 +164,19 @@ pub fn check_from_menu<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// The server's minimum is above this version: ask, never take the window away, since a person may be in the middle of a payment
+/// and the minimum may be a typo. `true` = update now. Call it off the main thread.
+pub fn ask_required<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let l = labels();
+    ask(app, l.required, l.update_now, l.later)
+}
+
+/// A silent print ended badly after the window moved on (print.rs). Call it off the main thread.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn tell_receipt_not_printed<R: Runtime>(app: &AppHandle<R>) {
+    tell(app, labels().not_printed, MessageLevel::Warning);
+}
+
 /// The server says this version is below its minimum: the same check, ignoring the rollout, telling the user how it went.
 pub fn check_required<R: Runtime>(app: &AppHandle<R>) {
     check_from_menu(app);
@@ -180,7 +193,7 @@ fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
         return;
     }
     let result = tauri::async_runtime::block_on(find(app, &state, manual));
-    state.busy.store(false, Ordering::SeqCst);
+    // held until the dialog is answered: a PC left unattended must not stack a second one at the next check
     match result {
         Ok(Some((update, bytes))) => offer(app, &state, update, bytes),
         Ok(None) => {
@@ -195,6 +208,7 @@ fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
             }
         }
     }
+    state.busy.store(false, Ordering::SeqCst);
 }
 
 /// Ask the server; download (and verify) a new version unless that version is already waiting.
@@ -253,6 +267,9 @@ struct Labels {
     install_failed: &'static str,
     busy: &'static str,
     disabled: &'static str,
+    required: &'static str,
+    update_now: &'static str,
+    not_printed: &'static str,
 }
 
 const AR: Labels = Labels {
@@ -266,6 +283,9 @@ const AR: Labels = Labels {
     install_failed: "تعذّر تثبيت التحديث. حاول مرة أخرى لاحقًا، أو نزّل الإصدار الجديد من صفحة «تطبيق الكمبيوتر».",
     busy: "جارٍ التحقق من التحديثات. ستظهر رسالة عند تنزيل إصدار جديد.",
     disabled: "التحديث التلقائي غير مفعّل في هذه النسخة.",
+    required: "هذا الإصدار من ECMS Pro أقدم من أقل إصدار مقبول. هل تريد تحديثه الآن؟",
+    update_now: "تحديث الآن",
+    not_printed: "لم يُطبع أحد الإيصالات. راجع الطابعة، ثم أعد طباعة الإيصال.",
 };
 
 const EN: Labels = Labels {
@@ -278,6 +298,9 @@ const EN: Labels = Labels {
     install_failed: "Couldn't install the update. Try again later, or download the new version from the desktop app page.",
     busy: "Already checking for updates. You'll see a message when a new version has been downloaded.",
     disabled: "Automatic updates are not enabled in this build.",
+    required: "This version of ECMS Pro is older than the lowest accepted version. Update it now?",
+    update_now: "Update now",
+    not_printed: "A receipt did not print. Check the printer, then print the receipt again.",
 };
 
 fn labels() -> &'static Labels {

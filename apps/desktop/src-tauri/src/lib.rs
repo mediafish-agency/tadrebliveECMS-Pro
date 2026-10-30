@@ -732,7 +732,7 @@ fn now_secs() -> u64 {
 // ---------------------------------------------------------------------------------------------- reporting in
 
 /// Every few hours (the first soon after launch): this PC reports to its center (last contact and version), and asks whether this
-/// version is below the server's minimum. No answer changes nothing. A revoked PC forgets its token and keeps working online.
+/// version is below the server's minimum, and asks its user to update then. No answer changes nothing. A revoked PC forgets its token and keeps working online.
 fn background<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -773,7 +773,7 @@ async fn report_in<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     let probe = host.unwrap_or_else(|| center::PLATFORM_HOST.to_owned());
-    if pc::must_update(&http, &probe, &version).await {
+    if pc::must_update(&http, &probe, &version).await && update::ask_required(app) {
         if let Some(w) = app.get_webview_window(MAIN) {
             let mut target = shell.local.join("index.html").expect("static path");
             target.query_pairs_mut().append_pair("view", "must-update");

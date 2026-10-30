@@ -296,6 +296,23 @@ describe('publish-desktop.sh', () => {
     expect(none.stderr).toContain('there is no default on purpose');
   });
 
+  it.skipIf(process.platform === 'win32')('--rollout and --notes both reach latest.json, in either order', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-publish-flags-'));
+    try {
+      const src = join(dir, 'src');
+      mkdirSync(src);
+      for (const n of BUNDLES_020) writeFileSync(join(src, n), n.endsWith('.sig') ? `${SIG(n.slice(0, -4))}\n` : `bytes of ${n}`);
+      for (const flags of [['--rollout', '10', '--notes', 'تجربة'], ['--notes', 'تجربة', '--rollout', '10']]) {
+        const stage = join(dir, `stage-${flags[0]!.slice(2)}`);
+        const r = spawnSync('bash', [PUBLISH, src, '--dry-run', ...flags], { encoding: 'utf8', env: { ...process.env, STAGE_DIR: stage } });
+        expect(r.status, r.stderr).toBe(0);
+        expect(JSON.parse(readFileSync(join(stage, 'latest.json'), 'utf8'))).toMatchObject({ rollout: 10, notes: 'تجربة' });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('refuses a version below 0.2, in a dry run too', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ecms-publish-old-'));
     try {

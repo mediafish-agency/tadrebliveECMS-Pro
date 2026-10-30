@@ -2501,7 +2501,7 @@ with a normal web deploy; a desktop release is only for the shell itself. **Noth
 tag, no key, no certificate.**
 
 ### 20.1 What the owner sets up, once
-1. **The `release` environment** on GitHub (repository → Settings → Environments → New: `release`, with required reviewers). It does not
+1. **The `release` environment** on GitHub (repository → Settings → Environments → New: `release`, with required reviewers and deployment limited to `desktop-v*` tags). It does not
    exist yet.
 2. **The updater key:** on your own machine, `npm ci` at the repo root, then
    `node node_modules/@tauri-apps/cli/tauri.js signer generate -w ~/.ecms-secrets/desktop/updater.key` with a password.
@@ -2516,7 +2516,7 @@ tag, no key, no certificate.**
    | `ES_USERNAME`, `ES_PASSWORD` | the SSL.com account |
    | `CREDENTIAL_ID` | the certificate's credential id (SSL.com dashboard, or `CodeSignTool.bat get_credential_ids`) |
    | `ES_TOTP_SECRET` | the eSigner TOTP secret, the base64 text from the certificate's eSigner PIN page |
-   Optional repository variable `CODESIGNTOOL_SHA256`: pins the CodeSignTool download. Without it the build prints the hash it got.
+   Required repository variable `CODESIGNTOOL_SHA256` once the four secrets are set: it pins the CodeSignTool download, and a tag build fails without it, because that tool runs with the signing secrets.
    Microsoft's Azure Trusted Signing is not an option for now: its public-trust country list did not include Egypt when checked (2026-10-30).
 
    **The free route, the Microsoft Store:** Microsoft signs what the Store distributes, and no certificate of ours is needed. It has real
@@ -2556,9 +2556,7 @@ tag, no key, no certificate.**
   of 100, the same PCs each time. The menu's «التحقق من التحديثات» ignores it, so support can move one PC on purpose. New downloads get the
   new version at once: rollout covers updates only.
 - To widen: publish the same folder again with a higher N, then with no `--rollout`.
-- **Minimum version:** the console → Settings → «التطبيقات» → «برنامج الكمبيوتر» → «الحد الأدنى». An older app shows «يجب تحديث البرنامج» (within 6 hours, or at its next launch) and can't reach the
-  center until it updates. Any failure of that check means «no minimum», so an outage can't lock a center out. Use it for a real
-  emergency, after a good version is fully rolled out, or those PCs have nowhere to go.
+- **Minimum version:** the console → Settings → «التطبيقات» → «برنامج الكمبيوتر» → «الحد الأدنى». An older app **asks** its user to update, at launch and every 6 hours: «تحديث الآن» opens «يجب تحديث البرنامج», «لاحقًا» keeps working. It is a strong prompt, not a block: it never takes the window from someone in the middle of a payment, and a wrong value costs a repeated question, not a stopped center. Any failure of that check means «no minimum». Set it only after a good version is fully rolled out.
 
 ### 20.5 Rollback
 - **A bad version on the feed:** Tauri's updater does not go backwards, because it takes only a higher version. Publish a fix with a higher

@@ -39,7 +39,7 @@ while (($#)); do
     --yes) APPLY=1 ;;
     --dry-run | -n) DRY=1 ;;
     --published-at) MANIFEST_ARGS+=(--published-at "${2:?--published-at needs a value}"); shift ;;
-    --notes) NOTES=(--notes "${2:?--notes needs a value}"); shift ;;
+    --notes) NOTES+=(--notes "${2:?--notes needs a value}"); shift ;;
     --rollout) NOTES+=(--rollout "${2:?--rollout needs a value}"); shift ;;
     -h | --help) usage; exit 0 ;;
     -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;

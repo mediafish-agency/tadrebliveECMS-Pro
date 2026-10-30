@@ -71,7 +71,7 @@ export async function createPcApproval(req: PcApprovalCreateRequest, ip: string 
       .insert(pcApprovals)
       .values({ codeHash: pcCodeHash(code), name: req.name, profile: req.profile, createdBy: actor.id, expiresAt, createdAt: now })
       .returning({ id: pcApprovals.id });
-    await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-device', recordId: a!.id, action: 'create', ip, changes: { approvalCode: [null, 'created'], name: [null, req.name], profile: [null, req.profile] } });
+    await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-approval', recordId: a!.id, action: 'create', ip, changes: { approvalCode: [null, 'created'], name: [null, req.name], profile: [null, req.profile] } });
     return a!;
   });
   return { id: row.id, name: req.name, profile: req.profile, expiresAt: expiresAt.toISOString(), code };
@@ -82,7 +82,7 @@ export async function cancelPcApproval(id: number, ip: string | null): Promise<v
   const actor = currentUser();
   await runInTx(async (tx) => {
     const gone = await tx.delete(pcApprovals).where(and(eq(pcApprovals.id, id), isNull(pcApprovals.usedAt))).returning({ id: pcApprovals.id });
-    if (gone.length) await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-device', recordId: id, action: 'update', ip, changes: { approvalCode: ['open', null] } });
+    if (gone.length) await tx.insert(auditLog).values({ userId: actor.id, model: 'pc-approval', recordId: id, action: 'update', ip, changes: { approvalCode: ['open', null] } });
   });
 }
 
