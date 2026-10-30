@@ -35,10 +35,12 @@ function Run-Timed($file, $args2, $seconds = 240) {
   return $p.ExitCode
 }
 function Run-Setup($file, $args2) { return (Run-Timed $file $args2) }
-# Anything else that could block forever runs in a job of its own: the second run lost 40 minutes to a single read of the print evidence.
+# Plain strings: Get-Content's carry PSProvider, PSDrive and more, and ConvertTo-Json -Depth 12 on those never finishes (runs 2 and 3 died there).
+function Read-Lines($path) { if (Test-Path $path) { return [IO.File]::ReadAllLines($path) } else { return @() } }
+# Anything else that could block forever runs in a job of its own.
 function Timed([scriptblock] $block, [object[]] $argv = @(), [int] $seconds = 60) {
   $j = Start-Job -ScriptBlock $block -ArgumentList $argv
-  if (Wait-Job $j -Timeout $seconds) { $r = Receive-Job $j -ErrorAction SilentlyContinue; Remove-Job $j -Force; return $r }
+  if (Wait-Job $j -Timeout $seconds) { $r = Receive-Job $j -ErrorAction SilentlyContinue | ForEach-Object { "$_" }; Remove-Job $j -Force; return $r }
   Stop-Job $j -ErrorAction SilentlyContinue; Remove-Job $j -Force -ErrorAction SilentlyContinue
   return "HUNG: gave up after $seconds s"
 }
@@ -157,7 +159,7 @@ Try-Step 'selftest' {
   $fileFacts = Timed { param($p) if (Test-Path $p) { $i = Get-Item $p; "exists, $($i.Length) bytes" } else { 'no file' } } @($PDF) 30
   $head = Timed { param($p) $f = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite'); try { $b = New-Object byte[] 8; [void]$f.Read($b, 0, 8); [Text.Encoding]::ASCII.GetString($b) } finally { $f.Close() } } @($PDF) 30
   $events = Timed { & wevtutil qe Microsoft-Windows-PrintService/Operational '/q:*[System[(EventID=307)]]' /f:text /c:10 /rd:true 2>&1 | Select-String -Pattern 'Event ID|Document [0-9]+' | ForEach-Object { "$_".Trim() } } @() 45
-  Rec 'selftest.nsis.printEvidence' ([ordered]@{ file = $fileFacts; head = $head; jobsPrintedEvent307 = @($events); pageLog = @(Get-Content $serverLog -ErrorAction SilentlyContinue) })
+  Rec 'selftest.nsis.printEvidence' ([ordered]@{ file = $fileFacts; head = $head; jobsPrintedEvent307 = @($events); pageLog = @(Read-Lines $serverLog) })
   Rec 'selftest.nsis.runKeyOutside' (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue).'ECMS Pro'
   Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue
   Run-Timed "$INST\uninstall.exe" "/S _?=$INST" | Out-Null
@@ -260,7 +262,7 @@ Try-Step 'signingWiring' {
   $setup = Get-ChildItem (Join-Path $DesktopDir 'src-tauri\target\release\bundle\nsis\*0.2.0*-setup.exe') | Select-Object -First 1
   $exe = Join-Path $DesktopDir 'src-tauri\target\release\ecms-pro.exe'
   $inspect = { param($f) $a = Get-AuthenticodeSignature $f; [ordered]@{ status = "$($a.Status)"; timestamped = [bool]$a.TimeStamperCertificate } }
-  Rec 'signingWiring' ([ordered]@{ buildExit = $buildExit; signedFiles = @(Get-Content $log -ErrorAction SilentlyContinue); installer = (& $inspect $setup.FullName); appExe = (& $inspect $exe) })
+  Rec 'signingWiring' ([ordered]@{ buildExit = $buildExit; signedFiles = @(Read-Lines $log); installer = (& $inspect $setup.FullName); appExe = (& $inspect $exe) })
 }
 
 Remove-Item (Join-Path $work 'throwaway.pfx') -Force -ErrorAction SilentlyContinue

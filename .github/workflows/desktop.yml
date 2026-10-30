@@ -285,7 +285,7 @@ jobs:
     name: Windows spike
     if: ${{ inputs.spike == true }}
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -300,6 +300,7 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> target
           key: spike
+          cache-on-failure: true
       - name: Unit tests on Windows
         shell: bash
         working-directory: apps/desktop/src-tauri
