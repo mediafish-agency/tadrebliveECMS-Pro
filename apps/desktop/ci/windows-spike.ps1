@@ -23,10 +23,17 @@ $INST = Join-Path $env:LOCALAPPDATA 'ECMS Pro'
 $work = Join-Path $env:RUNNER_TEMP 'spike'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 function Tie { (Get-ItemProperty $TIE -Name InstallerName -ErrorAction SilentlyContinue).InstallerName }
-function Run-Setup($file, $args2) {
-  $p = Start-Process -FilePath $file -ArgumentList $args2 -Wait -PassThru
+# A step that would hang (a dialog nobody can answer on a runner) is itself a finding: killed after 4 minutes, reported as such.
+function Run-Timed($file, $args2, $seconds = 240) {
+  $p = Start-Process -FilePath $file -ArgumentList $args2 -PassThru
+  if (-not $p.WaitForExit($seconds * 1000)) {
+    Get-Process | Where-Object { $_.Path -eq $file } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    return "HUNG: killed after $seconds s"
+  }
   return $p.ExitCode
 }
+function Run-Setup($file, $args2) { return (Run-Timed $file $args2) }
 function Named($src, $name) { $dir = Join-Path $work ([guid]::NewGuid()); New-Item -ItemType Directory -Path $dir | Out-Null; $to = Join-Path $dir $name; Copy-Item $src $to; return $to }
 function Installed-Version { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ECMS Pro' -ErrorAction SilentlyContinue).DisplayVersion }
 
@@ -59,18 +66,18 @@ Try-Step 'nsisUpdate' {
   $before = Tie; $vBefore = Installed-Version
 
   # the old uninstaller as an update runs it (installer.nsi: /UPDATE)
-  $u = Start-Process "$INST\uninstall.exe" -ArgumentList "/S /UPDATE _?=$INST" -Wait -PassThru
+  $u = Run-Timed "$INST\uninstall.exe" "/S /UPDATE _?=$INST"
   $afterOldUninstaller = Tie
   Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' | Out-Null
 
   # what tauri-plugin-updater runs: the new generic file, passive, /UPDATE (updater.rs install_inner)
   $code = Run-Setup (Named $SetupNext 'ecms-pro-0.2.1-x64-setup.exe') '/P /UPDATE'
   Start-Sleep 3
-  Rec 'nsis.update' ([ordered]@{ tieBefore = $before; versionBefore = $vBefore; oldUninstallerExit = $u.ExitCode; tieAfterOldUninstallerWithUPDATE = $afterOldUninstaller; updateExit = $code; versionAfter = (Installed-Version); tieAfterUpdate = (Tie); appDataKept = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
+  Rec 'nsis.update' ([ordered]@{ tieBefore = $before; versionBefore = $vBefore; oldUninstallerExit = $u; tieAfterOldUninstallerWithUPDATE = $afterOldUninstaller; updateExit = $code; versionAfter = (Installed-Version); tieAfterUpdate = (Tie); appDataKept = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
 
   # a downgrade or the same version from a generic file must not lose it either; then a real uninstall removes it
-  $u2 = Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait -PassThru
-  Rec 'nsis.uninstall' ([ordered]@{ exit = $u2.ExitCode; tieAfter = (Tie); exeGone = (-not (Test-Path "$INST\ecms-pro.exe")); appDataAfterSilentUninstall = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
+  $u2 = Run-Timed "$INST\uninstall.exe" "/S _?=$INST"
+  Rec 'nsis.uninstall' ([ordered]@{ exit = $u2; tieAfter = (Tie); exeGone = (-not (Test-Path "$INST\ecms-pro.exe")); appDataAfterSilentUninstall = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
 }
 
 # ------------------------------------------------------------------------------------------- 3. a signed copy, renamed
@@ -90,7 +97,7 @@ Try-Step 'signed' {
   $after = Get-AuthenticodeSignature $renamed
   $code = Run-Setup $renamed '/S'
   Rec 'nsis.signedRenamed' ([ordered]@{ signStatus = "$($sig.Status)"; statusAfterRename = "$($after.Status)"; timestamped = [bool]$after.TimeStamperCertificate; exit = $code; recorded = (Tie) })
-  $u = Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait -PassThru
+  Run-Timed "$INST\uninstall.exe" "/S _?=$INST" | Out-Null
 }
 
 # ------------------------------------------------------------------------------------------- 4. WebView2 at install time
@@ -130,7 +137,7 @@ Try-Step 'printerSetup' {
 function Self-Test($exe, $outJson, $extra) {
   $args2 = @('--ci-selftest', "`"$outJson`"", '--base', "http://127.0.0.1:$PORT", '--printer', "`"$PRINTER`"") + $extra
   $p = Start-Process -FilePath $exe -ArgumentList $args2 -PassThru
-  if (-not $p.WaitForExit(420000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return 'killed after 7 minutes' }
+  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return 'HUNG: killed after 5 minutes' }
   return $p.ExitCode
 }
 Try-Step 'selftest' {
@@ -146,7 +153,7 @@ Try-Step 'selftest' {
     pageLog = @(Get-Content $serverLog -ErrorAction SilentlyContinue) })
   Rec 'selftest.nsis.runKeyOutside' (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue).'ECMS Pro'
   Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue
-  Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait | Out-Null
+  Run-Timed "$INST\uninstall.exe" "/S _?=$INST" | Out-Null
   cmdkey /delete:ecms-spike-token | Out-Null
 }
 

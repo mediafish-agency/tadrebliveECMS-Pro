@@ -147,6 +147,8 @@ describe('no IPC and no script for center pages', () => {
     const win = JSON.parse(read('src-tauri/tauri.conf.json')).bundle.windows;
     expect(win.nsis.installerHooks).toBe('windows/hooks.nsh');
     expect(win.nsis.languages).toEqual(['Arabic', 'English']);
+    // the language follows Windows: a language box would stop a passive update on a PC installed silently (spike, README)
+    expect(win.nsis.displayLanguageSelector).toBe(false);
     expect(win.webviewInstallMode).toEqual({ type: 'embedBootstrapper', silent: true });
     expect(read('src-tauri/windows/hooks.nsh')).toContain('$UpdateMode <> 1');
   });

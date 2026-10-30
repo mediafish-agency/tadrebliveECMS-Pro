@@ -69,7 +69,7 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": ["Arabic", "English"],
-        "displayLanguageSelector": true,
+        "displayLanguageSelector": false,
         "installerHooks": "windows/hooks.nsh"
       }
     },
