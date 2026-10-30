@@ -624,7 +624,7 @@ export const TID = {
     totpDisable: 'admin-totp-disable',
     /* sales (sales.ts): «تنبيه المبيعات» in «التسجيل الذاتي», a center's «النشاط» card, the dashboard's activation */
     salesAlert: 'admin-sales-alert', salesAlertSave: 'admin-sales-alert-save', salesAlertEnabled: 'admin-sales-alert-enabled',
-    salesAlertPhone: 'admin-sales-alert-phone', activityPanel: 'admin-activity-panel', activityRow: (key: string) => `admin-activity-${key}`,
+    salesAlertPhone: 'admin-sales-alert-phone', salesAlertNudges: 'admin-sales-alert-nudges', activityPanel: 'admin-activity-panel', activityRow: (key: string) => `admin-activity-${key}`,
     activation: 'admin-activation',
     /* «منطقة الخطر» of a center (center-wipe.ts): the card, its actions, the dialog, the job panel, the archived banner */
     dangerZone: 'admin-danger-zone', wipeAction: (kind: string) => `admin-wipe-${kind}`, wipeReason: 'admin-wipe-reason',

@@ -1098,7 +1098,10 @@
       "off": "Off: no message is sent.",
       "phone": "Sales mobile",
       "phoneHint": "An Egyptian mobile (01xxxxxxxxx) or an international number starting with +.",
-      "mediafish": "Sent through mediafish; the notification template “sales_new_trial” must be installed there.",
+      "mediafish": "The messages go through mediafish; the notification templates \"sales_new_trial\", \"activation_students\" and \"activation_attendance\" must be installed there.",
+      "nudges": "Getting-started messages to new centers",
+      "nudgesOn": "The owner of a new center who agreed to receive messages gets at most two WhatsApp or SMS messages during the trial: the first if no students were added a day after the center was created, the second if students were added but no attendance was taken after two days. Sent between 10 AM and 8 PM.",
+      "nudgesOff": "Off: no message is sent.",
       "errors": {
         "required": "Enter the mobile to turn the alert on",
         "invalid": "The mobile number is not valid"

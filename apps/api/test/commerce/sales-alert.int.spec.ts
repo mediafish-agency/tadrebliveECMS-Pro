@@ -77,7 +77,7 @@ describe.skipIf(!h.up)('the new-trial alert to the sales phone (integration)', (
 
   it('is off by default (no row): the signup is done, nothing is queued', async () => {
     await platformDb().execute(sql`delete from platform_settings where key = 'sales'`);
-    expect(await getSetting('sales', platformDb())).toEqual({ trialAlert: { enabled: false, phone: '+201125353363' } });
+    expect(await getSetting('sales', platformDb())).toEqual({ trialAlert: { enabled: false, phone: '+201125353363' }, activationNudges: { enabled: false } });
     const { signup, tenant } = await provisioningSignup();
     expect(await statusOf(signup.publicId)).toBe('done');
     expect(await opsOf(tenant.id)).toEqual([]);
@@ -213,7 +213,7 @@ describe.skipIf(!h.up)('the new-trial alert to the sales phone (integration)', (
 
       const ok = await put({ trialAlert: { enabled: true, phone: '+201001234567' } }, 0);
       expect(ok.status).toBe(200);
-      expect(await getSetting('sales', platformDb())).toEqual({ trialAlert: { enabled: true, phone: '+201001234567' } });
+      expect(await getSetting('sales', platformDb())).toEqual({ trialAlert: { enabled: true, phone: '+201001234567' }, activationNudges: { enabled: false } });
       // a mobile abroad is E.164 too; off with no phone is fine
       expect((await put({ trialAlert: { enabled: true, phone: '+966501234567' } }, 1)).status).toBe(200);
       expect((await put({ trialAlert: { enabled: false, phone: null } }, 2)).status).toBe(200);
