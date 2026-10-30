@@ -374,8 +374,8 @@ const AUDIENCES: AudienceCopy[] = [
           {
             shot: 'feat.marks.results-phone', device: 'phone',
             title: ['يفتح دون تسجيل دخول', 'It opens without signing in'],
-            text: ['صفحة خاصة لكل طالب: الحضور والتسميع والواجب والاختبارات المنشورة بالتقدير. ترسل رابطها عبر واتساب أو تطبعه.',
-              'A private page for each student: attendance, recitation, homework and published exams with their ratings. You send its link on WhatsApp or print it.'],
+            text: ['صفحة خاصة لكل طالب: الحضور والتسميع والواجب والاختبارات المنشورة بالتقدير. ترسل رابطها عبر واتساب أو تنسخه.',
+              'A private page for each student: attendance, recitation, homework and published exams with their ratings. You send its link on WhatsApp or copy it.'],
           },
         ],
       },

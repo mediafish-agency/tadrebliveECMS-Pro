@@ -122,7 +122,7 @@ the tutors’ first question, «السَّناتر» in the centers’ first sec
 | ateacherresults title | رابط نتائج لكل طالب | A results link for every student |
 | ateacherresults subtitle | بدل أن تجيب كل ولي أمر على حدة. | Instead of answering each parent on their own. |
 | ateacherresults.1 title | يفتح دون تسجيل دخول | It opens without signing in |
-| ateacherresults.1 text | صفحة خاصة لكل طالب: الحضور والتسميع والواجب والاختبارات المنشورة بالتقدير. ترسل رابطها عبر واتساب أو تطبعه. | A private page for each student: attendance, recitation, homework and published exams with their ratings. You send its link on WhatsApp or print it. |
+| ateacherresults.1 text | صفحة خاصة لكل طالب: الحضور والتسميع والواجب والاختبارات المنشورة بالتقدير. ترسل رابطها عبر واتساب أو تنسخه. | A private page for each student: attendance, recitation, homework and published exams with their ratings. You send its link on WhatsApp or copy it. |
 | ateacherparents title | أولياء الأمور يعرفون قبل أن يسألوا | Parents know before they ask |
 | ateacherparents subtitle | رسائل جاهزة، وبوابة يتابع منها ولي الأمر إن فعّلتها. | Ready messages, and a portal for parents if you turn it on. |
 | ateacherparents.1 title | رسائل واتساب جاهزة | Ready WhatsApp messages |
