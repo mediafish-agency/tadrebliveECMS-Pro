@@ -185,7 +185,7 @@ export const AppReleaseSettingsSchema = z.object({
 }) satisfies z.ZodType<AppReleaseSetting, unknown>;
 /**
  * The desktop app (desktop.ts, D1): `min` — below it the app says it must update; `downloads` — the web app's and the login
- * page's «تطبيق الكمبيوتر» links. Edited in the console's «تطبيق ECMS Pro». Default: no minimum, links off. No platform
+ * page's «تطبيق الكمبيوتر» links. Edited in the console's «التطبيقات». Default: no minimum, links off. No platform
  * migration: a missing row reads as the default.
  */
 export const DesktopReleaseSettingsSchema = z.object({

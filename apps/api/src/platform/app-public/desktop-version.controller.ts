@@ -2,7 +2,7 @@
  * The desktop app's update gate (D1; @ecms/shared desktop.ts): GET DESKTOP_PATHS.version?version=x.y.z → DesktopVersionDto.
  * `@Public() @AnyHost() @SiteSafe() @SkipThrottle()`, like the mobile app's (app-version.controller.ts): every host answers,
  * so an app that cannot reach anything else still learns it must update. The data is the platform setting `desktop_release`
- * (the console's «تطبيق ECMS Pro»), read once per process a minute. ANY FAILURE ANSWERS `ok`: an outage or a typo must never
+ * (the console's «التطبيقات»), read once per process a minute. ANY FAILURE ANSWERS `ok`: an outage or a typo must never
  * lock a center out, and the later offline releases must never depend on this answer to work.
  */
 import { Controller, Get, Query, Res } from '@nestjs/common';

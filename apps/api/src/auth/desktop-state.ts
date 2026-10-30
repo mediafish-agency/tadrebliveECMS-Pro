@@ -1,5 +1,5 @@
 /**
- * The platform setting `desktop_release` (D1; @ecms/shared desktop.ts, the console's «تطبيق ECMS Pro»): the app's minimum
+ * The platform setting `desktop_release` (D1; @ecms/shared desktop.ts, the console's «التطبيقات»): the app's minimum
  * version (platform/app-public/desktop-version.controller.ts) and the web app's download links (BootResponse.desktopDownloads,
  * boot.controller.ts). Read once per process a minute; the saving process forgets it at once.
  */

@@ -2547,7 +2547,7 @@ tag, no key, no certificate.**
 4. `bash scripts/publish-desktop.sh dist-desktop/<x.y.z> --rollout 10 --dry-run`, read it, then again with `--yes`.
    The script has no default folder and refuses versions below 0.2.0.
 5. **First release only:** check the upgrade on a real PC: publish the next patch to a staging folder and confirm that the first updates itself.
-6. **Turn on the links:** the console → Settings → «تطبيق ECMS Pro» → «برنامج الكمبيوتر» → «إظهار روابط تطبيق الكمبيوتر». The page `/download` always answers;
+6. **Turn on the links:** the console → Settings → «التطبيقات» → «برنامج الكمبيوتر» → «إظهار روابط تطبيق الكمبيوتر». The page `/download` always answers;
    the switch is only the links in the menu and on the login page. Don't turn it on before a signed build is out.
 
 ### 20.4 Widening a rollout, and the minimum version
@@ -2555,7 +2555,7 @@ tag, no key, no certificate.**
   of 100, the same PCs each time. The menu's «التحقق من التحديثات» ignores it, so support can move one PC on purpose. New downloads get the
   new version at once: rollout covers updates only.
 - To widen: publish the same folder again with a higher N, then with no `--rollout`.
-- **Minimum version:** the console → «برنامج الكمبيوتر» → «أقل إصدار». An older app shows «يجب تحديث البرنامج» (within 6 hours, or at its next launch) and can't reach the
+- **Minimum version:** the console → Settings → «التطبيقات» → «برنامج الكمبيوتر» → «الحد الأدنى». An older app shows «يجب تحديث البرنامج» (within 6 hours, or at its next launch) and can't reach the
   center until it updates. Any failure of that check means «no minimum», so an outage can't lock a center out. Use it for a real
   emergency, after a good version is fully rolled out, or those PCs have nowhere to go.
 

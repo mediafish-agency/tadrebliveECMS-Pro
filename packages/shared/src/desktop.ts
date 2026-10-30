@@ -143,7 +143,7 @@ export const DESKTOP_PATHS = {
 
 /* ------------------------------------------------------------------ the minimum version and the download switch */
 
-/** Platform setting `desktop_release` (platform-settings.ts; console «تطبيق ECMS Pro»). */
+/** Platform setting `desktop_release` (platform-settings.ts; console «التطبيقات»). */
 export interface DesktopReleaseSetting {
   /** below this the app says it must update (it still fetches the update); null = no minimum */
   min: string | null;
