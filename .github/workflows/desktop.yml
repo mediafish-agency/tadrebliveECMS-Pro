@@ -324,7 +324,7 @@ jobs:
         run: |
           $setup = (Get-ChildItem apps\desktop\src-tauri\target\release\bundle\nsis\*0.2.0*-setup.exe | Select-Object -First 1).FullName
           $next = (Get-ChildItem "$env:RUNNER_TEMP\next\*.exe" | Select-Object -First 1).FullName
-          & apps\desktop\ci\windows-spike.ps1 -Setup $setup -SetupNext $next -AppExe (Resolve-Path apps\desktop\src-tauri\target\release\ecms-pro.exe).Path -Icons (Resolve-Path apps\desktop\src-tauri\icons).Path -OutDir "$env:RUNNER_TEMP\spike-results"
+          & apps\desktop\ci\windows-spike.ps1 -Setup $setup -SetupNext $next -AppExe (Resolve-Path apps\desktop\src-tauri\target\release\ecms-pro.exe).Path -Icons (Resolve-Path apps\desktop\src-tauri\icons).Path -OutDir "$env:RUNNER_TEMP\spike-results" -DesktopDir (Resolve-Path apps\desktop).Path
       - uses: actions/upload-artifact@v4
         if: always()
         with:

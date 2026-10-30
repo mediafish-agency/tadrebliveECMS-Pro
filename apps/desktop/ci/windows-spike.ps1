@@ -7,7 +7,8 @@ param(
   [Parameter(Mandatory)] [string] $SetupNext,  # the same app as 0.2.1, for the upgrade path
   [Parameter(Mandatory)] [string] $AppExe,     # target\release\ecms-pro.exe (built with --features ci-selftest)
   [Parameter(Mandatory)] [string] $Icons,
-  [Parameter(Mandatory)] [string] $OutDir
+  [Parameter(Mandatory)] [string] $OutDir,
+  [string] $DesktopDir = ''                    # apps/desktop: rebuild once through the eSigner wiring, with a stand-in tool
 )
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -229,6 +230,31 @@ Try-Step 'codesigntool' {
   $help = (& cmd /c "CodeSignTool.bat sign --help" 2>&1 | Out-String)
   Pop-Location
   Rec 'codesigntool' ([ordered]@{ zipSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash; zipBytes = (Get-Item $zip).Length; sawConfig = @(Get-ChildItem $bat.DirectoryName -Recurse -Filter '*.properties' | ForEach-Object { $_.Name }); signHelp = $help })
+}
+
+# ------------------------------------------------------------------------------------------- 8. the signing wiring
+# The real signCommand and esign.ps1, with a stand-in for CodeSignTool that signs with the throwaway certificate: which files the
+# bundler sends, how many signings that is, and whether esign.ps1's checks pass. It proves nothing about eSigner itself.
+Try-Step 'signingWiring' {
+  if (-not $DesktopDir -or -not $thumb) { Rec 'signingWiring.skipped' 'no folder or no test certificate'; return }
+  $log = Join-Path $work 'signed-files.txt'
+  Remove-Item $log -ErrorAction SilentlyContinue
+  $conf = Join-Path $work 'tauri.sign.json'
+  $esign = Join-Path $PSScriptRoot 'esign.ps1'
+  (@{ bundle = @{ createUpdaterArtifacts = $false; windows = @{ signCommand = @{ cmd = 'powershell'; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $esign, '%1') } } } } | ConvertTo-Json -Depth 6) | Set-Content -Encoding ASCII $conf
+  $env:SPIKE_SIGN_LOG = $log; $env:SPIKE_THUMB = $thumb
+  $env:ES_USERNAME = 'spike'; $env:ES_PASSWORD = 'spike'; $env:CREDENTIAL_ID = 'spike'; $env:ES_TOTP_SECRET = 'spike'
+  $env:CODESIGNTOOL_DIR = Join-Path $PSScriptRoot 'stub-codesigntool'
+  $env:CARGO_PROFILE_RELEASE_LTO = 'off'; $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
+  Push-Location $DesktopDir
+  & node ..\..\node_modules\@tauri-apps\cli\tauri.js build --ci --bundles nsis --features ci-selftest --config $conf 2>&1 | Select-Object -Last 15 | Out-File (Join-Path $OutDir 'signing-build-tail.txt')
+  $buildExit = $LASTEXITCODE
+  Pop-Location
+  foreach ($k in 'ES_USERNAME', 'ES_PASSWORD', 'CREDENTIAL_ID', 'ES_TOTP_SECRET', 'CODESIGNTOOL_DIR', 'SPIKE_SIGN_LOG', 'SPIKE_THUMB') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
+  $setup = Get-ChildItem (Join-Path $DesktopDir 'src-tauri\target\release\bundle\nsis\*0.2.0*-setup.exe') | Select-Object -First 1
+  $exe = Join-Path $DesktopDir 'src-tauri\target\release\ecms-pro.exe'
+  $inspect = { param($f) $a = Get-AuthenticodeSignature $f; [ordered]@{ status = "$($a.Status)"; timestamped = [bool]$a.TimeStamperCertificate } }
+  Rec 'signingWiring' ([ordered]@{ buildExit = $buildExit; signedFiles = @(Get-Content $log -ErrorAction SilentlyContinue); installer = (& $inspect $setup.FullName); appExe = (& $inspect $exe) })
 }
 
 Remove-Item (Join-Path $work 'throwaway.pfx') -Force -ErrorAction SilentlyContinue
