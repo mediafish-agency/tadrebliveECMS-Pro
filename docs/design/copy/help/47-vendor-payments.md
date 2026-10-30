@@ -51,7 +51,7 @@ excerpt_en: Pay from a treasury, a shift or the owner’s current account, alloc
 
 ### 7. إلغاء السداد
 
-افتح السداد من «سداد الموردين»، واضغط «إلغاء» واكتب السبب. يُسجَّل قيد عكسي بتاريخ اليوم، وتعود الفواتير التي سددها مفتوحة. والمبلغ يعود إلى حيث خرج: إلى الوردية نفسها إن كانت مفتوحة، وإلا إلى ورديتك المفتوحة، وإلا إلى الخزينة الرئيسية؛ وسداد «جاري المالك» يعود إلى «جاري المالك».
+افتح السداد من «سداد الموردين»، واضغط «إلغاء» واكتب السبب. يُسجَّل قيد عكسي بتاريخ اليوم، وتعود الفواتير التي سددها مفتوحة. ويعود المبلغ إلى الخزينة التي خرج منها. أما نقدية الصندوق فتعود إلى الوردية نفسها إن كانت مفتوحة، وإلا إلى ورديتك المفتوحة، وإلا إلى الخزينة الرئيسية؛ وسداد «جاري المالك» يعود إلى «جاري المالك».
 
 ![إلغاء سداد من «جاري المالك»: يعود المبلغ إلى «جاري المالك»، وتعود الفواتير التي سددها مفتوحة](media:help.vendor-payments.step7.desk.ar "browser: الخطوة 7: «إلغاء» السداد")
 
@@ -101,7 +101,7 @@ A new bill takes the vendor’s advances automatically, oldest first. When an ad
 
 ### 7. Voiding a payment
 
-Open the payment from “Vendor payments”, press “Void” and give the reason. A reversal is posted today and the bills it paid reopen. The amount goes back where it left: into the same shift while it is open, else your open shift, else the main treasury; a payment from the owner’s current account goes back there.
+Open the payment from “Vendor payments”, press “Void” and give the reason. A reversal is posted today and the bills it paid reopen. The amount goes back to the treasury it left. A drawer’s cash goes back into the same shift while it is open, else your open shift, else the main treasury; a payment from the owner’s current account goes back there.
 
 ![Voiding a payment from the owner’s current account: the amount goes back there and the bills it paid reopen](media:help.vendor-payments.step7.desk.en "browser: Step 7: “Void” the payment")
 
