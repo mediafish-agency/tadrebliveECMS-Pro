@@ -107,7 +107,10 @@ fn no_webview_steps(log: &Log) {
         ("programData", known(std::env::var_os("ProgramData").map(PathBuf::from), r"ECMS-Pro\spike-db.bin")),
     ] {
         if let Some(path) = path {
-            files.insert(name.into(), json!({ "path": path.display().to_string(), "write": format!("{:?}", write_file(&path, b"unsynced payment")) }));
+            files.insert(
+                name.into(),
+                json!({ "path": path.display().to_string(), "write": format!("{:?}", write_file(&path, b"unsynced payment")) }),
+            );
         }
     }
     log.set("files", Value::Object(files));
@@ -171,10 +174,13 @@ fn webview_steps(app: &AppHandle, log: &Log, base: &str, printer: &str) {
         let Ok(parsed) = Url::parse(url) else { continue };
         let _ = window.navigate(parsed);
         let got = rx.recv_timeout(NAV_WAIT);
-        log.set(&format!("nav.{name}"), match got {
-            Ok(Event::Nav(n)) => json!({ "success": n.success, "webError": n.web_error, "http": n.http_status, "url": n.url }),
-            _ => json!({ "timeout": true }),
-        });
+        log.set(
+            &format!("nav.{name}"),
+            match got {
+                Ok(Event::Nav(n)) => json!({ "success": n.success, "webError": n.web_error, "http": n.http_status, "url": n.url }),
+                _ => json!({ "timeout": true }),
+            },
+        );
     }
 
     // a print asked for by a remote page, with no IPC and no user gesture: window.open to the sentinel path

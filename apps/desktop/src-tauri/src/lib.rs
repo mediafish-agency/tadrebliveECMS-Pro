@@ -487,8 +487,11 @@ fn startup(app: AppHandle, shell: State<'_, Shell>) -> Startup {
     let st = station::load(&app);
     // a name that was dealt with, or the user who asked for the picker, is not a new tie
     let tag = if first { new_tag(&st) } else { None };
-    let auto_open =
-        if first && tag.is_none() { saved.current.as_ref().and_then(|h| saved.recent.iter().find(|r| &r.host == h).cloned()) } else { None };
+    let auto_open = if first && tag.is_none() {
+        saved.current.as_ref().and_then(|h| saved.recent.iter().find(|r| &r.host == h).cloned())
+    } else {
+        None
+    };
     Startup {
         version: app.package_info().version.to_string(),
         os_arabic: platform::os_is_arabic(),
@@ -644,7 +647,18 @@ fn station_info(app: AppHandle, shell: State<'_, Shell>) -> StationInfo {
         if c.kind == center::CenterKind::Tenant && !shell.verified.lock().unwrap().iter().any(|v| v.host == c.host) {
             remember_verified(
                 &shell,
-                &CenterInfo { host: c.host.clone(), kind: c.kind, slug: c.slug.clone(), name_ar: c.name_ar.clone(), name_en: c.name_en.clone(), version: None, students: false, primary_host: None, logo: None, logo_path: None },
+                &CenterInfo {
+                    host: c.host.clone(),
+                    kind: c.kind,
+                    slug: c.slug.clone(),
+                    name_ar: c.name_ar.clone(),
+                    name_en: c.name_en.clone(),
+                    version: None,
+                    students: false,
+                    primary_host: None,
+                    logo: None,
+                    logo_path: None,
+                },
             );
         }
     }
@@ -736,7 +750,13 @@ async fn report_in<R: Runtime>(app: &AppHandle<R>) {
         let Some(token) = secure::read(app, &record.host) else { continue };
         match pc::heartbeat(&http, &record.host, &token, &version).await {
             pc::BeatResult::Alive(beat) => {
-                let updated = station::PcRecord { device_no: beat.device_no, name: beat.name, profile: beat.profile, last_contact: now_secs(), ..record };
+                let updated = station::PcRecord {
+                    device_no: beat.device_no,
+                    name: beat.name,
+                    profile: beat.profile,
+                    last_contact: now_secs(),
+                    ..record
+                };
                 station::update(app, |s| s.set_pc(updated));
             }
             pc::BeatResult::Revoked => {

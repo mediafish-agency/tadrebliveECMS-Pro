@@ -347,7 +347,8 @@ pub fn logo_data_url(status: u16, content_type: &str, body: &[u8]) -> Option<Str
     use base64::Engine;
     let mime = content_type.split(';').next()?.trim().to_ascii_lowercase();
     let ok = status == 200 && matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp");
-    (ok && !body.is_empty() && body.len() <= MAX_LOGO).then(|| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(body)))
+    (ok && !body.is_empty() && body.len() <= MAX_LOGO)
+        .then(|| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(body)))
 }
 
 /// Add the center's logo for the app's own pages. A logo that does not come is not an error: the page shows the initial.
@@ -574,15 +575,21 @@ mod tests {
         let tenant =
             center(HOST, 200, r#"{"kind":"tenant","tenant":{"slug":"demo","nameAr":"م","status":"active"},"platformHost":"p"}"#.as_bytes());
         assert_eq!(entry_url(&tenant, Entry::Reception).unwrap().as_str(), "https://demo.ecms.tadreb.live/pos");
-        let console = center(CONSOLE_HOST, 200, br#"{"kind":"platform","tenant":null,"platformHost":"ecms.tadreb.live","surface":"console"}"#);
+        let console =
+            center(CONSOLE_HOST, 200, br#"{"kind":"platform","tenant":null,"platformHost":"ecms.tadreb.live","surface":"console"}"#);
         assert_eq!(entry_url(&console, Entry::Reception).unwrap().as_str(), "https://admin.ecms.tadreb.live/");
         assert_eq!(serde_json::from_str::<Entry>(r#""reception""#).unwrap(), Entry::Reception);
     }
 
     #[test]
     fn only_a_small_raster_logo_from_the_center_itself_is_kept() {
-        let boot = |logo: &str| format!(r#"{{"kind":"tenant","tenant":{{"slug":"d","nameAr":"م","status":"active","logoUrl":{logo}}},"platformHost":"p"}}"#);
-        assert_eq!(center(HOST, 200, boot(r#""/api/public/center-logo?v=1""#).as_bytes()).logo_path.as_deref(), Some("/api/public/center-logo?v=1"));
+        let boot = |logo: &str| {
+            format!(r#"{{"kind":"tenant","tenant":{{"slug":"d","nameAr":"م","status":"active","logoUrl":{logo}}},"platformHost":"p"}}"#)
+        };
+        assert_eq!(
+            center(HOST, 200, boot(r#""/api/public/center-logo?v=1""#).as_bytes()).logo_path.as_deref(),
+            Some("/api/public/center-logo?v=1")
+        );
         for bad in [r#""https://evil.com/x.png""#, r#""//evil.com/x.png""#, "null", r#""x.png""#] {
             assert_eq!(center(HOST, 200, boot(bad).as_bytes()).logo_path, None, "{bad}");
         }

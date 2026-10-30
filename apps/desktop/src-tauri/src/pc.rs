@@ -100,7 +100,9 @@ pub async fn redeem(client: &reqwest::Client, host: &str, code: &str, version: &
         .timeout(TIMEOUT)
         .send()
         .await
-        .map_err(|e| CheckError::new(if e.is_timeout() { ErrorCode::Unreachable } else { ErrorCode::Offline }).at(host).detail(e.to_string()))?;
+        .map_err(|e| {
+            CheckError::new(if e.is_timeout() { ErrorCode::Unreachable } else { ErrorCode::Offline }).at(host).detail(e.to_string())
+        })?;
     let (status, body) = body_of(sent).await;
     read_redeem(host, status, &body)
 }

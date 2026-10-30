@@ -182,7 +182,16 @@ mod tests {
     use super::*;
 
     fn r(host: &str, t: u64) -> Recent {
-        Recent { host: host.into(), kind: CenterKind::Tenant, slug: None, name_ar: None, name_en: None, last_used: t, entry: Entry::Staff, logo: None }
+        Recent {
+            host: host.into(),
+            kind: CenterKind::Tenant,
+            slug: None,
+            name_ar: None,
+            name_en: None,
+            last_used: t,
+            entry: Entry::Staff,
+            logo: None,
+        }
     }
     fn p(host: &str, t: u64) -> Recent {
         Recent { kind: CenterKind::Platform, ..r(host, t) }
