@@ -64,10 +64,12 @@
       }
     },
     "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
       "nsis": {
         "installMode": "currentUser",
         "languages": ["Arabic", "English"],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": true,
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "macOS": {

@@ -1,0 +1,231 @@
+# The D1 Windows spike (.github/workflows/desktop.yml, input spike=true; windows-latest, unsigned build, no secret).
+# Everything here happens on a throwaway runner: the self-signed test certificate (the subject of the owner's Store identity,
+# which an MSIX must match; not a certificate of the owner's) and its private key die with the VM, the signed
+# copies are not uploaded and nothing is published. Findings go to <OutDir>\results.json, read into apps/desktop/README.md.
+param(
+  [Parameter(Mandatory)] [string] $Setup,      # the generic NSIS installer (0.2.0)
+  [Parameter(Mandatory)] [string] $SetupNext,  # the same app as 0.2.1, for the upgrade path
+  [Parameter(Mandatory)] [string] $AppExe,     # target\release\ecms-pro.exe (built with --features ci-selftest)
+  [Parameter(Mandatory)] [string] $Icons,
+  [Parameter(Mandatory)] [string] $OutDir
+)
+$ErrorActionPreference = 'Continue'
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$results = [ordered]@{}
+function Save { $results | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 (Join-Path $OutDir 'results.json') }
+function Rec($k, $v) { $results[$k] = $v; Save; Write-Host "== $k : $($v | ConvertTo-Json -Depth 6 -Compress)" }
+function Try-Step($name, [scriptblock] $body) {
+  try { & $body } catch { Rec "$name.ERROR" "$($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)" }
+}
+
+$TIE = 'HKCU:\Software\live.tadreb.ecms'
+$INST = Join-Path $env:LOCALAPPDATA 'ECMS Pro'
+$work = Join-Path $env:RUNNER_TEMP 'spike'
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+function Tie { (Get-ItemProperty $TIE -Name InstallerName -ErrorAction SilentlyContinue).InstallerName }
+function Run-Setup($file, $args2) {
+  $p = Start-Process -FilePath $file -ArgumentList $args2 -Wait -PassThru
+  return $p.ExitCode
+}
+function Named($src, $name) { $dir = Join-Path $work ([guid]::NewGuid()); New-Item -ItemType Directory -Path $dir | Out-Null; $to = Join-Path $dir $name; Copy-Item $src $to; return $to }
+function Installed-Version { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ECMS Pro' -ErrorAction SilentlyContinue).DisplayVersion }
+
+Rec 'env' ([ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; build = [Environment]::OSVersion.Version.ToString(); psv = $PSVersionTable.PSVersion.ToString(); elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators') })
+Rec 'setupBytes' (Get-Item $Setup).Length
+
+# ------------------------------------------------------------------------------------------- 1. the installer's name
+Try-Step 'nsis' {
+  $cases = @(
+    @{ name = 'ECMS-Pro-Setup-demo.exe'; want = 'ECMS-Pro-Setup-demo.exe'; why = 'as served' },
+    @{ name = 'ecms-pro-0.2.0-x64-setup.exe'; want = 'ECMS-Pro-Setup-demo.exe'; why = 'the generic file keeps the tie it found' },
+    @{ name = 'ECMS-Pro-Setup-demo (1).exe'; want = 'ECMS-Pro-Setup-demo (1).exe'; why = 'a browser''s rename (Chrome, Edge)' },
+    @{ name = 'ECMS-Pro-Setup-demo(2).exe'; want = 'ECMS-Pro-Setup-demo(2).exe'; why = 'a browser''s rename (Firefox)' },
+    @{ name = 'ecms-pro-setup-other.EXE'; want = 'ecms-pro-setup-other.EXE'; why = 'another center; the name in another case' }
+  )
+  $out = @()
+  foreach ($c in $cases) {
+    $code = Run-Setup (Named $Setup $c.name) '/S'
+    $got = Tie
+    $out += [ordered]@{ ran = $c.name; exit = $code; recorded = $got; expected = $c.want; pass = ($got -ceq $c.want); why = $c.why }
+  }
+  Rec 'nsis.names' $out
+}
+
+# ------------------------------------------------------------------------------------------- 2. update vs uninstall
+Try-Step 'nsisUpdate' {
+  New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\live.tadreb.ecms" | Out-Null
+  Set-Content "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt" 'app data'
+  Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' | Out-Null
+  $before = Tie; $vBefore = Installed-Version
+
+  # the old uninstaller as an update runs it (installer.nsi: /UPDATE)
+  $u = Start-Process "$INST\uninstall.exe" -ArgumentList "/S /UPDATE _?=$INST" -Wait -PassThru
+  $afterOldUninstaller = Tie
+  Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' | Out-Null
+
+  # what tauri-plugin-updater runs: the new generic file, passive, /UPDATE (updater.rs install_inner)
+  $code = Run-Setup (Named $SetupNext 'ecms-pro-0.2.1-x64-setup.exe') '/P /UPDATE'
+  Start-Sleep 3
+  Rec 'nsis.update' ([ordered]@{ tieBefore = $before; versionBefore = $vBefore; oldUninstallerExit = $u.ExitCode; tieAfterOldUninstallerWithUPDATE = $afterOldUninstaller; updateExit = $code; versionAfter = (Installed-Version); tieAfterUpdate = (Tie); appDataKept = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
+
+  # a downgrade or the same version from a generic file must not lose it either; then a real uninstall removes it
+  $u2 = Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait -PassThru
+  Rec 'nsis.uninstall' ([ordered]@{ exit = $u2.ExitCode; tieAfter = (Tie); exeGone = (-not (Test-Path "$INST\ecms-pro.exe")); appDataAfterSilentUninstall = (Test-Path "$env:LOCALAPPDATA\live.tadreb.ecms\keep.txt") })
+}
+
+# ------------------------------------------------------------------------------------------- 3. a signed copy, renamed
+$thumb = $null
+Try-Step 'signed' {
+  $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=371B97F0-5B68-46C5-8BCA-649E08DFE49B' -FriendlyName 'ECMS CI throwaway test certificate' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+  $script:thumb = $cert.Thumbprint
+  $cer = Join-Path $work 'throwaway.cer'
+  Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+  Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+  Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+  Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+  $signed = Named $Setup 'ecms-pro-signed.exe'
+  $sig = Set-AuthenticodeSignature -FilePath $signed -Certificate $cert -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+  $renamed = Join-Path (Split-Path $signed) 'ECMS-Pro-Setup-signedcenter (1).exe'
+  Rename-Item $signed $renamed
+  $after = Get-AuthenticodeSignature $renamed
+  $code = Run-Setup $renamed '/S'
+  Rec 'nsis.signedRenamed' ([ordered]@{ signStatus = "$($sig.Status)"; statusAfterRename = "$($after.Status)"; timestamped = [bool]$after.TimeStamperCertificate; exit = $code; recorded = (Tie) })
+  $u = Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait -PassThru
+}
+
+# ------------------------------------------------------------------------------------------- 4. WebView2 at install time
+Try-Step 'webview2' {
+  $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+  $saved = @{}
+  foreach ($k in $keys) { $v = (Get-ItemProperty $k -Name pv -ErrorAction SilentlyContinue).pv; if ($v) { $saved[$k] = $v; Remove-ItemProperty $k -Name pv } }
+  Remove-Item "$env:TEMP\MicrosoftEdgeWebview2Setup.exe" -Force -ErrorAction SilentlyContinue
+  $t = Measure-Command { $code = Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' }
+  $now = foreach ($k in $keys) { [ordered]@{ key = $k; pv = (Get-ItemProperty $k -Name pv -ErrorAction SilentlyContinue).pv } }
+  Rec 'webview2.installPath' ([ordered]@{ note = 'pv hidden so the installer believes the runtime is missing; the runtime files themselves stay on the runner'; before = $saved; exit = $code; seconds = [int]$t.TotalSeconds; bootstrapperLeftInTemp = (Test-Path "$env:TEMP\MicrosoftEdgeWebview2Setup.exe"); after = @($now) })
+  foreach ($k in $saved.Keys) { if (-not (Get-ItemProperty $k -Name pv -ErrorAction SilentlyContinue).pv) { Set-ItemProperty $k -Name pv -Value $saved[$k] } }
+}
+
+# ------------------------------------------------------------------------------------------- 5. the self-test, unpackaged
+$serverLog = Join-Path $OutDir 'page-log.txt'
+$PORT = 4475
+$server = Start-Process node -ArgumentList @((Join-Path $PSScriptRoot 'spike-server.mjs'), $PORT, $serverLog) -PassThru
+Start-Sleep 2
+$PDF = 'C:\spike-print\out.pdf'
+$PRINTER = 'ECMS CI Printer'
+Try-Step 'printerSetup' {
+  New-Item -ItemType Directory -Force -Path (Split-Path $PDF) | Out-Null
+  Set-Service Spooler -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service Spooler -ErrorAction SilentlyContinue
+  $drivers = (Get-PrinterDriver -ErrorAction SilentlyContinue).Name
+  if ($drivers -notcontains 'Microsoft Print To PDF') {
+    Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -NoRestart -All -ErrorAction SilentlyContinue | Out-Null
+    $drivers = (Get-PrinterDriver -ErrorAction SilentlyContinue).Name
+  }
+  Add-PrinterPort -Name $PDF
+  $driver = @('Microsoft Print To PDF', 'Microsoft XPS Document Writer v4', 'Microsoft XPS Document Writer', 'Generic / Text Only') | Where-Object { $drivers -contains $_ } | Select-Object -First 1
+  Add-Printer -Name $PRINTER -DriverName $driver -PortName $PDF
+  & wevtutil sl Microsoft-Windows-PrintService/Operational /e:true
+  Rec 'printer' ([ordered]@{ driversOnTheRunner = @($drivers); used = $driver; port = $PDF; added = [bool](Get-Printer -Name $PRINTER -ErrorAction SilentlyContinue) })
+}
+
+function Self-Test($exe, $outJson, $extra) {
+  $args2 = @('--ci-selftest', "`"$outJson`"", '--base', "http://127.0.0.1:$PORT", '--printer', "`"$PRINTER`"") + $extra
+  $p = Start-Process -FilePath $exe -ArgumentList $args2 -PassThru
+  if (-not $p.WaitForExit(420000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return 'killed after 7 minutes' }
+  return $p.ExitCode
+}
+Try-Step 'selftest' {
+  Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' | Out-Null
+  $json = Join-Path $OutDir 'selftest-nsis.json'
+  $code = Self-Test "$INST\ecms-pro.exe" $json @()
+  Rec 'selftest.nsis.exit' $code
+  if (Test-Path $json) { Rec 'selftest.nsis' (Get-Content $json -Raw | ConvertFrom-Json) }
+  Rec 'selftest.nsis.printEvidence' ([ordered]@{
+    fileExists = (Test-Path $PDF); bytes = $(if (Test-Path $PDF) { (Get-Item $PDF).Length } else { 0 });
+    head = $(if (Test-Path $PDF) { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($PDF), 0, 8) } else { '' });
+    jobsPrintedEvent307 = @(Get-WinEvent -LogName Microsoft-Windows-PrintService/Operational -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 307 } | ForEach-Object { $_.Message.Substring(0, [Math]::Min(160, $_.Message.Length)) });
+    pageLog = @(Get-Content $serverLog -ErrorAction SilentlyContinue) })
+  Rec 'selftest.nsis.runKeyOutside' (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue).'ECMS Pro'
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue
+  Start-Process "$INST\uninstall.exe" -ArgumentList "/S _?=$INST" -Wait | Out-Null
+  cmdkey /delete:ecms-spike-token | Out-Null
+}
+
+# ------------------------------------------------------------------------------------------- 6. MSIX
+function Marker-Paths {
+  [ordered]@{
+    localAppData = "$env:LOCALAPPDATA\live.tadreb.ecms\spike-db.bin"
+    localDataExcluded = "$env:LOCALAPPDATA\live.tadreb.ecms\data\spike-db.bin"
+    roamingAppData = "$env:APPDATA\live.tadreb.ecms\spike-db.bin"
+    userProfile = "$env:USERPROFILE\ECMS-Pro-Data\spike-db.bin"
+    programData = "$env:ProgramData\ECMS-Pro\spike-db.bin"
+  }
+}
+function Clean-Markers {
+  foreach ($d in "$env:LOCALAPPDATA\live.tadreb.ecms", "$env:APPDATA\live.tadreb.ecms", "$env:USERPROFILE\ECMS-Pro-Data", "$env:ProgramData\ECMS-Pro") { Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue }
+  cmdkey /delete:ecms-spike-token | Out-Null
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue
+}
+function Look { $o = [ordered]@{}; $m = Marker-Paths; foreach ($k in $m.Keys) { $o[$k] = Test-Path $m[$k] }; return $o }
+
+Try-Step 'msixPrep' {
+  $pw = [guid]::NewGuid().ToString()
+  $script:pfx = Join-Path $work 'throwaway.pfx'
+  Export-PfxCertificate -Cert "Cert:\CurrentUser\My\$thumb" -FilePath $script:pfx -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
+  $script:pfxPw = $pw
+  $script:signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+  reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowAllTrustedApps /t REG_DWORD /d 1 /f | Out-Null
+  reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 1 /f | Out-Null
+}
+$AddTypeOk = $false
+try { Add-Type -AssemblyName System.Security; $AddTypeOk = $true } catch {}
+
+foreach ($variant in 'default', 'unvirtualized', 'excluded') {
+  Try-Step "msix.$variant" {
+    Clean-Markers
+    $file = Join-Path $work "ecms-$variant.msix"
+    & (Join-Path $PSScriptRoot 'make-msix.ps1') -Exe $AppExe -Icons $Icons -Version '1.0.0' -Out $file -Variant $variant | Out-Null
+    & $script:signtool sign /fd SHA256 /a /f $script:pfx /p $script:pfxPw $file | Out-Null
+    Rec "msix.$variant.built" ([ordered]@{ exists = (Test-Path $file); bytes = (Get-Item $file).Length; signtoolExit = $LASTEXITCODE })
+    Add-AppxPackage -Path $file
+    $pkg = Get-AppxPackage -Name 'mediafish.ECMSPro'
+    Rec "msix.$variant.installed" ([ordered]@{ full = $pkg.PackageFullName; location = $pkg.InstallLocation; status = "$($pkg.Status)"; signatureKind = "$($pkg.SignatureKind)" })
+
+    $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\ecms-pro-spike.exe"
+    $json = Join-Path $OutDir "selftest-msix-$variant.json"
+    $extra = @(); if ($variant -ne 'default') { $extra = @('--no-webview') }
+    $code = Self-Test $alias $json $extra
+    Rec "msix.$variant.exit" $code
+    if (Test-Path $json) { Rec "msix.$variant.selftest" (Get-Content $json -Raw | ConvertFrom-Json) }
+
+    # the excluded directory is the only place the variant unvirtualizes: write there too, from inside the package
+    $cache = "$env:LOCALAPPDATA\Packages\$($pkg.PackageFamilyName)\LocalCache"
+    $inCache = @(); if (Test-Path $cache) { $inCache = @(Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -in 'spike-db.bin' } | ForEach-Object { $_.FullName.Replace($cache, '') }) }
+    Rec "msix.$variant.beforeUninstall" ([ordered]@{ seenAtTheRealPaths = (Look); inLocalCache = $inCache; runKeySeenOutside = [bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue); credSeenOutside = [bool]((cmdkey /list:ecms-spike-token) -match 'ecms-spike-token') })
+
+    Remove-AppxPackage -Package $pkg.PackageFullName
+    $dpapiOutside = 'no blob'
+    $blob = "$env:USERPROFILE\ECMS-Pro-Data\dpapi.bin"
+    if ((Test-Path $blob) -and $AddTypeOk) {
+      try { $dpapiOutside = [Text.Encoding]::ASCII.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($blob), $null, 'CurrentUser')) } catch { $dpapiOutside = "failed: $($_.Exception.Message)" }
+    }
+    Rec "msix.$variant.afterUninstall" ([ordered]@{ survivors = (Look); localCacheStillThere = (Test-Path $cache); credStillThere = [bool]((cmdkey /list:ecms-spike-token) -match 'ecms-spike-token'); dpapiBlobDecryptedOutsideThePackage = $dpapiOutside; runKeyLeft = [bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue) })
+  }
+}
+
+# ------------------------------------------------------------------------------------------- 7. CodeSignTool's own words
+Try-Step 'codesigntool' {
+  $zip = Join-Path $work 'cst.zip'
+  Invoke-WebRequest 'https://www.ssl.com/download/codesigntool-for-windows/' -OutFile $zip -UseBasicParsing
+  Expand-Archive $zip (Join-Path $work 'cst') -Force
+  $bat = Get-ChildItem (Join-Path $work 'cst') -Recurse -Filter CodeSignTool.bat | Select-Object -First 1
+  Push-Location $bat.DirectoryName
+  $help = (& cmd /c "CodeSignTool.bat sign --help" 2>&1 | Out-String)
+  Pop-Location
+  Rec 'codesigntool' ([ordered]@{ zipSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash; zipBytes = (Get-Item $zip).Length; sawConfig = @(Get-ChildItem $bat.DirectoryName -Recurse -Filter '*.properties' | ForEach-Object { $_.Name }); signHelp = $help })
+}
+
+Remove-Item (Join-Path $work 'throwaway.pfx') -Force -ErrorAction SilentlyContinue
+Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+Save
+if ($env:GITHUB_STEP_SUMMARY) { '## Windows spike', '```json', ($results | ConvertTo-Json -Depth 12), '```' | Add-Content $env:GITHUB_STEP_SUMMARY }
+exit 0

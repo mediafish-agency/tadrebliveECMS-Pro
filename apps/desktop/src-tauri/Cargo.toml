@@ -36,6 +36,25 @@ sys-locale = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "http2", "charset", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 
+[features]
+# CI only (.github/workflows/desktop.yml, spike input): `--ci-selftest` drives the real Windows calls on a runner. Never in a release.
+ci-selftest = []
+
+[target.'cfg(windows)'.dependencies]
+# The same versions as wry (Cargo.lock): the print, load-failure and token calls in src/win.rs.
+webview2-com = "=0.39.1"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Printing",
+  "Win32_Security",
+  "Win32_Security_Credentials",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_Packaging_Appx",
+  "Win32_System_Com",
+] }
+winreg = "0.55"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Same gtk as Tauri itself; used only to read the Shift key state at launch.
 gtk = "0.18"

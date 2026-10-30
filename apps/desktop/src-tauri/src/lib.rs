@@ -10,12 +10,17 @@
 //!   protected path (protect.rs, the Phase 9 player) is capture-protected.
 //! * Updates are checked and installed from Rust (update.rs).
 pub mod center;
+#[cfg(all(windows, feature = "ci-selftest"))]
+mod ci_selftest;
 mod menu;
 pub mod nav;
 mod platform;
 pub mod protect;
 mod recent;
+pub mod tag;
 mod update;
+#[cfg(windows)]
+mod win;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -37,6 +42,11 @@ use recent::Recent;
 pub(crate) const MAIN: &str = "main";
 const POPUP_PREFIX: &str = "page-";
 const PICKER_FLAG: &str = "--picker";
+
+/// Browser switches of every shell window (they must be the same, or WebView2 refuses a second environment): what Tauri
+/// sets by default, plus what the Chrome shortcut in docs/POS-SETUP.md gives the reception screen.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-pinch --overscroll-history-navigation=0";
 
 pub(crate) const ZOOM_MIN: f64 = 0.5;
 pub(crate) const ZOOM_MAX: f64 = 2.0;
@@ -355,6 +365,12 @@ fn forget_center(app: AppHandle, host: String) -> Vec<Recent> {
 // ---------------------------------------------------------------------------------------------- app
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(all(windows, feature = "ci-selftest"))]
+    let context = match ci_selftest::maybe_run(context) {
+        Ok(()) => return,
+        Err(context) => context,
+    };
     let http = center::http_client().expect("TLS client");
     let arabic = platform::os_is_arabic();
     let picker_flag = std::env::args().any(|a| a == PICKER_FLAG);
@@ -413,7 +429,7 @@ pub fn run() {
             update::start(handle);
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building ECMS Pro");
 
     app.run(|app, event| {
