@@ -67,11 +67,11 @@ async function billOnCredit(k: ShotKit): Promise<void> {
   await k.tid(TID.acc.billKind('expense')).click();
   await pick(k, TID.acc.billLineAccount(0), '5206');
   await k.tid(TID.acc.billLineAmount(0)).fill('1200');
-  await k.tid(TID.acc.billLine(0)).locator('input[name="memo0"]').fill(k.t('أحبار طابعة الإيصالات', 'Receipt printer ink'));
+  await k.tid(TID.acc.billLine(0)).locator('.memo input').fill(k.t('أحبار طابعة الإيصالات', 'Receipt printer ink'));
   await k.tid(TID.acc.billAddLine).click();
   await pick(k, TID.acc.billLineAccount(1), '1201');
   await k.tid(TID.acc.billLineAmount(1)).fill('4800');
-  await k.tid(TID.acc.billLine(1)).locator('input[name="memo1"]').fill(k.t('طابعة مستندات للإدارة', 'An office printer'));
+  await k.tid(TID.acc.billLine(1)).locator('.memo input').fill(k.t('طابعة مستندات للإدارة', 'An office printer'));
   await k.tid(TID.acc.billReference).fill('AML-5688');
   await k.tid(TID.acc.billDue).fill(dmy(anchor(k, 30)));
   await settleForm(k);
@@ -124,6 +124,12 @@ async function voidBill(k: ShotKit): Promise<void> {
   await k.settle();
 }
 
+/** the sheet's lower half: liabilities, equity and the two result rows */
+async function toResult(k: ShotKit): Promise<void> {
+  await scrollMain(k, tid(TID.acc.bsTotal('assets')), 60);
+  await k.settle();
+}
+
 async function compare(k: ShotKit): Promise<void> {
   await k.tid(TID.acc.bsCompare).fill(dmy(V(k).lockDate));
   await k.page.keyboard.press('Tab');
@@ -149,7 +155,7 @@ async function unlockForm(k: ShotKit): Promise<void> {
   await k.tid(TID.acc.lockReason).fill(k.t('تصحيح فاتورة مورد سُجلت بمبلغ خطأ', 'Correcting a vendor bill recorded with a wrong amount'));
   await k.page.locator('input[name="back"]').fill(dmy(anchor(k, -60)));
   await k.page.keyboard.press('Tab');
-  await scrollMain(k, tid(TID.acc.lockReason), 240);
+  await scrollMain(k, tid(TID.acc.lockReason), 170);
   await k.settle();
 }
 
@@ -205,7 +211,7 @@ export const ACC2_SHOTS: Shot[] = [
   { key: 'feat.accounting.vendor-bill', ...fromReceipt, views: DESK, prepare: billFromReceipt, highlights: [{ target: tid(TID.acc.billVariance) }], alt: ALT.bill },
   { key: 'feat.accounting.vendor-pay', ...payNew((k) => V(k).ids.office), views: DESK, prepare: payForm, alt: ALT.pay },
   { key: 'feat.accounting.aging', ...aging, views: DESK, alt: ALT.aging },
-  { key: 'feat.accounting.balance-sheet', ...sheet, views: ALL, alt: ALT.sheet },
+  { key: 'feat.accounting.balance-sheet', ...sheet, views: ALL, prepare: toResult, alt: ALT.sheet },
   { key: 'feat.accounting.period-lock', ...lock, views: DESK, prepare: lockDate, alt: ALT.lock },
   { key: 'feat.accounting.opening', ...opening, views: DESK, prepare: openingForm, alt: ALT.opening },
 
@@ -245,7 +251,7 @@ export const ACC2_SHOTS: Shot[] = [
     alt: { ar: 'التوزيع يدويًا: «تلقائي (الأقدم أولًا)» مغلق، ومبلغ لكل فاتورة', en: 'A manual allocation: “Automatic (oldest first)” off, an amount for each bill' },
   },
   {
-    key: 'help.vendor-payments.step4', ...owner, path: (k) => A(`/accounting/shifts/${V(k).shift}`), views: DESK, wait: 'text=/سداد الموردين|Vendor payments/',
+    key: 'help.vendor-payments.step4', ...owner, path: (k) => A(`/accounting/shifts/${V(k).shift}`), views: DESK, wait: tid(TID.acc.shiftExpected),
     alt: { ar: 'تقرير الوردية: «سداد الموردين» بين بنود النقدية حتى النقدية المتوقعة', en: 'The shift report: vendor payments among the cash lines up to the expected cash' },
   },
   {
@@ -269,13 +275,13 @@ export const ACC2_SHOTS: Shot[] = [
     highlights: [{ target: tid(TID.acc.agingGroup), step: 2 }, { target: tid(TID.acc.agingTeacher), step: 2 }, { target: tid(TID.acc.agingGrade), step: 2 }],
     alt: { ar: '«ديون الطلاب»: تصفية بالمجموعة والمدرس والصف الدراسي، ولكل طالب مستحقاته حسب أيام التأخير ورصيده الدائن والصافي', en: 'Receivables: filters by group, teacher and grade, and each student’s dues by days late, their credit and the net' },
   },
-  { key: 'help.aging-and-balance-sheet.step3', ...sheet, views: DESK, highlights: [{ target: tid(TID.acc.bsBalanced), step: 3 }], alt: ALT.sheet },
+  { key: 'help.aging-and-balance-sheet.step3', ...sheet, views: DESK, prepare: toResult, highlights: [{ target: tid(TID.acc.bsResult), step: 3 }], alt: ALT.sheet },
   {
     key: 'help.aging-and-balance-sheet.step4', ...sheet, views: DESK, prepare: compare,
     alt: { ar: '«الميزانية» بعمود مقارنة بتاريخ آخر الشهر الماضي', en: 'The balance sheet with a column comparing the end of last month' },
   },
   {
-    key: 'help.aging-and-balance-sheet.step5', ...owner, path: A('/'), views: DESK, wait: tid('kpi-activeStudents'),
+    key: 'help.aging-and-balance-sheet.step5', ...owner, path: A('/'), views: DESK, wait: tid('kpi-activeStudents'), highlights: [{ target: tid('kpi-payables'), step: 5 }],
     alt: { ar: 'الصفحة الرئيسية: بطاقة «المستحق للموردين» وتحتها «مستحق حتى اليوم»', en: 'The home page: the “Owed to vendors” card with what is due by today under it' },
   },
 
@@ -289,7 +295,7 @@ export const ACC2_SHOTS: Shot[] = [
     key: 'help.period-lock-and-opening-balances.step3', ...lock, views: DESK, prepare: unlockForm,
     alt: { ar: '«فتح فترة مغلقة» لصاحب المركز: تاريخ أقدم أو تركه فارغًا، والسبب، وسجل الإقفال', en: 'Reopening a locked period, for the owner: an earlier date or none, the reason, and the lock history' },
   },
-  { key: 'help.period-lock-and-opening-balances.step4', ...opening, views: DESK, prepare: openingForm, alt: ALT.opening },
+  { key: 'help.period-lock-and-opening-balances.step4', ...opening, views: DESK, prepare: openingForm, highlights: [{ target: tid(TID.acc.openingBalance), step: 4 }], alt: ALT.opening },
   {
     key: 'help.period-lock-and-opening-balances.step5', ...opening, views: DESK, prepare: openingUnbilled, highlights: [{ target: tid(TID.acc.openingUnbilled(0)), step: 5 }],
     alt: { ar: 'مورد له أذون استلام بلا فاتورة: يطلب النظام تسجيل فواتيرها أولًا، ثم رصيده بعد خصم قيمتها', en: 'A vendor with goods receipts not billed: the system asks for their bills first, then its balance less their value' },
