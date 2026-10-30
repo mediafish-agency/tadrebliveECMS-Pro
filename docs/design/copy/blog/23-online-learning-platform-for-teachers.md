@@ -87,6 +87,8 @@ excerpt_en: "Courses and lessons, online quizzes, who studies what and video pro
 
 التفاصيل في [التعلّم الإلكتروني](/features/learning) و[بوابة الطلاب وأولياء الأمور](/features/portal) و[موقع المركز](/features/center-website)، والخطوات في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning) و[الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading) و[التعلّم للطلاب وأولياء الأمور](/help/learning/learning-for-students-and-guardians). واقرأ إعلان [باقة التعلّم](/blog/learning-plan)، و[دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
+وإن كان ما تبحث عنه أولًا هو تنظيم طلابك ودرجاتهم والتواصل مع أولياء أمورهم، فابدأ من صفحة [برنامج للمدرسين](/features/teachers).
+
 ### أسئلة شائعة
 
 #### هل «التعلّم» مشمول في الباقتين؟
@@ -180,6 +182,8 @@ In ECMS Pro, “Learning” is part of the center’s own system: the portal is 
 When you make a course public, it appears on the online learning page of your center’s website with its units and lessons, up to two free previews, and a “Start learning” button that opens the portal sign-in. PDFs, quizzes and students never show there.
 
 See [Online learning](/features/learning), [the student and guardian portal](/features/portal) and [the center website](/features/center-website), and the steps in [Learning: online courses and quizzes](/help/learning/learning), [Online quizzes: question types and grading](/help/learning/quiz-questions-and-grading) and [Learning for students and guardians](/help/learning/learning-for-students-and-guardians). Read the [Learning plan](/blog/learning-plan) announcement, and [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+If what you need first is to organize your students and their marks and keep in touch with their parents, start from the [software for teachers](/features/teachers) page.
 
 ### Frequently asked questions
 

@@ -119,6 +119,8 @@ excerpt_en: Groups and schedules, attendance, payment plans and arrears, keeping
 
 الخطوات بالتفصيل في دليل [إنشاء حسابك وتجهيز مركزك](/help/getting-started/create-your-center)، ودليل [الجولة الإرشادية وقائمة البدء](/help/getting-started/guided-tours). ويمكنك تجربة كل ذلك في مركزك 14 يومًا مجانًا، دون بيانات دفع.
 
+وإن كنت تعمل وحدك فاقرأ صفحة [مدرسي الدروس الخصوصية](/features/private-tutors)، وإن كان مركزك يضم عدة مدرسين وموظف استقبال ومحاسبًا فصفحة [برنامج إدارة مراكز الدروس الخصوصية](/features/tutoring-centers) مكتوبة لك.
+
 ### أسئلة شائعة
 
 #### هل يناسب النظام مدرسًا واحدًا بمجموعاته، أم المراكز الكبيرة فقط؟
@@ -244,6 +246,8 @@ Once [accounting](/features/accounting) has started at your center, the owner al
 If your data is in Excel files, you do not start from zero: import your students, their groups and their past dues from the same file, reviewing every row before it is saved. [Running your center on Excel: when to move to a system](/blog/from-excel-to-a-center-system) gives a plan to bring your data over in a week. On the home page, a new center’s owner finds the “Set up your center step by step” checklist with seven steps: the center’s logo, the first teacher, creating a group and generating its sessions, adding or importing students, printing cards, taking the first session’s attendance and collecting the first payment. Beside each step, “Show me how” is a tour that guides you while you do the step yourself on your center’s data.
 
 The detailed steps are in [Create your account and set up your center](/help/getting-started/create-your-center) and [Guided tours and the start checklist](/help/getting-started/guided-tours). You can try all of it at your center for 14 days free, with no payment details.
+
+If you work on your own, read the [private tutors](/features/private-tutors) page; if your center has several teachers, a receptionist and an accountant, the [tutoring center management software](/features/tutoring-centers) page is written for you.
 
 ### Frequently asked questions
 

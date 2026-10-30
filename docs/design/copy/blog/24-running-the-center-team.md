@@ -100,6 +100,8 @@ excerpt_en: "Owner, administrator, secretary, accountant, teacher and assistant:
 
 التفاصيل في [الأدوار والصلاحيات](/features/roles) و[شاشة الاستقبال والإيصالات](/features/reception) و[الحسابات](/features/accounting) و[محادثات واتساب](/features/whatsapp-chat) و[لوحة المتابعة](/features/dashboard)، والخطوات في [المستخدمون والأدوار والصلاحيات](/help/admin/users-and-roles) و[إعداداتي وأجهزتي وكلمة المرور](/help/admin/my-settings-and-devices) و[الإشعارات والإعلانات](/help/admin/notifications) و[التحصيل والإيصالات وملخص اليوم](/help/reception/collect-and-receipts). واقرأ أيضًا [وردية الصندوق في المركز](/blog/cash-drawer-shift)، و[دليل إدارة مركز الدروس الخصوصية](/blog/private-tutoring-center-guide).
 
+وتجمع صفحة [برنامج إدارة مراكز الدروس الخصوصية](/features/tutoring-centers) الاستقبال والأدوار والحسابات لمالك المركز في مكان واحد.
+
 ### أسئلة شائعة
 
 #### هل يمكن أن يجمع الموظف أكثر من دور؟
@@ -210,6 +212,8 @@ If a staff member forgets their password, press ⋮ next to them under Users, th
 - Review Users every month: each account’s last sign-in, and accounts no longer in use.
 
 See [Roles and permissions](/features/roles), [The reception screen and receipts](/features/reception), [Accounting](/features/accounting), [WhatsApp chats](/features/whatsapp-chat) and [the dashboard](/features/dashboard), and the steps in [Users, roles and permissions](/help/admin/users-and-roles), [My settings, my devices and passwords](/help/admin/my-settings-and-devices), [Notifications and announcements](/help/admin/notifications) and [Collecting payments, receipts and today’s summary](/help/reception/collect-and-receipts). Read also [The cash drawer shift](/blog/cash-drawer-shift), and [How to run a private tutoring center](/blog/private-tutoring-center-guide).
+
+The [tutoring center management software](/features/tutoring-centers) page brings the front desk, roles and accounts together for the center’s owner.
 
 ### Frequently asked questions
 

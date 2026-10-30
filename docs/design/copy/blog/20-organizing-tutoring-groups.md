@@ -96,6 +96,8 @@ excerpt_en: How to set up a group and its capacity, plan weekly schedules withou
 
 التفاصيل في [المجموعات والمواعيد](/features/groups-schedules) و[الحضور والحضور الذاتي](/features/attendance) و[موقع المركز](/features/center-website)، والخطوات في [إعداد المجموعات والمواعيد](/help/getting-started/groups-and-schedules) و[المدرسون والمواد والصفوف والقاعات](/help/getting-started/master-data) و[صفحة الطالب وتسجيله في المجموعات](/help/getting-started/student-page).
 
+وإن كنت مدرسًا تدير مجموعاتك بنفسك دون موظفين، فصفحة [برنامج لمدرسي الدروس الخصوصية](/features/private-tutors) مكتوبة لك.
+
 ### أسئلة شائعة
 
 #### هل ينبّهني النظام إذا تعارض موعدان؟
@@ -198,6 +200,8 @@ When the course ends, change the group’s status to Closed: its upcoming sessio
 If your center has a website, the groups you publish take their schedule, teacher and grade from the system and update on their own; you choose whether fees show, and the seats status: available, limited places or full, with no numbers. That way parents never see an old time on the site.
 
 See [Groups and schedules](/features/groups-schedules), [Attendance and self check-in](/features/attendance) and [the center website](/features/center-website), and the steps in [Set up groups and schedules](/help/getting-started/groups-and-schedules), [Master data: teachers, subjects, grades and rooms](/help/getting-started/master-data) and [The student page and enrollments](/help/getting-started/student-page).
+
+If you are a tutor running your own groups with no staff, the [software for private tutors](/features/private-tutors) page is written for you.
 
 ### Frequently asked questions
 
