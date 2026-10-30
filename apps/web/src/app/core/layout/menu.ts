@@ -1,5 +1,5 @@
 import {
-  KIOSK_PERM, POS_PERMS, TID, canGradeQuiz, canManageLearning, canManageLms, canManageWhatsApp, canReadChat, canReplyChat, canSyncLms, canTeach, hasPerm,
+  KIOSK_PERM, POS_PERMS, TID, canGradeQuiz, canManageLearning, canManageLms, canManagePcs, canManageWhatsApp, canReadChat, canReplyChat, canSyncLms, canTeach, hasPerm,
   isPlatformRole, isTeacherLimited, platformPermsFor, userCan, type NavBadgeKey, type PermUser, type PlatformBadges,
 } from '@ecms/shared';
 
@@ -262,6 +262,7 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
   return (perm) => {
     if (perm === 'lms:manage') return canManageLms(user);
     if (perm === 'lms:sync') return canSyncLms(user);
+    if (perm === 'pc:manage') return canManagePcs(user);
     // WhatsApp Business and the inbox (Phase 5): never a teacher-limited user
     if (perm === 'chat:read') return canReadChat(user);
     if (perm === 'chat:reply') return canReplyChat(user);

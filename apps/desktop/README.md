@@ -1,17 +1,24 @@
 # ECMS Pro Desktop
 
-A thin desktop shell for ECMS Pro, built with Tauri 2. It opens a center's web app in its own window. The center's data and logic stay on the server; the app only adds a center picker, a native menu, automatic updates and a locked-down window.
+A thin desktop shell for ECMS Pro, built with Tauri 2. It opens a center's web app in its own window. The center's data and logic stay on the server; the app adds the tie to one center, this PC's approval, silent printing, a native menu, automatic updates and a locked-down window. **Online only in this release (D1)**; offline comes later and nothing here blocks it.
 
-برنامج ECMS Pro للكمبيوتر: نافذة خفيفة تفتح نظام المركز على الإنترنت. البيانات والعمل كله على الخادم؛ يضيف البرنامج شاشة اختيار المركز وقائمة البرنامج والتحديث التلقائي وحماية النافذة.
+برنامج ECMS Pro للكمبيوتر: نافذة خفيفة تفتح نظام المركز على الإنترنت. البيانات والعمل كله على الخادم؛ يضيف البرنامج الربط بمركز واحد، والموافقة على الجهاز، والطباعة الصامتة، وقائمة البرنامج، والتحديث التلقائي، وحماية النافذة. يعمل هذا الإصدار على الإنترنت فقط.
 
-Version **0.2.0** (docs/PHASE8-APPS-PLAN.md §5). Windows 10 and later, macOS 13 and later, Linux (`.deb` and AppImage).
+Version **0.2.0**, never released. **Windows 10 and later is the release path**; the macOS and Linux code stays and builds on request, and is not shipped by default.
+
+**Release steps, keys, signing, rollback:** `docs/OPS.md` §20. **Contracts:** `docs/CONTRACTS.md` «Desktop D1».
 
 ---
 
 ## بالعربية
 
 ### الاستخدام
-- **أول مرة:** اكتب اسم المركز (مثل `demo`) أو عنوانه (مثل `center.com` أو `https://demo.ecms.tadreb.live`)، ثم اضغط «دخول».
+- **إذا حمّلت البرنامج من عنوان مركزك** (`https://<المركز>.ecms.tadreb.live/download`): يصل الملف باسم المركز، ويفتح البرنامج المركز مباشرةً بعد التحقق منه، دون شاشة اختيار المركز.
+- **الموافقة على الجهاز:** في أول مرة تظهر شاشة باسم المركز وشعاره: اكتب كود الموافقة من «إعدادات المركز» ← «أجهزة الكمبيوتر»، أو تابع دونه. **في هذا الإصدار لا تمنع الموافقة أحدًا من العمل**؛ ستحتاج إليها إصدارات العمل دون اتصال القادمة.
+- **إعدادات هذا الجهاز** (قائمة «الملف»): طابعة الإيصالات، والطباعة الصامتة، وصفحة تجريبية، والتشغيل مع ويندوز، وحالة الموافقة.
+- **شاشة الاستقبال / نظام الموظفين:** من قائمة «الملف». الجهاز الذي وافق عليه المالك بدور «الاستقبال» يفتح على شاشة الاستقبال.
+- **إذا لم تُفتح صفحة المركز** تظهر شاشة باسم المركز وشعاره مع «حاول مرة أخرى»، لا صفحة بيضاء.
+- **أول مرة دون ملف باسم المركز:** اكتب اسم المركز (مثل `demo`) أو عنوانه (مثل `center.com` أو `https://demo.ecms.tadreb.live`)، ثم اضغط «دخول».
   - يتحقق البرنامج من المركز أولًا، ثم يفتح نظام الموظفين على `/admin`.
   - **«دخول الطلاب»:** يفتح صفحة تسجيل الدخول إلى بوابة المركز (`/portal/login`) للطلاب وأولياء الأمور، ومنها الدخول بكود الطالب عندما يكون «التعلّم» مفعّلًا. يظهر خطأ واضح إذا لم تكن البوابة مفعّلة في المركز.
   - **لوحة تحكم المنصة** على عنوانها الخاص `admin.ecms.tadreb.live`. كتابة `admin` أو `ecms.tadreb.live` تفتحها أيضًا، وتظهر في القائمة باسم «لوحة تحكم المنصة».
@@ -19,34 +26,41 @@ Version **0.2.0** (docs/PHASE8-APPS-PLAN.md §5). Windows 10 and later, macOS 13
   - لاختيار مركز آخر: اضغط **Shift** أثناء فتح البرنامج، أو اختر **تغيير المركز** من القائمة (`Ctrl+Shift+O`).
 - **المراكز الأخيرة:** يتذكر البرنامج آخر 8 مراكز. يمكنك إزالة أي مركز من القائمة بزر ×. يظهر وسم «الطلاب» على المركز الذي فُتح بـ«دخول الطلاب».
   - عند التحديث من 0.1.0: يُنقل «لوحة تحكم المنصة» المحفوظ على `ecms.tadreb.live` إلى `admin.ecms.tadreb.live` تلقائيًا، ويبقى التكبير كما هو.
-- **القائمة:** تغيير المركز، إعادة تحميل (`Ctrl+R`)، تكبير (`Ctrl+=`)، تصغير (`Ctrl+-`)، الحجم الطبيعي (`Ctrl+0`)، التحقق من التحديثات، خروج (`Ctrl+Q`)، مساعدة ← عن ECMS Pro. تظهر القائمة بالعربية إذا كانت لغة النظام عربية.
+- **القائمة:** شاشة الاستقبال، نظام الموظفين، تغيير المركز، إعدادات هذا الجهاز، إعادة تحميل (`Ctrl+R`)، تكبير (`Ctrl+=`)، تصغير (`Ctrl+-`)، الحجم الطبيعي (`Ctrl+0`)، التحقق من التحديثات، خروج (`Ctrl+Q`)، مساعدة ← عن ECMS Pro. تظهر القائمة بالعربية إذا كانت لغة النظام عربية.
 - **الروابط الخارجية:** روابط واتساب (`wa.me`) والهاتف والبريد وأي موقع آخر تُفتح في المتصفح أو البرنامج المناسب، لا داخل ECMS Pro.
 - **الدفع بالبطاقة (اشتراك المركز):** عند الانتقال إلى صفحة Fawry يبقى الدفع داخل النافذة، ومعه صفحات التحقق من البنك (3DS)، ويظهر اسم الموقع في عنوان النافذة. ينتهي ذلك عند العودة إلى المركز أو بعد 15 دقيقة.
-- **الإيصالات:** يُفتح الإيصال في نافذة جديدة داخل البرنامج، بتسجيل الدخول نفسه.
+- **الإيصالات:** يُفتح الإيصال في نافذة جديدة داخل البرنامج، بتسجيل الدخول نفسه. وبعد تفعيل «الطباعة الصامتة» يُطبع على الطابعة المختارة دون نافذة الطباعة؛ أما بطاقات الطلاب والملصقات فتفتح نافذة الطباعة دائمًا.
 - **ملفات إكسل:** تُحفظ الملفات المصدّرة في مجلد التنزيلات (Downloads)، ويُفتح المجلد تلقائيًا.
 
 ### التحديث التلقائي
 - يتحقق البرنامج من وجود إصدار جديد بعد 10 ثوانٍ من فتحه، ثم كل 6 ساعات، ومن القائمة «التحقق من التحديثات».
 - يُنزَّل الإصدار الجديد في الخلفية، ثم تظهر رسالة: «تم تنزيل الإصدار X. إعادة التشغيل الآن؟» مع «إعادة التشغيل الآن» و«لاحقًا».
 - لا يُثبَّت أي ملف إلا بعد التحقق من توقيعه بمفتاح التحديث.
-- مستخدمو `.deb` على لينكس: يطلب التثبيت كلمة مرور المسؤول (pkexec). إذا لم يُنشر توقيع لملف `.deb` فالتحديث من صفحة «تطبيق الكمبيوتر».
+- «لاحقًا» يحتفظ بالتحديث الذي نُزّل، فلا يُنزَّل مرة أخرى حتى بعد إعادة التشغيل.
+- يمكن نشر الإصدار على مراحل: تحصل عليه نسبة من الأجهزة أولًا. «التحقق من التحديثات» من القائمة لا يتقيد بذلك.
+- إذا حدد مالك المنصة حدًا أدنى للإصدار، فيعرض البرنامج الأقدم «يجب تحديث البرنامج». ولا يؤدي تعذّر الاتصال إلى منع أحد من العمل.
 
 ### الحماية
-- شاشة اختيار المركز وحدها تستطيع مخاطبة البرنامج (IPC). صفحات المركز نفسها ليست لها أي صلاحيات، ولا يُضاف إليها أي سكربت.
+- صفحات البرنامج نفسه وحدها تستطيع مخاطبته (IPC). صفحات المركز ليست لها أي صلاحيات، ولا يُضاف إليها أي سكربت.
+- رمز الجهاز محفوظ في Windows Credential Manager، ولا يصل إلى أي صفحة.
 - النافذة تفتح عنوان المركز الذي اخترته فقط، وعلى HTTPS فقط (إلا أثناء الدفع بالبطاقة، كما سبق).
 - أدوات المطوّر (DevTools) مغلقة في النسخة النهائية.
 
 ### تنبيه التوقيع
-النسخ **غير موقّعة رقميًا** حتى يضيف مالك المنصة شهادات التوقيع إلى بيئة `release` في GitHub:
+النسخ **غير موقّعة رقميًا** حتى يضيف مالك المنصة بيانات التوقيع إلى بيئة `release` في GitHub. وصفحة التحميل تحذّر من ذلك فقط إذا كان الملف نفسه غير موقّع:
 - **ويندوز:** ستظهر رسالة SmartScreen. اختر «More info» ثم «Run anyway».
-- **ماك:** في المرة الأولى، انقر بزر الفأرة الأيمن على البرنامج واختر «Open».
 
 ---
 
 ## English
 
 ### Using it
-- **First launch:** type a center name (`demo`), a domain (`center.com`) or a full URL, then press **Open**.
+- **Downloaded from your center's address** (`https://<slug>.ecms.tadreb.live/download`): the file arrives named for the center and the app opens it directly once verified, with no picker (§ «The center tie»).
+- **First-run page:** the center's name and logo, the approval code, or «Continue without approval». Approval gates nothing online in this release.
+- **This PC's settings** (File menu): receipt printer, silent printing, a test page, start with Windows, the approval's state.
+- **Reception screen / Staff app** (File menu). A PC approved with the reception profile opens on `/pos`.
+- **A center page that fails to load** shows the app's own screen (name, logo, «Try again»), never a white page.
+- **First launch without a named file:** type a center name (`demo`), a domain (`center.com`) or a full URL, then press **Open**.
   - The address is normalized to a host and validated against `https://<host>/api/boot` before it opens. A center opens its staff app at **`/admin`** (a center whose website is on serves the site at `/`).
   - **Students sign-in («دخول الطلاب»)** opens the center's `/portal/login` (students and guardians; the student-code sign-in when learning is on). A center whose portal and learner area are both off answers `no_students`.
   - The **platform console** lives on its own host, `admin.ecms.tadreb.live` (Phase 7). `admin` and `ecms.tadreb.live` (now the marketing site) both open it; a boot that says `surface: "site"` is followed once to its `consoleOrigin`, which must answer as the console. It is listed as "Platform console".
@@ -54,26 +68,31 @@ Version **0.2.0** (docs/PHASE8-APPS-PLAN.md §5). Windows 10 and later, macOS 13
   - To choose another center, hold **Shift** while starting the app, use **Switch center** in the menu (`Ctrl+Shift+O`), or start it with `--picker`.
 - **Recent centers:** up to 8 are kept, newest first. Remove one with ×. A students entry shows a «الطلاب» tag.
   - The store has a `version` (2). Upgrading from 0.1.0 moves a saved console entry from `ecms.tadreb.live` to `admin.ecms.tadreb.live` (and the current center with it), merges duplicates and keeps the zoom.
-- **Menu:** Switch center, Reload, Zoom in/out/reset, Check for updates, Quit, and Help › About. Labels are Arabic when the OS language is Arabic.
+- **Menu:** Reception screen, Staff app, Switch center, This PC's settings, Reload, Zoom in/out/reset, Check for updates, Quit, and Help › About. Labels are Arabic when the OS language is Arabic.
 - **Links:** WhatsApp (`wa.me`), `tel:`, `mailto:` and any other site open in the system browser or app, never inside ECMS Pro.
 - **Payment mode:** when a center page navigates to Fawry (an https host of `FAWRY_REDIRECT_HOSTS`, the same list as `@ecms/shared`), the window follows the payment in-app: any https page (the bank's 3DS) stays in the window, the title shows the host, and the mode ends when the center loads again or after 15 minutes.
 - **Receipts:** same-center pop-ups such as `/print/receipt/:id` open in an extra in-app window that shares the session.
+- **Silent printing** (`src/print.rs`, Windows, off by default): § «Native print».
 - **Exports:** files are saved to the Downloads folder, which is then shown in the file manager.
 - **Background:** windows are never throttled in the background (`backgroundThrottling: disabled`), so the live updates (SSE) and timers keep running on macOS 14+.
 
 ### Automatic updates (`src/update.rs`)
-- `tauri-plugin-updater` 2.13.2, **driven from Rust only**: no page gets the updater's commands (the picker's capability is unchanged; center pages have none).
+- `tauri-plugin-updater` 2.13.2, **driven from Rust only**: no page gets the updater's commands; center pages have none, and neither do the app's own pages (they can only ask for the same check as the menu).
 - The first check runs 10 s after launch, then every 6 hours (wall-clock time), and from **Check for updates**. It reads `plugins.updater.endpoints` = `https://ecms.tadreb.live/downloads/latest.json`; a **204** (nothing published, `deploy/caddy/files.caddy`) means "no update".
-- A new version downloads in the background and is verified against `plugins.updater.pubkey` (minisign), then a native dialog asks «تم تنزيل الإصدار X. إعادة التشغيل الآن؟» — **Restart now** installs and restarts (Windows: the passive installer closes the app, so it runs only after the user accepts); **Later** keeps the download and the next check asks again.
-- A `.deb` install updates only from `linux-<arch>-deb` and an MSI install only from `windows-<arch>-msi` (never the AppImage or the per-user NSIS setup through the `{os}-{arch}` fallback).
+- A new version downloads in the background and is verified against `plugins.updater.pubkey` (minisign), then a native dialog asks «تم تنزيل الإصدار X. إعادة التشغيل الآن؟» — **Restart now** installs and restarts (Windows: the passive installer closes the app, so it runs only after the user accepts); **Later** keeps the download (in memory and in the app's cache folder with its checksum, so a restart loses nothing) and the next check asks again without downloading it twice. A kept file is used only while the feed still announces that version.
+- **Which file:** the plugin looks for `{os}-{arch}-{bundle type}` in `latest.json`, then falls back to `{os}-{arch}`. The earlier claim here that an install was pinned to its own installer type was wrong: nothing pins it. Windows ships NSIS only since D1, so both keys name the same file and the question does not arise there. On Linux, `scripts/desktop-manifest.mjs` leaves an unsigned `.deb` out of the feed, and such an install would fall back to the AppImage's key: another reason those packages are not on the release path.
+- **Staged rollout:** `latest.json` may carry `rollout: N` (1 to 99; `publish-desktop.sh --rollout N`). An automatic check takes the version only when this PC's install id falls in the first N of 100, by `sha256(install id | version)`: the same PCs each time, a different order each version, and widening never drops a PC that was in. The updater ignores unknown fields, so an older app simply takes the version. The menu's check and an update the server requires ignore the rollout.
+- **Minimum version:** the platform setting `desktop_release.min` (console «التطبيقات»), read from `GET /api/public/desktop/version` 20 s after launch and every 6 hours (on the center's host, else the platform's). Below it, the main window shows «يجب تحديث البرنامج». **Any failure means no minimum:** an outage can never lock a center out.
 - The dialog is a native message box from `rfd` (the backend of `tauri-plugin-dialog`). The plugin itself is not used: it injects a script into **every** webview that replaces `window.alert` / `window.confirm` with IPC calls a center page may not make.
-- **Off** in debug builds and while `plugins.updater.pubkey` is the placeholder `UPDATER_PUBLIC_KEY_NOT_SET` — the committed value until the owner generates the updater key (below).
+- **Off** in debug builds, inside an MSIX package (the Store updates it) and while `plugins.updater.pubkey` is the placeholder `UPDATER_PUBLIC_KEY_NOT_SET` — the committed value until the owner generates the updater key (`docs/OPS.md` §20).
 
 ### Security model
-- **IPC:** `capabilities/picker.json` grants the four app commands (`startup`, `check_center`, `open_center`, `forget_center`) to the local picker in window `main` only.
-  - It has no `remote` block, so pages served from a center get no Tauri API.
+- **IPC:** `capabilities/picker.json` grants the app's commands to the bundled pages in the windows `main` and `station` only.
+  - It has no `remote` block, so pages served from a center get no Tauri API. A bundled page in a pop-up (the failure screen) has no IPC either, and needs none.
   - `build.rs` declares an app manifest, so the commands are ACL-checked even for local pages.
-- **No script in center pages:** the opener plugin's link-hijack script is disabled, no plugin with an init script is loaded (`scripts/test/desktop-picker.spec.ts` pins both), and the updater runs in Rust.
+- **No script in center pages:** the opener plugin's link-hijack script is disabled, no plugin with an init script is loaded, nothing calls `eval` or `ExecuteScript` (`scripts/test/desktop-picker.spec.ts` pins all three), and the updater runs in Rust.
+- **The token:** the device token goes from Rust to Windows Credential Manager and never back to a page.
+- **User agent:** ` ECMS-Pro-Desktop/<version>`, plus ` np/1` while silent printing is on. A hint between our own app and our own page, never a server trust signal.
 - **Navigation guard (`src/nav.rs`):**
   - Allowed in-app: the local picker origin, the chosen center over `https:443`, and that center's `blob:` downloads; during payment mode, any https page for up to 15 minutes.
   - Handed to the OS opener: `http(s)`, `mailto`, `tel`, `sms` and `whatsapp`.
@@ -104,8 +123,14 @@ to `false` here with the reason (the picker has no third-party code, so the loss
 ### Layout
 | Path | What |
 |---|---|
-| `ui/` | Center picker. Plain HTML, CSS and ES modules (`app.js`, `strings.js`: the texts, Egyptian MSA and English), no build step, AR (RTL) by default with an EN toggle. Uses Rubik and the tadreb.live brand assets |
-| `src-tauri/src/lib.rs` | Window, plugins, commands, menu wiring, pop-ups, downloads, payment mode per window |
+| `ui/` | The app's own pages: picker, first-run approval, load failure, «يجب تحديث البرنامج», this PC's settings. Plain HTML, CSS and ES modules (`app.js`, `strings.js`: the texts, Egyptian MSA and English), no build step, AR (RTL) by default with an EN toggle. Uses Rubik and the tadreb.live brand assets |
+| `src-tauri/src/lib.rs` | Window, plugins, commands, menu wiring, pop-ups, downloads, payment mode per window, the WebView2 signals, reporting in |
+| `src-tauri/src/tag.rs` | The center tie: the installer's name → a slug, plus unit tests |
+| `src-tauri/windows/hooks.nsh` | The NSIS hook that records the installer's name |
+| `src-tauri/src/win.rs` | Windows only: registry, package identity, Credential Manager, printers, silent print, how a load ended |
+| `src-tauri/src/print.rs` | Silent printing: the request from a page, the fallback to the dialog |
+| `src-tauri/src/pc.rs`, `secure.rs`, `station.rs` | The PC's approval on the server, the token's store, this PC's settings |
+| `ci/` | The Windows spike (`windows-spike.ps1`, `spike-server.mjs`), the MSIX wrapper (`make-msix.ps1`), the signing wrapper (`esign.ps1`) |
 | `src-tauri/src/center.rs` | Address normalization, the console host, `/api/boot` classification, the entry pages, plus unit tests |
 | `src-tauri/src/nav.rs` | Navigation policy and payment mode, plus unit tests |
 | `src-tauri/src/protect.rs` | Protected pop-up paths (Phase 9), plus unit tests |
@@ -123,7 +148,7 @@ This package is **not** a root npm workspace. It uses the root's pinned `@tauri-
 ```bash
 cd apps/desktop
 npm run dev            # tauri dev (debug build, devtools enabled; no update checks)
-npm test               # cargo test (unit + live /api/boot checks; ECMS_SKIP_LIVE=1 to skip live)
+npm test               # cargo test (unit + live /api/boot checks on production; ECMS_SKIP_LIVE=1 to skip live)
 npm run lint           # cargo clippy --all-targets -D warnings
 npm run icons          # regenerate src-tauri/icons from apps/web/public/brand/mark-1024.png
 npm run build:linux    # .deb + AppImage → src-tauri/target/release/bundle/ (unsigned, no updater artifacts:
@@ -136,23 +161,19 @@ The version lives in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `pa
 
 ### Release (`.github/workflows/desktop.yml`)
 It never runs on its own:
-- **Actions → "Desktop build" → Run workflow:** unsigned Windows (NSIS `.exe` + `.msi`), macOS (universal `.app` + `.dmg`) and Linux (`.deb` + AppImage, built on Ubuntu 22.04) installers as run artifacts. No secret is read and no updater artifact is made.
-- **Tag `desktop-v<x.y.z>`:** the jobs run in the **`release` environment** (required reviewers approve them). The versions must equal the tag and the updater public key must be set (`desktop-version.mjs --check <tag> --release`). The updater artifacts (`*.sig`, `*.app.tar.gz`) are built with `TAURI_SIGNING_PRIVATE_KEY`; Windows is signed through Azure Trusted Signing when its secrets exist, macOS with the Developer ID and notarized when the Apple secrets exist. Everything also goes to a **draft** GitHub release whose text says «موقّع» per OS when signed.
+- **Actions → "Desktop build" → Run workflow:** an unsigned Windows NSIS installer as a run artifact. No secret is read, nothing is signed and no updater artifact is made. `platforms: all` adds macOS and Linux; `spike: true` runs the Windows spike.
+- **Tag `desktop-v<x.y.z>`:** the jobs run in the **`release` environment** (required reviewers approve them). The versions must equal the tag and the updater public key must be set. The updater artifact (`*.sig`) is built with `TAURI_SIGNING_PRIVATE_KEY`; Windows is signed through **SSL.com eSigner** when all four secrets exist, else it stays unsigned and the draft release says so. Everything also goes to a **draft** GitHub release. A tag builds Windows only, unless the repository variable `DESKTOP_RELEASE_ALL_OS` is `true`.
 
-**What the owner provides (docs/PHASE8-APPS-PLAN.md §10, CONTRACTS «For the owner» item 5):**
-- **The updater key:** `tauri signer generate -w ~/.ecms-secrets/desktop/updater.key` with a password. The **public** key replaces `UPDATER_PUBLIC_KEY_NOT_SET` in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`, committed); the private key and its password become the `release` environment's secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep two offline copies (a password manager and an encrypted USB key): **losing the key ends auto-update for every installed copy.**
-- **Windows signing:** Azure Trusted Signing (preferred; eligibility for the company is the owner's check): secrets `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, variables `AZURE_TRUSTED_SIGNING_ENDPOINT`, `_ACCOUNT`, `_PROFILE`. The fallback, an OV certificate with cloud signing (SSL.com eSigner or Certum), replaces the workflow's signing step and `signCommand`.
-- **macOS signing:** a Developer ID Application certificate and an App Store Connect API key: secrets `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8`.
-- **Linux:** unsigned; `SHA256SUMS` is published next to the files.
+The owner's keys, secrets and every release step are in **`docs/OPS.md` §20**. Each signed release costs two eSigner signings (the app exe and the installer): tag only what you mean to ship, and rehearse on manual runs.
 
 ### Publish (download page and updates)
-1. Download the tag's three artifacts into one folder, `dist-desktop/<version>/` (never the older versions' files).
+1. Download the tag's artifacts into one folder, `dist-desktop/<version>/` (the script has no default folder and refuses versions below 0.2.0).
 2. `bash scripts/publish-desktop.sh dist-desktop/<version> --dry-run` stages ASCII names (`ecms-pro-<version>-<arch>…`), `SHA256SUMS`, `manifest.json` and — when the folder has `.sig` files — `latest.json` (scripts/desktop-manifest.mjs `--updater`: `{os}-{arch}` and the per-installer keys, each `signature` read from its `.sig`; the `.sig` files themselves are never published) in `.deploy-downloads/`, and prints the upload plan. A `STAGE_DIR` that holds anything else is refused, and every upload is filtered to those names.
 3. `--yes` uploads to `/srv/ecms/downloads` on the VPS, in order: installers + updater artifacts + `SHA256SUMS`, `latest.json`, `manifest.json`, then the prune of older versions, which **keeps the version live before the upload** (an app that read the old `latest.json` just before the swap still finds its files). Last, it fails unless the live `manifest.json` and `latest.json` announce the version and date just staged.
 
-Caddy serves the folder at `/downloads/*` on every host (`deploy/caddy/files.caddy`): `latest.json` with `Cache-Control: no-cache`, a 204 while it (or `manifest.json`) is missing. The public page `/download` («تطبيق الكمبيوتر») reads `/downloads/manifest.json` and stays hidden from the menus until `DESKTOP_DOWNLOADS_ENABLED` (R2).
+Caddy serves the folder at `/downloads/*` on every host (`deploy/caddy/files.caddy`): `latest.json` with `Cache-Control: no-cache`, a 204 while it (or `manifest.json`) is missing. The public page `/download` («تطبيق الكمبيوتر») reads `/downloads/manifest.json`, and its links in the menus and on the login page follow the console's switch (`desktop_release.downloads`, off by default).
 
-**Before announcing a version:** publish it, then the next patch version to a staging folder, and check that the published one updates itself on Windows, macOS and Linux (AppImage) — the 0.2.0 → 0.2.1 rehearsal.
+**Before announcing a version:** publish it, then the next patch version to a staging folder, and check on a real Windows PC that the published one updates itself.
 
 ---
 

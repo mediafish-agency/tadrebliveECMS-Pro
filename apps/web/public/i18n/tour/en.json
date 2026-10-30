@@ -711,6 +711,20 @@
       "text": "Whether the app’s notifications are available to your center: once they are, your team gets what matters on their phones."
     }
   },
+  "settings-pcs": {
+    "notice": {
+      "title": "What approval does today",
+      "text": "In this release approval stops nobody from working: the system opens from any browser and from the app without it. The coming offline releases will need it."
+    },
+    "create": {
+      "title": "One code per PC",
+      "text": "Type the PC's name and choose what it's used for, then create the code and type it in the app on that PC. It works once and lasts 30 minutes."
+    },
+    "list": {
+      "title": "The PCs",
+      "text": "Each PC shows here with its permanent number, version and last contact. If you no longer trust one, revoke its approval."
+    }
+  },
   "settings-reset": {
     "goes": {
       "title": "Deleted for good",

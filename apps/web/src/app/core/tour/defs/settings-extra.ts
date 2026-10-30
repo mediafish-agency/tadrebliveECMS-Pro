@@ -152,6 +152,25 @@ export const SETTINGS_APP_TOUR = defineTour({
   ],
 });
 
+/** «أجهزة الكمبيوتر» (pc:manage, never a teacher-limited user; D1, desktop.ts): what approval does in this release, the code, the list. */
+export const SETTINGS_PCS_TOUR = defineTour({
+  id: 'settings-pcs',
+  version: 1,
+  surface: 'staff',
+  kind: 'screen',
+  route: '/settings/center/pcs',
+  extends: 'settings',
+  perms: ['pc:manage'],
+  help: '/help/admin/center-settings',
+  ready: APP_WEB_TID.centerPcs.section,
+  steps: [
+    { id: 'notice', anchors: [APP_WEB_TID.centerPcs.notice], placement: 'bottom' },
+    { id: 'create', anchors: [APP_WEB_TID.centerPcs.create], placement: 'auto' },
+    // the PCs when there are some, else how to get the app
+    { id: 'list', anchors: [APP_WEB_TID.centerPcs.row, APP_WEB_TID.centerPcs.empty], placement: 'top' },
+  ],
+});
+
 /**
  * «إعادة تهيئة البيانات» (the owner only, and only while the platform offers it: GET API.centerReset.info answers
  * `enabled` = the platform setting `centerReset.owner`; CenterResetStore; help 34): what goes, what stays, export first,
@@ -177,5 +196,5 @@ export const SETTINGS_RESET_TOUR = defineTour({
 
 export const SETTINGS_EXTRA_TOURS: readonly TourDef[] = [
   SETTINGS_USERS_TOUR, SETTINGS_ROLES_TOUR, SETTINGS_LMS_TOUR, SETTINGS_PORTAL_TOUR, SETTINGS_WHATSAPP_BUSINESS_TOUR, SETTINGS_APP_TOUR,
-  SETTINGS_RESET_TOUR,
+  SETTINGS_RESET_TOUR, SETTINGS_PCS_TOUR,
 ];

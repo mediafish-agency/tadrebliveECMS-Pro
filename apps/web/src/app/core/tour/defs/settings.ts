@@ -13,7 +13,7 @@ export const SETTINGS_TOUR = defineTour({
   surface: 'staff',
   kind: 'screen',
   route: '/settings/center/:section',
-  perms: ['settings:center', 'users:manage', 'announcement:send', 'lms:manage', 'portal:manage', 'whatsapp:manage'],
+  perms: ['settings:center', 'users:manage', 'announcement:send', 'lms:manage', 'portal:manage', 'whatsapp:manage', 'pc:manage'],
   help: '/help/admin/center-settings',
   ready: TID.settings.tabs,
   steps: [

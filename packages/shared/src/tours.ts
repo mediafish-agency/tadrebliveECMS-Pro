@@ -36,7 +36,7 @@ export const TOUR_IDS = [
   'import', 'my-settings', 'settings',
   'settings-identity', 'settings-contact', 'settings-whatsapp', 'settings-marks', 'settings-finance', 'settings-academic',
   'settings-domain', 'settings-users', 'settings-roles', 'settings-announcements', 'settings-lms', 'settings-subscription',
-  'settings-portal', 'settings-whatsapp-business', 'settings-app', 'settings-reset',
+  'settings-portal', 'settings-whatsapp-business', 'settings-app', 'settings-pcs', 'settings-reset',
   'subscription', 'cards',
   // Package B: «التعلّم»
   'learning', 'learning-courses', 'learning-course', 'learning-lesson', 'learning-quizzes', 'learning-quiz',
