@@ -277,6 +277,39 @@ button {
 .must-update,
 .station {
   display: none;
+  width: min(460px, calc(100% - 48px));
+  margin: auto;
+  padding-block: 24px;
+}
+
+#approve-form,
+#station-pc-form,
+#station-print {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: 24px;
+  box-shadow: var(--elevation-1);
+}
+
+#approve-form .btn,
+#station-pc-form .btn {
+  width: 100%;
+  margin-block-start: 12px;
+}
+
+#station-print .btn {
+  margin-block-start: 12px;
+}
+
+.approve .hint,
+.station .hint {
+  text-align: start;
+  line-height: 1.6;
+}
+
+#station-pc-form .field-label {
+  margin-block-start: 12px;
 }
 
 .shell[data-view='approve'] .approve,
@@ -339,7 +372,14 @@ button {
   font-weight: 600;
 }
 
+#station-print[hidden],
+#station-pc-form[hidden],
+#station-autostart-block[hidden] {
+  display: none;
+}
+
 .station select {
+  margin-block-end: 6px;
   inline-size: 100%;
   min-block-size: 44px;
   padding-inline: 12px;
