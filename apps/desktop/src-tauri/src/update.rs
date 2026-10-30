@@ -143,6 +143,16 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
 
 /// The menu item «التحقق من التحديثات»: the same check, telling the user when there is nothing new.
 pub fn check_from_menu<R: Runtime>(app: &AppHandle<R>) {
+    // Only the Store can update a package: its updates page, not a dialog that says updates are off (the «يجب تحديث البرنامج» page
+    // comes here too, and would otherwise have a button that does nothing).
+    #[cfg(windows)]
+    if crate::win::package_full_name().is_some() {
+        use tauri_plugin_opener::OpenerExt;
+        if let Err(e) = app.opener().open_url("ms-windows-store://downloadsandupdates", None::<&str>) {
+            eprintln!("ecms-pro: could not open the Store: {e}");
+        }
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
         let l = labels();

@@ -142,7 +142,7 @@ Run `41098044855` on commit `8d3d25eb` (2026-10-30), `windows-latest`: Windows S
 **Not proven by the spike:** the real CodeSignTool (only its download and its help were run), a real certificate, SmartScreen, a staff account without administrator rights, and an update over the real feed.
 
 ### The Microsoft Store route
-**The owner chose this route on 2026-10-30: the Microsoft partner account, no certificate.** The Store signs only what it distributes, so an installer downloaded from our own site stays unsigned and meets SmartScreen. Making the package for upload is not built yet: `ci/make-msix.ps1` is still the spike's, with its alias.
+**The owner chose this route on 2026-10-30: the Microsoft partner account, no certificate.** The Store signs only what it distributes, so an installer downloaded from our own site stays unsigned and meets SmartScreen. A manual run with `store: true` builds the package for upload (`docs/OPS.md` §20.8); the upload itself is by hand.
 
 **The app runs from an MSIX package, but D1's main idea does not exist there, and the Store itself is untested.** The package was signed with a test certificate and never uploaded, so Store certification and Microsoft's approval of `runFullTrust` are still open. Inside the package:
 
@@ -150,7 +150,7 @@ Run `41098044855` on commit `8d3d25eb` (2026-10-30), `windows-latest`: Windows S
 |---|---|---|
 | Center tie | From the file's name | **None:** one listing for everyone, so the owner types the center in the picker |
 | Autostart | Run key | **Hidden** (`can_autostart`): a Run key written inside the package does not reach Windows. The manifest declares a `startupTask`, but no code uses it |
-| Updates | Our feed, staged rollout | The Store's; the app's updater is off |
+| Updates | Our feed, staged rollout | The Store's; the app's updater is off, and «التحقق من التحديثات» and «تحديث الآن» open the Store's updates page (not run yet: it needs a Store install) |
 | Silent print | `Done` | `Done` |
 | AppData on uninstall | Stays | **Deleted**, with the centers list and this PC's settings |
 | Cost | A certificate | No certificate |

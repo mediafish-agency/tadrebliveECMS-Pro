@@ -737,8 +737,8 @@ Plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md` (D1 of D1–
 - **Docs:** `apps/desktop/README.md` (spike results, Store route), `docs/OPS.md` §20 (release, keys, signing, rollback, rotate), `docs/CONTRACTS.md` «Desktop D1».
 - **Signing:** SSL.com eSigner, optional (four secrets on the `release` environment, which does not exist yet); Azure is out (Egypt not on its list). Store identity reserved: `mediafish.ECMSPro`.
 - **Spike:** run 41098044855 on 8d3d25eb passed; results and the Store route in the README. The `excluded` MSIX variant proved nothing, and the real signer, SmartScreen and a real printer are still unproven.
-- **Distribution (owner 2026-10-30):** the Microsoft Store, through the partner account; no SSL.com certificate. So the center-named installer stays unsigned, and the Store package still has to be built.
-- **Next:** the Store package, the README's real-hardware checklist, then merge to int. Nothing was published, tagged, deployed or signed for real.
+- **Distribution (owner 2026-10-30):** the Microsoft Store, through the partner account; no SSL.com certificate. So the center-named installer stays unsigned. A manual run with `store: true` builds the MSIX for upload (OPS §20.8).
+- **Next:** the server part from Linux (OPS §20.7; this Windows PC has no access to the VPS and must not build a release), the upload to Partner Center, the README's real-hardware checklist, a Store link on `/download`, then merge to int. Nothing was published, tagged, deployed or signed for real.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
