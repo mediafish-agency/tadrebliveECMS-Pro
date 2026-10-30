@@ -30,6 +30,7 @@ import { PortalModule } from './portal/portal.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { LearningModule } from './learning/learning.module.js';
 import { MobileModule } from './mobile/mobile.module.js';
+import { PcsModule } from './modules/pcs/pcs.module.js';
 import { TenantWipeModule } from './platform/wipe/wipe.module.js';
 import { CenterResetModule } from './commerce/center-reset/center-reset.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
@@ -59,6 +60,7 @@ import { AccountingModule } from './accounting/accounting.module.js';
     LearningModule,
     // «ECMS Pro» app (Phase 8, p8-0): the frame of the four API work packages' modules
     MobileModule,
+    PcsModule,
     // «إعادة تهيئة المركز وحذفه» (center-wipe.ts): the wipe engine, the console's danger zone, the owner's reset
     TenantWipeModule, CenterResetModule,
     // «الكتب والمذكرات» (docs/INVENTORY.md): the inventory, the reception's book sales, walk-in sales and returns

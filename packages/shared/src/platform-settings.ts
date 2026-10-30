@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { DEFAULT_LIFECYCLE, ENFORCEMENT_MODES, OTP_CHANNELS, SIGNUP_LIMITS, SIGNUP_MODES } from './commerce.js';
 import { SAAS_BILLING_MODES } from './saas-orders.js';
+import type { DesktopReleaseSetting } from './desktop.js';
 import { MOBILE_PLATFORMS, SEMVER_RE, compareSemver, isStoreUrl, type AppReleaseSetting, type AppsPlatformSetting, type MobilePlatform } from './mobile.js';
 import { SALES_ALERT_DEFAULT_PHONE, isSalesPhone } from './sales.js';
 
@@ -182,6 +183,16 @@ export const AppReleaseSettingsSchema = z.object({
   ios: releaseOf('ios').default(NO_RELEASE),
   notes: lText(500).nullable().default(null),
 }) satisfies z.ZodType<AppReleaseSetting, unknown>;
+/**
+ * The desktop app (desktop.ts, D1): `min` — below it the app says it must update; `downloads` — the web app's and the login
+ * page's «تطبيق الكمبيوتر» links. Edited in the console's «تطبيق ECMS Pro». Default: no minimum, links off. No platform
+ * migration: a missing row reads as the default.
+ */
+export const DesktopReleaseSettingsSchema = z.object({
+  min: semverOrNull,
+  downloads: z.boolean(),
+}) satisfies z.ZodType<DesktopReleaseSetting, unknown>;
+
 /** The app platforms the release setting covers (one entry each). */
 export const APP_RELEASE_PLATFORMS = MOBILE_PLATFORMS;
 
@@ -226,6 +237,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   learning: LearningPlatformSettingsSchema,
   apps: AppsSettingsSchema,
   app_release: AppReleaseSettingsSchema,
+  desktop_release: DesktopReleaseSettingsSchema,
   sales: SalesSettingsSchema,
   centerReset: CenterResetSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
@@ -279,6 +291,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     ios: { latest: null, min: null, soft: null, storeUrl: null },
     notes: null,
   },
+  desktop_release: { min: null, downloads: false },
   sales: { trialAlert: { enabled: false, phone: SALES_ALERT_DEFAULT_PHONE }, activationNudges: { enabled: false } },
   centerReset: { owner: false },
 };

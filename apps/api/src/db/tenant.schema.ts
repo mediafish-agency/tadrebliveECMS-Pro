@@ -31,6 +31,7 @@ import {
   ACC_TYPES, TREASURY_KINDS, ACC_CATEGORIES, type AccBackfillStatus, type AccReconciliation, type AccCategory, type AccEntryKind, type AccKey, type AccPartyType, type AccType,
   type CashDocState, type ShiftState, type TreasuryKind, type VendorBillKind, type VendorDocState,
 } from '@ecms/shared';
+import { PC_LIMITS, PC_PROFILES, type PcProfile } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
   type AnyPgColumn,
@@ -2256,6 +2257,49 @@ export const devicePairings = pgTable('device_pairings', {
   index('device_pairings_expires_idx').on(t.expiresAt),
   check('device_pairings_expiry_chk', sql`${t.expiresAt} > ${t.createdAt}`),
   check('device_pairings_failures_chk', sql`${t.failures} >= 0`),
+]);
+
+/**
+ * «أجهزة الكمبيوتر» (D1, @ecms/shared desktop.ts): a PC approved for the desktop app. Not `staff_devices` (one user, one
+ * refresh family): this is the machine, whoever sits at it. `device_no` comes from an identity and rows are never deleted
+ * (revoke only), so a number is never reused; the later offline releases build per-PC receipt series on it. Only the
+ * token's sha256 is stored. In D1 this row gates nothing online. A center reset rebuilds the database, so it ends every
+ * token with the rest; the offline releases add the center's epoch.
+ */
+export const pcDevices = pgTable('pc_devices', {
+  id: id(),
+  deviceNo: integer().notNull().unique().generatedAlwaysAsIdentity(),
+  name: text().notNull(),
+  profile: text().$type<PcProfile>().notNull(),
+  tokenHash: text().notNull().unique(),
+  appVersion: text(),
+  lastSeenAt: ts(),
+  approvedBy: integer().references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts().notNull().defaultNow(),
+  revokedAt: ts(),
+  revokedBy: integer().references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  check('pc_devices_profile_chk', appIn('"pc_devices"."profile"', PC_PROFILES)),
+  check('pc_devices_name_chk', sql`char_length(${t.name}) between 1 and ${sql.raw(String(PC_LIMITS.nameMax))}`),
+  check('pc_devices_version_chk', sql.raw(`"pc_devices"."app_version" is null or "pc_devices"."app_version" ${SEMVER_CHECK}`)),
+]);
+
+/** A one-time PC approval code (only its sha256), 30 minutes, for a named PC with a profile. The redeemed row stays, as the record of who approved it. */
+export const pcApprovals = pgTable('pc_approvals', {
+  id: id(),
+  codeHash: text().notNull().unique(),
+  name: text().notNull(),
+  profile: text().$type<PcProfile>().notNull(),
+  createdBy: integer().references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: ts().notNull(),
+  usedAt: ts(),
+  deviceId: integer().references(() => pcDevices.id, { onDelete: 'set null' }),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('pc_approvals_open_idx').on(t.expiresAt).where(sql`${t.usedAt} is null`),
+  check('pc_approvals_profile_chk', appIn('"pc_approvals"."profile"', PC_PROFILES)),
+  check('pc_approvals_name_chk', sql`char_length(${t.name}) between 1 and ${sql.raw(String(PC_LIMITS.nameMax))}`),
+  check('pc_approvals_expiry_chk', sql`${t.expiresAt} > ${t.createdAt}`),
 ]);
 
 /**

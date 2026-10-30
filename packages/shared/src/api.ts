@@ -88,6 +88,11 @@ export interface BootResponse {
    */
   app?: AppBootFlags;
   /**
+   * D1 (desktop.ts): `true` while the platform setting `desktop_release.downloads` is on: the web app then shows its
+   * «تطبيق الكمبيوتر» links. ABSENT otherwise, so the answer stays byte for byte the one before.
+   */
+  desktopDownloads?: true;
+  /**
    * Center hosts (Phase 8), sent ONLY together with `app`: the center's own subdomain `<slug>.<TENANT_BASE_DOMAIN>`
    * (cms/center/canonical.ts slugHost) — the only host the app talks to (D7). A custom domain's boot names it, and the
    * app re-boots there and requires the same `tenant.id`. A host name, never a scheme or a port.

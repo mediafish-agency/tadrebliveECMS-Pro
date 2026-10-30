@@ -190,6 +190,13 @@
       "when": 1793304392456,
       "tag": "0026_acc2_vendors",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793368430370,
+      "tag": "0027_pc_devices",
+      "breakpoints": true
     }
   ]
 }

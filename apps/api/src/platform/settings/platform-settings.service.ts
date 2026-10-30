@@ -25,6 +25,7 @@ import {
 import { z } from 'zod';
 import { invalidateRelayConfig } from '../../commerce/analytics/relay.js';
 import { invalidateAppsSetting } from '../../auth/apps-state.js';
+import { invalidateDesktopReleaseSetting } from '../../auth/desktop-state.js';
 import { tenantsEntitlements } from '../../core/limits/limits.js';
 import { invalidateLearningSetting } from '../../learning/learning-state.js';
 import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
@@ -172,6 +173,7 @@ export class PlatformSettingsService {
     if (key === 'analytics') invalidateRelayConfig();
     // Phase 8: the app's gate and live checks read `apps` at once in this process (others within their 60 s cache)
     if (key === 'apps') invalidateAppsSetting();
+    if (key === 'desktop_release') invalidateDesktopReleaseSetting();
     // Phase 9b (item 6): «التعلّم»'s availability, video list and worker controls at once in this process (others ≤ 60 s)
     if (key === 'learning') invalidateLearningSetting();
     return out;

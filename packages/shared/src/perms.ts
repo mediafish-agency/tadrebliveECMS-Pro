@@ -36,6 +36,11 @@ export const SPECIAL_PERMS: Record<string, L> = {
    * the site. Never for a teacher-limited user, whatever their roles grant (canEditSite / canPublishSite). The website's
    * inquiries «طلبات الالتحاق» are the engine model `site-inquiry` (site-inquiry:read / :update), not a special one.
    */
+  /**
+   * «أجهزة الكمبيوتر» (desktop.ts, D1): approving the center's PCs for the desktop app, renaming and revoking them. Never for
+   * a teacher-limited user, whatever their roles grant (canManagePcs). The owner and the seeded admin hold it.
+   */
+  'pc:manage': { ar: 'إدارة أجهزة الكمبيوتر', en: 'Manage the center\'s PCs' },
   'site:edit': { ar: 'تعديل الموقع الإلكتروني', en: 'Edit the website' },
   'site:publish': { ar: 'نشر الموقع الإلكتروني', en: 'Publish the website' },
   /**
@@ -137,6 +142,10 @@ export function isTeacherLimited(u: Pick<PermUser, 'isOwner' | 'roles'>): boolea
  * Teacher-limited users never get either, whatever their roles say (defense in depth: credentials trigger billable
  * actions on the LMS).
  */
+/** «أجهزة الكمبيوتر» (desktop.ts): never a teacher-limited user. */
+export function canManagePcs(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'pc:manage');
+}
 export function canManageLms(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && userCan(u, 'lms:manage');
 }
@@ -220,7 +229,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade', 'book:sell', 'book:return', 'stock:manage', ...ACC_ADMIN_SPECIALS]),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'pc:manage', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade', 'book:sell', 'book:return', 'stock:manage', ...ACC_ADMIN_SPECIALS]),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',

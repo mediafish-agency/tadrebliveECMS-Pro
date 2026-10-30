@@ -11,10 +11,11 @@ import { Module } from '@nestjs/common';
 import { AppFindCenterController, AppFindCenterService } from '../../commerce/signup/app-find-center.js';
 import { CommerceModule } from '../../commerce/commerce.module.js';
 import { AppVersionController } from './app-version.controller.js';
+import { DesktopVersionController } from './desktop-version.controller.js';
 
 @Module({
   imports: [CommerceModule],
-  controllers: [AppVersionController, AppFindCenterController],
+  controllers: [AppVersionController, DesktopVersionController, AppFindCenterController],
   providers: [AppFindCenterService],
 })
 export class AppPublicModule {}

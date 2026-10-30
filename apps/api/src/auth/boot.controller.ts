@@ -23,6 +23,7 @@
  * both), `siteOrigin` and `consoleOrigin` — the SPA restores no session on `site` and sends its console routes to the
  * console origin. Without CONSOLE_HOST, and on center hosts always, the answer is exactly the one before. Answered on
  * the marketing host after the move too (@SiteSafe).
+ * D1 (desktop.ts): `desktopDownloads` = the platform setting `desktop_release.downloads`, on every host: ABSENT while off.
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get, Optional, Query } from '@nestjs/common';
@@ -43,6 +44,7 @@ import { waBootFlags, waState } from '../whatsapp/wa-state.js';
 import { learningBootFlags, learningState } from '../learning/learning-state.js';
 import { slugHost } from '../cms/center/canonical.js';
 import { appBoot } from './apps-state.js';
+import { desktopBootFlag } from './desktop-state.js';
 
 function readVersion(): string {
   if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
@@ -67,7 +69,9 @@ export class BootController {
   async boot(@Query('portal') withPortal?: string): Promise<BootResponse> {
     const c = ctx();
     const mediaBase = mediaCdnBase();
-    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}) };
+    // D1: absent unless the console switched the web app's «تطبيق الكمبيوتر» links on
+    const desktopDownloads = await desktopBootFlag();
+    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}), ...(desktopDownloads ? { desktopDownloads } : {}) };
     if (c.kind !== 'tenant' || !c.tenant || !c.db) {
       // Phase 7: the surface and both origins on the platform's hosts, only once the console has a host of its own —
       // without CONSOLE_HOST the answer is byte for byte the one before (the SPA then reads `both` and its own origin)
