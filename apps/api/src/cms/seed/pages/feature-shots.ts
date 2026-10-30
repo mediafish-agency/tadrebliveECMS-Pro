@@ -1135,7 +1135,7 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
     // 2026-10-30, ACC-2 (docs/ACCOUNTING.md §16–§20; the seed's vendors; help 46–48 and 50)
     tools: {
       title: ['الموردون والميزانية', 'Vendors and the balance sheet'],
-      subtitle: ['فواتير الموردين وسدادها، وأعمار الديون، والميزانية، وإقفال الفترة، والأرصدة الافتتاحية، كما تظهر في ECMS Pro.',
+      subtitle: ['فواتير الموردين وسدادها، وأعمار الديون، والميزانية، و«إقفال الفترة»، والأرصدة الافتتاحية، كما تظهر في ECMS Pro.',
         'Vendor bills and payments, aging, the balance sheet, the period lock and opening balances, as they look in ECMS Pro.'],
       rows: [
         {
