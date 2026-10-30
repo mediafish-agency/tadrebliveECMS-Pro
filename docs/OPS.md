@@ -1241,6 +1241,8 @@ marketing home `https://ecms.tadreb.live/` (expect 200: the fallback page Caddy 
 ecms-site: the fail-open; check its `X-ECMS-Renderer: site` by hand, §12.5); the backup unit's failed state, and ecms-site restarting in a loop, show in `systemctl --failed` /
 `systemctl status ecms-site`.
 
+**Daily SEO check (owner, 2026-10-30):** `ecms-seo-daily.timer` runs `/usr/local/sbin/ecms-seo-daily.mjs` (repo: `scripts/seo/daily-check.mjs`, units `deploy/systemd/ecms-seo-daily.units.txt`) at 04:30 UTC as `ecms` with group `caddy`. It reads public pages and the access log only: every sitemap URL (200, self-canonical, indexable, one h1), internal links, hreflang alternates, images, robots.txt, and the last 24 h of 5xx, 404 and search-bot errors. Reports stay 90 days in `/var/lib/ecms/seo-daily/<day>.md` and `.json`; problems raise `seo_daily` on the console's «تحتاج متابعة» card (5xx from 30 a day: a deploy's restarts make about 15). Run now: `systemctl start ecms-seo-daily`; last result: `journalctl -u ecms-seo-daily -n 2`. Remove: `systemctl disable --now ecms-seo-daily.timer`. Not covered yet (needs the owner's Google credentials): Search Console clicks, impressions and positions; PageSpeed scores (anonymous quota is exhausted).
+
 ## 10. API environment (`/etc/ecms/api.env`)
 
 `deploy/api.env.example` lists every key `apps/api/src/config/env.ts` reads (a test keeps it complete), with

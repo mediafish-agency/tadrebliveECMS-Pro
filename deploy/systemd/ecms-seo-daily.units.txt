@@ -1,0 +1,29 @@
+[Unit]
+Description=ECMS Pro daily SEO check (reads public pages and the access log; docs/OPS.md)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ecms
+Group=ecms
+SupplementaryGroups=caddy
+EnvironmentFile=/etc/ecms/api.env
+ExecStart=/usr/bin/node /usr/local/sbin/ecms-seo-daily.mjs
+Nice=15
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ecms/seo-daily
+
+[Unit]
+Description=Run the ECMS Pro SEO check daily at 04:30 UTC (morning in Cairo)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
