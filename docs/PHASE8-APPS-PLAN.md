@@ -1179,7 +1179,7 @@ addListener('screenshotTaken', () => …);                    // iOS userDidTake
 
 **Windows**
 
-- **The preferred route is Azure Trusted Signing** (`bundle.windows.signCommand` with `trusted-signing-cli`; secrets
+- **Superseded (2026-10-30, docs/OPS.md §20):** SSL.com eSigner is the route; Azure's public-trust countries don't include Egypt. As first planned: **the preferred route is Azure Trusted Signing** (`bundle.windows.signCommand` with `trusted-signing-cli`; secrets
   `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, plus the endpoint, account and profile).
   **Eligibility for an Egyptian entity is an owner check:** Microsoft has limited public trust to certain
   jurisdictions.

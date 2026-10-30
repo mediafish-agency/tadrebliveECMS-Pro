@@ -21,6 +21,16 @@
 
 ويحتاج كل جهاز إلى حساب مستخدم خاص به في النظام (انظر البند ٥).
 
+## ١ب. برنامج ECMS Pro للكمبيوتر (بديل عن اختصار Chrome)
+
+يفتح برنامج ECMS Pro شاشة الاستقبال في نافذته الخاصة، بلا متصفح ولا سطر أوامر. حمّله من `https://<center>.ecms.tadreb.live/download`، فيفتح مركزك مباشرةً بعد التثبيت.
+
+- **الموافقة على الجهاز:** اطلب من مالك المركز أو مديره كود موافقة من «إعدادات المركز» ← «أجهزة الكمبيوتر»، واختر للجهاز استخدام «الاستقبال»، ثم اكتب الكود في البرنامج، فيفتح على شاشة الاستقبال كل مرة. في هذا الإصدار لا تمنع الموافقة أحدًا من العمل، ويمكن المتابعة دونها.
+- **الطباعة الصامتة:** من قائمة «الملف» ← «إعدادات هذا الجهاز» اختر طابعة الإيصالات، وفعّل «الطباعة الصامتة»، ثم اطبع صفحة تجريبية. تذهب الإيصالات والأذونات وتقارير الوردية إلى هذه الطابعة دون نافذة الطباعة. أما بطاقات الطلاب والملصقات فتفتح نافذة الطباعة دائمًا، فلا تصل إلى طابعة الإيصالات خطأً. **جرّبها على طابعتك أولًا:** لم تُختبر بعد على طابعة حرارية حقيقية، وهي غير مفعّلة حتى تفعّلها بنفسك.
+- **التشغيل مع ويندوز:** من «إعدادات هذا الجهاز» أيضًا.
+
+اختصار Chrome أدناه يبقى يعمل كما هو.
+
 ## ٢. اختصار شاشة الاستقبال (Google Chrome)
 
 تعمل شاشة الاستقبال في نافذة Chrome كاملة الشاشة، ولها ملف تعريف (Profile) خاص بها، وتطبع الإيصال مباشرة على الطابعة الافتراضية دون أن تظهر نافذة الطباعة.
@@ -182,6 +192,7 @@
 
 ## English summary
 
+- **The ECMS Pro desktop app** is an alternative to the Chrome shortcut below: download it from `https://<center>.ecms.tadreb.live/download` and it opens your center. Silent printing (off until turned on in File › This PC's settings, with a printer chosen) sends receipts, vouchers and shift reports to that printer; cards and labels always get the dialog. It has not yet been tried on a real thermal printer: test yours first. PC approval («أجهزة الكمبيوتر») gates nothing in this release.
 - **Reception screen** (`/pos`): a Chrome shortcut with its own profile, full screen and silent printing:
   `chrome.exe --user-data-dir="C:\ECMS\pos" --kiosk --kiosk-printing --no-first-run --autoplay-policy=no-user-gesture-required --disable-pinch --overscroll-history-navigation=0 https://<center>.ecms.tadreb.live/pos`.
   Sign in once with the reception account. Exit with Alt+F4. Close any window already open with that profile before

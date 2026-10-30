@@ -6296,7 +6296,7 @@ and the directory on; PortalAuthConfig; every probe 404 mobile_disabled), `apps/
 never an `Access-Control-*` header, for the two Capacitor origins, a development origin and a stranger; the platform
 host while nothing is listed), `apps/web/src/app/core/layout/menu.spec.ts` «Phase 8 … ships OFF» (every seeded role's
 staff menu with each feature set, every platform role's console menu = `menu-phase8-off.snap.txt`, written from the
-menus before Phase 8; `DESKTOP_DOWNLOADS_ENABLED` false until R2).
+menus before Phase 8; the desktop links off: since D1 the console's `desktop_release.downloads`).
 
 ### Shared (`@ecms/shared`; read-only for every WP)
 - **`mobile.ts`** (plain TS, NO zod; its request-body schemas live in **`mobile-schemas.ts`** so an app chunk that imports only
@@ -6770,7 +6770,7 @@ none of them).
 4. **Google Play Console** — ORGANIZATION account (D-U-N-S, US$25 once: no 12-tester / 14-day closed test), a public
    contact email for the listing, Play App Signing (its SHA-256 for `assetlinks.json`), the **upload key** (`upload.jks`
    kept offline + a GitHub secret), a service account for CI uploads to the internal track. **(Before R3.)**
-5. **Signing for the desktop** — Windows: check Azure Trusted Signing eligibility for the company (≈ US$10 / month), else
+5. **Signing for the desktop** (superseded for Windows by «Desktop D1» and docs/OPS.md §20: SSL.com eSigner, or the Microsoft Store route) — Windows then: check Azure Trusted Signing eligibility for the company (≈ US$10 / month), else
    an OV certificate with cloud signing (SSL.com eSigner or Certum, ≈ US$150–400 / year); macOS: the Developer ID
    Application certificate (item 3). The **updater private key** (`tauri signer generate`, with a password): two offline
    copies (the owner's password manager + an encrypted USB key) — losing it ends auto-update for every installed copy.
@@ -9636,3 +9636,56 @@ show «سداد الموردين».
   'vendor-bill:create')` on `POST attachments` (PermissionsGuard: `a|b` = any one); `@AllowReadOnly` on `POST
   shifts/:id/close` and `POST reconcile`.
 - **Migration 0026:** grants ACC-2's defaults only to the admin / accountant system roles still holding `acc:read`.
+
+## Desktop D1 — the signed, online-only Windows app tied to one center (`desktop-d1`, from int 2fd860a6; worktree `~/ecms-wt/s-desk1`)
+Plan: the approved desktop plan's release D1. Build notes and the Windows spike's results: `apps/desktop/README.md`; release
+steps: `docs/OPS.md` §20. **Offline is not in this release, and nothing here blocks it.**
+
+### Shared (`@ecms/shared` `desktop.ts`)
+`PC_PROFILES` (`reception`, `attendance`), `PC_LIMITS`, `normalizePcCode` / `formatPcCode` / `PC_CODE_RE` (8 Crockford characters, 40
+bits; typed by a person, so Arabic digits, hyphens, spaces and look-alike letters are read), `PC_TOKEN_RE` (`pcd_` + 256 bits),
+the request schemas, `PC_ERRORS`, `DESKTOP_PATHS`, `DesktopReleaseSetting`, `desktopVersionStatus`. `perms.ts`: `pc:manage`, `canManagePcs` (never a
+teacher-limited user); the seeded admin holds it. `platform-settings.ts`: `desktop_release` `{min, downloads}`, default
+`{null, false}`, no migration. `api.ts`: `BootResponse.desktopDownloads?: true`, absent while off, on every host.
+
+### Tenant migration 0027 (`pc_devices`, `pc_approvals`)
+Expand-only and safe to run again. `pc_devices`: `device_no` (an identity, never reused: no route deletes a row, a revoked PC's row
+stays), `name`, `profile`, `token_hash` (sha256), `app_version`, `last_seen_at`, `approved_by`, `revoked_at`, `revoked_by`. Not
+`staff_devices`: this is the machine, whoever sits at it. `pc_approvals`: `code_hash` (sha256), name, profile, `expires_at` (30 minutes),
+`used_at`, `device_id`. Appends `pc:manage` to the seeded admin role of existing centers. A center reset rebuilds the database, so it
+ends every token; the offline releases add the center's epoch.
+
+### Routes (center hosts; route inventory updated)
+| Route | Who | What |
+|---|---|---|
+| `GET /api/pcs` | `pc:manage` | `{devices, approvals}`: never a code or a token |
+| `POST /api/pcs/approvals` | `pc:manage` | `{name, profile}` → the code, once; 409 `pc_codes_full` above 20 open codes |
+| `DELETE /api/pcs/approvals/:id` | `pc:manage` | 204; a used code stays as a record |
+| `POST /api/pcs/:id/revoke` | `pc:manage`, `@AllowReadOnly` | idempotent; a center whose subscription lapsed can still take a PC back |
+| `POST /api/desktop/pc/redeem` | public, 10 / min per address | `{code, appVersion}` → `{deviceNo, name, profile, token}`, once; 422 `pc_code_invalid` for every refusal |
+| `POST /api/desktop/pc/heartbeat` | public, `Bearer <token>`, 30 / min | `{appVersion}` → the PC; 401 `pc_revoked` |
+| `GET /api/public/desktop/version?version=` | public, every host, `@SiteSafe` | `{status: ok \| force, min}`; **any failure answers `ok`** |
+
+**In D1 approval gates nothing online.** No guard, staff route or page reads these tables: a browser, and an unapproved copy of the
+app, use the center as before. The section and the app's own pages say so.
+
+### The center tie
+`/download` on `<slug>.<base>`: Caddy (`files.caddy`) answers the same setup file with `Content-Disposition: attachment;
+filename="ECMS-Pro-Setup-<slug>.exe"`, never on `admin` or `www`. On a custom domain Caddy has no slug: the page's `download` attribute
+names it (`centerInstallerName`). The NSIS hook (`windows/hooks.nsh`) records the file name under `HKCU\Software\live.tadreb.ecms`; only
+a name with the prefix is written (an update's generic file keeps the tie), and only a real uninstall removes it. `tag.rs` parses it.
+The name is a hint: the app builds the host only under `ecms.tadreb.live` and requires `/api/boot` to answer that very slug, because a
+dotted name could otherwise point a renamed copy of the signed installer at a look-alike site. No tag, or a failed check: the
+picker. A center opened from the picker gets the same first-run page.
+
+### Native print, without IPC or an injected script
+The shell's user agent carries ` ECMS-Pro-Desktop/<version>`, plus ` np/1` only while silent printing is on and a printer is chosen. A hint
+between our own app and our own page, never a server trust signal. `receipt-print.ts` `printPage(win, {document: true})`: with `np/1` it
+opens `/__ecms_desktop/print`, which the shell cancels and answers by printing the asking window (`nav.rs` `is_print_request`, only
+for the chosen center's own page); otherwise `window.print()`. One path per job, so one paper. Only receipt-printer documents pass
+`document: true` (the POS queue, receipt, refund voucher, book slip, cash voucher); cards and labels always get the dialog. Off by default.
+
+### Tests
+`apps/api/test/desktop/pcs.int.spec.ts`, `packages/shared/test/desktop.spec.ts`, `apps/web/src/app/features/payments/receipt-print.spec.ts`,
+`e2e/desktop-pcs.spec.ts`, `e2e/download.spec.ts` (no longer skipped), Rust `tag.rs`, `pc.rs`, `station.rs`, `nav.rs`, `update.rs`, `center.rs`, and
+`scripts/test/desktop-picker.spec.ts` (the capability still has no `remote` block; no script runs in a page).

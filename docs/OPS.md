@@ -311,7 +311,7 @@ the owner touches api.tadreb.live; nothing here runs Odoo commands from this rep
 
 Contracts: `docs/CONTRACTS.md` «Phase 8 — step 0» and «Phase 8 — integration»; plan `docs/PHASE8-APPS-PLAN.md` §9 R1.
 The code ships inert and stays so: the mobile app (`p8-mobile`) is not part of this release, the desktop 0.2.0 code is
-merged but not published (`DESKTOP_DOWNLOADS_ENABLED` false, no `latest.json`, no updater key), and the platform
+merged but not published (the download links off, no `latest.json`, no updater key; §20 since D1), and the platform
 setting `apps` is left absent (= no center listed, push off, no directory).
 1. **Code:** `bash scripts/deploy.sh` (the backup first, as always) — tenant migration **0018** on every center and
    platform **0016** (expand-only, idempotent; one NOWAIT preamble retried 60 s takes users / students and
@@ -1604,10 +1604,9 @@ ecms-site renders it — never a tenant database, never an API call. Three switc
   `/s/*`, `/login` keep working at the root).
 - **«نشر الموقع»** (`site_publications.published`): ecms-site renders the center's `/` and its pages.
 
-**The desktop app first.** The paused desktop app opens the center's `/` (`apps/desktop/src-tauri/src/lib.rs`): once a
-center publishes, that is its website, not the console. Its next build must open `/admin` (docs/CONTRACTS.md, Phase 3
-deviation 14), and that build must be installed on the centers' machines **before any center publishes**. The Caddy
-switch itself does not wait for it (an unpublished `/` is still the SPA); publishing does.
+**The desktop app.** Since 0.2.0 it opens a center's staff entry at `/admin` (`apps/desktop/src-tauri/src/center.rs`), so a center that
+publishes its site does not change where the app lands. Only the never-released 0.1.0 opened `/`, and `scripts/publish-desktop.sh`
+refuses to publish anything below 0.2.0 (§20).
 
 **Fail-open — what a center sees when ecms-site has trouble** (§4.7): its site paths answer the SPA's `index.html` (the
 staff's app, the SPA's own 404 for a site page) and robots `Disallow: /`; every other path never touched ecms-site.
@@ -2493,3 +2492,91 @@ else `FILES_DIR`), backed up by the media mirror (§6, R29) and purged with the 
 - **Code:** `bash scripts/deploy.sh --rollback`. 0021 is expand-only and stays: the previous release never reads the new
   columns, so photos simply stop showing (initials everywhere) and come back with the next roll forward. The files stay
   in the bucket.
+
+## 20. The desktop app: release, keys, signing, rollback
+
+The app (`apps/desktop`, Tauri 2) is **Windows only by default** and online-only since D1 (the design and the spike's results:
+`apps/desktop/README.md`; contracts: `docs/CONTRACTS.md` «Desktop D1»). It loads the center's live app, so most fixes reach it
+with a normal web deploy; a desktop release is only for the shell itself. **Nothing here has been run for real yet: no release, no
+tag, no key, no certificate.**
+
+### 20.1 What the owner sets up, once
+1. **The `release` environment** on GitHub (repository → Settings → Environments → New: `release`, with required reviewers). It does not
+   exist yet.
+2. **The updater key:** on your own machine, `npm ci` at the repo root, then
+   `node node_modules/@tauri-apps/cli/tauri.js signer generate -w ~/.ecms-secrets/desktop/updater.key` with a password.
+   - The **public** key replaces `UPDATER_PUBLIC_KEY_NOT_SET` in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). Commit it.
+   - The **private** key's text and its password become the `release` secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+   - Two offline copies (a password manager and an encrypted USB key). **Losing it ends auto-update for every installed copy**: they
+     could then only be replaced by hand.
+3. **Windows signing** (optional: without it the build is unsigned and says so; §20.2): an SSL.com OV certificate with eSigner, then the
+   `release` secrets:
+   | Secret | What |
+   |---|---|
+   | `ES_USERNAME`, `ES_PASSWORD` | the SSL.com account |
+   | `CREDENTIAL_ID` | the certificate's credential id (SSL.com dashboard, or `CodeSignTool.bat get_credential_ids`) |
+   | `ES_TOTP_SECRET` | the eSigner TOTP secret, the base64 text from the certificate's eSigner PIN page |
+   Optional repository variable `CODESIGNTOOL_SHA256`: pins the CodeSignTool download. Without it the build prints the hash it got.
+   Microsoft's Azure Trusted Signing is not an option for now: its public-trust country list did not include Egypt when checked (2026-10-30).
+
+   **The free route, the Microsoft Store:** Microsoft signs what the Store distributes, and no certificate of ours is needed. It has real
+   limits; read the README's «The Microsoft Store route» first. The identity reserved in Partner Center (not secret; the MSIX script
+   `apps/desktop/ci/make-msix.ps1` already uses it):
+   | Field | Value |
+   |---|---|
+   | `Package/Identity/Name` | `mediafish.ECMSPro` |
+   | `Package/Identity/Publisher` | `CN=371B97F0-5B68-46C5-8BCA-649E08DFE49B` |
+   | `Package/Properties/PublisherDisplayName` | `mediafish` |
+   | Display name | `ECMS Pro` |
+
+### 20.2 Signing: what happens, and what it costs
+- Only a `desktop-v*` tag with **all four** eSigner secrets signs. A manual run never gets a `signCommand` and reads no secret.
+- Each signed release uses **two signings**, the app exe and the NSIS installer (`apps/desktop/ci/esign.ps1` skips the plugin DLLs and the
+  uninstaller the bundler also offers). The plan's 20 signings a month is 10 tagged builds; a rebuild of a tag counts again, and extra signings
+  cost $1 each. So rehearse on manual, unsigned runs, and tag only what you mean to ship.
+- `esign.ps1` fails the build unless Windows reports each signature valid and timestamped. CodeSignTool's `sign` timestamps by itself.
+- A missing secret leaves the build unsigned, and the draft release says «غير موقّع». The download page then warns on its own:
+  `scripts/desktop-manifest.mjs` writes `signed: true` only for an `.exe` that really carries a signature.
+- Reputation: a new certificate can still meet SmartScreen until enough people have installed it. Warn the first centers.
+
+### 20.3 A release
+1. `node scripts/desktop-version.mjs <x.y.z>`, commit, merge.
+2. Push the tag `desktop-v<x.y.z>` and approve the `release` environment. The jobs refuse a version that differs from the tag and a
+   placeholder updater key. Result: a **draft** GitHub release with the NSIS setup and its `.sig`.
+3. Download it into `dist-desktop/<x.y.z>/` (one version in one folder; never reuse the old `dist-desktop/`).
+4. `bash scripts/publish-desktop.sh dist-desktop/<x.y.z> --rollout 10 --dry-run`, read it, then again with `--yes`.
+   The script has no default folder and refuses versions below 0.2.0.
+5. **First release only:** check the upgrade on a real PC: publish the next patch to a staging folder and confirm that the first updates itself.
+6. **Turn on the links:** the console → Settings → «تطبيق ECMS Pro» → «برنامج الكمبيوتر» → «إظهار روابط تطبيق الكمبيوتر». The page `/download` always answers;
+   the switch is only the links in the menu and on the login page. Don't turn it on before a signed build is out.
+
+### 20.4 Widening a rollout, and the minimum version
+- `--rollout N` writes `rollout: N` to `latest.json`: automatic checks take the version only on PCs whose install id falls in the first N
+  of 100, the same PCs each time. The menu's «التحقق من التحديثات» ignores it, so support can move one PC on purpose. New downloads get the
+  new version at once: rollout covers updates only.
+- To widen: publish the same folder again with a higher N, then with no `--rollout`.
+- **Minimum version:** the console → «برنامج الكمبيوتر» → «أقل إصدار». An older app shows «يجب تحديث البرنامج» (within 6 hours, or at its next launch) and can't reach the
+  center until it updates. Any failure of that check means «no minimum», so an outage can't lock a center out. Use it for a real
+  emergency, after a good version is fully rolled out, or those PCs have nowhere to go.
+
+### 20.5 Rollback
+- **A bad version on the feed:** Tauri's updater does not go backwards, because it takes only a higher version. Publish a fix with a higher
+  number. While that is coming, stop the spread: republish the previous folder, which restores the old `latest.json`. PCs already updated
+  stay where they are until the fix.
+- **`publish-desktop.sh` keeps the previous version's files** when it prunes, so an app that read the old feed still finds them.
+- **Web side:** `bash scripts/deploy.sh --rollback`. Tenant 0027 is expand-only and stays; the previous release never reads it.
+- **Pause everything:** turn the links off, and remove `latest.json` from `/srv/ecms/downloads` (Caddy then answers 204, «no update»).
+
+### 20.6 Rotating
+- **The updater key:** the app holds the public key in its binary. To rotate: build a release with the **new** public key, signed with the **old**
+  private key, and let it roll out everywhere; only then sign with the new key. A PC that skips that release stays on the old key and must be
+  reinstalled by hand. Never rotate in a hurry: if the old private key leaked, tell the owner that a forged update is possible until every PC has moved.
+- **The eSigner credentials:** change them in SSL.com, then update the four secrets. Installed copies are not affected: a signature made
+  and timestamped earlier stays valid after the certificate expires.
+- **A PC's device token:** revoke it in «أجهزة الكمبيوتر» and approve the PC again with a new code. It gets a new number; the old one is never reused.
+- **Local test secrets:** none exist. The spike's self-signed certificate lives and dies on the CI runner, and none of it is ever uploaded.
+
+### 20.7 Rollout of D1's server part (only with the owner's OK)
+`bash scripts/deploy.sh`: tenant migration **0027** on every center (two new tables, one role's permission appended; expand-only,
+safe to run again). `bash scripts/deploy-caddy.sh` for the center-named installer in `files.caddy`. The platform setting `desktop_release` stays absent
+(no minimum, links off). Nothing changes for anyone until a version is published.
