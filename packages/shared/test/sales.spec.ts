@@ -12,7 +12,7 @@ import {
 
 describe('the platform setting `sales` (the new-trial alert)', () => {
   it('is off by default, with the owner\'s phone', () => {
-    expect(DEFAULT_PLATFORM_SETTINGS.sales).toEqual({ trialAlert: { enabled: false, phone: '+201125353363' } });
+    expect(DEFAULT_PLATFORM_SETTINGS.sales).toEqual({ trialAlert: { enabled: false, phone: '+201125353363' }, activationNudges: { enabled: false } });
     expect(PLATFORM_SETTINGS_SCHEMAS.sales).toBeDefined();
   });
 
@@ -32,7 +32,7 @@ describe('the platform setting `sales` (the new-trial alert)', () => {
     const r = PLATFORM_SETTINGS_SCHEMAS.sales.safeParse({ trialAlert: { enabled: true, phone: null } });
     expect(r.success).toBe(false);
     expect(r.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([['trialAlert.phone', 'sales_phone_required']]);
-    expect(parsePlatformSetting('sales', { trialAlert: { enabled: false, phone: null } })).toEqual({ trialAlert: { enabled: false, phone: null } });
+    expect(parsePlatformSetting('sales', { trialAlert: { enabled: false, phone: null } })).toEqual({ trialAlert: { enabled: false, phone: null }, activationNudges: { enabled: false } });
     expect(parsePlatformSetting('sales', {})).toBeNull();
   });
 

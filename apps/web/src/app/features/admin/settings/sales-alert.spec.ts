@@ -29,18 +29,18 @@ describe('the sales alert form', () => {
   });
 
   it('a save sends what the shared schema accepts; on without a phone is refused here first', () => {
-    const on = salesAlertFromForm({ enabled: true, phone: '01125353363' });
-    expect(on).toEqual({ value: { trialAlert: { enabled: true, phone: '+201125353363' } }, error: null });
+    const on = salesAlertFromForm({ enabled: true, phone: '01125353363', nudges: true });
+    expect(on).toEqual({ value: { trialAlert: { enabled: true, phone: '+201125353363' }, activationNudges: { enabled: true } }, error: null });
     expect(parsePlatformSetting('sales', on.value)).toEqual(on.value);
-    expect(salesAlertFromForm({ enabled: true, phone: '' })).toEqual({ value: null, error: 'required' });
-    expect(salesAlertFromForm({ enabled: false, phone: '0223456789' })).toEqual({ value: null, error: 'invalid' });
-    const off = salesAlertFromForm({ enabled: false, phone: '' });
-    expect(off.value).toEqual({ trialAlert: { enabled: false, phone: null } });
+    expect(salesAlertFromForm({ enabled: true, phone: '', nudges: false })).toEqual({ value: null, error: 'required' });
+    expect(salesAlertFromForm({ enabled: false, phone: '0223456789', nudges: false })).toEqual({ value: null, error: 'invalid' });
+    const off = salesAlertFromForm({ enabled: false, phone: '', nudges: false });
+    expect(off.value).toEqual({ trialAlert: { enabled: false, phone: null }, activationNudges: { enabled: false } });
     expect(parsePlatformSetting('sales', off.value)).toEqual(off.value);
   });
 
   it('the stored phone reads back in its local form (an Egyptian one); the default is off with the owner\'s phone', () => {
-    expect(salesAlertToForm(DEFAULT_PLATFORM_SETTINGS.sales)).toEqual({ enabled: false, phone: '01125353363' });
+    expect(salesAlertToForm(DEFAULT_PLATFORM_SETTINGS.sales)).toEqual({ enabled: false, phone: '01125353363', nudges: false });
     expect(salesPhoneShown('+966501234567')).toBe('+966501234567');
     expect(salesPhoneShown(null)).toBe('');
     // a round trip through the form changes nothing

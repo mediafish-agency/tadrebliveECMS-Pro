@@ -6,7 +6,10 @@
  *    19.0.1.6.0), so sales can call the new center within 24 h — off by default (platform setting `sales`);
  *  - activation: whether a center really started using ECMS Pro in its first days — counts and first timestamps read
  *    hourly from the center's own database (platform table `tenant_activity`, platform migration 0019). `activated` =
- *    its first attendance within ACTIVATION_WINDOW_HOURS of the center's creation.
+ *    its first attendance within ACTIVATION_WINDOW_HOURS of the center's creation;
+ *  - the getting-started messages (owner decision 2026-10-30): at most two WhatsApp-or-SMS messages to the owner of a
+ *    self-serve trial who ticked the marketing consent, while the center has not started (commerce/lifecycle/
+ *    activation-nudges.ts) — off by default (platform setting `sales`).
  */
 import type { L } from './i18n.js';
 
@@ -34,6 +37,14 @@ const EG_E164_MOBILE_RE = /^\+201[0125]\d{8}$/;
 export function isSalesPhone(phone: string): boolean {
   return SALES_PHONE_RE.test(phone) && (!phone.startsWith('+20') || EG_E164_MOBILE_RE.test(phone));
 }
+
+/* ------------------------------------------------------------------ the getting-started messages */
+
+/** The template codes mediafish renders (mf_ecms_billing_otp 19.0.1.7.0): no students yet; students but no attendance. */
+export const ACTIVATION_NUDGE_TEMPLATES = ['activation_students', 'activation_attendance'] as const;
+export type ActivationNudgeTemplate = (typeof ACTIVATION_NUDGE_TEMPLATES)[number];
+/** The params ECMS always sends: the center's name in the owner's language, the center's sign-in link. */
+export const ACTIVATION_NUDGE_PARAMS = ['center', 'link'] as const;
 
 /* ------------------------------------------------------------------ activation */
 

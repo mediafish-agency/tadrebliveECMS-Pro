@@ -190,12 +190,15 @@ export const APP_RELEASE_PLATFORMS = MOBILE_PLATFORMS;
  * WhatsApp-or-SMS message through mediafish (template `sales_new_trial`) to `phone`, so sales can call the new center
  * within 24 h. Off by default. The phone is E.164 (an Egyptian one a mobile: isSalesPhone); switching the alert on needs
  * one. Edited with «التسجيل الذاتي» in the console. No platform migration: a missing row reads as the default.
+ * `activationNudges` (owner decision 2026-10-30) — the getting-started messages to the owners of new trials; off by
+ * default, and a row saved before it existed reads as off.
  */
 export const SalesSettingsSchema = z.object({
   trialAlert: z.object({
     enabled: z.boolean(),
     phone: z.string().max(16).refine(isSalesPhone, { message: 'sales_phone' }).nullable(),
   }).refine((a) => !a.enabled || a.phone !== null, { message: 'sales_phone_required', path: ['phone'] }),
+  activationNudges: z.object({ enabled: z.boolean() }).default({ enabled: false }),
 });
 
 /**
@@ -276,7 +279,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     ios: { latest: null, min: null, soft: null, storeUrl: null },
     notes: null,
   },
-  sales: { trialAlert: { enabled: false, phone: SALES_ALERT_DEFAULT_PHONE } },
+  sales: { trialAlert: { enabled: false, phone: SALES_ALERT_DEFAULT_PHONE }, activationNudges: { enabled: false } },
   centerReset: { owner: false },
 };
 

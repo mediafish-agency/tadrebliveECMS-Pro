@@ -2310,6 +2310,24 @@ queued for a day (queueNotification's rule for a template mediafish said it lack
 - **The media buyer's funnel** (`scripts/campaign/media-buyer/funnel.mjs`) reads `tenant_activity`: install the new script
   on the server only after this release's migration ran (the lead does it after the deploy).
 
+### 17.4 The getting-started messages to new trials
+
+Owner decision 2026-10-30 (`apps/api/src/commerce/lifecycle/activation-nudges.ts`). At most two WhatsApp-or-SMS messages
+to the owner of a self-serve trial who ticked the marketing consent, while the center has not taken attendance:
+`activation_students` (no student a day after the center's creation), `activation_attendance` (students, no attendance
+after two days, a day after the first student). Between 10:00 and 20:00 Cairo, 48 h apart, never in the trial's last day;
+at most ten per lifecycle tick (15 minutes).
+
+Order, as for the alert (§17.1): deploy → `-u mf_ecms_billing_otp` 19.0.1.7.0 on api.tadreb.live (test DB first; never
+changes an existing template), restart the workers → console «التسجيل الذاتي» › «تنبيه المبيعات» › «رسائل البدء للمراكز
+الجديدة» on. Switched on before the upgrade, the first message fails `template_not_found`, that center never gets it (its
+op stays), and the others are not queued for a day.
+
+- Who got what (read-only): `select tenant_id, params->>'template_code', state, created_at from billing_ops where kind =
+  'send_notification' and params->>'template_code' like 'activation_%' order by id desc`. That row is the record: there is
+  no `subscription_events` row.
+- Stop it: the switch, at once. The result to read: the funnel's `with_students` and `activated`.
+
 ## 18. «إعادة تهيئة المركز وحذفه»: resetting and deleting a center
 
 Owner decision 2026-10-27 (docs/CONTRACTS.md «إعادة تهيئة المركز وحذفه», @ecms/shared center-wipe.ts). One wipe engine

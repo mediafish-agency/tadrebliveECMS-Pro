@@ -34,6 +34,7 @@ import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSettings } from '../settings/platform-settings.js';
 import { SubscriptionsService, billingEnabled, dueSubscriptionIds, type TickContext } from '../subscriptions/subscriptions.service.js';
+import { runActivationNudges } from './activation-nudges.js';
 import { SubscriptionReminders } from './reminders.js';
 import { SubscriptionBilling } from './subscription-billing.js';
 
@@ -185,6 +186,13 @@ export class LifecycleService {
       const rem = await this.reminders.run(now);
       out.reminders = rem.sent;
       out.failed += rem.failed;
+      // 5. the getting-started messages to new trials (their own switch, off by default)
+      try {
+        out.reminders += await runActivationNudges(this.billing.issuer(), now);
+      } catch (e) {
+        out.failed++;
+        this.log.warn({ msg: 'activation nudges failed', err: errText(e) });
+      }
     }
     if (out.moved || out.shadow || out.failed || out.renewals || out.voids || out.reminders || out.rollovers || out.graces || out.repriced) this.log.log({ msg: 'lifecycle tick', ...out });
     return out;

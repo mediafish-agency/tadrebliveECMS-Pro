@@ -15,7 +15,8 @@ import { settingResource } from './setting-resource';
  * «تنبيه المبيعات بكل مركز جديد» (off by default) and «رقم محمول المبيعات». When a self-serve signup creates a center,
  * ONE WhatsApp-or-SMS message goes to that phone through mediafish (template `sales_new_trial`). The phone is typed as an
  * Egyptian mobile (01…) or an international number (+…) and saved in E.164 (sales-alert.ts); switching the alert on
- * needs one. Owner only (settings:platform), like the other sections.
+ * needs one. The second switch, «رسائل البدء للمراكز الجديدة», turns on the getting-started messages to the owners of new
+ * trials (commerce/lifecycle/activation-nudges.ts). Owner only (settings:platform), like the other sections.
  */
 @Component({
   selector: 'ecms-platform-sales-alert-section',
@@ -42,6 +43,13 @@ import { settingResource } from './setting-resource';
           @if (shownError(); as e) { <tui-error [error]="'platform.settings.salesAlert.errors.' + e | transloco" /> }
           <small class="field-hint">{{ 'platform.settings.salesAlert.phoneHint' | transloco }}</small>
         </div>
+        <label class="switch-row" [class.on]="value().nudges">
+          <input tuiSwitch type="checkbox" formControlName="nudges" [attr.data-testid]="TID.salesAlertNudges" />
+          <span class="sw-text">
+            <span class="sw-title">{{ 'platform.settings.salesAlert.nudges' | transloco }}</span>
+            <span class="sw-hint">{{ (value().nudges ? 'platform.settings.salesAlert.nudgesOn' : 'platform.settings.salesAlert.nudgesOff') | transloco }}</span>
+          </span>
+        </label>
         <div class="notice muted"><tui-icon icon="@tui.info" /><span>{{ 'platform.settings.salesAlert.mediafish' | transloco }}</span></div>
       </form>
     </ecms-settings-section>
@@ -65,7 +73,7 @@ export class PlatformSalesAlertSection {
   protected readonly res = settingResource('sales');
   private access = inject(PlatformAccess);
   protected readonly canEdit = computed(() => this.access.can('settings:platform'));
-  readonly form = inject(NonNullableFormBuilder).group({ enabled: [false], phone: [''] });
+  readonly form = inject(NonNullableFormBuilder).group({ enabled: [false], phone: [''], nudges: [false] });
   readonly state = formState(this.form);
   protected readonly value = signal<SalesAlertFormValue>(this.form.getRawValue());
   /** the phone's error, once the phone was changed or a save was tried */
