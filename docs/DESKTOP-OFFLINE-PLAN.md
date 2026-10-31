@@ -1,7 +1,7 @@
 # Desktop offline: the plan
 
 The whole reception screen keeps working on a Windows PC with no internet, and everything it did reaches the server when the PC reconnects.
-Status: **O0 half done (§8), O1 in progress (§9), nothing shipped.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was never read: the owner chose to go on without it (2026-10-31).
+Status: **O0 half done (§8), O1 built and its independent review's findings fixed (§9), nothing shipped.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was never read: the owner chose to go on without it (2026-10-31).
 
 ## 1. The owner's decisions (2026-10-31)
 | Question | Decision | What it costs |
@@ -28,7 +28,7 @@ offline:  bundled reception page ──IPC──▶  Rust: snapshot + journal  �
 
 ## 3. Local data
 Rust owns it, and center pages never see it.
-- **Snapshot:** one file, replaced whole, read into memory: students and card codes, groups, enrollments and schedules, balances and installments, the book catalog and stock, treasuries and categories, the receipt's settings and logo, staff with their permissions and PIN verifiers. Downloaded with the PC token. A full download, because the API has no `updatedSince`.
+- **Snapshot:** one file, replaced whole, read into memory: students and card codes, groups, enrollments and schedules, balances and installments, the book catalog and stock, treasuries and categories, the receipt's settings and logo, staff with their permissions and a check of each PIN (§5). An `attendance` PC gets names, codes, groups, sessions and today's marks only. Downloaded with the PC token. A full download, because the API has no `updatedSince`.
 - **Journal:** append-only, one record per operation, flushed to disk **before** a receipt prints. Nothing is ever edited in it, and sent records are only marked.
 - **Encryption:** AES-GCM, with the key wrapped by DPAPI. This protects a copied file, but not against another program running as the same Windows user (README, the token).
 - **Where:** `%USERPROFILE%\ECMS-Pro-Data`, so an MSIX uninstall does not delete unsent cash. Measured on a normal account in O0 (§8).
@@ -38,33 +38,37 @@ Each has a client UUID, the PC, the staff member, the local time and the clock's
 
 | Operation | At sync | Goes to review when |
 |---|---|---|
-| Collect a payment | The official number; dated when taken; monthly charges and allocation **as of that date** (the API has no `asOf` today: add it) | The student is gone, the same payment looks doubled, or the amount no longer fits |
+| Collect a payment | The official number of the year it happened; dated when taken; monthly charges and allocation as of that date. An allocation the server can no longer honour falls back to oldest first, flagged | The student is gone. A doubled payment stands and is flagged |
 | Check-in, guest | Time from the operation, not from the server; `session_not_today` lifted for this path; the session created if the server has none | The student left the group. A per-session charge applies as of that date |
 | Marks, exam results | Applied unless the server's value changed after the operation | The server's value is newer |
-| Open and close a shift | Sent as a past shift with its own times and declared cash. Its cash is bound to it directly, never to whatever is open at sync | Another shift overlaps on that drawer |
-| Book sale, delivery | Through the keyed checkout, with the offline slip's number linked | Stock is short. The sale stands, because the book left |
-| Expense, income, transfer | Through the keyed documents, with attachments uploaded after | The period is locked (`acc_period_locked`) |
+| Open and close a shift | Sent as a past shift with its own times and declared cash. Its cash is bound to it directly, never to whatever is open at sync. A float that differs at sync posts nothing, and is flagged with the amount. An overlap applies and is flagged | A close waits for its shift's operations. Cash waits for its shift's opening. A closed shift never receives cash |
+| Book sale, delivery | Through the keyed checkout, with the offline slip's number linked. A sale applies at the paper's price, and short stock goes negative: both stand, flagged, because the book left | A delivery whose order was cancelled or changed |
+| Expense, income, transfer | Through the keyed documents, with attachments uploaded after. An expense never approves itself: it stays `pending`, its cash the recorder's advance. In a locked period the date stays and the entry moves to the first open day, flagged | A transfer, and a withdrawal to the owner, always wait for a manager |
 
-**The rule for refusals:** money and goods already moved at the desk, so sync never discards. A refusal goes to a new review list for a manager, with what was printed. Sync accepts operations from a center in `read_only` too: they record what happened, and a block must not lose them. The review list is `pc:manage`: the owner and the admin, who already decide which PCs exist (§9).
+**The rule for refusals:** money and goods already moved at the desk, so sync never discards. A refusal goes to a new review list for a manager, with what was printed. A manager applies in the PC's order (`offline_out_of_order`, and each row shows what it waits for), and what waited for a shift goes through by itself once that shift is settled. Sync accepts operations from a center in `read_only` too: they record what happened, and a block must not lose them. The review list is `pc:manage`: the owner and the admin, who already decide which PCs exist (§9).
 
 **What the offline screen does not do:** card payments through a terminal, anything that needs the bank, messages (they go after sync), and refunds or voids (they are not on the reception screen today).
 
 ## 5. Security
-- PC approval starts to matter: only an approved PC gets a snapshot or may send operations. Revoking stops both, and unsent work on that PC goes to review.
-- The **center's epoch** is new whenever the database is: a random UUID made by the migration, so a center reset (which rebuilds the database) changes it without anything having to remember. A snapshot and its operations carry it, and another epoch is kept for review and never applied. A reset's ids start above the old ones (`platform/wipe`), so an old operation would mostly find nothing; the epoch says why, for the manager.
-- **PIN:** 4–6 digits, set online, one per staff member. The verifier is slow (scrypt) and salted, with a local lockout. A PIN is weak against someone who has the decrypted file: this attributes work and does not protect the data on its own.
-- A PC token can record money coming in, but cannot read anything beyond the snapshot. Every operation is audited with its device. `audit_log` has no device column today: add one.
+- PC approval starts to matter: only an approved PC gets a snapshot or may send operations. Revoking stops the snapshot at once. A revoked PC's operations are kept for review up to 500 rows, and past that the call is refused (403) and nothing more is kept, so a stolen token cannot fill the list. **The PC keeps its journal:** nothing is lost on the PC, and nothing reaches the books until a manager applies it or the PC is approved again.
+- An `attendance` PC gets attendance data only and may send only attendance operations. Anything else goes to review.
+- The **center's epoch** is new whenever the database is: a random UUID made by the migration. Inside one database it guards a snapshot and its operations, and another epoch is kept for review and never applied. **A real center reset is not that case:** it rebuilds the database, so `pc_devices` is gone, the PC's token answers 401, and **the server keeps nothing of what that PC sends.** The epoch check only catches a PC whose token still works.
+- **After a 401, the PC must** (O2, O4): keep its journal untouched, keep showing the unsent count, stop sending, and ask for approval again. **Unsent work from before a reset cannot apply:** its ids name records that no longer exist, so after approval the journal shows it to a manager as a read-only list with what was printed, and they record it by hand. Only a backup or that list holds it. A wiped PC loses it.
+- **PIN:** 4–6 digits, set online, one per staff member; a manager cannot set or clear an owner's. The server stores a scrypt key, and the snapshot carries only a check of it, with a local lockout on the PC.
+- **Proof of who worked:** each operation carries an HMAC with that key over its UUID and hash. The app gets the key from the PIN at sign-in and holds it only while someone is signed in. The server only compares an HMAC, so a client cannot make it burn scrypt. No PIN, no proof or a wrong one goes to review (`attribution_failed`); so does honest work signed with a PIN that was changed since, for a manager to apply.
+  - **What this stops:** a stolen device token alone can no longer act in anyone's name, the owner's included.
+  - **What it does not stop:** someone with the token **and** the snapshot, which that token can download, can guess a 4–6 digit PIN offline, in about a day at most on one ordinary PC (a million tries at this scrypt cost), and act in that person's name. This raises the bar; it does not close the door. Revoking the PC is what closes it. **Money going out always waits for a manager** whatever the proof says (§4), so the damage is false records of money coming in, marks and shifts, and every one names its device in the audit log.
 - The offline page gets only the IPC commands it needs. `scripts/test/desktop-picker.spec.ts` pins the list, and it changes on purpose in the same commit.
 
 ## 6. What the owner accepted, and what the screen must say
 - **No time limit:** the screen never blocks. It always shows "data as of" and the unsent count, and the warning grows with age: amber after 1 day, red after 3.
-- **A staff member removed online** can go on working offline on a PC that has not synced. Sync flags those operations for review.
+- **A staff member removed online** can go on working offline on a PC that has not synced. Sync sends those operations to review.
 - **Two PCs offline** can both collect from one student. Both stand, and both go to review. PCs do not talk to each other in this design.
 - **A false absence message** is still possible if a teacher saves a sheet online while reception's check-in is unsent.
 - **A lost or wiped PC** loses what it has not sent, so the unsent count stays on screen. Nothing outside the PC holds it.
-- **Year end:** cash taken on 31 December and sent in January needs the official number of its own year; check `db/sequences.ts` in O1.
-- **Accounting locks** cannot see unsent cash. Locking a period while PCs are offline moves their documents to review or to the first open day, as today.
-- **The temporary number on paper:** the repo holds no legal rule about receipt numbers. The owner checks with their accountant.
+- **Year end:** cash taken on 31 December and sent in January takes the official number of its own year, as do its shift and documents (`db/sequences.ts`).
+- **Accounting locks** cannot see unsent cash. Locking a period while PCs are offline moves their documents' entries to the first open day, flagged, with their own date kept.
+- **The temporary number on paper is the owner's legal question.** The repo holds no legal rule about receipt numbers, and nothing here settles it: the owner has to check with their accountant before this ships.
 
 ## 7. Order of work
 Each step ends with its tests passing, and each step can stop without harming D1 or what is live.
@@ -168,8 +172,8 @@ So §3's folder holds, and DPAPI round-trips in both. The wrapper's own exit cod
 | Check-in, guest | Yes | The operation's time decides late, and a session the server never generated is made. A guest without confirmation goes to review |
 | Marks, exam results | Yes | Applied, unless the server's value is newer: review |
 | Open and close a shift | Yes | A new state, `offline`, outside the open-shift rules. Its cash is bound to it however late it arrives |
-| Book sale, delivery | Yes | Short stock: the sale stands, the stock goes negative, a manager is told. A changed price goes to review |
-| Expense, income, transfer | Yes, no attachments | A locked period goes to review. **Attachments are not in this step:** the document goes without, and the upload waits for O4 |
+| Book sale, delivery | Yes | Short stock: the sale stands, the stock goes negative, a manager is told. A changed price applies at the paper's, flagged (the operation must carry `prices`). A walk-in sale and its cost of goods take the day it happened |
+| Expense, income, transfer | Yes, no attachments | An expense stays `pending`. A transfer or a withdrawal to the owner waits for a manager. A locked period keeps the date and moves the entry, flagged. **Attachments are not in this step:** the document goes without, and the upload waits for O4 |
 
 **Decisions the owner may want to look at:**
 - **A suspended center:** the operations route alone passes its gate. They are recorded as `held`, not applied, and nothing touches its books. They apply in order at the first call after it returns, or when a manager opens the list. The snapshot stays closed (423).
@@ -177,19 +181,28 @@ So §3's folder holds, and DPAPI round-trips in both. The wrapper's own exit cod
 - **The clock:** a time up to 5 minutes ahead of the server is taken as now. More than that goes to review, as the online rule refuses a future date. There is no lower limit, by the owner's decision.
 - **Who may review:** `pc:manage`. A manager's «تطبيق» goes past the staff checks, with the staff member still named on the paper. It cannot lift another epoch or a second body under one UUID.
 - **Possible duplicates:** a payment is flagged when the same student has another payment that day from a different PC, or of the same amount from anywhere. Both stand.
-- **The year end:** a number of a year the counter has left comes after that year's highest on record. That series stays without gaps and today's counter does not move.
+- **The year end:** a number of a year the counter has left comes after that year's highest on record, on every yearly counter an operation can reach. That series stays without gaps and today's counter does not move. A yearly counter with no table to read from fails rather than rewinds.
 - **A shift overlap:** it applies and is flagged, rather than leaving its cash without a shift. §4 said review; the cash is safer bound.
-- **Cash whose shift went to review:** it goes to the method's treasury and is flagged `shift_missing`.
+- **Cash whose shift is in review:** it waits with it, and nothing posts. If a manager dismisses the shift, the cash goes to the method's treasury, flagged `shift_missing`. Cash naming a shift nobody has heard of waits for a manager too.
+- **The review's change the owner should know about: money going out now always waits.** Your earlier choice was the whole reception screen, and this narrows what it does by itself: an offline expense stays `pending` until someone approves it, whoever recorded it, and a transfer or a withdrawal to the owner posts only after a manager applies it. A hand-over to the main treasury applies as before. The cash at the desk is unaffected; only the books wait.
 - **A failure that would repeat** goes to review with its code. Only a passing failure (a deadlock, a lost connection, a 503) answers `retry`. Otherwise one bad operation would hold up a PC's cash records for ever.
 
 **Limits to know:**
-- **The server trusts the PC for who worked.** A PIN is checked on the PC and proves nothing to the server. A stolen device token could record money coming in under any staff name, until it is revoked.
-- **The cashier's daily expense limit** counts by the day an expense is sent, so a day's offline expenses can come back `pending`.
+- **Someone with the token and the snapshot can guess a PIN** (§5). The proof raises the bar and does not close it.
+- **An owner's own offline expense needs a second approver.** `approveExpense` refuses one's own (`acc_self_approval`), so a center with one approver holds it as the owner's advance until it is voided. The owner should decide if that is acceptable.
+- **A float that differs at sync stays in the drawer's balance.** It is flagged with the amount and posts nothing: if the gap was real, a manager corrects it with a journal entry. With an online entry inside the shift's window, the close's variance does correct it, once, and the drawer equals what was counted.
+- **An entry the sweep posts later** (a posting that failed in its operation's transaction) has no device mark, so an online shift open then counts it in its expected cash. Rare, and it shows as a variance on that shift.
+- **What still cannot apply**, each kept in review with its reason:
+  - By design, never appliable: another epoch, a second body under one UUID, a shape this server cannot read.
+  - A delivery whose order was cancelled or whose total changed (`inv_order_state`, `inv_price_changed`), and a reservation no longer there.
+  - A sale with no `prices` on the operation, or whose paper total does not add up (`inv_price_changed`). The app must send `prices` (O3).
+  - A free copy already given (`inv_free_given`), a student gone (`student_not_found`), a mark out of range (`out_of_range`), a guest with no confirmation (`guest_unconfirmed`).
+  - **The way to record that money:** the normal online screen, with the date set to the day it happened (a receipt's date field; an approver's cash documents), then «إغلاق» with a note naming the document. A dismissal always needs a note. An online re-entry goes to today's shift or the treasury, not the offline shift.
 - **Reports by `created_at`** (the day's summary) show synced cash on the day it was sent. The shift's report and the receipt's date are right.
 - **An offline shift stays `offline` until its `shift.close` arrives.** If a PC is lost mid-shift, nothing can close it yet: online `closeShift` refuses that state. O4 needs a manager's way out, and the online screen's shift chip needs checking against this state.
 - **`offline_ops` keeps every body for good**, including student ids and amounts. Add it to `docs/PRIVACY.md` before release.
 - **Offline, a national ID finds nobody:** the snapshot leaves it out on purpose.
 
-**Tests:** `apps/api/test/desktop/offline-foundation.int.spec.ts`, `offline-snapshot.int.spec.ts`, `offline-ops.int.spec.ts`: real Postgres over HTTP with the real guards. The `retry` answer is only tested at its classification, not with a real deadlock.
+**Tests:** `apps/api/test/desktop/offline-foundation.int.spec.ts`, `offline-snapshot.int.spec.ts`, `offline-ops.int.spec.ts`, `offline-review.int.spec.ts` (each finding of the independent review as its scenario): real Postgres over HTTP with the real guards. A real deadlock is tested: it answers `retry` with nothing recorded, and the operation applies once when sent again.
 
 **Snapshot size, measured:** 2,003 students, 3,950 enrollments and 6,000 open charges: 1.79 MB of JSON, 100 KB gzipped. The seeded data had no generated sessions and few long notes, so a real center runs somewhat larger; the spec fails above 2 MB.

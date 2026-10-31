@@ -9694,25 +9694,28 @@ for the chosen center's own page); otherwise `window.print()`. One path per job,
 `@ecms/shared` `desktop-offline.ts`: `OFFLINE_PATHS`, `OFFLINE_LIMITS`, `OFFLINE_OP_KINDS`, `OFFLINE_REASONS`, the schemas, `OfflineSnapshot`. Server code: `apps/api/src/modules/offline/`.
 
 ### Tenant migration 0028
-Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, new with every database), `staff_pins`, `offline_ops`; `audit_log.device_id` (its default reads `ecms.device_id`, set only inside an operation's transaction); `payments.offline_no`, `payments.device_id`; `cash_sessions.state` may be `offline`.
+Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, new with every database), `staff_pins`, `offline_ops`; `audit_log.device_id` and `acc_entries.device_id` (their default reads `ecms.device_id`, set only inside an operation's transaction; `shiftCash`'s `other` leaves out entries with a device); `payments.offline_no`, `payments.device_id`; `cash_sessions.state` may be `offline`.
 
 ### Routes
 | Route | Who | What |
 |---|---|---|
 | `GET /api/desktop/pc/offline/snapshot` | public, `Bearer pcd_…`, 6 / min | `OfflineSnapshot`, gzip, `no-store`; 401 `pc_revoked` for a revoked or unknown PC; 413 above 50,000 students |
-| `POST /api/desktop/pc/offline/ops` | public, `Bearer pcd_…`, 120 / min | `{epoch, ops[1..50]}` → `{results, serverTime}`. Passes a suspended center's gate. A revoked PC's are kept for review |
-| `PUT /api/pcs/pin` | signed in, `@AllowReadOnly` | own PIN, with the password |
+| `POST /api/desktop/pc/offline/ops` | public, `Bearer pcd_…`, 120 / min | `{epoch, ops[1..50]}` → `{results, serverTime}`. Passes a suspended center's gate. A revoked PC's are kept for review, up to `revokedKeepMax`, then 403 `offline_revoked_full` |
+| `PUT /api/pcs/pin` | signed in, `@AllowReadOnly`, 10 / min | own PIN, with the password |
 | `GET /api/pcs/staff` | `pc:manage` | who has a PIN; never a verifier |
-| `PUT`, `DELETE /api/pcs/staff/:id/pin` | `pc:manage`, `@AllowReadOnly` | set or clear another's |
+| `PUT`, `DELETE /api/pcs/staff/:id/pin` | `pc:manage`, `@AllowReadOnly` | set or clear another's; an owner's only by an owner (403 `owner_only`) |
 | `GET /api/pcs/offline/review` | `pc:manage` | `?open=&limit=&before=` |
 | `GET /api/pcs/offline/review/:id` | `pc:manage` | one row |
 | `POST /api/pcs/offline/review/:id/resolve` | `pc:manage`, `@AllowReadOnly` | `apply`, `dismiss` (note required) or `acknowledge` |
 
 ### An operation
-`{id: uuid, v, kind, staffId, at, offsetMs, no?, body}`. Time = `at + offsetMs`. The UUID is the key: a replay answers from its row, and another body under it is a row of its own (`uuid_body_mismatch`) that never runs. Results: `applied` (with `reason` when a manager should look), `review`, `held`, `resolved`, or `retry` (nothing recorded; the call stops there). `shiftOp` on a cash operation is the journal id of its `shift.open`. The order of the checks is at the top of `ops.ts`.
+`{id: uuid, v, kind, staffId, at, offsetMs, no?, body, proof?}`. Time = `at + offsetMs`. The UUID is the key: a replay answers from its row, and another body under it is a row of its own (`uuid_body_mismatch`) that never runs. Results: `applied` (with `reason` when a manager should look), `review`, `held`, `resolved`, or `retry` (nothing recorded; the call stops there). A call with held operations left applies nothing new and answers one `retry`. `shiftOp` on a cash operation is the journal id of its `shift.open`. `book.sale` carries `prices: [{itemId, price}]`, what the PC charged. The order of the checks is at the top of `ops.ts`.
 
 ### How the services know
-`ReqCtx.offline` (`OfflineCtx`) is set only while an operation applies: `cashShiftFor`, `openShiftOf`, `docDate`, `postingContext`, `nextSequence`, `generateSessions`, `issueStock`, the attendance and exam writers, `openShift` and `closeShift` read it. With no operation running, every one of them behaves as before.
+`ReqCtx.offline` (`OfflineCtx`) is set only while an operation applies: `cashShiftFor`, `openShiftOf`, `docDate`, `postingContext`, `processRows`, `nextSequence`, `generateSessions`, `issueStock`, `insertMove`, `insertCashSale`, `checkout`, `collectPayment`, `createExpense`, the attendance and exam writers, `openShift` and `closeShift` read it. With no operation running, every one of them behaves as before. A flush under an operation decides what is due by today (`syncStudents` `asOf`) and dates what the operation did by its day (`on`).
 
 ### PIN verifier
-`scrypt$N$r$p$<salt b64>$<key b64>`, today N = 32768, r = 8, p = 1, 32 bytes. The parameters travel with it, so the Rust side must read them from the string.
+Stored: `scrypt$N$r$p$<salt b64>$<key b64>`, today N = 32768, r = 8, p = 1, 32 bytes. On a snapshot: the same with `<check b64>` = `sha256("ecms-offline-pin-check:" ‖ key)` in place of the key. The parameters travel with it, so the Rust side must read them from the string.
+
+### The proof on an operation
+At sign-in the app derives the key from the PIN with the snapshot's parameters and compares its check. Then `proof = base64(HMAC-SHA256(key, "ecms-offline-op:v1:<id>:<hash>"))`, where `hash` is the lowercase hex SHA-256 of the operation's JSON without `id` and `proof`, with `no` as `null` when absent and object keys sorted at every level (`opHash`, `ops.ts`). O2 must reproduce this byte for byte, numbers as JavaScript's `JSON.stringify` writes them, and test against a vector from `pins.ts`.
