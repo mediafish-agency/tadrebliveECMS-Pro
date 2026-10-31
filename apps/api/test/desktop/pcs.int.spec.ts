@@ -236,5 +236,16 @@ describe.skipIf(!w.up)('«أجهزة الكمبيوتر»', () => {
     }
     const others = await w.c1.db.execute(sql`select key from roles where 'pc:manage' = any(permissions) and key <> 'admin'`);
     expect(others.rows).toEqual([]);
+
+    // an admin role the owner cut down keeps its cut
+    const [before] = (await w.c1.db.execute(sql`select permissions from roles where key = 'admin'`)).rows as { permissions: string[] }[];
+    try {
+      await w.c1.db.execute(sql`update roles set permissions = array_remove(array_remove(permissions, 'pc:manage'), 'settings:center') where key = 'admin'`);
+      for (const s of statements) await w.c1.db.execute(sql.raw(s));
+      const { rows } = await w.c1.db.execute(sql`select permissions from roles where key = 'admin'`);
+      expect((rows[0] as { permissions: string[] }).permissions).not.toContain('pc:manage');
+    } finally {
+      await w.c1.db.execute(sql`update roles set permissions = ${sql.raw(`ARRAY[${before!.permissions.map((p) => `'${p}'`).join(',')}]::text[]`)} where key = 'admin'`);
+    }
   });
 });

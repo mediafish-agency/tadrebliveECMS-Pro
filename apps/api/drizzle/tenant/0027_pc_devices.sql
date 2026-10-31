@@ -83,6 +83,6 @@ DO $$ BEGIN
 	END IF;
 END $$;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "pc_approvals_open_idx" ON "pc_approvals" USING btree ("expires_at") WHERE "pc_approvals"."used_at" is null;--> statement-breakpoint
--- data: the seeded admin role (SEEDED_ROLES) approves PCs; appended once
+-- data: the seeded admin role (SEEDED_ROLES) approves PCs; appended once. A role the owner cut down (no settings:center) keeps its cut
 UPDATE "roles" SET "permissions" = "permissions" || ARRAY['pc:manage']::text[]
-WHERE "key" = 'admin' AND "is_system" AND NOT ('pc:manage' = ANY ("permissions"));
+WHERE "key" = 'admin' AND "is_system" AND 'settings:center' = ANY ("permissions") AND NOT ('pc:manage' = ANY ("permissions"));
