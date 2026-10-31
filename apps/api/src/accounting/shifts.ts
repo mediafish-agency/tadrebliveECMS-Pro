@@ -120,9 +120,11 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
         where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'vendor_payment'
           and exists (select 1 from acc_vendor_payments d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "vendorPayments",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
-      -- their voids), e.g. an earlier shift's receipt voided at the desk now
+      -- their voids), e.g. an earlier shift's receipt voided at the desk now. Never an offline operation's (device_id): its entry was written
+      -- now but its money moved when it happened, in a shift of its own
       coalesce((select sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
         where l.account_id = s.drawer_id and e.created_at >= s.opened_at and (s.closed_at is null or e.created_at <= s.closed_at)
+          and e.device_id is null
           and not (e.source_type = 'cash_session' and e.source_id = s.id)
           and not (case e.source_type
             when 'payment' then exists (select 1 from payments d where d.id = e.source_id and d.session_id = s.id)
@@ -199,11 +201,15 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
   // what the drawer should hold: its ledger balance (its last close's counted − handover, plus what was posted to it since)
   const gap = round2(float - (await accountBalance(tx, drawerId)));
   let floatReason = req.floatReason?.trim() || null;
-  if (gap !== 0 && !floatReason) {
-    if (!off) throw err('acc_float_reason', { gap });
-    // the PC counted against the balance it knew; the books have moved since: on record, and for a manager to look at
-    floatReason = 'وردية دون اتصال: رصيد الخزينة تغيّر عما كان على الجهاز';
-    off.flags.push('shift_float_gap');
+  if (off) {
+    // the PC counted against the balance it knew, and the books have moved since: this gap is measured at sync, so it proves nothing about the
+    // cashier. The declared float is on record and a manager is told (the handler's result carries the amount); nothing posts
+    if (gap !== 0) {
+      floatReason = 'وردية دون اتصال: رصيد الخزينة تغيّر عما كان على الجهاز';
+      off.flags.push('shift_float_gap');
+    }
+  } else if (gap !== 0 && !floatReason) {
+    throw err('acc_float_reason', { gap });
   }
   const [shiftNo] = await nextSequence(tx, 'acc_shift');
   let id: number;
@@ -220,7 +226,7 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
   }
   // a float that differs from what the drawer should hold is an over / short (5209) with its reason — never a transfer
   // from the main treasury (topping up is an explicit «إيداع نقدية» after opening)
-  if (gap !== 0) {
+  if (gap !== 0 && !off) {
     await postEntry(tx, pc, {
       date: pc.today, kind: 'auto', source: { type: 'cash_session', id, purpose: 'open', ref: shiftNo }, createdBy: actor.userId, dating: 'clamp',
       memo: `${gap > 0 ? 'زيادة' : 'عجز'} في رصيد بداية الوردية ${shiftNo}: ${floatReason}`,

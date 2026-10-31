@@ -91,12 +91,19 @@ async function keep(
   });
 }
 
+/** What pg and its pool throw with no `.code` when the connection is lost or none can be had. */
+const PASSING_MESSAGES = /connection terminated|timeout exceeded when trying to connect|client has encountered a connection error|terminating connection|server closed the connection|connection ended unexpectedly|the database system is (starting up|shutting down)/i;
+
 export function isTransient(e: unknown): boolean {
   if (e instanceof HttpException) return e.getStatus() >= 500;
-  const err = ((e as { cause?: unknown })?.cause ?? e) as { code?: string };
-  const c = err?.code ?? '';
-  // serialization and deadlock, lock not available, statement timeout and shutdown, out of resources, connection problems
-  return /^(40|53|57|58|08)/.test(c) || c === '55P03' || ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE'].includes(c);
+  // the driver wraps what the server said: look at every level
+  for (let cur = e as { cause?: unknown; code?: unknown; message?: unknown } | undefined, depth = 0; cur && depth < 5; cur = cur.cause as typeof cur, depth++) {
+    const c = typeof cur.code === 'string' ? cur.code : '';
+    // serialization and deadlock, lock not available, statement timeout and shutdown, out of resources, connection problems
+    if (/^(40|53|57|58|08)/.test(c) || c === '55P03' || ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE'].includes(c)) return true;
+    if (!c && typeof cur.message === 'string' && PASSING_MESSAGES.test(cur.message)) return true;
+  }
+  return false;
 }
 
 function refusalOf(e: unknown): { reason: OfflineReason; code: string; message: string | null } {

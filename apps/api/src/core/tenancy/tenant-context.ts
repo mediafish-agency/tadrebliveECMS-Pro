@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { sql, type SQL } from 'drizzle-orm';
 import type { DeviceMode, Lang, MobileClient } from '@ecms/shared';
 import { hasPerm } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
@@ -125,6 +126,12 @@ export function ctx(): ReqCtx {
   return c;
 }
 export const maybeCtx = (): ReqCtx | undefined => als.getStore();
+
+/** For a row's `created_at`: now, or when the offline operation being applied says it happened, so its day is right. */
+export function happenedAt(): SQL {
+  const at = maybeCtx()?.offline?.at;
+  return at ? sql`${at.toISOString()}::timestamptz` : sql`now()`;
+}
 
 /** Current tenant connection (transaction if inside runInTx). 404 outside a center host. */
 export function tdb(): TenantConn {

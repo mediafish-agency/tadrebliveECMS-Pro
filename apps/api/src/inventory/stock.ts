@@ -18,7 +18,7 @@
  * (> 0), cleared when it rises above it — delivered after the commit (notify() queues inside a transaction).
  */
 import { sql } from 'drizzle-orm';
-import { maybeCtx } from '../core/tenancy/tenant-context.js';
+import { happenedAt, maybeCtx } from '../core/tenancy/tenant-context.js';
 import { INV_ERRORS, type InvMoveKind } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
 import type { TenantConn } from '../db/types.js';
@@ -86,9 +86,9 @@ export async function lockStock(tx: TenantConn, itemIds: readonly number[], loca
 
 async function insertMove(tx: TenantConn, m: { itemId: number; location: number; kind: InvMoveKind; qty: number; unitCost: number | null }, ref: MoveRef): Promise<void> {
   await tx.execute(sql`
-    insert into inv_moves (item_id, location_id, kind, qty, unit_cost, order_id, receipt_id, count_id, return_id, note, created_by)
+    insert into inv_moves (item_id, location_id, kind, qty, unit_cost, order_id, receipt_id, count_id, return_id, note, created_by, created_at)
     values (${m.itemId}, ${m.location}, ${m.kind}, ${m.qty}, ${m.unitCost}, ${ref.orderId ?? null}, ${ref.receiptId ?? null},
-      ${ref.countId ?? null}, ${ref.returnId ?? null}, ${ref.note ?? null}, ${ref.actorId})`);
+      ${ref.countId ?? null}, ${ref.returnId ?? null}, ${ref.note ?? null}, ${ref.actorId}, ${happenedAt()})`);
 }
 
 const insufficient = (s: LockedStock | undefined, itemId: number) =>

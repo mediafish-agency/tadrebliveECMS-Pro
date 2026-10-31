@@ -10,6 +10,8 @@
  * Dates: a charge is recognised on the later of its due date and its creation date (never after asOf); everything else
  * (an application, a release, a reversal) on asOf — except in backfill mode, where a charge's first application is
  * dated per allocation on the later of its recognition and its payment's date. Moved past the lock date (post.ts).
+ * `on` (an offline operation): asOf stays today, because it says what is due; what the operation did takes its day: a charge due by then is
+ * recognised then at the latest, and an application or a reversal is dated then, never before the charge it touches was recognised.
  */
 import { sql } from 'drizzle-orm';
 import { REVENUE_KEY_BY_KIND, round2, type AccKey } from '@ecms/shared';
@@ -57,7 +59,7 @@ export function revenueAccount(pc: PostingContext, kind: string | null, book: bo
  */
 export async function syncStudents(
   tx: TenantConn, pc: PostingContext, studentIds: readonly number[],
-  opts: { asOf: string; mode: SyncMode; skipLocked?: boolean; createdBy?: number | null; /** false: a dry run that is rolled back takes no lock */ lock?: boolean },
+  opts: { asOf: string; on?: string; mode: SyncMode; skipLocked?: boolean; createdBy?: number | null; /** false: a dry run that is rolled back takes no lock */ lock?: boolean },
 ): Promise<number[]> {
   const ids = [...new Set(studentIds)].sort((a, b) => a - b);
   if (!ids.length) return [];
@@ -129,9 +131,12 @@ export async function syncStudents(
     if (dAcc === 0 && dApp === 0 && c.revenueAccountId) continue;
 
     // when it is first recognised: the later of its due date and its creation, never after asOf
-    const recognisedOn = accrued > 0 && c.accruedOn ? c.accruedOn : minDate(maxDate(c.dueDate, c.createdOn), asOf);
+    // made by the offline operation being applied, so today: it belongs to the operation's day
+    const madeOn = opts.on && c.dueDate && c.dueDate <= opts.on && c.createdOn ? minDate(c.createdOn, opts.on) : c.createdOn;
+    const recognisedOn = accrued > 0 && c.accruedOn ? c.accruedOn : minDate(maxDate(c.dueDate, madeOn), asOf);
+    const dated = opts.on ? maxDate(opts.on, recognisedOn) : asOf;
     if (dAcc !== 0) {
-      const date = dAcc > 0 && accrued === 0 ? recognisedOn : asOf;
+      const date = dAcc > 0 && accrued === 0 ? recognisedOn : dated;
       add(c.studentId, date, [{ account: ar, amount: dAcc, ...dims }, { account: revenue, amount: -dAcc, ...dims }], 'accrual');
     }
     if (dApp !== 0) {
@@ -142,7 +147,7 @@ export async function syncStudents(
             [{ account: credit, amount: p.amount, party }, { account: ar, amount: -p.amount, ...dims }], 'applied');
         }
       } else {
-        add(c.studentId, asOf, [{ account: credit, amount: dApp, party }, { account: ar, amount: -dApp, ...dims }], 'applied');
+        add(c.studentId, dated, [{ account: credit, amount: dApp, party }, { account: ar, amount: -dApp, ...dims }], 'applied');
       }
     }
     states.push({

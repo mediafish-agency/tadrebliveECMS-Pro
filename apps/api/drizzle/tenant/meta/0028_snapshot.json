@@ -656,6 +656,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "device_id": {
+          "name": "device_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "nullif(current_setting('ecms.device_id', true), '')::integer"
         }
       },
       "indexes": {
@@ -13674,6 +13681,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offline_ops_device_idx": {
+          "name": "offline_ops_device_idx",
+          "columns": [
+            {
+              "expression": "device_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"offline_ops\".\"conflict_of\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -11,7 +11,7 @@ import {
 } from '@ecms/shared';
 import { createExpense, createIncome, createTransfer, type CashActor } from '../../accounting/cash-docs.js';
 import { ExpenseSchema, IncomeSchema, ShiftCloseSchema, ShiftOpenSchema, TransferSchema } from '../../accounting/accounting.schemas.js';
-import { closeShift, openShift } from '../../accounting/shifts.js';
+import { accountBalance, closeShift, openShift } from '../../accounting/shifts.js';
 import { apiError } from '../../core/http/errors.js';
 import type { AuthUser, OfflineCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
@@ -182,12 +182,16 @@ const HANDLERS = {
     may: (u) => canUseShift(u),
     run: async (tx, b, env) => {
       const s = await openShift(tx, b, { ...who(env), userId: env.user.id }, 'ar');
+      const drawerAtSync = await accountBalance(tx, s.drawerId);
       const at = env.off.at.toISOString();
       const overlap = await one(tx, sql`
         select 1 from cash_sessions x where x.drawer_id = ${s.drawerId} and x.id <> ${s.id}
           and (x.state = 'open' or (x.state = 'offline' and x.opened_at <= ${at}::timestamptz) or (x.opened_at <= ${at}::timestamptz and x.closed_at > ${at}::timestamptz))`);
       if (overlap) env.off.flags.push('shift_overlap');
-      return { result: { shiftId: s.id, shiftNo: s.shiftNo, drawerId: s.drawerId }, recordModel: 'cash_session', recordId: s.id };
+      return {
+        result: { shiftId: s.id, shiftNo: s.shiftNo, drawerId: s.drawerId, declaredFloat: s.openingFloat, drawerAtSync, gap: round2(s.openingFloat - drawerAtSync) },
+        recordModel: 'cash_session', recordId: s.id,
+      };
     },
   }),
   'shift.close': entry({

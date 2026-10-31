@@ -1,9 +1,9 @@
 -- The desktop's offline work (docs/DESKTOP-OFFLINE-PLAN.md, step O1). Tenant migration 0028. EXPAND-ONLY: three new tables nothing else
--- reads; nullable columns on audit_log and payments; `offline` added to the states a cash shift may hold. The previous release
+-- reads; nullable columns on audit_log, payments and acc_entries; `offline` added to the states a cash shift may hold. The previous release
 -- ignores all of it, and only a PC writes an `offline` shift, so a rollback is the symlink switch.
 --   offline_state: one row; its random epoch is new whenever the database is (a center reset rebuilds it).
---   audit_log.device_id: its default reads ecms.device_id, which only an offline operation's transaction sets, so every audit row
---   that operation writes names the PC, whoever writes it; a stable default, so adding it rewrites nothing.
+--   audit_log.device_id, acc_entries.device_id: their default reads ecms.device_id, which only an offline operation's transaction sets, so
+--   every audit row and journal entry that operation writes names the PC, whoever writes it; a stable default, so adding it rewrites nothing.
 -- Safe to run again: IF NOT EXISTS, each constraint only while pg_constraint lacks it (the state check by its text), one row on conflict.
 -- Locks: the tables it alters and the ones its foreign keys reference, FIRST with NOWAIT and retried every 50 ms (the pattern of 0018 and
 --   0027; a failed try releases them), so live requests are never queued behind the migration. After 60 s of tries it waits (bounded by
@@ -15,13 +15,13 @@ BEGIN
 	LOOP
 		BEGIN
 			LOCK TABLE "users", "pc_devices" IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-			LOCK TABLE "audit_log", "payments", "cash_sessions" IN ACCESS EXCLUSIVE MODE NOWAIT;
+			LOCK TABLE "audit_log", "payments", "cash_sessions", "acc_entries" IN ACCESS EXCLUSIVE MODE NOWAIT;
 			EXIT;
 		EXCEPTION WHEN lock_not_available THEN
 			tries := tries + 1;
 			IF tries >= 1200 THEN
 				LOCK TABLE "users", "pc_devices" IN SHARE ROW EXCLUSIVE MODE;
-				LOCK TABLE "audit_log", "payments", "cash_sessions" IN ACCESS EXCLUSIVE MODE;
+				LOCK TABLE "audit_log", "payments", "cash_sessions", "acc_entries" IN ACCESS EXCLUSIVE MODE;
 				EXIT;
 			END IF;
 			PERFORM pg_sleep(0.05);
@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS "staff_pins" (
 );
 --> statement-breakpoint
 ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
+ALTER TABLE "acc_entries" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "offline_no" text;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "device_id" integer;--> statement-breakpoint
 DO $$ BEGIN
@@ -109,5 +110,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "offline_ops_uuid_body_uq" ON "offline_ops" US
 CREATE INDEX IF NOT EXISTS "offline_ops_open_idx" ON "offline_ops" USING btree ("id") WHERE "offline_ops"."open";--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "offline_ops_held_idx" ON "offline_ops" USING btree ("id") WHERE "offline_ops"."state" = 'held';--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "offline_ops_record_idx" ON "offline_ops" USING btree ("record_model","record_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "offline_ops_device_idx" ON "offline_ops" USING btree ("device_id","id") WHERE "offline_ops"."conflict_of" is null;--> statement-breakpoint
 -- data: the one row, and with it this database's epoch
 INSERT INTO "offline_state" ("id") VALUES (1) ON CONFLICT DO NOTHING;

@@ -12,7 +12,7 @@
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { cairoToday } from '@ecms/shared';
-import { registerBeforeCommit, type ReqCtx } from '../core/tenancy/tenant-context.js';
+import { maybeCtx, registerBeforeCommit, type ReqCtx } from '../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../db/types.js';
 import { one, pgArray, rows } from '../modules/billing/sql.js';
 import { postCashSale, postPayment, postReceiptPaid, postRefund } from './documents.js';
@@ -47,13 +47,15 @@ export async function processRows(
   accFlushTestHooks.rowFault?.(list);
   const done: QueueRow[] = [];
   const asOf = opts.asOf ?? pc.today;
+  // an offline operation's date dates its own documents; what is due is decided by today, or a charge recognised since would be reversed
+  const offline = maybeCtx()?.offline;
   const of = (k: QueueKind) => [...new Set(list.filter((r) => r.kind === k).map((r) => r.refId))].sort((a, b) => a - b);
   for (const id of of('payment')) await postPayment(tx, pc, id);
   for (const id of of('refund')) await postRefund(tx, pc, id);
   for (const id of of('cash_sale')) await postCashSale(tx, pc, id);
   for (const id of of('receipt')) await postReceiptPaid(tx, pc, id);
   done.push(...list.filter((r) => DOCS.includes(r.kind)));
-  const students = await syncStudents(tx, pc, of('student'), { asOf, mode: opts.mode, skipLocked: opts.skipLocked });
+  const students = await syncStudents(tx, pc, of('student'), { asOf: offline ? cairoToday() : asOf, on: offline ? asOf : undefined, mode: opts.mode, skipLocked: opts.skipLocked });
   done.push(...students.map((refId) => ({ kind: 'student' as const, refId })));
   const items = await syncItems(tx, pc, of('item'), { asOf, mode: opts.mode, skipLocked: opts.skipLocked });
   done.push(...items.map((refId) => ({ kind: 'item' as const, refId })));

@@ -2681,6 +2681,8 @@ export const accEntries = pgTable('acc_entries', {
   txId: bigint({ mode: 'number' }).notNull().default(sql`txid_current()`),
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
+  /** the PC, when an offline operation's transaction wrote it (migration 0028's default reads ecms.device_id) */
+  deviceId: integer().default(sql`nullif(current_setting('ecms.device_id', true), '')::integer`),
 }, (t) => [
   uniqueIndex('acc_entries_source_uq').on(t.sourceType, t.sourceId, t.purpose).where(sql`${t.kind} <> 'sync'`),
   index('acc_entries_source_idx').on(t.sourceType, t.sourceId),
@@ -3060,6 +3062,7 @@ export const offlineOps = pgTable('offline_ops', {
   index('offline_ops_open_idx').on(t.id).where(sql`${t.open}`),
   index('offline_ops_held_idx').on(t.id).where(sql`${t.state} = 'held'`),
   index('offline_ops_record_idx').on(t.recordModel, t.recordId),
+  index('offline_ops_device_idx').on(t.deviceId, t.id).where(sql`${t.conflictOf} is null`),
   check('offline_ops_state_chk', sql`${t.state} in ('applied','review','held','resolved')`),
   check('offline_ops_resolution_chk', sql`${t.resolution} is null or ${t.resolution} in ('applied','dismissed','acknowledged')`),
 ]);
