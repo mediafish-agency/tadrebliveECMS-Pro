@@ -2,12 +2,15 @@
  * What a PC sends back (docs/DESKTOP-OFFLINE-PLAN.md §4): its journal, in order, one transaction per operation. Money and goods already moved
  * at the desk, so nothing is ever discarded: an operation is `applied`, or kept for a manager (`review`), or kept until a suspended center
  * returns (`held`). The operation's UUID is the key: a replay answers from its row, and never runs twice.
- *   The order of the checks, and where each lands (never applied unless it says so):
- *     the same UUID with another body → review (uuid_body_mismatch);
- *     a revoked PC → review (pc_revoked); another epoch → review (epoch_mismatch, and never appliable: the ids may name nothing);
+ *   The proof of who worked is read first, and every row kept says what it found (`attribution`). The order of the checks, and where each lands
+ *   (never applied unless it says so):
+ *     the same UUID with another body → review (uuid_body_mismatch), up to a limit per UUID, then the PC is told and nothing more is kept;
+ *     another epoch → review (epoch_mismatch, and never appliable: the ids may name nothing);
  *     an unknown kind, a newer shape or a body that does not parse → review (unknown_kind, invalid_body: kept for the next release to read);
+ *     no PIN, or no valid proof it was entered → review (attribution_failed), whatever else is wrong with it;
+ *     a revoked PC → review (pc_revoked);
  *     a time ahead of the server by more than the skew allowed → review (clock_future), within it → the server's time;
- *     a staff member gone or inactive → review (staff_removed); no PIN, or no valid proof it was entered → review (attribution_failed);
+ *     a staff member gone or inactive → review (staff_removed);
  *     what an attendance PC may not send → review (pc_profile); without the permission now → review (no_permission);
  *     a suspended center → held, applied by the first call after it returns;
  *     applied through the ordinary services (handlers.ts). A refusal of theirs → review (refused, with their code).
@@ -75,19 +78,37 @@ function timesOf(op: OfflineOp, now: Date): Times {
   return { clientAt, future, occurredAt: new Date(Math.min(corrected, now.getTime())) };
 }
 
-const rowValues = (device: PcRow, epoch: string, op: OfflineOp, times: Times, hash: string) => ({
+/** One operation as it reached the server. */
+interface Received {
+  device: PcRow;
+  epoch: string;
+  op: OfflineOp;
+  times: Times;
+  hash: string;
+  /** why it has no valid proof of who worked; null = it has one */
+  attribution: string | null;
+}
+
+const rowValues = ({ device, epoch, op, times, hash, attribution }: Received) => ({
   opUuid: op.id, bodyHash: hash, deviceId: device.id, v: op.v, kind: op.kind, epoch, staffId: op.staffId, clientAt: times.clientAt, offsetMs: op.offsetMs,
-  occurredAt: times.occurredAt, offlineNo: op.no ?? null, body: op.body,
+  occurredAt: times.occurredAt, offlineNo: op.no ?? null, body: op.body, attribution,
 });
+
+/** That this staff member's PIN was entered: the server only compares an HMAC, so a client cannot make it burn scrypt. */
+async function attributionOf(op: OfflineOp, hash: string): Promise<string | null> {
+  const [pin] = await tdb().select({ verifier: staffPins.verifier }).from(staffPins).where(eq(staffPins.userId, op.staffId)).limit(1);
+  return !pin ? 'pin_missing' : !op.proof ? 'pin_proof_missing' : proofMatches(pin.verifier, op.id, hash, op.proof) ? null : 'pin_proof_invalid';
+}
 
 /** Keep it without applying it. The conflict target makes a concurrent call of the same operation one row. */
 async function keep(
-  device: PcRow, epoch: string, op: OfflineOp, times: Times, hash: string, state: OfflineOpState, reason: OfflineReason | null,
+  r: Received, state: OfflineOpState, reason: OfflineReason | null,
   detail: { code?: string | null; message?: string | null; conflictOf?: number | null } = {},
 ): Promise<OfflineOpResult> {
+  const { op } = r;
   return runInTx(async (tx) => {
     const [row] = await tx.insert(offlineOps).values({
-      ...rowValues(device, epoch, op, times, hash), state, reason, open: state === 'review', code: detail.code ?? null, message: detail.message ?? null,
+      ...rowValues(r), state, reason, open: state === 'review', code: detail.code ?? null, message: detail.message ?? null,
       conflictOf: detail.conflictOf ?? null,
     }).onConflictDoNothing().returning();
     if (row) return toResult(row);
@@ -128,6 +149,18 @@ async function operatorForManager(staffId: number, manager: AuthUser): Promise<A
     .from(users).where(eq(users.id, staffId)).limit(1);
   if (!u) return { ...manager, teacherId: null };
   return { id: u.id, name: u.name, kind: 'tenant', isOwner: u.isOwner, roles: [], perms: new Set(['*']), teacherId: null, tokenVersion: u.tokenVersion };
+}
+
+/** What a manager's own decision leaves on a row: it says what happened, and asks nobody to look again. */
+const SEEN_BY_MANAGER: readonly string[] = ['attribution_failed', 'manager_edited'];
+
+/** What the operation found, once each: the row's reason is the first, and it stays open for what asks to be looked at. */
+function flagged(flags: readonly string[], result: Record<string, unknown>) {
+  const list = [...new Set(flags)];
+  return {
+    open: list.some((f) => !SEEN_BY_MANAGER.includes(f)), reason: (list[0] as OfflineReason | undefined) ?? null,
+    result: { ...result, ...(list.length > 1 ? { flags: list } : {}) },
+  };
 }
 
 interface ApplyInput {
@@ -177,47 +210,49 @@ async function processOne(device: PcRow, epoch: string, currentEpochNow: string,
   const [known] = await tdb().select().from(offlineOps).where(and(eq(offlineOps.opUuid, op.id), isNull(offlineOps.conflictOf))).limit(1);
   if (known) {
     if (known.bodyHash === hash) return toResult(known);
+    const [seen] = await tdb().select().from(offlineOps).where(and(eq(offlineOps.opUuid, op.id), eq(offlineOps.bodyHash, hash))).limit(1);
+    if (seen) return toResult(seen);
+    // a PC's bug or a stolen token, resending one UUID: it can leave only so many rows for a manager to read. An answer rather than an error: the rest of the journal goes on
+    const [kept] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(eq(offlineOps.conflictOf, known.id));
+    if ((kept?.n ?? 0) >= OFFLINE_LIMITS.uuidConflictsMax) return { id: op.id, state: 'review', applied: false, reason: 'uuid_body_mismatch', code: 'uuid_conflicts_full', result: null };
     // never applied, whatever happens to the first one
     const [c] = await tdb().insert(offlineOps).values({
-      ...rowValues(device, epoch, op, times, hash), conflictOf: known.id, state: 'review', open: true, reason: 'uuid_body_mismatch',
+      ...rowValues({ device, epoch, op, times, hash, attribution: await attributionOf(op, hash) }), conflictOf: known.id, state: 'review', open: true, reason: 'uuid_body_mismatch',
     }).onConflictDoNothing().returning();
     if (c) return toResult(c);
     const [again] = await tdb().select().from(offlineOps).where(and(eq(offlineOps.opUuid, op.id), eq(offlineOps.bodyHash, hash))).limit(1);
     return toResult(again!);
   }
 
-  if (device.revokedAt) return keep(device, epoch, op, times, hash, 'review', 'pc_revoked');
-  if (epoch !== currentEpochNow) return keep(device, epoch, op, times, hash, 'review', 'epoch_mismatch');
-  if (!(OFFLINE_OP_KINDS as readonly string[]).includes(op.kind) || op.v > OFFLINE_OP_VERSION) return keep(device, epoch, op, times, hash, 'review', 'unknown_kind');
+  const attribution = await attributionOf(op, hash);
+  const r: Received = { device, epoch, op, times, hash, attribution };
+  if (epoch !== currentEpochNow) return keep(r, 'review', 'epoch_mismatch');
+  if (!(OFFLINE_OP_KINDS as readonly string[]).includes(op.kind) || op.v > OFFLINE_OP_VERSION) return keep(r, 'review', 'unknown_kind');
   const kind = op.kind as OfflineOpKind;
   const handler = handlerFor(kind);
   const parsed = handler.schema.safeParse(op.body);
-  if (!parsed.success) return keep(device, epoch, op, times, hash, 'review', 'invalid_body', { message: parsed.error.issues[0]?.message ?? null });
-  if (times.future) return keep(device, epoch, op, times, hash, 'review', 'clock_future');
+  if (!parsed.success) return keep(r, 'review', 'invalid_body', { message: parsed.error.issues[0]?.message ?? null });
+  if (attribution) return keep(r, 'review', 'attribution_failed', { code: attribution });
+  if (device.revokedAt) return keep(r, 'review', 'pc_revoked');
+  if (times.future) return keep(r, 'review', 'clock_future');
 
   const user = await new TenantAccounts(tdb(), currentTenant()).loadAuthUser(op.staffId);
-  if (!user) return keep(device, epoch, op, times, hash, 'review', 'staff_removed');
-  const [pin] = await tdb().select({ verifier: staffPins.verifier }).from(staffPins).where(eq(staffPins.userId, op.staffId)).limit(1);
-  const refusedProof = !pin ? 'pin_missing' : !op.proof ? 'pin_proof_missing' : proofMatches(pin.verifier, op.id, hash, op.proof) ? null : 'pin_proof_invalid';
-  if (refusedProof) return keep(device, epoch, op, times, hash, 'review', 'attribution_failed', { code: refusedProof });
-  if (device.profile === 'attendance' && !OFFLINE_ATTENDANCE_KINDS.includes(kind)) return keep(device, epoch, op, times, hash, 'review', 'pc_profile');
-  if (!mayRun(kind, user, parsed.data)) return keep(device, epoch, op, times, hash, 'review', 'no_permission');
-  if (suspended) return keep(device, epoch, op, times, hash, 'held', null);
+  if (!user) return keep(r, 'review', 'staff_removed');
+  if (device.profile === 'attendance' && !OFFLINE_ATTENDANCE_KINDS.includes(kind)) return keep(r, 'review', 'pc_profile');
+  if (!mayRun(kind, user, parsed.data)) return keep(r, 'review', 'no_permission');
+  if (suspended) return keep(r, 'held', null);
 
-  const row = await applyNew(device, epoch, op, times, hash, kind, handler.run, parsed.data, user, ip);
-  return row;
+  return applyNew(r, kind, handler.run, parsed.data, user, ip);
 }
 
-async function applyNew(
-  device: PcRow, epoch: string, op: OfflineOp, times: Times, hash: string, kind: OfflineOpKind, run: Handler, body: unknown, user: AuthUser, ip: string | null,
-): Promise<OfflineOpResult> {
+async function applyNew(rec: Received, kind: OfflineOpKind, run: Handler, body: unknown, user: AuthUser, ip: string | null): Promise<OfflineOpResult> {
+  const { device, op, times } = rec;
   try {
     const row = await applyInTx({
       manager: null, deviceId: device.id, op: { id: op.id, kind, v: op.v, no: op.no ?? null }, occurredAt: times.occurredAt, body, handler: run, user, ip,
       already: async (tx) => (await tx.select().from(offlineOps).where(and(eq(offlineOps.opUuid, op.id), isNull(offlineOps.conflictOf))).limit(1))[0] ?? null,
       record: async (tx, done) => (await tx.insert(offlineOps).values({
-        ...rowValues(device, epoch, op, times, hash), state: 'applied', applied: true, open: done.flags.length > 0, reason: (done.flags[0] as OfflineReason | undefined) ?? null,
-        result: { ...done.result, ...(done.flags.length > 1 ? { flags: done.flags } : {}) }, recordModel: done.recordModel, recordId: done.recordId,
+        ...rowValues(rec), state: 'applied', applied: true, ...flagged(done.flags, done.result), recordModel: done.recordModel, recordId: done.recordId,
       }).returning())[0]!,
     });
     return toResult(row);
@@ -228,7 +263,7 @@ async function applyNew(
     }
     const r = refusalOf(e);
     if (r.code === 'server_error' || r.code.startsWith('db_')) log.error({ msg: 'offline operation: failed for good, kept for review', op: op.id, kind, code: r.code, err: r.message });
-    return keep(device, epoch, op, times, hash, 'review', r.reason, { code: r.code, message: r.message });
+    return keep(rec, 'review', r.reason, { code: r.code, message: r.message });
   }
 }
 
@@ -264,10 +299,14 @@ export async function firstUnsettled(deviceId: number, before?: number): Promise
  * A shift's operation was settled: what was waiting for it runs now, in order, as it would have. Whatever is still refused stays in review with
  * its new reason. A passing failure leaves it for a manager's next look: the list still shows it.
  */
-export async function retryWaiting(shiftOp: string): Promise<void> {
+export async function retryWaiting(settled: Pick<OpRow, 'kind' | 'opUuid' | 'body'>): Promise<void> {
+  const body = settled.body as { shiftOp?: unknown; shiftId?: unknown };
+  const shiftOp = settled.kind === 'shift.open' ? settled.opUuid : typeof body.shiftOp === 'string' ? body.shiftOp : null;
+  const shiftId = typeof body.shiftId === 'number' ? String(body.shiftId) : null;
+  // a close says for itself what it still waits for, so every close that waited looks again (what names no shift can hold one too)
   const waiting = await tdb().select().from(offlineOps).where(and(
-    isNull(offlineOps.conflictOf), eq(offlineOps.applied, false), eq(offlineOps.state, 'review'), inArray(offlineOps.reason, ['shift_pending', 'shift_unsettled']),
-    sql`${offlineOps.body} ->> 'shiftOp' = ${shiftOp}`,
+    isNull(offlineOps.conflictOf), eq(offlineOps.applied, false), eq(offlineOps.state, 'review'),
+    sql`(${offlineOps.reason} = 'shift_unsettled' or (${offlineOps.reason} = 'shift_pending' and (${offlineOps.body} ->> 'shiftOp' = ${shiftOp} or ${offlineOps.body} ->> 'shiftId' = ${shiftId})))`,
   )).orderBy(asc(offlineOps.id));
   for (const row of waiting) {
     try {
@@ -280,15 +319,29 @@ export async function retryWaiting(shiftOp: string): Promise<void> {
   }
 }
 
+/** A manager's corrected body stays in the operation's shift: it may leave the shift out, and it may not name another. */
+function inItsShift(row: OpRow, corrected: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...corrected };
+  for (const k of ['shiftOp', 'shiftId']) {
+    const was = row.body[k] ?? null;
+    if ((corrected[k] ?? null) !== null && corrected[k] !== was) throw tableError(OFFLINE_ERRORS, 'offline_body_shift');
+    if (was !== null) out[k] = was;
+  }
+  return out;
+}
+
 /**
  * A row already on record (held, or a manager's «تطبيق»): through the same transaction as a new one. `manager` set: their approval stands
- * in for the checks, and the staff member stays the one on the paper. Errors of a held row move it to review; a manager's come back to them.
+ * in for the checks, and the staff member stays the one on the paper. `corrected`: what they apply instead of what the PC sent, whose proof says
+ * nothing about it: their approval is the authority, and the row keeps both bodies. Errors of a held row move it to review; a manager's come back to them.
  */
-async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | null } | null): Promise<OpRow> {
+async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | null; corrected?: Record<string, unknown> | null } | null): Promise<OpRow> {
   const kind = row.kind as OfflineOpKind;
   const handler = handlerFor(kind);
-  const parsed = handler.schema.safeParse(row.body);
+  const corrected = manager?.corrected ?? null;
+  const parsed = handler.schema.safeParse(corrected ? inItsShift(row, corrected) : row.body);
   if (!parsed.success) {
+    if (corrected) throw tableError(OFFLINE_ERRORS, 'offline_body_invalid', { issue: parsed.error.issues[0]?.message ?? null });
     if (manager) throw tableError(OFFLINE_ERRORS, 'offline_never_apply');
     return (await tdb().update(offlineOps).set({ state: 'review', open: true, reason: 'invalid_body' }).where(eq(offlineOps.id, row.id)).returning())[0]!;
   }
@@ -307,8 +360,8 @@ async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | n
       },
       // a manager's decision does not silence what the operation found: what it flagged stays open for them to look at
       record: async (tx, done) => (await tx.update(offlineOps).set({
-        applied: true, open: done.flags.length > 0, reason: (done.flags[0] as OfflineReason | undefined) ?? null, code: null, message: null,
-        result: { ...done.result, ...(done.flags.length > 1 ? { flags: done.flags } : {}) }, recordModel: done.recordModel, recordId: done.recordId,
+        applied: true, code: null, message: null, recordModel: done.recordModel, recordId: done.recordId, correctedBody: corrected,
+        ...flagged([...(manager && row.attribution ? ['attribution_failed'] : []), ...done.flags, ...(corrected ? ['manager_edited'] : [])], done.result),
         ...(manager
           ? { state: 'resolved' as const, resolution: 'applied' as const, resolutionNote: manager.note, resolvedBy: manager.user.id, resolvedAt: new Date() }
           : { state: 'applied' as const }),
@@ -326,18 +379,19 @@ async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | n
 }
 
 /** A manager's «تطبيق»: not for what can never be applied. */
-export async function applyByManager(row: OpRow, manager: AuthUser, note: string | null): Promise<OpRow> {
+export async function applyByManager(row: OpRow, manager: AuthUser, note: string | null, corrected: Record<string, unknown> | null = null): Promise<OpRow> {
   if (OFFLINE_NEVER_APPLY.includes(row.reason as OfflineReason) || !(OFFLINE_OP_KINDS as readonly string[]).includes(row.kind)) throw tableError(OFFLINE_ERRORS, 'offline_never_apply');
   const before = await firstUnsettled(row.deviceId, row.id);
   if (before) throw tableError(OFFLINE_ERRORS, 'offline_out_of_order', { blockedBy: before });
-  return settleRow(row, { user: manager, note });
+  return settleRow(row, { user: manager, note, corrected });
 }
 
 /** POST API.offline.ops: in order, stopping at the first `retry`. */
 export async function processBatch(device: PcRow, batch: OfflineBatchRequest, ip: string | null): Promise<OfflineBatchResponse> {
-  // a stolen token's reach: it can leave only so many rows for a manager to read. The PC keeps its journal, and approving it again sends them
+  // a stolen token's reach: it can leave only so many open rows for a manager to read, whatever their reason. The PC keeps its journal, and what it
+  // has kept here stays with a manager whatever happens to the PC: approving it again re-sends nothing
   if (device.revokedAt) {
-    const [kept] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(and(eq(offlineOps.deviceId, device.id), eq(offlineOps.reason, 'pc_revoked')));
+    const [kept] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(and(eq(offlineOps.deviceId, device.id), eq(offlineOps.open, true), eq(offlineOps.applied, false)));
     if ((kept?.n ?? 0) >= OFFLINE_LIMITS.revokedKeepMax) throw tableError(OFFLINE_ERRORS, 'offline_revoked_full');
   }
   const suspended = currentTenant().status === 'suspended';

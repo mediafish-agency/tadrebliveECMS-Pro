@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS "staff_pins" (
 	"set_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "offline_ops" ADD COLUMN IF NOT EXISTS "corrected_body" jsonb;--> statement-breakpoint
+ALTER TABLE "offline_ops" ADD COLUMN IF NOT EXISTS "attribution" text;--> statement-breakpoint
 ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
 ALTER TABLE "acc_entries" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "offline_no" text;--> statement-breakpoint

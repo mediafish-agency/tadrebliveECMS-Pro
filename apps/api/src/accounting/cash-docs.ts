@@ -21,12 +21,12 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  ACC_ERRORS, cairoToday, renderableLogo, round2,
+  ACC_ERRORS, cairoToday, OFFLINE_ERRORS, renderableLogo, round2,
   type CashDocKind, type CashDocResponse, type CashDocState, type CashVoucherData, type ExpenseRequest, type IncomeRequest, type Lang,
   type TransferRequest, type VoidDocRequest,
 } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
-import { maybeCtx } from '../core/tenancy/tenant-context.js';
+import { happenedAt, maybeCtx } from '../core/tenancy/tenant-context.js';
 import { nextSequence } from '../db/sequences.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
@@ -44,7 +44,7 @@ export interface CashActor extends AccActor {
   canTransfer: boolean;
   /** the request came from the reception screen */
   atPos?: boolean;
-  /** an offline expense applied by a manager: they approved it, and `userId` stays who recorded it */
+  /** an offline operation applied by a manager: they approved it, and `userId` stays who recorded it */
   approvedBy?: number;
 }
 
@@ -234,10 +234,10 @@ export async function createExpense(tx: TenantConn, req: ExpenseRequest, key: st
   const [no] = await nextSequence(tx, 'acc_expense');
   const id = (await one<{ id: number }>(tx, sql`
     insert into acc_expenses (expense_no, category_id, treasury_id, payee, attachment_id, date, amount, state, note, session_id, idempotency_key,
-      approved_by, approved_at, created_by, updated_by)
+      approved_by, approved_at, created_by, updated_by, created_at)
     values (${no!}, ${req.categoryId}, ${treasuryId}, ${req.payee?.trim() || null}, ${req.attachmentId ?? null}, ${date}, ${amount}, ${state},
       ${req.note?.trim() || null}, ${sessionId}, ${key}, ${state === 'posted' ? actor.approvedBy ?? actor.userId : null}, ${state === 'posted' ? sql`now()` : null},
-      ${actor.userId}, ${actor.userId})
+      ${actor.userId}, ${actor.userId}, ${happenedAt()})
     returning id`))!.id;
   const entryId = state === 'posted' ? await postExpense(tx, pc, id, actor.userId) : await postPendingCash(tx, pc, id, actor.userId);
   await audit(tx, { userId: actor.userId, model: 'expense', recordId: id, action: 'create', ip: actor.ip, changes: { no, amount, state, treasuryId, sessionId, request: fp } });
@@ -349,9 +349,12 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
     date = docDate(req.date, pc, actor);
     fromId = req.fromId;
     toId = req.toId;
+    // an offline operation's shift (its manager's «تطبيق»): the document is that shift's, in its close's expected, when it moves that shift's drawer
+    const own = maybeCtx()?.offline ? await openShiftOf(tx, actor.userId) : null;
+    if (own && (fromId === own.drawerId || toId === own.drawerId)) sessionId = own.id;
     for (const side of [fromId, toId]) {
       const a = await treasuryAccount(tx, side);
-      if (a.treasuryKind === 'drawer') {
+      if (a.treasuryKind === 'drawer' && side !== own?.drawerId) {
         // a drawer counted by an open shift is moved only from inside that shift (the cashier's «إيداع / سحب نقدية»)
         const busy = await one(tx, sql`select 1 from cash_sessions where drawer_id = ${side} and state = 'open' for share`);
         if (busy) throw err('acc_drawer_in_shift');
@@ -359,16 +362,23 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
     }
   } else {
     const own = await openShiftOf(tx, actor.userId);
-    if (!own) throw err('acc_no_shift');
+    if (!own && !actor.approvedBy) throw err('acc_no_shift');
     date = docDate(req.date, pc, { ...actor, canApprove: false, canTransfer: false });
-    sessionId = own.id;
+    sessionId = own?.id ?? null;
     // the other side: «الخزينة الرئيسية» (default) or «جاري المالك» only — the owner's side only for the owner or an
     // approver (a cashier hands cash over to the main treasury, never «to the owner» on their own word)
     const other = (req.kind === 'in' ? req.fromId : req.toId) ?? acct(pc, 'cash_main');
     if (other !== acct(pc, 'cash_main') && other !== acct(pc, 'owner_current')) throw err('acc_pos_side', { accountId: other });
     if (other === acct(pc, 'owner_current') && !actor.canApprove) throw err('acc_pos_owner_side');
-    fromId = req.kind === 'in' ? other : own.drawerId;
-    toId = req.kind === 'in' ? own.drawerId : other;
+    // a manager's «تطبيق» with no shift left to bind: the treasury they name
+    const named = own?.drawerId ?? (req.kind === 'in' ? req.toId : req.fromId);
+    if (!named) throw tableError(OFFLINE_ERRORS, 'offline_treasury_required');
+    if (!own) {
+      const t = await treasuryAccount(tx, named);
+      if (t.treasuryKind === 'drawer' && await one(tx, sql`select 1 from cash_sessions where drawer_id = ${named} and state = 'open' for share`)) throw err('acc_drawer_in_shift');
+    }
+    fromId = req.kind === 'in' ? other : named;
+    toId = req.kind === 'in' ? named : other;
   }
   if (fromId === toId) throw err('acc_same_treasury');
   const [no] = await nextSequence(tx, 'acc_transfer');

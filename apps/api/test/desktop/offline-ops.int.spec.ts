@@ -129,6 +129,8 @@ describe.skipIf(!w.up)('offline: operations', () => {
 
   beforeEach(async () => {
     await setAccess('full');
+    // what earlier tests' shifts counted is history: no window of theirs for a later `at` to fall into
+    await w.c1.db.execute(sql`update cash_sessions set closed_at = opened_at where closed_at > opened_at`);
   });
 
   describe('every kind applies, and a replay runs nothing twice', () => {
@@ -442,7 +444,7 @@ describe.skipIf(!w.up)('offline: operations', () => {
       } finally {
         await w.c1.db.execute(sql`update users set active = true where id = ${w.c1.users.accountant}`);
       }
-      expect((await one1(op('payment.collect', { studentId: s, amount: 5, method: 'cash' }, { staffId: 999_999 })))).toMatchObject({ state: 'review', reason: 'staff_removed' });
+      expect((await one1(op('payment.collect', { studentId: s, amount: 5, method: 'cash' }, { staffId: 999_999 })))).toMatchObject({ state: 'review', reason: 'attribution_failed', code: 'pin_missing' });
     });
 
     it('the clock: the offset corrects it; a little ahead is now; far ahead is review', async () => {
@@ -547,7 +549,7 @@ describe.skipIf(!w.up)('offline: operations', () => {
         expect(e, JSON.stringify(e)).toMatchObject({ state: 'applied', applied: true, reason: 'period_locked' });
         const s = await owing(25, inLock);
         const p = await one1(op('payment.collect', { studentId: s, amount: 25, method: 'cash' }, { at: noon(inLock) }));
-        expect(p, JSON.stringify(p)).toMatchObject({ state: 'applied' });
+        expect(p, JSON.stringify(p)).toMatchObject({ state: 'applied', reason: 'period_locked' });
         const id = row<{ id: number; d: string }>(await w.c1.db.execute(sql`select id, payment_date::text as d from payments where receipt_no = ${p.result!['receiptNo'] as string}`));
         expect(id.d).toBe(inLock);
         const entry = row<{ date: string }>(await w.c1.db.execute(sql`select entry_date::text as date from acc_entries where source_type = 'payment' and source_id = ${id.id} and purpose = 'collect'`));

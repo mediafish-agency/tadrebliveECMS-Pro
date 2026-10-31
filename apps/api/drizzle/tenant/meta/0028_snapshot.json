@@ -13506,6 +13506,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "corrected_body": {
+          "name": "corrected_body",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attribution": {
+          "name": "attribution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "state": {
           "name": "state",
           "type": "text",

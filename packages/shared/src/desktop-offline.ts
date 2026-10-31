@@ -45,6 +45,8 @@ export const OFFLINE_LIMITS = {
   heldPerCall: 100,
   /** what a revoked PC may still leave for a manager; past it the call is refused and the PC keeps its journal */
   revokedKeepMax: 500,
+  /** bodies kept under one UUID beyond its first (uuid_body_mismatch); past it nothing more is kept and the PC is told (`uuid_conflicts_full`) */
+  uuidConflictsMax: 10,
   /** tries at PUT API.offline.myPin (it checks a password) */
   pinPerMin: 10,
   /** the temporary number on an offline receipt: `OFF-<device>-<seq>` */
@@ -68,6 +70,8 @@ export const OFFLINE_REASONS = [
   'attribution_failed', 'pc_profile', 'money_out',
   // applied, to be looked at
   'possible_duplicate', 'stock_short', 'shift_overlap', 'shift_float_gap', 'shift_missing', 'price_changed', 'allocation_changed', 'period_locked',
+  // a manager applied it with a corrected body: on the row, and asks nobody to look again
+  'manager_edited',
 ] as const;
 export type OfflineReason = (typeof OFFLINE_REASONS)[number];
 
@@ -87,6 +91,9 @@ export const OFFLINE_ERRORS = {
   offline_shift_unsettled: { status: 409, message: { ar: 'سوِّ عمليات هذه الوردية أولًا، ثم تُغلق الوردية.', en: "Settle this shift's operations first, then it closes." } as L },
   offline_revoked_full: { status: 403, message: { ar: 'تم إلغاء الموافقة على هذا الجهاز.', en: 'This PC is no longer approved.' } as L },
   offline_server_refused: { status: 409, message: { ar: 'تعذّر تطبيق هذه العملية الآن.', en: 'This operation cannot be applied now.' } as L },
+  offline_body_invalid: { status: 422, message: { ar: 'البيانات المصحَّحة غير صحيحة لهذا النوع من العمليات.', en: 'The corrected details are not valid for this kind of operation.' } as L },
+  offline_body_shift: { status: 422, message: { ar: 'لا يمكن نقل العملية إلى وردية أخرى عند تصحيحها.', en: 'A correction cannot move an operation to another shift.' } as L },
+  offline_treasury_required: { status: 422, message: { ar: 'لا توجد وردية لهذه العملية. حدّد الخزينة في البيانات المصحَّحة.', en: 'This operation has no shift. Name the treasury in the corrected details.' } as L },
 } as const;
 export type OfflineErrorCode = keyof typeof OFFLINE_ERRORS;
 
@@ -181,8 +188,11 @@ export interface OfflineBatchResponse {
 
 /* ------------------------------------------------------------------ the bodies of an offline shift's cash */
 
-/** On every operation that moves cash: the journal id of the `shift.open` this cash belongs to. */
-export const OfflineShiftRefSchema = z.object({ shiftOp: z.string().uuid().nullish() });
+/**
+ * On every operation that moves cash, one or neither: `shiftOp`, the journal id of the `shift.open` this cash belongs to; `shiftId`, a shift the
+ * snapshot said was open (`openShifts`) and the PC went on working in. Neither: the rule online uses (docs/CONTRACTS.md «Desktop offline»).
+ */
+export const OfflineShiftRefSchema = z.object({ shiftOp: z.string().uuid().nullish(), shiftId: z.number().int().positive().nullish() });
 
 /* ------------------------------------------------------------------ review */
 
@@ -208,7 +218,12 @@ export interface OfflineReviewRow {
   /** when it happened, corrected by the PC's offset */
   at: string;
   receivedAt: string;
+  /** what the PC sent, always */
   body: Record<string, unknown>;
+  /** what a manager applied in its place */
+  correctedBody: Record<string, unknown> | null;
+  /** why this row has no valid proof of who worked (`pin_missing`, `pin_proof_missing`, `pin_proof_invalid`), whatever its reason says; null = it has one */
+  attribution: string | null;
   result: Record<string, unknown> | null;
   resolution: 'applied' | 'dismissed' | 'acknowledged' | null;
   resolutionNote: string | null;
@@ -227,7 +242,12 @@ export const OFFLINE_RESOLVE_ACTIONS = ['apply', 'dismiss', 'acknowledge'] as co
 export type OfflineResolveAction = (typeof OFFLINE_RESOLVE_ACTIONS)[number];
 
 export const OfflineResolveSchema = z
-  .object({ action: z.enum(OFFLINE_RESOLVE_ACTIONS), note: z.string().trim().max(500).nullish() })
+  .object({
+    action: z.enum(OFFLINE_RESOLVE_ACTIONS),
+    note: z.string().trim().max(500).nullish(),
+    /** `apply` only: what to apply instead of what the PC sent, checked by its kind's schema, in the operation's own shift, date and device */
+    body: z.record(z.string(), z.unknown()).nullish(),
+  })
   .strict();
 export type OfflineResolveRequest = z.infer<typeof OfflineResolveSchema>;
 
@@ -299,6 +319,8 @@ export interface OfflineSnapshot {
     treasuries: { id: number; code: string; nameAr: string; nameEn: string | null; kind: string }[];
     categories: { id: number; code: string; nameAr: string; nameEn: string | null; category: string }[];
   };
+  /** the shifts open now, so a signed-in cashier is told theirs goes on: `shiftId` on their operations, no count and no `shift.open`. `expected`: its cash when this file was made */
+  openShifts: { id: number; shiftNo: string; drawerId: number; userId: number; openedAt: string; openingFloat: number; expected: number }[];
   /**
    * Those who may sign in on this PC: active, with a PIN. `pinVerifier`: `scrypt$N$r$p$<salt>$<check>`, base64: the app derives the key from the PIN
    * and compares its check (see docs/CONTRACTS.md). The key itself never leaves the server, and the app holds it only while someone is signed in.

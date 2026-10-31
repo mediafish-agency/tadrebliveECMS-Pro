@@ -192,6 +192,8 @@ export async function collectPayment(
       publicToken: newReceiptToken(),
       offlineNo: maybeCtx()?.offline?.no ?? null,
       deviceId: maybeCtx()?.offline?.deviceId ?? null,
+      // when the money was taken: a shift's report and the day's summary read this
+      createdAt: maybeCtx()?.offline?.at,
       createdBy: actor.userId,
       updatedBy: actor.userId,
     }).returning({ id: payments.id });

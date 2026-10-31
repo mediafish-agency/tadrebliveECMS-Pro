@@ -10,6 +10,7 @@ import { sql } from 'drizzle-orm';
 import { addDays, cairoToday, OFFLINE_ATTENDANCE_PERMS, OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_STAFF_PERMS, round2, type OfflineSnapshot } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
+import { shiftCash } from '../../accounting/shifts.js';
 import { centerLogo, type pcDevices } from '../../db/tenant.schema.js';
 import { sessionMarksSettings } from '../attendance/attendance.service.js';
 import { loadCenter, one, rows, toIso } from '../billing/sql.js';
@@ -86,6 +87,11 @@ export async function buildSnapshot(device: PcRow, now: Date = new Date()): Prom
       case when a.treasury_kind = 'drawer' then coalesce((select sum(l.debit - l.credit) from acc_lines l where l.account_id = a.id), 0)::float8 else 0 end as balance
     from acc_accounts a where a.active and not a.is_group and (a.treasury_kind is not null or a.category in ('expense', 'income')) order by a.code`);
   const pick = ({ id, code, nameAr, nameEn }: (typeof accounts)[number]) => ({ id, code, nameAr, nameEn });
+  // a shift that is open goes on when the cable is pulled: the PC tells its cashier, and their work names it
+  const opened = reception ? await rows<Omit<OfflineSnapshot['openShifts'][number], 'expected' | 'openedAt'> & { openedAt: Date | string }>(conn, sql`
+    select id, shift_no as "shiftNo", drawer_id as "drawerId", user_id as "userId", opened_at as "openedAt", opening_float::float8 as "openingFloat"
+    from cash_sessions where state = 'open' order by id`) : [];
+  const openShifts = await Promise.all(opened.map(async (s) => ({ ...s, openedAt: toIso(s.openedAt)!, expected: (await shiftCash(conn, s.id)).expected })));
 
   const staff = await rows<{ id: number; name: string; isOwner: boolean; teacherId: number | null; perms: string[] | null; pinVerifier: string }>(conn, sql`
     select u.id, u.name, u.is_owner as "isOwner", u.teacher_id as "teacherId", p.verifier as "pinVerifier",
@@ -123,6 +129,7 @@ export async function buildSnapshot(device: PcRow, now: Date = new Date()): Prom
       treasuries: accounts.filter((a) => a.kind).map((a) => ({ ...pick(a), kind: a.kind! })),
       categories: accounts.filter((a) => a.category).map((a) => ({ ...pick(a), category: a.category! })),
     } : { live: acc?.live ?? false, requireShift: false, expenseLimit: 0, drawers: [], treasuries: [], categories: [] },
+    openShifts,
     staff: staff.filter(signsIn).map((s) => ({
       id: s.id, name: s.name, isOwner: s.isOwner, teacherId: s.teacherId, pinVerifier: snapshotVerifier(s.pinVerifier),
       perms: s.isOwner ? ['*'] : (s.perms ?? []).filter((p) => wanted.has(p)),

@@ -27,6 +27,20 @@ export interface AccActor {
   ip?: string | null;
 }
 
+async function cashSettings(tx: TenantConn, method: string): Promise<{ requireShift: boolean; live: boolean; cashLike: boolean } | undefined> {
+  const s = await one<{ requireShift: boolean; live: boolean; kind: string | null }>(tx, sql`
+    select require_shift as "requireShift", live,
+      (select a.treasury_kind from acc_accounts a where a.id = (method_accounts ->> ${method})::int and a.active) as kind
+    from acc_settings where id = 1`);
+  return s && { requireShift: s.requireShift, live: s.live, cashLike: method === 'cash' || (s.kind ?? 'cash') === 'cash' || s.kind === 'drawer' };
+}
+
+/** Money of this method belongs to a shift (cashShiftFor's rule): the center is live, and it is cash at the desk. */
+export async function takenInShift(tx: TenantConn, method: string): Promise<boolean> {
+  const s = await cashSettings(tx, method);
+  return !!s?.live && s.cashLike;
+}
+
 /**
  * The open shift a cash document of `userId` belongs to (FOR SHARE: a close waits for it), or null. Once the center is
  * live, a cash-like method (`cash`, or one whose treasury is a cash box — `other` by default) taken by a user with an
@@ -35,13 +49,8 @@ export interface AccActor {
  * acc_shift_required when the center requires a shift; elsewhere the cash goes to the method's treasury.
  */
 export async function cashShiftFor(tx: TenantConn, userId: number | null, method: string): Promise<number | null> {
-  const settings = await one<{ requireShift: boolean; live: boolean; kind: string | null }>(tx, sql`
-    select require_shift as "requireShift", live,
-      (select a.treasury_kind from acc_accounts a where a.id = (method_accounts ->> ${method})::int and a.active) as kind
-    from acc_settings where id = 1`);
-  if (!settings?.live) return null;
-  const cashLike = method === 'cash' || (settings.kind ?? 'cash') === 'cash' || settings.kind === 'drawer';
-  if (!cashLike) return null;
+  const settings = await cashSettings(tx, method);
+  if (!settings?.live || !settings.cashLike) return null;
   // an offline operation's cash belongs to the shift it was taken in, never to whatever is open when it reaches the server
   const off = maybeCtx()?.offline;
   if (off) return off.sessionId;
@@ -120,11 +129,13 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
         where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'vendor_payment'
           and exists (select 1 from acc_vendor_payments d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "vendorPayments",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
-      -- their voids), e.g. an earlier shift's receipt voided at the desk now. Never an offline operation's (device_id): its entry was written
-      -- now but its money moved when it happened, in a shift of its own
+      -- their voids), e.g. an earlier shift's receipt voided at the desk now. An open shift counts all of them, an offline operation's too: its
+      -- float was posted, so its expected cash is the drawer's balance and its close makes the balance what was counted. A shift that opened
+      -- offline leaves out what other offline operations posted (device_id): its float was counted by hand and posted nothing, the entry was written
+      -- now, and its money moved when it happened, maybe before that count
       coalesce((select sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
         where l.account_id = s.drawer_id and e.created_at >= s.opened_at and (s.closed_at is null or e.created_at <= s.closed_at)
-          and e.device_id is null
+          and (e.device_id is null or s.state = 'open')
           and not (e.source_type = 'cash_session' and e.source_id = s.id)
           and not (case e.source_type
             when 'payment' then exists (select 1 from payments d where d.id = e.source_id and d.session_id = s.id)
@@ -245,7 +256,9 @@ export async function closeShift(
     select id, shift_no as "shiftNo", user_id as "userId", drawer_id as "drawerId", state from cash_sessions where id = ${id} for update`);
   if (!s) throw err('acc_shift_not_found');
   const off = maybeCtx()?.offline;
-  if (s.state !== 'open' && !(off && s.state === 'offline')) throw err('acc_shift_closed');
+  if (s.state === 'closed') throw err('acc_shift_closed');
+  // a shift a PC opened and will never close (lost, or a manager dismissed its close): the way out is a manager, counting what is there
+  if (s.state === 'offline' && !off && !actor.canCloseOthers) throw err('acc_shift_not_yours');
   if (s.userId !== actor.userId && !actor.canCloseOthers) throw err('acc_shift_not_yours');
   // every queued posting of this shift's documents first (a failed flush of another transaction, and this one's own) —
   // and of the voids whose cash went into this shift — so the drawer's movements are all in the ledger before it is counted
@@ -319,14 +332,14 @@ export async function shiftReport(conn: TenantConn, id: number, lang: Lang, now:
     select * from (
       select 'payment' as kind, p.id, p.receipt_no as no, ${name} as label, p.amount::float8 as amount, p.method, p.created_at as "createdAt", p.state
       from payments p join students st on st.id = p.student_id
-      where p.session_id = ${id} or (p.received_by = ${uid} and p.created_at >= ${from} and p.created_at <= ${to})
+      where p.session_id = ${id} or (p.session_id is null and p.received_by = ${uid} and p.created_at >= ${from} and p.created_at <= ${to})
       union all
       select 'refund', r.id, r.refund_no, ${name}, r.amount::float8, r.method, r.created_at, r.state
       from refunds r join students st on st.id = r.student_id
       where r.paid_by = ${uid} and r.created_at >= ${from} and r.created_at <= ${to}
       union all
       select case c.kind when 'sale' then 'walk_in' else 'walk_in_return' end, c.id, c.sale_no, c.buyer_name, abs(c.amount)::float8, c.method, c.created_at, 'posted'
-      from inv_cash_sales c where c.session_id = ${id} or (c.received_by = ${uid} and c.created_at >= ${from} and c.created_at <= ${to})
+      from inv_cash_sales c where c.session_id = ${id} or (c.session_id is null and c.received_by = ${uid} and c.created_at >= ${from} and c.created_at <= ${to})
       union all
       select 'income', i.id, i.income_no, coalesce(i.payer, ${acc}), i.amount::float8, 'cash', i.created_at, i.state
       from acc_other_income i join acc_accounts a on a.id = i.category_id where i.session_id = ${id}

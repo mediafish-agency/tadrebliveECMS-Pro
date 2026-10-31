@@ -3039,6 +3039,10 @@ export const offlineOps = pgTable('offline_ops', {
   occurredAt: ts().notNull(),
   offlineNo: text(),
   body: jsonb().$type<Record<string, unknown>>().notNull(),
+  /** what a manager applied in place of `body`, which stays as the PC sent it */
+  correctedBody: jsonb().$type<Record<string, unknown>>(),
+  /** why it has no valid proof of who worked, whatever `reason` says; null = it has one */
+  attribution: text(),
   state: text().$type<OfflineOpState>().notNull(),
   /** took effect on the books */
   applied: boolean().notNull().default(false),

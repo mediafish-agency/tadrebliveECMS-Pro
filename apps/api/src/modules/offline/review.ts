@@ -2,8 +2,11 @@
  * The manager's list (docs/DESKTOP-OFFLINE-PLAN.md §4): what a PC sent that did not apply, and what applied but asks to be looked at. `pc:manage`,
  * the owner's and the admin's: a manager who already decides which PCs exist. Three ways out, each audited:
  *   «تطبيق» (`apply`, what did not apply): through the same transaction as any operation, with the manager's approval as the permission and the
- *     staff member still the one on the paper; a refusal comes back to the manager and the operation stays open;
- *   «إغلاق» (`dismiss`, what did not apply; a note is required): nothing happens on the books, and the note says why;
+ *     staff member still the one on the paper; a refusal comes back to the manager and the operation stays open. With a corrected `body` (its kind's
+ *     schema) it goes through that same handler instead, in the operation's own shift, date and device; the PC's body stays on the row. This is how a
+ *     student who is gone, a wrong delivery or a treasury to name gets fixed;
+ *   «إغلاق» (`dismiss`, what did not apply; a note is required): nothing happens on the books, and the note says why. Money dismissed has no document:
+ *     its shift's close posts the difference to 5209 once, and that stands. Entering it again online counts it twice: a corrected body is the way;
  *   «تمت المراجعة» (`acknowledge`, what applied): nothing changes.
  * The order: «تطبيق» follows the PC's journal, so a row shows the earliest one in its way (`blockedBy`). What waited for a shift (shift_pending,
  * shift_unsettled) needs no second click: it goes through by itself once what it waited for is settled.
@@ -34,7 +37,7 @@ const dto = ({ op, deviceNo, deviceName, staffName, resolvedByName }: Joined, fi
   id: op.id, opId: op.opUuid, kind: op.kind, state: op.state, applied: op.applied, open: op.open, reason: op.reason ?? null, code: op.code, message: op.message,
   blockedBy: !op.applied && op.open && first !== null && first < op.id && !OFFLINE_NEVER_APPLY.includes(op.reason as OfflineReason) ? first : null,
   offlineNo: op.offlineNo, deviceNo, deviceName, staffId: op.staffId, staffName, at: op.occurredAt.toISOString(), receivedAt: op.receivedAt.toISOString(),
-  body: op.body, result: op.result ?? null, resolution: op.resolution ?? null, resolutionNote: op.resolutionNote, resolvedBy: resolvedByName,
+  body: op.body, correctedBody: op.correctedBody ?? null, attribution: op.attribution ?? null, result: op.result ?? null, resolution: op.resolution ?? null, resolutionNote: op.resolutionNote, resolvedBy: resolvedByName,
   resolvedAt: op.resolvedAt?.toISOString() ?? null,
 });
 
@@ -71,9 +74,10 @@ export async function resolveReview(id: number, req: OfflineResolveRequest, ip: 
   const { op } = await load(id);
   const note = req.note?.trim() || null;
   if (!op.open) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+  if (req.body && req.action !== 'apply') throw tableError(OFFLINE_ERRORS, 'offline_body_invalid');
   if (req.action === 'apply') {
     if (op.applied) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
-    await applyByManager(op, me, note);
+    await applyByManager(op, me, note, req.body ?? null);
   } else {
     if (req.action === 'dismiss') {
       if (op.applied) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
@@ -88,15 +92,15 @@ export async function resolveReview(id: number, req: OfflineResolveRequest, ip: 
         // a manager's «تطبيق» stays what they did, once they have also looked at what it flagged
         resolution: req.action === 'dismiss' ? 'dismissed' : op.resolution === 'applied' ? 'applied' : 'acknowledged',
         resolutionNote: note ?? op.resolutionNote, resolvedBy: me.id, resolvedAt: new Date(),
-      }).where(and(eq(offlineOps.id, id), eq(offlineOps.open, true))).returning({ id: offlineOps.id });
+      }).where(and(eq(offlineOps.id, id), eq(offlineOps.open, true), req.action === 'dismiss' ? eq(offlineOps.applied, false) : undefined)).returning({ id: offlineOps.id });
       if (!done.length) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
     });
   }
   await tdb().insert(auditLog).values({
-    userId: me.id, model: 'offline-op', recordId: id, action: req.action, ip, changes: { opId: op.opUuid, kind: op.kind, reason: op.reason, note },
+    userId: me.id, model: 'offline-op', recordId: id, action: req.action, ip,
+    changes: { opId: op.opUuid, kind: op.kind, reason: op.reason, note, attribution: op.attribution, ...(req.body ? { correctedBody: req.body } : {}) },
   });
   // what waited for this one: the shift it opened, or the shift it belongs to
-  const body = op.body as { shiftOp?: unknown };
-  if (req.action !== 'acknowledge') await retryWaiting(op.kind === 'shift.open' ? op.opUuid : typeof body.shiftOp === 'string' ? body.shiftOp : '00000000-0000-0000-0000-000000000000');
+  if (req.action !== 'acknowledge') await retryWaiting(op);
   return reviewOne(id);
 }
