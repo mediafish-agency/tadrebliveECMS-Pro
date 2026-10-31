@@ -1,0 +1,5 @@
+/* The offline page with its CI driver (docs/DESKTOP-OFFLINE-PLAN.md §8): the driver is in no other program. */
+{
+  "extends": "./tsconfig.offline.json",
+  "files": ["src/offline/main.selftest.ts"]
+}

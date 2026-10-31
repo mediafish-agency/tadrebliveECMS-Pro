@@ -359,6 +359,13 @@ jobs:
         env:
           ECMS_SKIP_LIVE: '1'
         run: cargo test --lib --locked
+      # The offline reception page with its CI driver, embedded only in the spike's builds (docs/DESKTOP-OFFLINE-PLAN.md §8).
+      - name: The offline reception page
+        shell: bash
+        run: |
+          npm run build:shared
+          npm run build:offline:selftest -w @ecms/web
+          node scripts/desktop-reception-page.mjs apps/web/dist/offline-selftest
       # A faster release profile: the spike needs real installers, not the smallest ones.
       - name: Build 0.2.1, then 0.2.0, with the self-test
         shell: bash

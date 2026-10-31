@@ -122,6 +122,18 @@ describe('no IPC and no script for center pages', () => {
     expect(JSON.parse(read('src-tauri/tauri.conf.json')).app.security.capabilities).toEqual(['picker']);
   });
 
+  it('keeps the bundled pages\' CSP: no inline script, and inline styles only as the reception page needs them', () => {
+    const security = JSON.parse(read('src-tauri/tauri.conf.json')).app.security;
+    expect(security.csp['script-src']).toBe("'self'");
+    expect(security.csp['style-src']).toBe("'self' 'unsafe-inline'");
+    expect(security.csp['connect-src']).toBe('ipc: http://ipc.localhost');
+    expect(security.freezePrototype).toBe(true);
+    // Tauri adds a nonce to style-src for each <style> in a bundled page, and a browser then ignores 'unsafe-inline': no page may have one
+    expect(security).not.toHaveProperty('dangerousDisableAssetCspModification');
+    expect(read('ui/index.html')).not.toMatch(/<style\b/);
+    expect(read('../web/src/offline/index.offline.html')).not.toMatch(/<style\b/);
+  });
+
   it('loads no plugin that injects a script into every webview', () => {
     const cargo = read('src-tauri/Cargo.toml');
     expect(cargo).not.toMatch(/^tauri-plugin-dialog\b/m);

@@ -2,7 +2,8 @@
 //! drives the real Windows calls on a runner and writes what happened, for `apps/desktop/ci/windows-spike.ps1`. It covers
 //! what a shell script cannot see: WebView2's load-failure signal, a print asked for with no user gesture and no IPC, the
 //! Credential Manager and DPAPI from inside the process (packaged or not), and where this process's writes really land.
-//! Every step is recorded and a failing step does not stop the next: the point is the evidence, not a green tick.
+//! With `--reception` it instead runs the bundled offline reception page. Every step is recorded and a failing step does not stop the
+//! next: the point is the evidence, not a green tick.
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -16,6 +17,8 @@ use crate::win;
 const CRED: &str = "ecms-spike-token";
 const SECRET: &[u8] = b"spike-secret-not-a-real-token";
 const NAV_WAIT: Duration = Duration::from_secs(70);
+const RECEPTION_WAIT: Duration = Duration::from_secs(180);
+const REPORT_HOST: &str = "selftest.invalid";
 
 #[derive(Clone)]
 struct Log {
@@ -43,14 +46,19 @@ pub fn maybe_run(context: Context) -> Result<(), Context> {
     let base = arg_after(&args, "--base").unwrap_or_else(|| "http://127.0.0.1:4475".into());
     let printer = arg_after(&args, "--printer").unwrap_or_default();
     let no_webview = args.iter().any(|a| a == "--no-webview");
+    let reception = args.iter().any(|a| a == "--reception");
     let log = Log { out: PathBuf::from(out), map: Arc::default() };
     log.set("started", json!(true));
-    no_webview_steps(&log);
+    if !reception {
+        no_webview_steps(&log);
+    }
     let app = tauri::Builder::default()
         .setup(move |app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                if !no_webview {
+                if reception {
+                    reception_steps(&handle, &log, &printer);
+                } else if !no_webview {
                     webview_steps(&handle, &log, &base, &printer);
                 }
                 log.set("finished", json!(true));
@@ -233,4 +241,112 @@ fn webview_steps(app: &AppHandle, log: &Log, base: &str, printer: &str) {
     }
     let _ = window.close();
     let _ = app.get_webview_window("t");
+}
+
+/// The bundled reception page (docs/DESKTOP-OFFLINE-PLAN.md §8) in a real window, under the app's real origin, CSP and frozen
+/// prototype. Its driver (apps/web/src/offline/selftest-driver.ts) walks the screen and reports through `window.open`, which is
+/// recorded here and denied: no script is injected and the page has no IPC. Every proxied request goes to a dead proxy, so a page
+/// that needed the network would fail. The print goes through the same native call as the reception's silent print.
+fn reception_steps(app: &AppHandle, log: &Log, printer: &str) {
+    let (tx, rx) = mpsc::channel::<Event>();
+    let new_window_tx = tx.clone();
+    let navigated = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen = navigated.clone();
+    let args = format!("{} --proxy-server=http://127.0.0.1:9", crate::BROWSER_ARGS);
+    let ua = format!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0{}",
+        crate::print::ua_suffix(env!("CARGO_PKG_VERSION"), true)
+    );
+    let built = WebviewWindowBuilder::new(app, "t", WebviewUrl::App("reception/index.html".into()))
+        .title("ci-selftest reception")
+        .inner_size(1280.0, 820.0)
+        .additional_browser_args(&args)
+        .user_agent(&ua)
+        .data_directory(std::env::temp_dir().join(format!("ecms-reception-{}", std::process::id())))
+        .on_navigation(move |url| {
+            seen.lock().unwrap().push(url.to_string());
+            true
+        })
+        .on_new_window(move |url, _features| {
+            let _ = new_window_tx.send(Event::NewWindow(url.to_string()));
+            NewWindowResponse::Deny
+        })
+        .build();
+    let window = match built {
+        Ok(w) => w,
+        Err(e) => {
+            log.set("window", json!({ "error": e.to_string() }));
+            return;
+        }
+    };
+    log.set("window", json!({ "created": true, "browserArgs": args }));
+
+    let nav_tx = tx.clone();
+    let attached = window.with_webview(move |pv| unsafe {
+        let core = pv.controller().CoreWebView2().expect("CoreWebView2");
+        win::on_navigation_ended(&core, move |n| {
+            let _ = nav_tx.send(Event::Nav(n));
+        })
+        .expect("watch");
+    });
+    log.set("watchAttached", json!(format!("{attached:?}")));
+
+    let t0 = std::time::Instant::now();
+    let (mut steps, mut loads, mut print_asks, mut others) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut printed: Option<Value> = None;
+    let mut last: Option<(Value, std::time::Instant)> = None;
+    while t0.elapsed() < RECEPTION_WAIT {
+        match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(Event::Nav(n)) => {
+                loads.push(json!({ "success": n.success, "webError": n.web_error, "http": n.http_status, "url": n.url }));
+                log.set("reception.loads", json!(loads));
+            }
+            Ok(Event::NewWindow(url)) => {
+                let Ok(asked) = Url::parse(&url) else { continue };
+                if asked.host_str() == Some(REPORT_HOST) {
+                    let field = |name: &str| asked.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned()).unwrap_or_default();
+                    let data = field("d");
+                    let data = serde_json::from_str::<Value>(&data).unwrap_or_else(|_| json!({ "unparsed": data }));
+                    if field("k") == "final" {
+                        log.set("reception.page", data.clone());
+                        last = Some((data, std::time::Instant::now()));
+                    } else {
+                        steps.push(data);
+                        log.set("reception.steps", json!(steps));
+                    }
+                } else if asked.path() == crate::nav::PRINT_PATH {
+                    print_asks.push(url);
+                    log.set("reception.printAsks", json!(print_asks));
+                    let done_tx = tx.clone();
+                    let target = printer.to_owned();
+                    let started = window.with_webview(move |pv| unsafe {
+                        let core = pv.controller().CoreWebView2().expect("CoreWebView2");
+                        let r = win::print_silently(&core, &pv.environment(), &target, move |p| {
+                            let _ = done_tx.send(Event::Printed(p));
+                        });
+                        if let Err(e) = r {
+                            eprintln!("print_silently: {e}");
+                        }
+                    });
+                    log.set("reception.printStarted", json!(format!("{started:?}")));
+                } else {
+                    others.push(url);
+                    log.set("reception.otherWindows", json!(others));
+                }
+            }
+            Ok(Event::Printed(p)) => {
+                printed = Some(json!({ "status": format!("{p:?}"), "secondsFromStart": t0.elapsed().as_secs() }));
+                log.set("reception.printed", printed.clone().unwrap_or_default());
+            }
+            Err(_) => {}
+        }
+        // the page has finished: a little longer, so a second print or a late job would still be counted
+        if last.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(10)) && (print_asks.is_empty() || printed.is_some()) {
+            break;
+        }
+    }
+    log.set("reception.timedOut", json!(last.is_none()));
+    log.set("reception.shellUrl", json!(window.url().map(|u| u.to_string()).unwrap_or_default()));
+    log.set("reception.navigated", json!(*navigated.lock().unwrap()));
+    let _ = window.close();
 }

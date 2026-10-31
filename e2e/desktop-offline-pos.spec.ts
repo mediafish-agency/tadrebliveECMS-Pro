@@ -17,6 +17,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'apps/web/dist/offline');
 /** the page sits in a folder, as it will under apps/desktop/ui: every path of the bundle must be relative */
 const MOUNT = '/reception/';
+/** the same page with the driver of the shell's self-test (npm run build:offline:selftest -w @ecms/web) */
+const DRIVER_DIST = join(ROOT, 'apps/web/dist/offline-selftest');
+const DRIVER_MOUNT = '/driver/';
 const SHELL_CSP = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')).app.security.csp as Record<string, string>;
 const csp = (over: Record<string, string> = {}) => Object.entries({ ...SHELL_CSP, ...over }).map(([k, v]) => `${k} ${v}`).join('; ');
 const TYPES: Record<string, string> = {
@@ -36,9 +39,10 @@ test.beforeAll(async () => {
   server = createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     served.push(path);
-    const rel = path === MOUNT ? 'index.html' : path.startsWith(MOUNT) ? path.slice(MOUNT.length) : null;
-    const file = rel === null ? null : normalize(join(DIST, decodeURIComponent(rel)));
-    if (!file || !file.startsWith(DIST) || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
+    const [mount, dist] = path.startsWith(DRIVER_MOUNT) ? [DRIVER_MOUNT, DRIVER_DIST] : [MOUNT, DIST];
+    const rel = path === mount ? 'index.html' : path.startsWith(mount) ? path.slice(mount.length) : null;
+    const file = rel === null ? null : normalize(join(dist, decodeURIComponent(rel)));
+    if (!file || !file.startsWith(dist) || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       missing.push(path);
       res.writeHead(404).end();
       return;
@@ -94,12 +98,44 @@ async function scan(page: Page, code: string): Promise<void> {
 }
 
 /**
- * The shell's CSP as it stands refuses the page's styles and nothing else: Angular and Taiga add styles at run time, and `style-src 'self'`
- * forbids that. No fetch, script, font, image or <base> is refused. A CSP_NONCE was tried instead and is not enough: Taiga's inline
- * styles carry no nonce. So the bundled pages need `'unsafe-inline'` on style-src, which is what the next test runs under.
+ * Why the shell's style-src has `'unsafe-inline'`: under `'self'` alone Angular's and Taiga's run-time styles are refused, and nothing else
+ * is. No fetch, script, font, image or <base> is refused. A CSP_NONCE was tried instead and is not enough: Taiga's inline styles carry no nonce.
  */
-test('under the shell CSP exactly as it is: only style-src refuses anything', async ({ page }) => {
+test('the driver of the shell self-test walks the screen, asks to print once and says ok', async ({ browser }) => {
+  test.skip(!statSync(join(DRIVER_DIST, 'index.html'), { throwIfNoEntry: false }), 'no driver build: npm run build:offline:selftest -w @ecms/web');
+  test.setTimeout(120_000);
   policy = csp();
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 ECMS-Pro-Desktop/0.2.0 np/1' });
+  await context.addInitScript('Object.freeze(Object.prototype);');
+  // the page's own calls: an aborted popup's request can be seen more than once, so requests would not count a job
+  await context.addInitScript(() => {
+    const w = window as unknown as { __asks: string[] };
+    w.__asks = [];
+    const open = window.open.bind(window);
+    window.open = (url, ...rest) => {
+      if (String(url).includes('/__ecms_desktop/print')) w.__asks.push(String(url));
+      return open(url, ...rest);
+    };
+  });
+  const reports: URL[] = [];
+  await context.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith('http://selftest.invalid/')) reports.push(new URL(url));
+    else if (url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
+    return route.abort();
+  });
+  const page = await context.newPage();
+  await page.goto(`${origin}${DRIVER_MOUNT}`);
+  const isFinal = (r: URL) => r.searchParams.get('k') === 'final';
+  await expect.poll(() => reports.some(isFinal), { timeout: 100_000 }).toBe(true);
+  const final = JSON.parse(reports.find(isFinal)!.searchParams.get('d')!) as { ok: boolean };
+  expect(final).toMatchObject({ ok: true });
+  expect(await page.evaluate(() => (window as unknown as { __asks: string[] }).__asks)).toEqual(['/__ecms_desktop/print']);
+  await context.close();
+});
+
+test('under style-src \'self\' alone, only style-src refuses anything', async ({ page }) => {
+  policy = csp({ 'style-src': "'self'" });
   const seen = await asTheShell(page);
   await page.goto(`${origin}${MOUNT}`);
   await expect(page.getByTestId(TID.pos.page)).toBeAttached({ timeout: 20_000 });
@@ -110,7 +146,7 @@ test('under the shell CSP exactly as it is: only style-src refuses anything', as
 });
 
 test('the reception screen: load, scan, shift, collect and print once, check-in, with no network', async ({ page }) => {
-  policy = csp({ 'style-src': "'self' 'unsafe-inline'" });
+  policy = csp();
   const seen = await asTheShell(page);
   missing.length = 0;
 

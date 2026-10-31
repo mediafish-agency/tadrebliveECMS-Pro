@@ -166,6 +166,25 @@ Try-Step 'selftest' {
   cmdkey /delete:ecms-spike-token | Out-Null
 }
 
+# ------------------------------------------------------------------------------------------- 5b. the bundled offline reception page
+# docs/DESKTOP-OFFLINE-PLAN.md §8: the real screen in the real shell, on its own printer so its PDF is its own. `reception.page` inside
+# `reception` is the page's own verdict; `reception.printEvidence` is what Windows says about the paper.
+Try-Step 'reception' {
+  $receiptPdf = 'C:\spike-print\reception.pdf'
+  $receiptPrinter = 'ECMS CI Receipt'
+  Add-PrinterPort -Name $receiptPdf
+  Add-Printer -Name $receiptPrinter -DriverName (Get-Printer -Name $PRINTER).DriverName -PortName $receiptPdf
+  Run-Setup (Named $Setup 'ECMS-Pro-Setup-demo.exe') '/S' | Out-Null
+  $json = Join-Path $OutDir 'selftest-reception.json'
+  $p = Start-Process -FilePath "$INST\ecms-pro.exe" -ArgumentList @('--ci-selftest', "`"$json`"", '--printer', "`"$receiptPrinter`"", '--reception') -PassThru
+  if ($p.WaitForExit(300000)) { Rec 'reception.exit' $p.ExitCode } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Rec 'reception.exit' 'HUNG: killed after 5 minutes' }
+  if (Test-Path $json) { Rec 'reception' (Get-Content $json -Raw | ConvertFrom-Json) }
+  $copied = Timed { param($from, $to) if (Test-Path $from) { Copy-Item $from $to -Force; "copied, $((Get-Item $to).Length) bytes" } else { 'no file' } } @($receiptPdf, (Join-Path $OutDir 'reception-receipt.pdf')) 30
+  $events = Timed { param($name) & wevtutil qe Microsoft-Windows-PrintService/Operational '/q:*[System[(EventID=307)]]' /f:text /c:20 /rd:true 2>&1 | Select-String -SimpleMatch "printed on $name" | ForEach-Object { "$_".Trim() } } @($receiptPrinter) 45
+  Rec 'reception.printEvidence' ([ordered]@{ file = $copied; jobsPrintedEvent307 = @($events) })
+  Run-Timed "$INST\uninstall.exe" "/S _?=$INST" | Out-Null
+}
+
 # ------------------------------------------------------------------------------------------- 6. MSIX
 function Marker-Paths {
   [ordered]@{
@@ -227,6 +246,32 @@ foreach ($variant in 'default', 'unvirtualized', 'excluded') {
       try { $dpapiOutside = [Text.Encoding]::ASCII.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($blob), $null, 'CurrentUser')) } catch { $dpapiOutside = "failed: $($_.Exception.Message)" }
     }
     Rec "msix.$variant.afterUninstall" ([ordered]@{ survivors = (Look); localCacheStillThere = (Test-Path $cache); credStillThere = [bool]((cmdkey /list:ecms-spike-token) -match 'ecms-spike-token'); dpapiBlobDecryptedOutsideThePackage = $dpapiOutside; runKeyLeft = [bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'ECMS Pro' -ErrorAction SilentlyContinue) })
+  }
+}
+
+# ------------------------------------------------------------------------------------------- 6b. the data folder on a normal account
+# docs/DESKTOP-OFFLINE-PLAN.md §3: everything above ran elevated. A throwaway standard user runs windows-spike-standard.ps1, which writes
+# the same markers from the exe and from the package, and looks from outside before and after an uninstall.
+Try-Step 'standardUser' {
+  Clean-Markers
+  $dir = 'C:\spike-std'
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  & icacls $dir /grant 'Users:(OI)(CI)M' | Out-Null
+  Copy-Item $AppExe "$dir\ecms-pro.exe" -Force
+  Copy-Item (Join-Path $work 'ecms-default.msix') "$dir\ecms-default.msix" -Force
+  Copy-Item (Join-Path $PSScriptRoot 'windows-spike-standard.ps1') "$dir\standard.ps1" -Force
+  $name = 'ecmsspike'
+  $pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+  New-LocalUser -Name $name -Password $pw -PasswordNeverExpires -AccountNeverExpires | Out-Null
+  Add-LocalGroupMember -Group 'Users' -Member $name -ErrorAction SilentlyContinue
+  try {
+    $cred = New-Object System.Management.Automation.PSCredential ("$env:COMPUTERNAME\$name", $pw)
+    $p = Start-Process powershell -Credential $cred -LoadUserProfile -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$dir\standard.ps1", '-Dir', $dir)
+    if ($p.WaitForExit(240000)) { Rec 'standardUser.exit' $p.ExitCode } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Rec 'standardUser.exit' 'HUNG: killed after 4 minutes' }
+    if (Test-Path "$dir\standard-results.json") { Rec 'standardUser' (Get-Content "$dir\standard-results.json" -Raw | ConvertFrom-Json) }
+  } finally {
+    Remove-LocalUser -Name $name -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force "C:\ProgramData\ECMS-Pro" -ErrorAction SilentlyContinue
   }
 }
 

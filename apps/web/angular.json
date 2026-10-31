@@ -148,6 +148,14 @@
                 },
                 "fonts": false
               }
+            },
+            "offline-selftest": {
+              "browser": "src/offline/main.selftest.ts",
+              "tsConfig": "tsconfig.offline-selftest.json",
+              "outputPath": {
+                "base": "dist/offline-selftest",
+                "browser": ""
+              }
             }
           },
           "defaultConfiguration": "production"
