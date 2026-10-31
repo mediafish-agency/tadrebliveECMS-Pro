@@ -5,14 +5,16 @@
  *     staff member still the one on the paper; a refusal comes back to the manager and the operation stays open;
  *   «إغلاق» (`dismiss`, what did not apply; a note is required): nothing happens on the books, and the note says why;
  *   «تمت المراجعة» (`acknowledge`, what applied): nothing changes.
+ * The order: «تطبيق» follows the PC's journal, so a row shows the earliest one in its way (`blockedBy`). What waited for a shift (shift_pending,
+ * shift_unsettled) needs no second click: it goes through by itself once what it waited for is settled.
  */
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
-import { OFFLINE_ERRORS, OFFLINE_LIMITS, type OfflineResolveRequest, type OfflineReviewPage, type OfflineReviewRow } from '@ecms/shared';
+import { OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_NEVER_APPLY, type OfflineReason, type OfflineResolveRequest, type OfflineReviewPage, type OfflineReviewRow } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 import { currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { auditLog, offlineOps, pcDevices, users } from '../../db/tenant.schema.js';
 import { alias } from 'drizzle-orm/pg-core';
-import { applyByManager, applyHeld, type OpRow } from './ops.js';
+import { applyByManager, applyHeld, firstUnsettled, retryWaiting, type OpRow } from './ops.js';
 
 const staff = alias(users, 'staff');
 const resolver = alias(users, 'resolver');
@@ -28,8 +30,9 @@ const query = () => tdb().select(selection).from(offlineOps)
 
 type Joined = { op: OpRow; deviceNo: number | null; deviceName: string | null; staffName: string | null; resolvedByName: string | null };
 
-const dto = ({ op, deviceNo, deviceName, staffName, resolvedByName }: Joined): OfflineReviewRow => ({
+const dto = ({ op, deviceNo, deviceName, staffName, resolvedByName }: Joined, first: number | null): OfflineReviewRow => ({
   id: op.id, opId: op.opUuid, kind: op.kind, state: op.state, applied: op.applied, open: op.open, reason: op.reason ?? null, code: op.code, message: op.message,
+  blockedBy: !op.applied && op.open && first !== null && first < op.id && !OFFLINE_NEVER_APPLY.includes(op.reason as OfflineReason) ? first : null,
   offlineNo: op.offlineNo, deviceNo, deviceName, staffId: op.staffId, staffName, at: op.occurredAt.toISOString(), receivedAt: op.receivedAt.toISOString(),
   body: op.body, result: op.result ?? null, resolution: op.resolution ?? null, resolutionNote: op.resolutionNote, resolvedBy: resolvedByName,
   resolvedAt: op.resolvedAt?.toISOString() ?? null,
@@ -44,7 +47,9 @@ export async function reviewPage(q: { open: boolean; limit: number; before?: num
     .where(and(q.open ? eq(offlineOps.open, true) : undefined, q.before ? lt(offlineOps.id, q.before) : undefined))
     .orderBy(desc(offlineOps.id)).limit(limit + 1);
   const [count] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(eq(offlineOps.open, true));
-  const rows = list.slice(0, limit).map(dto);
+  const firsts = new Map<number, number | null>();
+  for (const r of list) if (!firsts.has(r.op.deviceId)) firsts.set(r.op.deviceId, await firstUnsettled(r.op.deviceId));
+  const rows = list.slice(0, limit).map((r) => dto(r, firsts.get(r.op.deviceId) ?? null));
   return { rows, next: list.length > limit ? rows[rows.length - 1]!.id : null, openCount: count?.n ?? 0 };
 }
 
@@ -56,7 +61,8 @@ async function load(id: number): Promise<Joined> {
 
 /** GET API.offline.reviewOne(id) */
 export async function reviewOne(id: number): Promise<OfflineReviewRow> {
-  return dto(await load(id));
+  const r = await load(id);
+  return dto(r, await firstUnsettled(r.op.deviceId));
 }
 
 /** POST API.offline.reviewResolve(id) */
@@ -78,8 +84,10 @@ export async function resolveReview(id: number, req: OfflineResolveRequest, ip: 
     }
     await runInTx(async (tx) => {
       const done = await tx.update(offlineOps).set({
-        open: false, state: op.applied ? op.state : 'resolved', resolution: req.action === 'dismiss' ? 'dismissed' : 'acknowledged',
-        resolutionNote: note, resolvedBy: me.id, resolvedAt: new Date(),
+        open: false, state: op.applied ? op.state : 'resolved',
+        // a manager's «تطبيق» stays what they did, once they have also looked at what it flagged
+        resolution: req.action === 'dismiss' ? 'dismissed' : op.resolution === 'applied' ? 'applied' : 'acknowledged',
+        resolutionNote: note ?? op.resolutionNote, resolvedBy: me.id, resolvedAt: new Date(),
       }).where(and(eq(offlineOps.id, id), eq(offlineOps.open, true))).returning({ id: offlineOps.id });
       if (!done.length) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
     });
@@ -87,5 +95,8 @@ export async function resolveReview(id: number, req: OfflineResolveRequest, ip: 
   await tdb().insert(auditLog).values({
     userId: me.id, model: 'offline-op', recordId: id, action: req.action, ip, changes: { opId: op.opUuid, kind: op.kind, reason: op.reason, note },
   });
-  return dto(await load(id));
+  // what waited for this one: the shift it opened, or the shift it belongs to
+  const body = op.body as { shiftOp?: unknown };
+  if (req.action !== 'acknowledge') await retryWaiting(op.kind === 'shift.open' ? op.opUuid : typeof body.shiftOp === 'string' ? body.shiftOp : '00000000-0000-0000-0000-000000000000');
+  return reviewOne(id);
 }

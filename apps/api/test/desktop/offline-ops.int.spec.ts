@@ -271,10 +271,13 @@ describe.skipIf(!w.up)('offline: operations', () => {
       }
     });
 
-    it('cash whose shift went to review still counts, to the treasury, and says so', async () => {
+    it('cash of a shift nobody has heard of waits for a manager, who may put it in the treasury, flagged', async () => {
+      const token = await approve('Unknown shift');
       const s = await owing(20);
-      const r = await one1(op('payment.collect', { studentId: s, amount: 20, method: 'cash', shiftOp: randomUUID() }));
-      expect(r).toMatchObject({ state: 'applied', applied: true, reason: 'shift_missing' });
+      const r = await one1(op('payment.collect', { studentId: s, amount: 20, method: 'cash', shiftOp: randomUUID() }), token);
+      expect(r).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending', code: 'shift_unknown' });
+      const { id } = await opRow(r.id);
+      expect((await resolve(id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
     });
 
     describe('books', () => {
@@ -407,12 +410,13 @@ describe.skipIf(!w.up)('offline: operations', () => {
     });
 
     it('a removed staff member and one without the permission: review; a manager applies, the staff member stays on the paper', async () => {
+      const token = await approve('Removed staff');
       const s = await owing(55);
       const teacher = await one1(op('payment.collect', { studentId: s, amount: 55, method: 'cash' }, { staffId: w.c1.users.teacher }));
       expect(teacher).toMatchObject({ state: 'review', reason: 'no_permission' });
       await w.c1.db.execute(sql`update users set active = false where id = ${w.c1.users.accountant}`);
       try {
-        const gone = await one1(op('payment.collect', { studentId: s, amount: 55, method: 'cash' }, { staffId: w.c1.users.accountant }));
+        const gone = await one1(op('payment.collect', { studentId: s, amount: 55, method: 'cash' }, { staffId: w.c1.users.accountant }), token);
         expect(gone).toMatchObject({ state: 'review', reason: 'staff_removed' });
         expect((await w.c1.db.execute(sql`select 1 from payments where student_id = ${s}`)).rows).toHaveLength(0);
         const { id } = await opRow(gone.id);
@@ -540,14 +544,16 @@ describe.skipIf(!w.up)('offline: operations', () => {
 
   describe('the manager\'s list', () => {
     it('lists what waits, newest first; acknowledge closes what applied; a dismissal needs a note; only a manager', async () => {
+      const token = await approve('Manager list');
       const s = await owing(5);
-      const flagged = await one1(op('payment.collect', { studentId: s, amount: 5, method: 'cash', shiftOp: randomUUID() }));
-      const refused = await one1(op('payment.collect', { studentId: 88_888_888, amount: 5, method: 'cash' }));
+      await one1(op('payment.collect', { studentId: s, amount: 5, method: 'cash' }), token);
+      const flagged = await one1(op('payment.collect', { studentId: s, amount: 5, method: 'cash' }), token);
+      const refused = await one1(op('payment.collect', { studentId: 88_888_888, amount: 5, method: 'cash' }), token);
       const page = await review();
       expect(page.openCount).toBeGreaterThanOrEqual(2);
       const row1 = page.rows.find((x) => x.opId === flagged.id)!;
       const row2 = page.rows.find((x) => x.opId === refused.id)!;
-      expect(row1).toMatchObject({ applied: true, open: true, reason: 'shift_missing', staffName: 'secretary', deviceName: 'Reception 1', kind: 'payment.collect' });
+      expect(row1).toMatchObject({ applied: true, open: true, reason: 'possible_duplicate', staffName: 'secretary', deviceName: 'Manager list', kind: 'payment.collect' });
       expect(row2).toMatchObject({ applied: false, open: true, reason: 'refused', code: 'student_not_found' });
       expect(row2.id).toBeGreaterThan(row1.id);
       expect((await w.call<OfflineReviewRow>('GET', P.reviewOne(row1.id), { center: w.c1, token: admin })).body.opId).toBe(flagged.id);
@@ -574,7 +580,9 @@ describe.skipIf(!w.up)('offline: operations', () => {
 
     it('open in a read-only center, as a shift close is', async () => {
       const s = await owing(6);
-      const r = await one1(op('payment.collect', { studentId: s, amount: 6, method: 'cash', shiftOp: randomUUID() }));
+      await one1(op('payment.collect', { studentId: s, amount: 6, method: 'cash' }));
+      const r = await one1(op('payment.collect', { studentId: s, amount: 6, method: 'cash' }));
+      expect(r.reason).toBe('possible_duplicate');
       const { id } = await opRow(r.id);
       await setAccess('read_only');
       expect((await resolve(id, { action: 'acknowledge' })).status).toBe(200);

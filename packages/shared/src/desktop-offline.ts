@@ -41,6 +41,8 @@ export const OFFLINE_LIMITS = {
   pinMax: 6,
   /** a review page */
   reviewPageMax: 100,
+  /** held operations settled by one call; while more wait, the call applies nothing new and answers `retry` */
+  heldPerCall: 100,
   /** the temporary number on an offline receipt: `OFF-<device>-<seq>` */
   offlineNoMax: 40,
 } as const;
@@ -56,6 +58,8 @@ export type OfflineOpState = (typeof OFFLINE_OP_STATES)[number];
 export const OFFLINE_REASONS = [
   // not applied
   'pc_revoked', 'epoch_mismatch', 'uuid_body_mismatch', 'invalid_body', 'unknown_kind', 'staff_removed', 'no_permission', 'clock_future', 'refused', 'server_newer',
+  // cash waiting for its shift's `shift.open`; a `shift.close` waiting for its shift's operations; cash of a shift already closed
+  'shift_pending', 'shift_unsettled', 'shift_closed',
   // applied, to be looked at
   'possible_duplicate', 'stock_short', 'shift_overlap', 'shift_float_gap', 'shift_missing',
 ] as const;
@@ -73,6 +77,9 @@ export const OFFLINE_ERRORS = {
   offline_review_closed: { status: 409, message: { ar: 'تمت مراجعة هذه العملية من قبل.', en: 'This operation was already reviewed.' } as L },
   offline_never_apply: { status: 409, message: { ar: 'لا يمكن تطبيق هذه العملية. سجّل ما حدث ثم أغلقها.', en: 'This operation cannot be applied. Record what happened and close it.' } as L },
   offline_note_required: { status: 422, message: { ar: 'اكتب سبب إغلاق هذه العملية.', en: 'Write why this operation is closed.' } as L },
+  offline_out_of_order: { status: 409, message: { ar: 'سوِّ عمليات هذا الجهاز السابقة أولًا: تُطبَّق بالترتيب الذي حدثت به.', en: "Settle this PC's earlier operations first: they apply in the order they happened." } as L },
+  offline_shift_unsettled: { status: 409, message: { ar: 'سوِّ عمليات هذه الوردية أولًا، ثم تُغلق الوردية.', en: "Settle this shift's operations first, then it closes." } as L },
+  offline_server_refused: { status: 409, message: { ar: 'تعذّر تطبيق هذه العملية الآن.', en: 'This operation cannot be applied now.' } as L },
 } as const;
 export type OfflineErrorCode = keyof typeof OFFLINE_ERRORS;
 
@@ -179,6 +186,8 @@ export interface OfflineReviewRow {
   applied: boolean;
   /** still waits for a manager */
   open: boolean;
+  /** the earliest operation of this PC to settle before «تطبيق» can run on this one; null = nothing is in the way */
+  blockedBy: number | null;
   reason: OfflineReason | null;
   code: string | null;
   message: string | null;

@@ -38,6 +38,8 @@ export interface HandlerEnv {
   user: AuthUser;
   ip: string | null;
   opId: string;
+  /** a manager's «تطبيق»: their decision stands in for the rules that send an operation to review */
+  manager: AuthUser | null;
 }
 
 export interface HandlerResult {
@@ -64,14 +66,36 @@ const cashActor = (env: HandlerEnv): CashActor => ({
 });
 const scope = (u: AuthUser): number | null => (isTeacherLimited(u) ? u.teacherId ?? -1 : null);
 
-/** The cash of this operation belongs to the shift the PC recorded it in, once that shift is on record. */
+interface ShiftOpenRow {
+  id: number | null;
+  applied: boolean;
+  resolution: string | null;
+}
+
+const shiftOpenRow = (tx: TenantConn, shiftOp: string) => one<ShiftOpenRow>(tx, sql`
+  select record_id as id, applied, resolution from offline_ops where op_uuid = ${shiftOp} and kind = 'shift.open' and conflict_of is null limit 1`);
+
+/**
+ * The cash of this operation belongs to the shift the PC recorded it in:
+ *   that shift is on record and has not closed → it is bound to it (FOR SHARE: a close waits for it);
+ *   the shift is waiting for a manager, or nobody has heard of it → the cash waits too (shift_pending): nothing posts until the shift is settled;
+ *   the shift has closed → review (shift_closed), because a closed shift never receives cash and its count may hold this money already;
+ *   a manager dismissed the shift, or a manager applies this one past the last two → the method's treasury, and flagged.
+ */
 async function bindShift(tx: TenantConn, shiftOp: string | null | undefined, env: HandlerEnv): Promise<void> {
   if (!shiftOp) return;
-  const s = await one<{ id: number }>(tx, sql`
-    select record_id as id from offline_ops where op_uuid = ${shiftOp} and kind = 'shift.open' and applied and record_model = 'cash_session' limit 1`);
-  if (s) env.off.sessionId = s.id;
-  // its shift went to review: the cash is still taken, to the method's treasury, and a manager is told
-  else env.off.flags.push('shift_missing');
+  const s = await shiftOpenRow(tx, shiftOp);
+  if (s?.applied && s.id) {
+    const shift = await one<{ state: string }>(tx, sql`select state from cash_sessions where id = ${s.id} for share`);
+    if (shift?.state === 'offline') {
+      env.off.sessionId = s.id;
+      return;
+    }
+    if (!env.manager) throw new ReviewSignal('shift_closed', 'shift_closed');
+  } else if (s?.resolution !== 'dismissed' && !env.manager) {
+    throw new ReviewSignal('shift_pending', s ? 'shift_pending' : 'shift_unknown');
+  }
+  env.off.flags.push('shift_missing');
 }
 
 /** The session of a mark, made now if the PC reached a day the server had not generated. */
@@ -157,7 +181,7 @@ const HANDLERS = {
       const sessionId = await sessionOf(tx, b, env);
       const stored = await one<{ newer: boolean }>(tx, sql`
         select updated_at > ${env.off.at.toISOString()}::timestamptz as newer from attendance where session_id = ${sessionId} and student_id = ${b.studentId}`);
-      if (stored?.newer) throw new ReviewSignal('server_newer', 'server_newer');
+      if (stored?.newer && !env.manager) throw new ReviewSignal('server_newer', 'server_newer');
       const r = await saveStudentMarks(tx, sessionId, b.studentId, { recitation: b.recitation, homework: b.homework }, scope(env.user));
       if (r.marksRejected.length) throw new ReviewSignal('refused', r.marksRejected[0]!.code);
       return { result: { sessionId, marks: r.marks }, recordModel: 'class_session', recordId: sessionId };
@@ -171,7 +195,7 @@ const HANDLERS = {
       const newer = ids.length ? await one<{ studentId: number }>(tx, sql`
         select student_id as "studentId" from exam_results where exam_id = ${b.examId} and student_id = any(${pgArray(ids)}::int[])
           and updated_at > ${env.off.at.toISOString()}::timestamptz limit 1`) : undefined;
-      if (newer) throw new ReviewSignal('server_newer', 'server_newer');
+      if (newer && !env.manager) throw new ReviewSignal('server_newer', 'server_newer');
       const r = await saveExamResults(tx, b.examId, b.results, scope(env.user), who(env));
       if (r.rejected.length) throw new ReviewSignal('refused', r.rejected[0]!.code);
       return { result: { saved: r.saved, removed: r.removed }, recordModel: 'exam', recordId: b.examId };
@@ -198,12 +222,18 @@ const HANDLERS = {
     schema: ShiftCloseBody,
     may: (u) => canUseShift(u) || canPostJournal(u),
     run: async (tx, b, env) => {
-      const s = await one<{ id: number }>(tx, sql`
-        select record_id as id from offline_ops where op_uuid = ${b.shiftOp} and kind = 'shift.open' and applied and record_model = 'cash_session' limit 1`);
-      if (!s) throw new ReviewSignal('refused', 'offline_shift_missing');
+      const s = await shiftOpenRow(tx, b.shiftOp);
+      if (!s?.applied || !s.id) {
+        if (s && s.resolution !== 'dismissed') throw new ReviewSignal('shift_pending', 'shift_pending');
+        throw new ReviewSignal('refused', 'offline_shift_missing');
+      }
+      // what the count must already hold: a close now would book as a variance what is still waiting, and the money would count twice when it applies
+      const waiting = await one(tx, sql`
+        select 1 from offline_ops where conflict_of is null and not applied and state in ('review', 'held') and op_uuid <> ${env.opId}::uuid and body ->> 'shiftOp' = ${b.shiftOp} limit 1`);
+      if (waiting) throw new ReviewSignal('shift_unsettled', 'offline_shift_unsettled');
       const { shiftOp: _shift, ...req } = b;
-      const r = await closeShift(tx, s.id, req, { ...who(env), userId: env.user.id, canCloseOthers: canPostJournal(env.user) }, 'ar');
-      return { result: { shiftId: s.id, expected: r.shift.expected, counted: r.shift.counted, variance: r.shift.variance }, recordModel: 'cash_session', recordId: s.id };
+      const r = await closeShift(tx, s.id!, req, { ...who(env), userId: env.user.id, canCloseOthers: canPostJournal(env.user) }, 'ar');
+      return { result: { shiftId: s.id, expected: r.shift.expected, counted: r.shift.counted, variance: r.shift.variance }, recordModel: 'cash_session', recordId: s.id! };
     },
   }),
   'book.sale': entry({

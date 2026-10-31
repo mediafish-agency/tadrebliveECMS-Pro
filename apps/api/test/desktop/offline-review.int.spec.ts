@@ -366,7 +366,8 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
       expect(stopped).toEqual([expect.objectContaining({ id: fresh.id, state: 'retry', applied: false })]);
       expect((await w.c1.db.execute(sql`select 1 from offline_ops where op_uuid = ${fresh.id}`)).rows).toHaveLength(0);
       const after = await send([fresh], token);
-      expect(after[0], JSON.stringify(after[0])).toMatchObject({ state: 'applied', reason: null });
+      // the student's other payments of that amount are looked at, as any would be; the shift is what this test is about
+      expect(after[0], JSON.stringify(after[0])).toMatchObject({ state: 'applied', applied: true });
       const shiftId = (await opRow(opened.id)).result!['shiftId'] as number;
       const count = row<{ n: number }>(await w.c1.db.execute(sql`select count(*)::int as n from payments where student_id = ${s} and session_id = ${shiftId}`)).n;
       expect(count).toBe(held.length + 1);
