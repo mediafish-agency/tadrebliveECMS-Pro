@@ -31,7 +31,7 @@ Rust owns it, and center pages never see it.
 - **Snapshot:** one file, replaced whole, read into memory: students and card codes, groups, enrollments and schedules, balances and installments, the book catalog and stock, treasuries and categories, the receipt's settings and logo, staff with their permissions and PIN verifiers. Downloaded with the PC token. A full download, because the API has no `updatedSince`.
 - **Journal:** append-only, one record per operation, flushed to disk **before** a receipt prints. Nothing is ever edited in it, and sent records are only marked.
 - **Encryption:** AES-GCM, with the key wrapped by DPAPI. This protects a copied file, but not against another program running as the same Windows user (README, the token).
-- **Where:** `%USERPROFILE%\ECMS-Pro-Data`, so an MSIX uninstall does not delete unsent cash. **Only measured elevated so far:** O0 repeats it on a normal account. If it fails, the route changes before anything else is built.
+- **Where:** `%USERPROFILE%\ECMS-Pro-Data`, so an MSIX uninstall does not delete unsent cash. Measured on a normal account in O0 (§8).
 
 ## 4. Operations and what sync does
 Each has a client UUID, the PC, the staff member, the local time and the clock's offset at the last sync. Sync goes one at a time, in order, and is safe to repeat: the UUID is the key.
@@ -80,12 +80,52 @@ Each step ends with its tests passing, and each step can stop without harming D1
 
 Server changes deploy only with the owner's OK, as in `docs/OPS.md` §20.7. A desktop release goes through the Store (§20.8).
 
-## 8. O0 results (2026-10-31): the page half
-**The design holds: the real `PosPage` runs as a bundled page with no network, once the shell's CSP allows inline styles.** The shell itself has not run it.
+## 8. O0 results (2026-10-31)
+**The design holds: the real `PosPage` runs in the real shell on WebView2 with no network, and the data folder survives on a normal account. One defect is open: some bundled images do not load in the shell (below).**
 
+### The shell half: real WebView2 on a CI runner
+Runs `41213405683` (`86f48776`) and `41216348965` (`dbe43276`), `spike: true`, read from `results.json`. Both gave the same results. A third, `41219066799`, was started by mistake on the same commit and cancelled at once; it shows nothing. It was the last run this step had, so the defect's cause is still open.
+
+**How it works:** `ecms-pro --ci-selftest <out> --printer <name> --reception` (the `ci-selftest` feature only) opens `reception/index.html` in a real window. A CI driver in the page (`apps/web/src/offline/selftest-driver.ts`) walks the screen and reports through `window.open`, which `ci_selftest.rs` records and denies, so no script is injected and the page uses no IPC. `scripts/desktop-reception-page.mjs` copies the build to `apps/desktop/ui/reception`, which is generated and not committed. Only the spike job does this, so a normal build has no such page: its setup stayed about 4.6 MB, against the spike's 6.5 MB with every icon.
+
+**Proved in the shell:**
+- The page loaded from `http://tauri.localhost/reception/index.html` (HTTP 200) with `Object.prototype` frozen, in Arabic and right to left, with the real texts, its font and its styles.
+- All 5 steps passed: opening a shift, a scan finding the student, collecting cash, the receipt in the print slot, a check-in. No CSP violation and no console error in the flow, and no off-origin resource, with Chromium pointed at a dead proxy.
+- **One print:** one ask reached the shell, the native call ended `Done`, and Windows logged one job (event 307, 1 page) on its own printer. The PDF shows the right number, student, amount and Arabic layout.
+- **The CSP as the browser enforced it:** `style-src 'self' 'unsafe-inline'` unchanged, and `connect-src ipc: http://ipc.localhost`. `script-src` is `'self'` plus Tauri's own 18 `sha256` hashes: an inline script was still refused, an external `fetch` was refused, and an inline `<style>` applied.
+- **Tauri's CSP handling, from the pinned source (`tauri-codegen` 2.7.1, `tauri` 2.12.1):** a nonce joins `style-src` only for a `<style>` tag in a bundled HTML file, and a nonce would make the browser ignore `'unsafe-inline'`. No page has one, so **`dangerousDisableAssetCspModification` is not needed.** `scripts/test/desktop-picker.spec.ts` pins this. The CSP change is now made and covers the picker too.
+- The spike's other checks came out as before: installer names, update, uninstall, a signed rename, WebView2's install, printing, MSIX, the signing wiring.
+
+**The data folder on a normal account:** a throwaway standard user (not an administrator, medium integrity, started with `Start-Process -Credential`) ran the exe and a sideloaded MSIX.
+| Where | The exe | MSIX, before uninstall | MSIX, after uninstall |
+|---|---|---|---|
+| `%USERPROFILE%\ECMS-Pro-Data` | written | **written, seen from outside** | **survives** |
+| `%ProgramData%\ECMS-Pro` | written | written, seen from outside | survives |
+| AppData, local and roaming | written | inside the package | deleted |
+
+So §3's folder holds, and DPAPI round-trips in both. The wrapper's own exit code came back empty, but its results file is complete. This is Windows Server 2025 and a test-signed package: the Store's own handling is still untested.
+
+**The open defect: some bundled files fail as images in the shell.** The receipt printed with a broken `tadreb.live` mark.
+- `brand/tadreb-live.png` was `complete` with `naturalWidth` 0 at print time, and a fresh `new Image()` of it, away from any print, also failed. So printing is not the cause.
+- `assets/taiga-ui/icons/check.svg` failed the same way; `brand/mark.svg` loaded. All three load in Edge from the same build.
+- No CSP violation came with these failures. **The cause is not known.** Not yet ruled out: something after the first `window.open` breaking later requests, the dead proxy, the `reception/` path, and how those files were embedded.
+- **It could also mean icons are missing on the screen:** they load as CSS masks, and no screenshot of the screen in the shell was taken. Nothing here proves the screen's icons draw.
+- A diagnostic was written but never ran: the same probes before the first report, a pass with no proxy, and `asset_resolver()` for what the app embeds. It is not committed. **Do this first in O3.**
+
+**Not proved in the shell:**
+- A real thermal printer, its paper width and its cut. The PDF driver prints on its own page size.
+- A real scanner: these are synthetic key events. English, and every other part of the screen.
+- The bundled page's print route: the self-test's window answers the ask itself with the same native call. The real guard (`nav::is_print_request`) only accepts the center's page, so O3 still needs its own IPC call.
+- IPC itself: the page uses none yet, and its window has no capability.
+- The page inside an MSIX: the reception pass ran from the NSIS install, elevated, on Windows Server 2025.
+- A real outage: a dead proxy is not a pulled cable. That is O5.
+
+### The page half: installed Edge
 **How to repeat:** `npm run build:offline -w @ecms/web`, then `npx playwright test --project=chromium e2e/desktop-offline-pos.spec.ts`. The spec serves `apps/web/dist/offline` from a sub-folder, with the CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected first, and every other origin aborted. It runs on the installed Edge, the engine family of WebView2. The code is in `apps/web/src/offline`: `LocalApi` is the seam, and `FakeLocalApi` is canned data until the IPC layer replaces it.
 
-**Proved (2 tests, also 3 repeats each):**
+`npm run build:offline:selftest -w @ecms/web` adds a third test, of the shell's driver.
+
+**Proved (also 3 repeats each, before the driver's test was added):**
 - The page opens in Arabic, right to left, with the real texts, the bundled font and icons, and no request for `/api` or `/i18n`, no `fetch`, and no other origin.
 - A require-shift banner, then opening a shift through its dialog.
 - A keyboard burst through `ScanRouter` opens the student's card, on the frozen prototype.
@@ -96,13 +136,8 @@ Server changes deploy only with the owner's OK, as in `docs/OPS.md` §20.7. A de
 **What the shell's CSP broke:** only `style-src`.
 - Under `style-src 'self'`, Angular's and Taiga's run-time styles are refused. Nothing else is: `connect-src` refuses nothing because nothing fetches (the texts are compiled into the bundle), and icons load as CSS masks under `img-src 'self'`.
 - **The fix:** `style-src 'self' 'unsafe-inline'`. `script-src` stays `'self'`. A `CSP_NONCE` was tried and is not enough: inline styles without a nonce were still refused.
-- `tauri.conf.json`'s CSP covers every bundled page, so the picker gets this too. Those pages load no remote content, and `img-src` and `connect-src` stay closed. **The change is not made yet:** it goes in with O3.
+- `tauri.conf.json`'s CSP covers every bundled page, so the picker gets this too. Those pages load no remote content, and `img-src` and `connect-src` stay closed.
 - `base-uri 'none'` forbids `<base>`: the page has none, uses a hash route, and sets `APP_BASE_HREF` itself.
-
-**Not proved:**
-- **The real shell and WebView2 have not run this page.** Also untested: Tauri's own CSP changes (from memory, not checked: it can add nonces or hashes to a directive, and a browser then ignores `'unsafe-inline'`; if so, `dangerousDisableAssetCspModification` covers `style-src`), the `tauri.localhost` origin, and IPC.
-- **The data folder on a normal Windows account, NSIS and MSIX: still open.** It is the other half of O0.
-- A real print, a real scanner (synthetic key events here), English, and every other part of the screen (`O3` below).
 
 **What `PosPage` drags in that needs a real answer:**
 | What | Now in the spike | Later |
