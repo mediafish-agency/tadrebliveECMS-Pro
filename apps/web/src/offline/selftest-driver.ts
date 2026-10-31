@@ -72,6 +72,26 @@ function scan(code: string): void {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
 }
 
+/** The receipt's images as the print slot holds them. */
+function slotImages(): unknown[] {
+  return Array.from(byId(TID.pos.printSlot)?.querySelectorAll('img') ?? []).map((img) => ({
+    src: img.src.startsWith('data:') ? 'data:' : img.src,
+    complete: img.complete,
+    naturalWidth: img.naturalWidth,
+  }));
+}
+
+/** Does this bundled file load as an <img>, away from any print? */
+function loadsAsImage(src: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(`timed out: ${img.src}`), 5000);
+    img.onload = () => { clearTimeout(timer); resolve(`loaded ${img.naturalWidth}x${img.naturalHeight}: ${img.src}`); };
+    img.onerror = () => { clearTimeout(timer); resolve(`error: ${img.src}`); };
+    img.src = src;
+  });
+}
+
 /** What the CSP as served really refuses and allows. Each probe runs once the flow's own violations are counted. */
 async function probes(watch: PageWatch): Promise<Record<string, unknown>> {
   const scripted = document.createElement('script');
@@ -147,6 +167,9 @@ export async function runSelftest(watch: PageWatch): Promise<void> {
     await hasText(TID.pos.collected, 'OFF-3-000045');
     await hasText(TID.pos.printSlot, 'OFF-3-000045');
     facts['receiptInSlot'] = true;
+    facts['slotImagesAtPrint'] = slotImages();
+    await sleep(700);
+    facts['slotImagesLater'] = slotImages();
     // the page empties its slot at afterprint, or 10 s later: this says nothing about the paper, which ci_selftest.rs reports
     await until('the print slot empty', () => !byId(TID.pos.printSlot)?.textContent?.trim());
   });
@@ -160,6 +183,8 @@ export async function runSelftest(watch: PageWatch): Promise<void> {
   const flowViolations = [...watch.violations];
   const flowErrors = [...watch.errors];
   const resources = performance.getEntriesByType('resource').map((r) => r.name);
+  facts['brandResources'] = resources.filter((name) => name.includes('/brand/'));
+  facts['imagesAwayFromPrint'] = await Promise.all(['brand/tadreb-live.png', 'brand/mark.svg', 'assets/taiga-ui/icons/check.svg'].map(loadsAsImage));
   const probed = await probes(watch);
   const offOrigin = resources.filter((name) => !name.startsWith(location.origin));
   send('final', {
