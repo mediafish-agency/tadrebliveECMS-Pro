@@ -9689,3 +9689,30 @@ for the chosen center's own page); otherwise `window.print()`. One path per job,
 `apps/api/test/desktop/pcs.int.spec.ts`, `packages/shared/test/desktop.spec.ts`, `apps/web/src/app/features/payments/receipt-print.spec.ts`,
 `e2e/desktop-pcs.spec.ts`, `e2e/download.spec.ts` (no longer skipped), Rust `tag.rs`, `pc.rs`, `station.rs`, `nav.rs`, `update.rs`, `center.rs`, and
 `scripts/test/desktop-picker.spec.ts` (the capability still has no `remote` block; no script runs in a page).
+
+## Desktop offline (O1, the server; `desktop-offline`, docs/DESKTOP-OFFLINE-PLAN.md)
+`@ecms/shared` `desktop-offline.ts`: `OFFLINE_PATHS`, `OFFLINE_LIMITS`, `OFFLINE_OP_KINDS`, `OFFLINE_REASONS`, the schemas, `OfflineSnapshot`. Server code: `apps/api/src/modules/offline/`.
+
+### Tenant migration 0028
+Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, new with every database), `staff_pins`, `offline_ops`; `audit_log.device_id` (its default reads `ecms.device_id`, set only inside an operation's transaction); `payments.offline_no`, `payments.device_id`; `cash_sessions.state` may be `offline`.
+
+### Routes
+| Route | Who | What |
+|---|---|---|
+| `GET /api/desktop/pc/offline/snapshot` | public, `Bearer pcd_…`, 6 / min | `OfflineSnapshot`, gzip, `no-store`; 401 `pc_revoked` for a revoked or unknown PC; 413 above 50,000 students |
+| `POST /api/desktop/pc/offline/ops` | public, `Bearer pcd_…`, 120 / min | `{epoch, ops[1..50]}` → `{results, serverTime}`. Passes a suspended center's gate. A revoked PC's are kept for review |
+| `PUT /api/pcs/pin` | signed in, `@AllowReadOnly` | own PIN, with the password |
+| `GET /api/pcs/staff` | `pc:manage` | who has a PIN; never a verifier |
+| `PUT`, `DELETE /api/pcs/staff/:id/pin` | `pc:manage`, `@AllowReadOnly` | set or clear another's |
+| `GET /api/pcs/offline/review` | `pc:manage` | `?open=&limit=&before=` |
+| `GET /api/pcs/offline/review/:id` | `pc:manage` | one row |
+| `POST /api/pcs/offline/review/:id/resolve` | `pc:manage`, `@AllowReadOnly` | `apply`, `dismiss` (note required) or `acknowledge` |
+
+### An operation
+`{id: uuid, v, kind, staffId, at, offsetMs, no?, body}`. Time = `at + offsetMs`. The UUID is the key: a replay answers from its row, and another body under it is a row of its own (`uuid_body_mismatch`) that never runs. Results: `applied` (with `reason` when a manager should look), `review`, `held`, `resolved`, or `retry` (nothing recorded; the call stops there). `shiftOp` on a cash operation is the journal id of its `shift.open`. The order of the checks is at the top of `ops.ts`.
+
+### How the services know
+`ReqCtx.offline` (`OfflineCtx`) is set only while an operation applies: `cashShiftFor`, `openShiftOf`, `docDate`, `postingContext`, `nextSequence`, `generateSessions`, `issueStock`, the attendance and exam writers, `openShift` and `closeShift` read it. With no operation running, every one of them behaves as before.
+
+### PIN verifier
+`scrypt$N$r$p$<salt b64>$<key b64>`, today N = 32768, r = 8, p = 1, 32 bytes. The parameters travel with it, so the Rust side must read them from the string.

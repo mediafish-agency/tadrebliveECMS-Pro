@@ -1,0 +1,91 @@
+/**
+ * The manager's list (docs/DESKTOP-OFFLINE-PLAN.md §4): what a PC sent that did not apply, and what applied but asks to be looked at. `pc:manage`,
+ * the owner's and the admin's: a manager who already decides which PCs exist. Three ways out, each audited:
+ *   «تطبيق» (`apply`, what did not apply): through the same transaction as any operation, with the manager's approval as the permission and the
+ *     staff member still the one on the paper; a refusal comes back to the manager and the operation stays open;
+ *   «إغلاق» (`dismiss`, what did not apply; a note is required): nothing happens on the books, and the note says why;
+ *   «تمت المراجعة» (`acknowledge`, what applied): nothing changes.
+ */
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { OFFLINE_ERRORS, OFFLINE_LIMITS, type OfflineResolveRequest, type OfflineReviewPage, type OfflineReviewRow } from '@ecms/shared';
+import { tableError } from '../../core/http/errors.js';
+import { currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { auditLog, offlineOps, pcDevices, users } from '../../db/tenant.schema.js';
+import { alias } from 'drizzle-orm/pg-core';
+import { applyByManager, applyHeld, type OpRow } from './ops.js';
+
+const staff = alias(users, 'staff');
+const resolver = alias(users, 'resolver');
+
+const selection = {
+  op: offlineOps, deviceNo: pcDevices.deviceNo, deviceName: pcDevices.name, staffName: staff.name, resolvedByName: resolver.name,
+};
+
+const query = () => tdb().select(selection).from(offlineOps)
+  .leftJoin(pcDevices, eq(pcDevices.id, offlineOps.deviceId))
+  .leftJoin(staff, eq(staff.id, offlineOps.staffId))
+  .leftJoin(resolver, eq(resolver.id, offlineOps.resolvedBy));
+
+type Joined = { op: OpRow; deviceNo: number | null; deviceName: string | null; staffName: string | null; resolvedByName: string | null };
+
+const dto = ({ op, deviceNo, deviceName, staffName, resolvedByName }: Joined): OfflineReviewRow => ({
+  id: op.id, opId: op.opUuid, kind: op.kind, state: op.state, applied: op.applied, open: op.open, reason: op.reason ?? null, code: op.code, message: op.message,
+  offlineNo: op.offlineNo, deviceNo, deviceName, staffId: op.staffId, staffName, at: op.occurredAt.toISOString(), receivedAt: op.receivedAt.toISOString(),
+  body: op.body, result: op.result ?? null, resolution: op.resolution ?? null, resolutionNote: op.resolutionNote, resolvedBy: resolvedByName,
+  resolvedAt: op.resolvedAt?.toISOString() ?? null,
+});
+
+/** GET API.offline.review: newest first; `open` (default) what waits for a manager, else everything a PC sent. */
+export async function reviewPage(q: { open: boolean; limit: number; before?: number | null }): Promise<OfflineReviewPage> {
+  // a center back from a suspension settles what it held before anyone reads the list
+  await applyHeld();
+  const limit = Math.min(q.limit, OFFLINE_LIMITS.reviewPageMax);
+  const list = await query()
+    .where(and(q.open ? eq(offlineOps.open, true) : undefined, q.before ? lt(offlineOps.id, q.before) : undefined))
+    .orderBy(desc(offlineOps.id)).limit(limit + 1);
+  const [count] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(eq(offlineOps.open, true));
+  const rows = list.slice(0, limit).map(dto);
+  return { rows, next: list.length > limit ? rows[rows.length - 1]!.id : null, openCount: count?.n ?? 0 };
+}
+
+async function load(id: number): Promise<Joined> {
+  const [r] = await query().where(eq(offlineOps.id, id)).limit(1);
+  if (!r) throw tableError(OFFLINE_ERRORS, 'offline_review_not_found');
+  return r;
+}
+
+/** GET API.offline.reviewOne(id) */
+export async function reviewOne(id: number): Promise<OfflineReviewRow> {
+  return dto(await load(id));
+}
+
+/** POST API.offline.reviewResolve(id) */
+export async function resolveReview(id: number, req: OfflineResolveRequest, ip: string | null): Promise<OfflineReviewRow> {
+  const me = currentUser();
+  const { op } = await load(id);
+  const note = req.note?.trim() || null;
+  if (!op.open) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+  if (req.action === 'apply') {
+    if (op.applied) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+    await applyByManager(op, me, note);
+  } else {
+    if (req.action === 'dismiss') {
+      if (op.applied) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+      if (!note) throw tableError(OFFLINE_ERRORS, 'offline_note_required');
+    } else if (!op.applied) {
+      // nothing to acknowledge on something that did not happen: it needs a decision
+      throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+    }
+    await runInTx(async (tx) => {
+      const done = await tx.update(offlineOps).set({
+        open: false, state: op.applied ? op.state : 'resolved', resolution: req.action === 'dismiss' ? 'dismissed' : 'acknowledged',
+        resolutionNote: note, resolvedBy: me.id, resolvedAt: new Date(),
+      }).where(and(eq(offlineOps.id, id), eq(offlineOps.open, true))).returning({ id: offlineOps.id });
+      if (!done.length) throw tableError(OFFLINE_ERRORS, 'offline_review_closed');
+    });
+  }
+  await tdb().insert(auditLog).values({
+    userId: me.id, model: 'offline-op', recordId: id, action: req.action, ip, changes: { opId: op.opUuid, kind: op.kind, reason: op.reason, note },
+  });
+  return dto(await load(id));
+}

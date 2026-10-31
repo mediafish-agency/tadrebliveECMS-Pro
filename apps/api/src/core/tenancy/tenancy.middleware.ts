@@ -7,6 +7,7 @@
  *   anything else                    → tenant_domains lookup (verified) + status / schema gate
  */
 import { HttpException, Injectable, type NestMiddleware } from '@nestjs/common';
+import { OFFLINE_PATHS } from '@ecms/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { env, isProd } from '../../config/env.js';
 import { latestSchemaVersion } from '../../db/migrator.js';
@@ -53,7 +54,9 @@ export class TenancyMiddleware implements NestMiddleware {
       if (!host) throw apiError(400, 'invalid_host', { ar: 'العنوان غير صحيح', en: 'Invalid host' });
       const tenant = await this.resolver.resolve(host);
       const rejection = gateTenant(tenant, latestSchemaVersion('tenant'));
-      if (rejection) throw new HttpException({ statusCode: rejection.status, code: rejection.code, message: rejection.message }, rejection.status);
+      // a PC's operations pass a suspended center's gate: the money was taken before anyone could know, so they are kept (`held`), not applied
+      const heldOps = rejection?.code === 'tenant_suspended' && req.method === 'POST' && req.path === OFFLINE_PATHS.ops;
+      if (rejection && !heldOps) throw new HttpException({ statusCode: rejection.status, code: rejection.code, message: rejection.message }, rejection.status);
       c.tenant = tenant;
       c.db = tenantPools().get(tenant!.dbName).db;
       noteTenantActivity(tenant!);

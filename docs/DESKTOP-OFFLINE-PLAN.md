@@ -45,13 +45,13 @@ Each has a client UUID, the PC, the staff member, the local time and the clock's
 | Book sale, delivery | Through the keyed checkout, with the offline slip's number linked | Stock is short. The sale stands, because the book left |
 | Expense, income, transfer | Through the keyed documents, with attachments uploaded after | The period is locked (`acc_period_locked`) |
 
-**The rule for refusals:** money and goods already moved at the desk, so sync never discards. A refusal goes to a new review list for a manager, with what was printed. Sync accepts operations from a center in `read_only` too: they record what happened, and a block must not lose them. The review list is open to `payment:collect`'s managers; the exact permission is decided in O4.
+**The rule for refusals:** money and goods already moved at the desk, so sync never discards. A refusal goes to a new review list for a manager, with what was printed. Sync accepts operations from a center in `read_only` too: they record what happened, and a block must not lose them. The review list is `pc:manage`: the owner and the admin, who already decide which PCs exist (§9).
 
 **What the offline screen does not do:** card payments through a terminal, anything that needs the bank, messages (they go after sync), and refunds or voids (they are not on the reception screen today).
 
 ## 5. Security
 - PC approval starts to matter: only an approved PC gets a snapshot or may send operations. Revoking stops both, and unsent work on that PC goes to review.
-- The **center's epoch** goes up on a center reset. A snapshot and its operations carry it, and an older epoch is refused as a whole and kept for review: ids restart after a reset, so an operation could otherwise hit the wrong student.
+- The **center's epoch** is new whenever the database is: a random UUID made by the migration, so a center reset (which rebuilds the database) changes it without anything having to remember. A snapshot and its operations carry it, and another epoch is kept for review and never applied. A reset's ids start above the old ones (`platform/wipe`), so an old operation would mostly find nothing; the epoch says why, for the manager.
 - **PIN:** 4–6 digits, set online, one per staff member. The verifier is slow (scrypt) and salted, with a local lockout. A PIN is weak against someone who has the decrypted file: this attributes work and does not protect the data on its own.
 - A PC token can record money coming in, but cannot read anything beyond the snapshot. Every operation is audited with its device. `audit_log` has no device column today: add one.
 - The offline page gets only the IPC commands it needs. `scripts/test/desktop-picker.spec.ts` pins the list, and it changes on purpose in the same commit.
@@ -156,3 +156,40 @@ So §3's folder holds, and DPAPI round-trips in both. The wrapper's own exit cod
 **Size:** JS and CSS 1.84 MB, of which 1.29 MB loads at start (259 kB compressed), plus fonts 124 kB. Taiga's icons are the problem: 4,080 files, 8.3 MB, of which the screen uses only a small part. **O3 ships a list of the icons it uses.** The whole folder is about 1.03 MB gzipped, or 0.63 MB without the icons.
 
 **Tooling:** the Angular CLI refuses Node below 22.22.3 (`.nvmrc`). This PC has 22.22.2, so the runs here used a checksum-verified portable 22.22.3 from the session's scratch folder, with nothing installed.
+
+## 9. O1 results (2026-10-31): the server
+**Built on `desktop-offline`, not deployed.** Tenant migration 0028 (expand-only), `modules/offline/`, contracts in `@ecms/shared` `desktop-offline.ts` and `docs/CONTRACTS.md` «Desktop offline». The ordinary services take the operation's date, time and shift from `ReqCtx.offline`, so there is no second copy of any money rule.
+
+**§4, row by row:**
+
+| Operation | Done | How it behaved under test |
+|---|---|---|
+| Collect a payment | Yes | The official number of the year it happened, its date, charges and allocation as of that date, cash in its own shift, the paper's number and the PC on the receipt |
+| Check-in, guest | Yes | The operation's time decides late, and a session the server never generated is made. A guest without confirmation goes to review |
+| Marks, exam results | Yes | Applied, unless the server's value is newer: review |
+| Open and close a shift | Yes | A new state, `offline`, outside the open-shift rules. Its cash is bound to it however late it arrives |
+| Book sale, delivery | Yes | Short stock: the sale stands, the stock goes negative, a manager is told. A changed price goes to review |
+| Expense, income, transfer | Yes, no attachments | A locked period goes to review. **Attachments are not in this step:** the document goes without, and the upload waits for O4 |
+
+**Decisions the owner may want to look at:**
+- **A suspended center:** the operations route alone passes its gate. They are recorded as `held`, not applied, and nothing touches its books. They apply in order at the first call after it returns, or when a manager opens the list. The snapshot stays closed (423).
+- **A read-only or `billing_only` center:** operations apply, because they record what already happened.
+- **The clock:** a time up to 5 minutes ahead of the server is taken as now. More than that goes to review, as the online rule refuses a future date. There is no lower limit, by the owner's decision.
+- **Who may review:** `pc:manage`. A manager's «تطبيق» goes past the staff checks, with the staff member still named on the paper. It cannot lift another epoch or a second body under one UUID.
+- **Possible duplicates:** a payment is flagged when the same student has another payment that day from a different PC, or of the same amount from anywhere. Both stand.
+- **The year end:** a number of a year the counter has left comes after that year's highest on record. That series stays without gaps and today's counter does not move.
+- **A shift overlap:** it applies and is flagged, rather than leaving its cash without a shift. §4 said review; the cash is safer bound.
+- **Cash whose shift went to review:** it goes to the method's treasury and is flagged `shift_missing`.
+- **A failure that would repeat** goes to review with its code. Only a passing failure (a deadlock, a lost connection, a 503) answers `retry`. Otherwise one bad operation would hold up a PC's cash records for ever.
+
+**Limits to know:**
+- **The server trusts the PC for who worked.** A PIN is checked on the PC and proves nothing to the server. A stolen device token could record money coming in under any staff name, until it is revoked.
+- **The cashier's daily expense limit** counts by the day an expense is sent, so a day's offline expenses can come back `pending`.
+- **Reports by `created_at`** (the day's summary) show synced cash on the day it was sent. The shift's report and the receipt's date are right.
+- **An offline shift stays `offline` until its `shift.close` arrives.** If a PC is lost mid-shift, nothing can close it yet: online `closeShift` refuses that state. O4 needs a manager's way out, and the online screen's shift chip needs checking against this state.
+- **`offline_ops` keeps every body for good**, including student ids and amounts. Add it to `docs/PRIVACY.md` before release.
+- **Offline, a national ID finds nobody:** the snapshot leaves it out on purpose.
+
+**Tests:** `apps/api/test/desktop/offline-foundation.int.spec.ts`, `offline-snapshot.int.spec.ts`, `offline-ops.int.spec.ts`: real Postgres over HTTP with the real guards. The `retry` answer is only tested at its classification, not with a real deadlock.
+
+**Snapshot size, measured:** 2,003 students, 3,950 enrollments and 6,000 open charges: 1.79 MB of JSON, 100 KB gzipped. The seeded data had no generated sessions and few long notes, so a real center runs somewhat larger; the spec fails above 2 MB.

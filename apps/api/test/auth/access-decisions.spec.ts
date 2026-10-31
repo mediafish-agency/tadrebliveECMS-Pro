@@ -173,6 +173,7 @@ const ALLOW_READ_ONLY = [
   'PUT /api/pcs/pin',
   'PUT /api/pcs/staff/:id/pin',
   'DELETE /api/pcs/staff/:id/pin',
+  'POST /api/pcs/offline/review/:id/resolve',
   // «الحسابات» (lead decision): closing a counted drawer and running the reconciliation (a check) never wait for the subscription
   'POST /api/acc/shifts/:id/close',
   'POST /api/acc/reconcile',

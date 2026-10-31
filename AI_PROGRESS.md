@@ -745,6 +745,9 @@ Plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md` (D1 of D1–
 - **Distribution (owner 2026-10-30):** the Microsoft Store, through the partner account; no SSL.com certificate. So the center-named installer stays unsigned. A manual run with `store: true` builds the MSIX for upload (OPS §20.8).
 - **Next:** the server part from Linux (OPS §20.7; this Windows PC has no access to the VPS and must not build a release), the upload to Partner Center, the README's real-hardware checklist, a Store link on `/download`, then merge to int. Nothing was published, tagged, deployed or signed for real.
 
+## 6p. Desktop offline (owner 2026-10-31): the whole reception screen, on `desktop-offline`, not merged, not deployed
+`docs/DESKTOP-OFFLINE-PLAN.md`: O0 proved the real reception page in WebView2 (§8), O1 built the server (§9). Next: O2 the local store; the image defect of §8 first in O3.
+
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
 2. Code-signing certificates for Windows and macOS.

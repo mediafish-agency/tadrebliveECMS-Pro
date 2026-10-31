@@ -83,6 +83,7 @@ POST    /api/chat/start                                       tenant -       -  
 GET     /api/chat/templates                                   tenant -       -    -     tenant
 GET     /api/dashboard                                        tenant -       -    -     tenant
 POST    /api/desktop/pc/heartbeat                             tenant -       -    -     tenant  public
+POST    /api/desktop/pc/offline/ops                           tenant -       -    -     tenant  public
 GET     /api/desktop/pc/offline/snapshot                      tenant -       -    -     tenant  public
 POST    /api/desktop/pc/redeem                                tenant -       -    -     tenant  public
 POST    /api/exams                                            tenant -       -    -     tenant
@@ -254,6 +255,9 @@ GET     /api/pcs                                              tenant -       -  
 POST    /api/pcs/:id/revoke                                   tenant -       -    -     tenant
 POST    /api/pcs/approvals                                    tenant -       -    -     tenant
 DELETE  /api/pcs/approvals/:id                                tenant -       -    -     tenant
+GET     /api/pcs/offline/review                               tenant -       -    -     tenant
+GET     /api/pcs/offline/review/:id                           tenant -       -    -     tenant
+POST    /api/pcs/offline/review/:id/resolve                   tenant -       -    -     tenant
 PUT     /api/pcs/pin                                          tenant -       -    -     tenant
 GET     /api/pcs/staff                                        tenant -       -    -     tenant
 DELETE  /api/pcs/staff/:id/pin                                tenant -       -    -     tenant
