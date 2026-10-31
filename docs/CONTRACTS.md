@@ -9694,7 +9694,7 @@ for the chosen center's own page); otherwise `window.print()`. One path per job,
 `@ecms/shared` `desktop-offline.ts`: `OFFLINE_PATHS`, `OFFLINE_LIMITS`, `OFFLINE_OP_KINDS`, `OFFLINE_REASONS`, the schemas, `OfflineSnapshot`. Server code: `apps/api/src/modules/offline/`.
 
 ### Tenant migration 0028
-Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, new with every database), `staff_pins`, `offline_ops`; `audit_log.device_id` and `acc_entries.device_id` (their default reads `ecms.device_id`, set only inside an operation's transaction; a shift that opened offline leaves entries with a device out of `shiftCash`'s `other`, and an open shift counts them, because its expected cash is the drawer's balance); `payments.offline_no`, `payments.device_id`; `offline_ops.corrected_body`, `offline_ops.attribution`; `cash_sessions.state` may be `offline`.
+Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, new with every database), `staff_pins`, `offline_ops`; `audit_log.device_id` (its default reads `ecms.device_id`, set only inside an operation's transaction); `payments.offline_no`, `payments.device_id`; `payments.drawer_id`, `inv_cash_sales.drawer_id` (the drawer an offline document with no shift sits in, read when it posts); `offline_ops.corrected_body`, `offline_ops.attribution`. `cash_sessions` is untouched: its states stay `open` and `closed`.
 
 ### Routes
 | Route | Who | What |
@@ -9704,47 +9704,54 @@ Expand-only and safe to run again: `offline_state` (one row, a random `epoch`, n
 | `PUT /api/pcs/pin` | signed in, `@AllowReadOnly`, 10 / min | own PIN, with the password |
 | `GET /api/pcs/staff` | `pc:manage` | who has a PIN; never a verifier |
 | `PUT`, `DELETE /api/pcs/staff/:id/pin` | `pc:manage`, `@AllowReadOnly` | set or clear another's; an owner's only by an owner (403 `owner_only`) |
-| `GET /api/pcs/offline/review` | `pc:manage` | `?open=&limit=&before=` |
+| `GET /api/pcs/offline/review` | `pc:manage` | `?open=&limit=&before=&kind=`. `open=false&kind=shift.count`: who counted what, and when |
 | `GET /api/pcs/offline/review/:id` | `pc:manage` | one row |
 | `POST /api/pcs/offline/review/:id/resolve` | `pc:manage`, `@AllowReadOnly` | `{action, note?, body?}`: `apply`, `dismiss` (note required) or `acknowledge`. `body`, with `apply` only: a corrected body (below) |
 
 ### An operation
 `{id: uuid, v, kind, staffId, at, offsetMs, no?, body, proof?}`. Time = `at + offsetMs`. The UUID is the key: a replay answers from its row, and another body under it is a row of its own (`uuid_body_mismatch`) that never runs, up to `uuidConflictsMax` per UUID. Past that the answer is `{state: 'review', reason: 'uuid_body_mismatch', code: 'uuid_conflicts_full'}`, no row is kept, and the batch goes on. Results: `applied` (with `reason` when a manager should look), `review`, `held`, `resolved`, or `retry` (nothing recorded; the call stops there). A call with held operations left applies nothing new and answers one `retry`. `book.sale` carries `prices: [{itemId, price}]`, what the PC charged. The order of the checks is at the top of `ops.ts`: the proof is read first, and a failed one gives `attribution_failed` over every reason a manager can lift, so a row from a revoked PC or with a clock far ahead says so; what can never apply keeps its reason, and `attribution` says it. A staff id with no PIN, gone or never there, is `attribution_failed` (`pin_missing`), and `staff_removed` is someone inactive whose proof holds.
 
-### Which shift an operation's cash is in
-A cash operation (`payment.collect`, `book.sale`, `book.deliver`, `expense.create`, `income.create`, `transfer.create`) and `shift.close` name one or neither of these; both is review (`refused`, `shift_ref_both`), and a `shift.close` naming neither is `invalid_body`.
+### Where an operation's cash lands
+Shifts open and close only online, with the normal code: there is no `shift.open` or `shift.close`, and one sent is `unknown_kind`. **The invariant: every offline cash movement posts to the box it physically sits in, and only an online count posts a variance.** A drawer's ledger equals its cash except for what has not arrived, and what arrives after a count corrects itself in 5209 at the next shift's opening gap (variance +X at the close, gap −X at the next open). `shiftCash` is the online one: everything that moved the drawer while a shift was open counts, in `other` if it is not that shift's own document.
 
-| The operation | The shift is | What happens |
-|---|---|---|
-| `shiftOp`: the journal id of a `shift.open` | not closed | bound to it. A `shift.open` that joined an open shift (below) means that shift, whoever's it is |
-| | closed | review, `shift_closed` |
-| | waiting, or unknown | review, `shift_pending` (`shift_pending`, `shift_unknown`) |
-| `shiftId`: a shift from the snapshot's `openShifts` | open, the operation's user's | bound to it |
-| | open, another user's | review, `refused`, `shift_not_yours` |
-| | closed | review, `shift_closed` |
-| | `offline`, or no such id | review, `shift_pending`, `shift_unknown` |
-| neither, cash at the desk | its user's open shift, opened at or before `at` | bound to it, as `cashShiftFor` online |
-| | `at` is inside a shift of that user since closed | review, `shift_closed` |
-| | otherwise | no shift: the method's treasury. Money that is not cash at the desk (a card) never looks |
+A cash operation (`payment.collect`, `book.sale`, `book.deliver`, `expense.create`, `income.create`, `transfer.create`) names `shiftId`, or `drawerId` with no shift known for its user. It never waits, and never fails for having no shift: `acc_no_shift` and `acc_shift_required` are for online work. Money that is not cash at the desk (a card) ignores both and goes to the method's treasury.
 
-On a manager's «تطبيق», what would wait goes to the method's or the named treasury, flagged `shift_missing`; an id that is not closed binds, flagged `shift_overlap` when it is another user's. A `shift.close` on a closed shift is refused even then (409 `offline_server_refused`): a manager dismisses it.
+| The operation names | What it finds | Where the cash goes | Flag (`reason`) | Row open for a manager |
+|---|---|---|---|---|
+| `shiftId` | open, its user's | in that shift (`session_id`) | none | no |
+| | open, another user's | that shift's drawer, no shift; that shift's `other` counts it | `shift_not_own` | no |
+| | closed | that shift's drawer, no shift | `after_close` | no |
+| | no such id | as if not named | `shift_missing` | yes |
+| `drawerId` | an active drawer | that drawer, no shift, whoever's shift is open on it | none | no |
+| | anything else | the method's treasury | `drawer_invalid` | yes |
+| neither | its user's shift open at `at` | in that shift | none | no |
+| | its user's shift at `at`, closed since | that shift's drawer, no shift | `after_close` | no |
+| | otherwise | the method's treasury, as online with no shift in use | none | no |
 
-`shift.open`: a shift `open` on the same drawer (with no `drawerId`, the user's own), opened at or before `at`, makes no shift. The answer is `record_id` = that shift, flag `shift_overlap`, and `result: {shiftId, shiftNo, drawerId, joined: true, declaredFloat, drawerAtSync, gap}`. Its `shift.close` closes that shift, also another user's, flagged `shift_overlap`. `at` inside the window of a shift on that drawer since closed: review, `shift_closed` with code `shift_overlap`, and a manager's «تطبيق» is flagged `shift_overlap`.
+Documents (`expense.create`, `income.create`) may also name `treasuryId`. Inside an open shift, named or found by time, anything but its drawer is `refused` with `offline_treasury_in_shift` (a manager gets 422). With no shift to leave it stands, over `drawerId` and a closed shift's drawer; what is no active treasury is flagged `drawer_invalid` as above, and refused to a manager (`acc_not_treasury`, `acc_account_inactive`).
 
-A `shift.close` waits (`shift_unsettled`) for every operation not applied that names its shift either way, and, inside the shift's window: a `transfer` of kind `transfer` naming no shift, from or to its drawer; in a shift that is `open`, the cash of its user naming no shift. Every close that waited looks again whenever a manager settles a row.
+`transfer.create`: kind `transfer`, and kind `out` to the owner, always go to review (`money_out`) first; `fromId` and `toId` are the sides, and a drawer in another user's shift is not refused. The document is in its shift when it moves that shift's drawer, else no shift. Kinds `in` and `out` move between the box above and the main treasury (or the owner, for an approver). A PC's `fromId` or `toId` on the drawer's side is ignored: it names its box with `drawerId`. With no shift and no drawer it stays in review (`offline_treasury_required`) until a corrected body names one, there or as `fromId` for `out`, `toId` for `in`.
+
+An expense stays `pending` whatever its recorder may do online, and its cash leaves the box as their advance. A manager's «تطبيق» posts it, with the manager as its approver.
+
+`shift.count`: `{counted, note?, shiftId?, drawerId?}`, one of the last two required (`invalid_body` otherwise). It posts nothing, ever, checks nothing about what it names, and is a row with its body: `state: 'applied'`, not open. An `attendance` PC may not send it (`pc_profile`).
+
+The order: a manager's «تطبيق» of `attendance.check_in`, `attendance.marks` and `exam.results` follows that PC's earlier rows of those kinds (409 `offline_out_of_order`, and `blockedBy` on the row). Nothing else waits on anything: a refused money row holds no close, and applies later by the table above, with its own time.
 
 ### A corrected body
-`resolve` with `{action: 'apply', body}`: the same handler in the same context: the operation's shift, date, device and staff member. `body` is checked by its kind's schema (422 `offline_body_invalid`, also on any other action); it may leave out the shift and inherits it, and naming another is 422 `offline_body_shift`. A failed proof does not stop it. A refusal comes back to the manager and nothing changes. On success `body` stays as the PC sent it, `correctedBody` holds what applied, the row is flagged `manager_edited`, and the audit row has `correctedBody`. `manager_edited` and `attribution_failed` on a manager's own «تطبيق» stay on the row (`reason`, `result.flags`) without keeping it open. `transfer.create` of kind `in` or `out` with no shift needs its treasury there: `toId` for `in`, `fromId` for `out` (422 `offline_treasury_required`). The kinds that can never apply stay so. A dismissed money row has no document: its shift's close posts the difference to 5209 once. Re-entering it online counts it twice; if that happened, correct it with a journal entry.
+`resolve` with `{action: 'apply', body}`: the same handler in the same context: the operation's date, device and staff member, and its cash lands by the table above as of now. `body` is checked by its kind's schema (422 `offline_body_invalid`, also on any other action); it may leave out `shiftId` and inherits it, and naming another is 422 `offline_body_shift`. It inherits `drawerId` unless it names one. A `treasuryId` leaving a shift still open is 422 `offline_treasury_in_shift`. A failed proof does not stop it. A refusal comes back to the manager and nothing changes. On success `body` stays as the PC sent it, `correctedBody` holds what applied, the row is flagged `manager_edited`, and the audit row has `correctedBody`. `manager_edited`, `attribution_failed`, `after_close` and `shift_not_own` stay on the row (`reason`, `result.flags`) without keeping it open; a flag that does ask a manager to look comes first in `reason`. The kinds that can never apply stay so. A dismissed money row has no document: the count of its box posts the difference to 5209 once. Re-entering it online counts it twice; if that happened, correct it with a journal entry.
 
 ### What the PC must honour (O2, O4)
-- **`openShifts` on the snapshot:** `{id, shiftNo, drawerId, userId, openedAt, openingFloat, expected}`, `[]` on an `attendance` PC. A signed-in cashier with a shift there is told it is still open: no count and no `shift.open`, and their operations and `shift.close` carry `shiftId`. `expected` is as of the snapshot.
-- **Send everything before the online page comes back.** Opening or closing a shift online with unsent work counts cash twice.
-- **A second PC on the same drawer needs its own drawer**, or it risks the same double count.
+- **No shift is opened or closed offline.** The screen has no such dialog. `shift.count` may be offered, and says it is information.
+- **`openShifts` on the snapshot:** `{id, shiftNo, drawerId, userId, openedAt, openingFloat, expected}`, `[]` on an `attendance` PC. A signed-in cashier with a shift there is told it is still open, and their cash operations carry `shiftId`. `expected` is as of the snapshot.
+- **`accounting.drawers` on the snapshot:** `[]` on an `attendance` PC. With no shift there for this user, and `accounting.live`, cash operations carry the `drawerId` the PC is using. A second PC or another cashier may use the same one.
+- **Send everything before the online page comes back.** Nothing is lost or doubled otherwise, but cash arriving after a count shows as a variance at that close and a gap at the next open.
+- **`OFFLINE_REASONS` changed:** new `after_close`, `shift_not_own`, `drawer_invalid`; gone `shift_pending`, `shift_unsettled`, `shift_closed`, `shift_overlap`, `shift_float_gap`.
 - A result with `code: 'uuid_conflicts_full'` was not kept: that is a bug in the journal, to be shown, and not a reason to stop the batch.
 - `OfflineReviewRow` gains `correctedBody` and `attribution`; the review page (O4) shows both, and shows `attribution` beside any `reason`. It offers the corrected body as the way to fix money, and never presents «إغلاق» as a step before re-entering.
 
 ### How the services know
-`ReqCtx.offline` (`OfflineCtx`) is set only while an operation applies: `cashShiftFor`, `openShiftOf`, `docDate`, `postingContext`, `processRows`, `nextSequence`, `generateSessions`, `issueStock`, `insertMove`, `insertCashSale`, `checkout`, `collectPayment`, `createExpense`, `createTransfer`, the attendance and exam writers, `openShift` and `closeShift` read it. A synced payment's and expense's `created_at` is when it happened (`happenedAt()`). The online `closeShift` also takes a shift in state `offline`, from a user with `acc:journal`: the way out for a PC lost or a close dismissed. With no operation running, every one of them behaves as before. A flush under an operation decides what is due by today (`syncStudents` `asOf`) and dates what the operation did by its day (`on`).
+`ReqCtx.offline` (`OfflineCtx`) is set only while an operation applies: `cashShiftFor`, `openShiftOf`, `docDate`, `postingContext`, `processRows`, `nextSequence`, `generateSessions`, `issueStock`, `insertMove`, `insertCashSale`, `checkout`, `collectPayment`, `createExpense`, `createTransfer` and the attendance and exam writers read it. `handlers.ts` `placeCash` decides where the cash lands and leaves it there (`sessionId`, `drawerId`). `openShift`, `closeShift` and `shiftCash` never read it. A synced payment's and expense's `created_at` is when it happened (`happenedAt()`). With no operation running, every one of them behaves as before. A flush under an operation decides what is due by today (`syncStudents` `asOf`) and dates what the operation did by its day (`on`).
 
 ### PIN verifier
 Stored: `scrypt$N$r$p$<salt b64>$<key b64>`, today N = 32768, r = 8, p = 1, 32 bytes. On a snapshot: the same with `<check b64>` = `sha256("ecms-offline-pin-check:" ‖ key)` in place of the key. The parameters travel with it, so the Rust side must read them from the string.
