@@ -13,11 +13,13 @@
 //!   protected path (protect.rs, the Phase 9 player) is capture-protected.
 //! * Updates are checked and installed from Rust (update.rs). The server can set a minimum version (`background`).
 //! * Silent printing (print.rs) and the load-failure signal (win.rs) are Windows only; other systems behave as before.
+//! * The offline store (offline/): nothing in the app calls it yet, and only the bundled reception page can (docs/DESKTOP-OFFLINE-PLAN.md).
 pub mod center;
 #[cfg(all(windows, feature = "ci-selftest"))]
 mod ci_selftest;
 mod menu;
 pub mod nav;
+pub mod offline;
 pub mod pc;
 mod platform;
 mod print;
@@ -834,6 +836,8 @@ pub fn run() {
             base_ua: Mutex::new(None),
         })
         .manage(print::PrintState::default())
+        // Holds nothing, and touches no file, until the reception page asks.
+        .manage(offline::ipc::OfflineState::default())
         .menu(move |app| menu::build(app, arabic))
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
@@ -849,7 +853,14 @@ pub fn run() {
             set_printer,
             set_autostart,
             test_print,
-            update_now
+            update_now,
+            offline::ipc::offline_status,
+            offline::ipc::offline_snapshot,
+            offline::ipc::offline_refresh,
+            offline::ipc::offline_sign_in,
+            offline::ipc::offline_sign_out,
+            offline::ipc::offline_append,
+            offline::ipc::offline_unsent
         ])
         .setup(move |app| {
             let handle = app.handle();

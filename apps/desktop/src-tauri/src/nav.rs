@@ -30,7 +30,7 @@ pub const FAWRY_REDIRECT_HOSTS: &[&str] = &["atfawry.com", "*.atfawry.com", "atf
 /// How long a window stays in payment mode without the center loading again.
 pub const PAYMENT_MODE_MAX: Duration = Duration::from_secs(15 * 60);
 
-fn same_origin(a: &Url, b: &Url) -> bool {
+pub(crate) fn same_origin(a: &Url, b: &Url) -> bool {
     a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
 

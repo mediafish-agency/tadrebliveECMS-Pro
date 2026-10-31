@@ -39,7 +39,7 @@
         "frame-src": "'none'"
       },
       "freezePrototype": true,
-      "capabilities": ["picker"]
+      "capabilities": ["picker", "offline"]
     }
   },
   "bundle": {

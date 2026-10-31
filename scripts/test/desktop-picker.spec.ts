@@ -6,7 +6,8 @@
  *    the clear colloquial words and the glossary's «Avoid» terms (the web's Arabic lint does not read apps/desktop);
  *  - never «Odoo» in a text a person reads;
  *  - no script in center pages: the capability grants the app commands only to the bundled pages (windows `main` and `station`),
- *    with no `remote` block, and nothing evaluates script in a page; no plugin that injects a script into every webview (tauri-plugin-dialog overrides alert/confirm).
+ *    with no `remote` block, and nothing evaluates script in a page; no plugin that injects a script into every webview (tauri-plugin-dialog overrides alert/confirm);
+ *  - the offline store's commands (src/offline/ipc.rs) reach the bundled reception page alone, and nothing there deletes a data set or a record.
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -119,7 +120,56 @@ describe('no IPC and no script for center pages', () => {
       'allow-startup', 'allow-check-center', 'allow-open-center', 'allow-forget-center', 'allow-check-tag', 'allow-tag-done', 'allow-approve-pc', 'allow-skip-approval',
       'allow-station-info', 'allow-set-printer', 'allow-set-autostart', 'allow-test-print', 'allow-update-now',
     ]);
-    expect(JSON.parse(read('src-tauri/tauri.conf.json')).app.security.capabilities).toEqual(['picker']);
+    expect(JSON.parse(read('src-tauri/tauri.conf.json')).app.security.capabilities).toEqual(['picker', 'offline']);
+  });
+
+  it('grants the offline store\'s commands to local pages only, and each one checks that its caller is the reception page', () => {
+    const OFFLINE = ['offline_status', 'offline_snapshot', 'offline_refresh', 'offline_sign_in', 'offline_sign_out', 'offline_append', 'offline_unsent'];
+    const cap = JSON.parse(read('src-tauri/capabilities/offline.json'));
+    expect(cap).not.toHaveProperty('remote');
+    expect(cap.local).toBe(true);
+    expect(cap.windows).toEqual(['main']);
+    expect(cap.webviews).toEqual(['main']);
+    expect(cap.permissions).toEqual(OFFLINE.map((c) => `allow-${c.replaceAll('_', '-')}`));
+    // the picker's list above has none of them, so the settings window has no way in
+    expect(JSON.parse(read('src-tauri/capabilities/picker.json')).permissions.filter((p: string) => p.includes('offline'))).toEqual([]);
+
+    const build = read('src-tauri/build.rs');
+    const lib = read('src-tauri/src/lib.rs');
+    const ipc = read('src-tauri/src/offline/ipc.rs');
+    const commands = [...ipc.matchAll(/#\[tauri::command\]\npub async fn (\w+)/g)].map((m) => m[1]!);
+    expect(commands).toEqual(OFFLINE);
+    for (const c of OFFLINE) {
+      expect(build, c).toContain(`"${c}"`);
+      expect(lib, c).toContain(`offline::ipc::${c}`);
+      const body = new RegExp(`pub async fn ${c}\\([\\s\\S]*?\\n}`).exec(ipc)?.[0] ?? '';
+      expect(body, `${c} checks its caller`).toContain('page_only(&app, &window)?');
+    }
+    // the page's path, under the app's own origin, and nothing else
+    expect(ipc).toContain('crate::nav::same_origin(url, local) && url.path().starts_with("/reception/")');
+    // no page is handed a PIN's check: the store's page copy drops it, and the commands return no check
+    expect(read('src-tauri/src/offline/snapshot.rs')).toContain('obj.remove("pinVerifier")');
+  });
+
+  it('never deletes a data set or a record: what is removed is its own temporary file, on a failed write', () => {
+    for (const file of ['mod.rs', 'files.rs', 'crypt.rs', 'sealed_log.rs', 'journal.rs', 'pin.rs', 'snapshot.rs', 'store.rs', 'ipc.rs', 'canon.rs']) {
+      const src = read(`src-tauri/src/offline/${file}`);
+      expect(src, file).not.toMatch(/remove_dir/);
+      const removes = [...src.matchAll(/remove_file\(([^)]*)\)/g)].map((m) => m[1]);
+      expect(removes, file).toEqual(file === 'files.rs' ? ['&tmp'] : []);
+    }
+    // report_in's revoked path forgets the token and the record: it must never reach the store's folder
+    expect(read('src-tauri/src/lib.rs')).not.toMatch(/ECMS-Pro-Data|data_root|offline::store/);
+  });
+
+  it('calls the store from nothing but the reception page\'s commands', () => {
+    const lib = read('src-tauri/src/lib.rs');
+    expect(lib.match(/offline::[\w:]+/g)).toEqual([
+      'offline::ipc::OfflineState::default',
+      'offline::ipc::offline_status', 'offline::ipc::offline_snapshot', 'offline::ipc::offline_refresh', 'offline::ipc::offline_sign_in',
+      'offline::ipc::offline_sign_out', 'offline::ipc::offline_append', 'offline::ipc::offline_unsent',
+    ]);
+    for (const file of ['menu.rs', 'pc.rs', 'center.rs', 'nav.rs', 'update.rs', 'print.rs', 'station.rs']) expect(read(`src-tauri/src/${file}`), file).not.toMatch(/offline::/);
   });
 
   it('keeps the bundled pages\' CSP: no inline script, and inline styles only as the reception page needs them', () => {

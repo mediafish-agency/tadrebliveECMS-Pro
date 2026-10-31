@@ -272,10 +272,26 @@ pub unsafe fn user_agent(webview: &ICoreWebView2) -> windows::core::Result<Strin
     Ok(take_pwstr(ua))
 }
 
-// ------------------------------------------------------------------------------------------------ the CI self-test only
+// ------------------------------------------------------------------------------------------------ the offline store's files
 
-/// DPAPI for this Windows user: encrypt (`ci_selftest` and the spike's survival check; the offline releases' key wrap).
-#[cfg(feature = "ci-selftest")]
+/// Replace `to` with `from`, and return only after the rename itself is on the disk. A virus scanner often holds a new file for a moment, so it tries a few times.
+pub fn replace_file(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+    let (from, to) = (HSTRING::from(from.as_os_str()), HSTRING::from(to.as_os_str()));
+    let mut tries = 0;
+    loop {
+        match unsafe { MoveFileExW(&from, &to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 10 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => return Err(std::io::Error::other(e.to_string())),
+        }
+    }
+}
+
+/// DPAPI for this Windows user: encrypt (the offline store's key, `ci_selftest` and the spike's survival check).
 pub fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
@@ -287,7 +303,6 @@ pub fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-#[cfg(feature = "ci-selftest")]
 pub fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};

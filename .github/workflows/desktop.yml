@@ -2,7 +2,8 @@
 # Runs ONLY when started by hand (Actions → "Desktop build" → Run workflow) or when a `desktop-v*` tag is pushed.
 #   • manual run (no tag) → UNSIGNED Windows installer, no updater artifacts, attached to the run as a workflow artifact; no
 #     secret is read and nothing is signed. Inputs: `platforms: all` adds macOS and Linux; `spike: true` runs the Windows
-#     spike (apps/desktop/ci/windows-spike.ps1); `store: true` adds the unsigned MSIX for Partner Center (docs/OPS.md §20.8).
+#     spike (apps/desktop/ci/windows-spike.ps1); `store: true` adds the unsigned MSIX for Partner Center (docs/OPS.md §20.8);
+#     `tests_only: true` runs the Rust crate's tests and the desktop's specs on Windows and builds no installer.
 #   • tag `desktop-v0.3.0` → the jobs run in the `release` environment (required reviewers approve them): the versions
 #     must equal the tag and the updater public key must be set (scripts/desktop-version.mjs --check <tag> --release);
 #     Windows is signed where the environment holds the eSigner secrets, the updater artifact (*.sig) is built with the
@@ -34,6 +35,10 @@ on:
         default: false
       store:
         description: 'Also build the MSIX for Partner Center (unsigned: Microsoft signs what the Store distributes; nothing is uploaded)'
+        type: boolean
+        default: false
+      tests_only:
+        description: "Only the Rust crate's tests and the desktop's specs on Windows: no installer, nothing signed, nothing published"
         type: boolean
         default: false
   push:
@@ -139,8 +144,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: [versions, release]
-    # Manual runs skip the release job; still build.
-    if: ${{ !cancelled() && needs.versions.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    # Manual runs skip the release job; still build, unless they asked for the tests alone. A tag has no inputs, so it always builds.
+    if: ${{ !cancelled() && inputs.tests_only != true && needs.versions.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
@@ -285,6 +290,42 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${GITHUB_REF#refs/tags/}" dist/* --clobber
+
+  # The crate's own tests on Windows, where DPAPI and the file locks are real, including the offline store's. No secret.
+  tests:
+    name: Rust tests and desktop specs (Windows)
+    if: ${{ inputs.tests_only == true }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: npm ci (root)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The desktop's specs, and the store's vectors against the server's code
+        run: |
+          npm run build:shared
+          npx vitest run scripts/test/desktop-picker.spec.ts scripts/test/desktop-offline-vectors.spec.ts
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: tests
+          cache-on-failure: true
+      - name: cargo test
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop/src-tauri
+        env:
+          ECMS_SKIP_LIVE: '1'
+        run: cargo test --lib --locked
 
   # The package to upload to Partner Center by hand (docs/OPS.md §20.8). No secret.
   store:

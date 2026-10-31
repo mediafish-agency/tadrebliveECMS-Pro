@@ -28,7 +28,8 @@ tauri-plugin-updater = { version = "=2.13.2", default-features = false, features
 # calls a center page may not make, which would break the staff app's confirms and the "no script in center pages" rule.
 rfd = { version = "=0.16.0", default-features = false, features = ["gtk3", "common-controls-v6"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: a number the offline store reads back is the very double JavaScript wrote, or an operation's hash would change (offline/canon.rs).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 url = "2"
 sys-locale = "0.3"
 # A center's logo for the app's own pages (their CSP takes only `self` and `data:`); the kept update's checksum and the rollout.
@@ -39,6 +40,12 @@ getrandom = "0.3"
 # build free of C toolchains beyond what Tauri already needs; roots come from the OS trust store.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "http2", "charset", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# The offline store (src/offline): AES-GCM and HMAC from the ring TLS already builds; scrypt for the PIN, the server's own parameters; gzip for the snapshot, unpacked
+# here because turning on reqwest's own would change what every other request asks for; the PIN's key wiped from memory.
+ring = "0.17"
+scrypt = { version = "0.11", default-features = false }
+flate2 = "1"
+zeroize = "1"
 
 [features]
 # CI only (.github/workflows/desktop.yml, spike input): `--ci-selftest` drives the real Windows calls on a runner. Never in a release.
@@ -54,6 +61,7 @@ windows = { version = "0.62", features = [
   "Win32_Security",
   "Win32_Security_Credentials",
   "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem",
   "Win32_Storage_Packaging_Appx",
   "Win32_System_Com",
 ] }
@@ -65,6 +73,16 @@ gtk = "0.18"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+# The tests run the server's real scrypt parameters: seconds each without this, on a build otherwise unoptimized.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1
