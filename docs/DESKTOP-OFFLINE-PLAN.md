@@ -1,7 +1,7 @@
 # Desktop offline: the plan
 
 The whole reception screen keeps working on a Windows PC with no internet, and everything it did reaches the server when the PC reconnects.
-Status: **O0 half done (§8), nothing shipped.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was not read when this was written; check it before O1.
+Status: **O0 half done (§8), O1 in progress (§9), nothing shipped.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was never read: the owner chose to go on without it (2026-10-31).
 
 ## 1. The owner's decisions (2026-10-31)
 | Question | Decision | What it costs |

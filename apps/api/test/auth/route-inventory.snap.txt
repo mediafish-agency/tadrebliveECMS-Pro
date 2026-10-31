@@ -253,6 +253,10 @@ GET     /api/pcs  tenant  can=pc:manage  PcsController.list
 POST    /api/pcs/:id/revoke  tenant  can=pc:manage  access="read_only"  PcsController.revoke
 POST    /api/pcs/approvals  tenant  can=pc:manage  PcsController.createApproval
 DELETE  /api/pcs/approvals/:id  tenant  can=pc:manage  PcsController.cancelApproval
+PUT     /api/pcs/pin  tenant  access="read_only"  OfflineStaffController.myPin
+GET     /api/pcs/staff  tenant  can=pc:manage  OfflineStaffController.staff
+DELETE  /api/pcs/staff/:id/pin  tenant  can=pc:manage  access="read_only"  OfflineStaffController.clearPin
+PUT     /api/pcs/staff/:id/pin  tenant  can=pc:manage  access="read_only"  OfflineStaffController.setPin
 POST    /api/plans/preview  tenant  access="read"  BillingController.preview
 GET     /api/platform/badges  platform  can=dashboard:read  PlatformDashboardController.badges
 GET     /api/platform/billing/aging  platform  can=saas-invoice:read  ConsoleBillingController.aging

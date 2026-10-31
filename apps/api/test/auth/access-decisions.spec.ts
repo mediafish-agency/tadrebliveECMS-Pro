@@ -16,6 +16,9 @@ import { apiRoutes, routeKey, type ScannedRoute } from './routes-of.js';
 
 /** The untagged writes: 402 `subscription_read_only` in read_only, 402 `subscription_billing_only` in billing_only. */
 const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
+  // «أجهزة الكمبيوتر» (D1): no new PC until the subscription is back
+  'POST /api/pcs/approvals': 'a new PC waits for the subscription',
+  'DELETE /api/pcs/approvals/:id': 'a code to cancel only exists while the center is live',
   'POST /api/announcements': 'sends an announcement to the staff',
   'POST /api/center-reset/code': 'the owner\'s «إعادة تهيئة بيانات المركز»: its one-time code (center-wipe.ts)',
   'POST /api/center-reset/confirm': 'the owner\'s «إعادة تهيئة بيانات المركز»: wipes the center (center-wipe.ts)',
@@ -164,6 +167,12 @@ const READ_ONLY_SAFE = [
  * keep reading in read_only, so the center keeps every way to stop them — PUT settings saves only a narrowing there).
  */
 const ALLOW_READ_ONLY = [
+  // «أجهزة الكمبيوتر» (D1): a center whose subscription lapsed can still take a PC back
+  'POST /api/pcs/:id/revoke',
+  // the desktop's offline work: who works a PC stays the center's to say, and a review only settles what already happened at the desk
+  'PUT /api/pcs/pin',
+  'PUT /api/pcs/staff/:id/pin',
+  'DELETE /api/pcs/staff/:id/pin',
   // «الحسابات» (lead decision): closing a counted drawer and running the reconciliation (a check) never wait for the subscription
   'POST /api/acc/shifts/:id/close',
   'POST /api/acc/reconcile',

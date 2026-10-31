@@ -253,6 +253,10 @@ GET     /api/pcs                                              tenant -       -  
 POST    /api/pcs/:id/revoke                                   tenant -       -    -     tenant
 POST    /api/pcs/approvals                                    tenant -       -    -     tenant
 DELETE  /api/pcs/approvals/:id                                tenant -       -    -     tenant
+PUT     /api/pcs/pin                                          tenant -       -    -     tenant
+GET     /api/pcs/staff                                        tenant -       -    -     tenant
+DELETE  /api/pcs/staff/:id/pin                                tenant -       -    -     tenant
+PUT     /api/pcs/staff/:id/pin                                tenant -       -    -     tenant
 POST    /api/plans/preview                                    tenant -       -    -     tenant
 GET     /api/platform/badges                                  -      console -    both  platform
 GET     /api/platform/billing/aging                           -      console -    both  platform

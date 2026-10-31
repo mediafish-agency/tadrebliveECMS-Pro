@@ -197,6 +197,13 @@
       "when": 1793368430370,
       "tag": "0027_pc_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793460630763,
+      "tag": "0028_offline",
+      "breakpoints": true
     }
   ]
 }

@@ -31,7 +31,7 @@ import {
   ACC_TYPES, TREASURY_KINDS, ACC_CATEGORIES, type AccBackfillStatus, type AccReconciliation, type AccCategory, type AccEntryKind, type AccKey, type AccPartyType, type AccType,
   type CashDocState, type ShiftState, type TreasuryKind, type VendorBillKind, type VendorDocState,
 } from '@ecms/shared';
-import { PC_LIMITS, PC_PROFILES, type PcProfile } from '@ecms/shared';
+import { PC_LIMITS, PC_PROFILES, type OfflineOpState, type OfflineReason, type PcProfile } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
   type AnyPgColumn,
@@ -570,6 +570,9 @@ export const payments = pgTable('payments', {
    * amount = Σ allocations + unallocated_amount + refunded_amount; voiding it is refused while this is > 0.
    */
   refundedAmount: money().notNull().default(0),
+  /** an offline receipt: what its paper said (`OFF-<device>-<seq>`) and its PC (docs/DESKTOP-OFFLINE-PLAN.md) */
+  offlineNo: text(),
+  deviceId: integer(),
   /** «الحسابات»: the cash shift a cash receipt was taken in (docs/ACCOUNTING.md §5); null = none (or not cash) */
   sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
   /** «الحسابات»: where a void's cash went, fixed at the void (the shift then open, its drawer; else the method's treasury) */
@@ -939,6 +942,8 @@ export const auditLog = pgTable('audit_log', {
   changes: jsonb(),
   importJobId: integer(),
   ip: text(),
+  /** the PC of an offline operation (docs/DESKTOP-OFFLINE-PLAN.md): filled by the operation's transaction (set_config), whoever writes the row */
+  deviceId: integer().default(sql`nullif(current_setting('ecms.device_id', true), '')::integer`),
 }, (t) => [index('audit_log_model_record_idx').on(t.model, t.recordId), index('audit_log_at_idx').on(sql`${t.at} desc`)]);
 
 /* ------------------------------------------------------------------ center website (Phase 3, tenant migration 0013) */
@@ -2790,7 +2795,7 @@ export const cashSessions = pgTable('cash_sessions', {
   uniqueIndex('cash_sessions_open_drawer_uq').on(t.drawerId).where(sql`${t.state} = 'open'`),
   uniqueIndex('cash_sessions_open_user_uq').on(t.userId).where(sql`${t.state} = 'open'`),
   index('cash_sessions_opened_idx').on(t.openedAt),
-  check('cash_sessions_state_chk', sql`${t.state} in ('open','closed')`),
+  check('cash_sessions_state_chk', sql`${t.state} in ('open','closed','offline')`),
   check('cash_sessions_float_chk', sql`${t.openingFloat} >= 0`),
   check('cash_sessions_closed_chk', sql`(${t.state} = 'closed') = (${t.closedAt} is not null and ${t.counted} is not null)`),
 ]);
@@ -2990,4 +2995,71 @@ export const accVendorAllocations = pgTable('acc_vendor_allocations', {
   uniqueIndex('acc_vendor_allocations_uq').on(t.paymentId, t.billId),
   index('acc_vendor_allocations_bill_idx').on(t.billId),
   check('acc_vendor_allocations_amount_chk', sql`${t.amount} > 0`),
+]);
+
+/* ------------------------------------------------------------------ the desktop's offline work (docs/DESKTOP-OFFLINE-PLAN.md) */
+
+/**
+ * One row, made by the migration: its `epoch` is new whenever the database is (a center reset rebuilds it, platform/wipe), so a PC's
+ * snapshot and operations from before a reset are recognized without anything having to remember to change it.
+ */
+export const offlineState = pgTable('offline_state', {
+  id: smallint().primaryKey().default(1),
+  epoch: uuid().notNull().defaultRandom(),
+  createdAt: ts().notNull().defaultNow(),
+}, () => [check('offline_state_one_chk', sql`"offline_state"."id" = 1`)]);
+
+/** A staff member's offline PIN, as a scrypt verifier (offline/pins.ts): it travels to the center's approved PCs inside their encrypted snapshot. */
+export const staffPins = pgTable('staff_pins', {
+  userId: integer().primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  verifier: text().notNull(),
+  setBy: integer().references(() => users.id, { onDelete: 'set null' }),
+  setAt: ts().notNull().defaultNow(),
+});
+
+/**
+ * Every operation a PC sent (offline/ops.ts). `op_uuid` is the key: a replay answers from this row. The same UUID with another body is a
+ * row of its own (`conflict_of`), for review, and never runs. Nothing here is deleted.
+ */
+export const offlineOps = pgTable('offline_ops', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  opUuid: uuid().notNull(),
+  bodyHash: text().notNull(),
+  conflictOf: bigint({ mode: 'number' }).references((): AnyPgColumn => offlineOps.id, { onDelete: 'restrict' }),
+  deviceId: integer().notNull().references(() => pcDevices.id, { onDelete: 'restrict' }),
+  v: integer().notNull(),
+  kind: text().notNull(),
+  epoch: uuid().notNull(),
+  staffId: integer().notNull(),
+  /** the PC's clock, the offset it sent, and the time they give (or the server's, within the skew allowed) */
+  clientAt: ts().notNull(),
+  offsetMs: bigint({ mode: 'number' }).notNull(),
+  occurredAt: ts().notNull(),
+  offlineNo: text(),
+  body: jsonb().$type<Record<string, unknown>>().notNull(),
+  state: text().$type<OfflineOpState>().notNull(),
+  /** took effect on the books */
+  applied: boolean().notNull().default(false),
+  /** still waits for a manager (a review, or an applied operation that asks to be looked at) */
+  open: boolean().notNull().default(false),
+  reason: text().$type<OfflineReason>(),
+  code: text(),
+  message: text(),
+  result: jsonb().$type<Record<string, unknown>>(),
+  /** what it made (`cash_session` for a shift.open: later operations find their shift here) */
+  recordModel: text(),
+  recordId: integer(),
+  receivedAt: ts().notNull().defaultNow(),
+  resolution: text().$type<'applied' | 'dismissed' | 'acknowledged'>(),
+  resolutionNote: text(),
+  resolvedBy: integer(),
+  resolvedAt: ts(),
+}, (t) => [
+  uniqueIndex('offline_ops_uuid_uq').on(t.opUuid).where(sql`${t.conflictOf} is null`),
+  uniqueIndex('offline_ops_uuid_body_uq').on(t.opUuid, t.bodyHash),
+  index('offline_ops_open_idx').on(t.id).where(sql`${t.open}`),
+  index('offline_ops_held_idx').on(t.id).where(sql`${t.state} = 'held'`),
+  index('offline_ops_record_idx').on(t.recordModel, t.recordId),
+  check('offline_ops_state_chk', sql`${t.state} in ('applied','review','held','resolved')`),
+  check('offline_ops_resolution_chk', sql`${t.resolution} is null or ${t.resolution} in ('applied','dismissed','acknowledged')`),
 ]);

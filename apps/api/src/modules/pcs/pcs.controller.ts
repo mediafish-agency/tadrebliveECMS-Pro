@@ -21,7 +21,7 @@ const MIN = 60_000;
 const REDEEM_LIMIT = { default: { limit: PC_LIMITS.redeemPerMin, ttl: MIN } };
 const HEARTBEAT_LIMIT = { default: { limit: PC_LIMITS.heartbeatPerMin, ttl: MIN } };
 
-function guard(): void {
+export function guardPcManager(): void {
   // @Can lets `*` and any role through; a teacher never manages PCs, whatever their roles grant
   if (!canManagePcs(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'pc:manage' } });
 }
@@ -31,14 +31,14 @@ export class PcsController {
   @Can('pc:manage')
   @Get()
   async list(): Promise<PcListResponse> {
-    guard();
+    guardPcManager();
     return listPcs();
   }
 
   @Can('pc:manage')
   @Post('approvals')
   async createApproval(@Body(new ZodPipe(PcApprovalCreateSchema)) body: PcApprovalCreateRequest, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<PcApprovalCreateResponse> {
-    guard();
+    guardPcManager();
     res.setHeader('Cache-Control', 'no-store');
     return createPcApproval(body, req.ip ?? null);
   }
@@ -47,7 +47,7 @@ export class PcsController {
   @Delete('approvals/:id')
   @HttpCode(204)
   async cancelApproval(@Param('id', ParseIntPipe) id: number, @Req() req: Request): Promise<void> {
-    guard();
+    guardPcManager();
     await cancelPcApproval(id, req.ip ?? null);
   }
 
@@ -56,7 +56,7 @@ export class PcsController {
   @Post(':id/revoke')
   @HttpCode(200)
   async revoke(@Param('id', ParseIntPipe) id: number, @Req() req: Request): Promise<PcDeviceDto> {
-    guard();
+    guardPcManager();
     return revokePc(id, req.ip ?? null);
   }
 }
