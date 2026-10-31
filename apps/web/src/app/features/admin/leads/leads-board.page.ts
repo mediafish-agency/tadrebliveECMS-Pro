@@ -5,7 +5,7 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiTe
 import { TuiButtonLoading, TuiChip, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { LEAD_KIND_OPTIONS, LEAD_STATUS_OPTIONS, cairoToday, type Domain, type LeadStatus } from '@ecms/shared';
+import { LEAD_KIND_OPTIONS, LEAD_STATUS_OPTIONS, SIGNUP_STATUS_OPTIONS, cairoToday, type Domain, type LeadStatus } from '@ecms/shared';
 import { ModelApi, saveBlob } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -19,10 +19,10 @@ import { PlatformBadgesStore } from '../platform-badges';
 import { LEAD_CARD_FIELDS, boardColumns, filterCards, followUpState, moveCard, type BoardColumn, type LeadCard } from './leads-board';
 import { LabelFor } from '../../../engine/form/label-for';
 
-/** Leads the board loads (newest first); older closed ones stay in the list view. */
+/** Leads the board loads (the latest contact first, so a reopened lead is always among them); the rest stay in the list view. */
 const BOARD_LIMIT = 200;
 /** The CSV export's columns (registry/platform.ts `lead`, exportable). */
-const EXPORT_FIELDS = ['number', 'name', 'phoneE164', 'email', 'centerName', 'kind', 'status', 'governorate', 'studentsRange', 'assignedTo', 'nextFollowUpAt', 'sourcePath', 'createdAt'];
+const EXPORT_FIELDS = ['number', 'name', 'phoneE164', 'email', 'centerName', 'kind', 'status', 'governorate', 'studentsRange', 'assignedTo', 'nextFollowUpAt', 'sourcePath', 'createdAt', 'lastInboundAt', 'signupStage'];
 
 /**
  * /admin/leads/board «لوحة متابعة العملاء المحتملين» (docs/SAAS-DESIGN.md §5.6): one column per lead status; a card is
@@ -45,6 +45,7 @@ export class LeadsBoardPage {
   protected readonly TID = ADMIN_TID;
   protected readonly statusOptions = LEAD_STATUS_OPTIONS;
   protected readonly kindOptions = LEAD_KIND_OPTIONS;
+  protected readonly stageOptions = SIGNUP_STATUS_OPTIONS;
   private models = inject(ModelApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
@@ -84,7 +85,7 @@ export class LeadsBoardPage {
     this.failed.set(false);
     try {
       const r = await firstValueFrom(this.models.search<Omit<LeadCard, 'id'>>('lead', {
-        domain: this.domain(), fields: LEAD_CARD_FIELDS, order: 'id desc', limit: BOARD_LIMIT,
+        domain: this.domain(), fields: LEAD_CARD_FIELDS, order: 'lastInboundAt desc, id desc', limit: BOARD_LIMIT,
       }));
       this.columns.set(boardColumns(r.records));
       this.total.set(r.total);
@@ -130,7 +131,7 @@ export class LeadsBoardPage {
     this.exporting.set(true);
     try {
       const file = await firstValueFrom(this.models.exportFile('lead', {
-        format: 'csv', lang: this.i18n.lang(), fields: EXPORT_FIELDS, domain: this.domain(), search: this.query().trim() || undefined, order: 'id desc',
+        format: 'csv', lang: this.i18n.lang(), fields: EXPORT_FIELDS, domain: this.domain(), search: this.query().trim() || undefined, order: 'lastInboundAt desc, id desc',
       }));
       saveBlob(file);
     } catch (e) {

@@ -9,7 +9,7 @@
 #   down      stop what `up` started (its pid files only; never a pattern kill)
 #   status    what answers
 #   drop      down, then drop the e2e platform DB and every center DB it provisioned
-#   reset-limits  move the e2e DB's rate-limit history (leads, signups, OTP sends) a day back; the door project runs it
+#   reset-limits  move the e2e DB's rate-limit history (lead contacts, signups, OTP sends) a day back; the door project runs it
 #   dev       ng serve on DEV_WEB_PORT with a proxy to this stack's API / ecms-site (the existing specs' dev setup)
 #   dev-stop  stop that ng serve
 #   env       the settings (no secrets)
@@ -153,7 +153,7 @@ case "$CMD" in
     # DB's earlier rows a day back (only this DB; the limits themselves are covered by the API's integration specs)
     db_exists || { echo "no $DB"; exit 0; }
     "${PSQL[@]}" -d "$DB" -c "
-      update leads set created_at = created_at - interval '25 hours' where created_at > now() - interval '25 hours';
+      update lead_activities set at = at - interval '25 hours' where kind = 'inbound' and at > now() - interval '25 hours';
       update signups set created_at = created_at - interval '25 hours' where created_at > now() - interval '25 hours';
       update otp_challenges set created_at = created_at - interval '25 hours', last_sent_at = last_sent_at - interval '25 hours'
         where created_at > now() - interval '25 hours';"

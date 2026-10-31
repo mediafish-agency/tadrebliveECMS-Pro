@@ -60,8 +60,9 @@ describe.skipIf(!up)('platform migration 0019_tenant_activity (integration)', ()
     for (const s of MIGRATION) await db.query(s);
   };
   // everything but the new table (expand only: nothing else changes); the objects of LATER migrations are left out too
-  // (`migrateDb` applies them): 0020_tenant_wipes — tenant_wipes and the widened otp_challenges_purpose_chk
-  const OURS = `'tenant_activity', 'tenant_wipes'`;
+  // (`migrateDb` applies them): 0020_tenant_wipes — tenant_wipes and the widened otp_challenges_purpose_chk;
+  // 0021_leads_one_per_phone — leads, lead_activities, leads_merged
+  const OURS = `'tenant_activity', 'tenant_wipes', 'leads', 'lead_activities', 'leads_merged'`;
   const shape = async () => ({
     tables: await q(`select table_name from information_schema.tables where table_schema = 'public' and table_name not in (${OURS}) order by 1`),
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint

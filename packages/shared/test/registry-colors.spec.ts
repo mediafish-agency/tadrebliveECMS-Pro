@@ -9,7 +9,7 @@ import { MODELS, PAYMENT_METHODS, PLAN_TYPES, PLATFORM_MODELS } from '../src/reg
  * signal too.
  */
 const STATUS_FIELDS = new Set([
-  'status', 'state', 'payStatus', 'effectiveStatus', 'rating',
+  'status', 'state', 'payStatus', 'effectiveStatus', 'rating', 'signupStage',
   // platform: a center's subscription state and access mode, an alert's severity (signals, not kinds)
   'subscriptionState', 'access', 'severity',
   // Phase 2: a subscription invoice's reconciliation with Odoo

@@ -38,10 +38,12 @@ import { LeadActivities } from './lead-activities';
             <div class="fields">
               <ecms-field name="status" />
               <ecms-field name="kind" />
+              <ecms-field name="signupStage" />
               <ecms-field name="assignedTo" />
               <ecms-field name="number" />
               <ecms-field name="sourcePath" />
               <ecms-field name="createdAt" />
+              <ecms-field name="lastInboundAt" />
               <ecms-field name="message" />
             </div>
           </section>

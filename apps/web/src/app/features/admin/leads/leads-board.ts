@@ -6,7 +6,7 @@
 import { LEAD_CLOSED_STATUSES, LEAD_STATUSES, type LeadStatus, type M2O } from '@ecms/shared';
 
 /** The fields the board reads from the engine model `lead` (registry/platform.ts). */
-export const LEAD_CARD_FIELDS = ['number', 'name', 'phoneE164', 'centerName', 'kind', 'status', 'assignedTo', 'nextFollowUpAt', 'createdAt'];
+export const LEAD_CARD_FIELDS = ['number', 'name', 'phoneE164', 'centerName', 'kind', 'status', 'assignedTo', 'nextFollowUpAt', 'createdAt', 'lastInboundAt', 'signupStage'];
 
 export interface LeadCard {
   id: number;
@@ -19,6 +19,8 @@ export interface LeadCard {
   assignedTo: M2O | null;
   nextFollowUpAt: string | null;
   createdAt: string | null;
+  lastInboundAt: string | null;
+  signupStage: string | null;
 }
 
 export interface BoardColumn {
@@ -30,8 +32,9 @@ export interface BoardColumn {
 const isStatus = (s: unknown): s is LeadStatus => (LEAD_STATUSES as readonly unknown[]).includes(s);
 
 /**
- * Cards grouped by status, in LEAD_STATUSES order. Inside a column: the earliest follow-up first (a lead without one
- * after those that have one), then the newest lead. An unknown status lands in «جديد».
+ * Cards grouped by status, in LEAD_STATUSES order. «جديد»: whoever contacted us last comes first, so a reopened lead is on
+ * top. The other columns: the earliest follow-up first (a lead without one after those that have one), then the latest
+ * contact. An unknown status lands in «جديد».
  */
 export function boardColumns(leads: readonly LeadCard[]): BoardColumn[] {
   const by = new Map<LeadStatus, LeadCard[]>(LEAD_STATUSES.map((s) => [s, []]));
@@ -39,15 +42,19 @@ export function boardColumns(leads: readonly LeadCard[]): BoardColumn[] {
   return LEAD_STATUSES.map((status) => ({
     status,
     closed: (LEAD_CLOSED_STATUSES as readonly string[]).includes(status),
-    cards: by.get(status)!.sort(byFollowUp),
+    cards: by.get(status)!.sort(status === 'new' ? byLastContact : byFollowUp),
   }));
 }
 
 function byFollowUp(a: LeadCard, b: LeadCard): number {
-  if (a.nextFollowUpAt && b.nextFollowUpAt) return a.nextFollowUpAt.localeCompare(b.nextFollowUpAt) || b.id - a.id;
+  if (a.nextFollowUpAt && b.nextFollowUpAt) return a.nextFollowUpAt.localeCompare(b.nextFollowUpAt) || byLastContact(a, b);
   if (a.nextFollowUpAt) return -1;
   if (b.nextFollowUpAt) return 1;
-  return b.id - a.id;
+  return byLastContact(a, b);
+}
+
+function byLastContact(a: LeadCard, b: LeadCard): number {
+  return (b.lastInboundAt ?? '').localeCompare(a.lastInboundAt ?? '') || b.id - a.id;
 }
 
 /** Board after moving a card to another status (the card keeps its data; columns re-sort). */

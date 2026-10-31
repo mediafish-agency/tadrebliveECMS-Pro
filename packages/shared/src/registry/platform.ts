@@ -50,6 +50,7 @@ export const LEAD_KIND_OPTIONS: SelectionOption[] = [
   opt('demo', 'طلب عرض توضيحي', 'Demo request'),
   opt('contact', 'تواصل', 'Contact'),
   opt('pricing', 'استفسار عن الأسعار', 'Pricing question'),
+  opt('signup', 'تسجيل في الموقع', 'Website signup'),
   opt('assisted_signup', 'تسجيل بمساعدة الفريق', 'Assisted signup'),
   opt('signup_abandoned', 'تسجيل غير مكتمل', 'Abandoned signup'),
 ];
@@ -523,7 +524,7 @@ export const saasOrderModel: ModelDef = {
 export const leadModel: ModelDef = {
   name: 'lead', table: 'leads', scope: 'platform', icon: 'contact-round',
   label: { one: { ar: 'عميل محتمل', en: 'Lead' }, many: { ar: 'العملاء المحتملون', en: 'Leads' } },
-  rec: 'name', order: 'id desc', searchText: true, exportable: true,
+  rec: 'name', order: 'lastInboundAt desc, id desc', searchText: true, exportable: true,
   crud: { delete: false },
   defaultFilters: ['open'],
   fields: {
@@ -533,6 +534,8 @@ export const leadModel: ModelDef = {
     email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, validator: 'email', list: 'optional', exp: true },
     centerName: { type: 'char', label: { ar: 'اسم المركز', en: 'Center name' }, search: true, list: true, exp: true },
     kind: { type: 'selection', label: { ar: 'نوع الطلب', en: 'Kind' }, options: LEAD_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true, exp: true },
+    lastInboundAt: { type: 'datetime', label: { ar: 'آخر تواصل من العميل', en: 'Last contact from customer' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    signupStage: { type: 'selection', label: { ar: 'مرحلة التسجيل', en: 'Signup stage' }, options: SIGNUP_STATUS_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: LEAD_STATUS_OPTIONS, required: true, default: 'new', filter: true, groupBy: true, list: true, exp: true },
     governorate: { type: 'selection', label: { ar: 'المحافظة', en: 'Governorate' }, options: GOVERNORATE_OPTIONS, filter: true, groupBy: true, list: 'optional', exp: true },
     studentsRange: { type: 'selection', label: { ar: 'عدد الطلاب التقريبي', en: 'Students' }, options: STUDENTS_RANGE_OPTIONS, filter: true, groupBy: true, list: 'optional', exp: true },
@@ -569,8 +572,10 @@ export const leadActivityModel: ModelDef = {
     adminId: { type: 'many2one', label: { ar: 'بواسطة', en: 'By' }, readonly: true, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, filter: true, list: true },
     kind: {
       type: 'selection', label: { ar: 'النوع', en: 'Kind' }, required: true, filter: true, groupBy: true, list: true,
-      options: [opt('note', 'ملاحظة', 'Note'), opt('call', 'مكالمة', 'Call'), opt('whatsapp', 'واتساب', 'WhatsApp'), opt('status', 'تغيير الحالة', 'Status change'), opt('demo', 'عرض توضيحي', 'Demo')],
+      options: [opt('note', 'ملاحظة', 'Note'), opt('call', 'مكالمة', 'Call'), opt('whatsapp', 'واتساب', 'WhatsApp'), opt('status', 'تغيير الحالة', 'Status change'), opt('demo', 'عرض توضيحي', 'Demo'), opt('inbound', 'تواصل جديد من العميل', 'New contact from customer')],
     },
+    leadKind: { type: 'selection', label: { ar: 'نوع الطلب', en: 'Request kind' }, options: LEAD_KIND_OPTIONS, readonly: true, filter: true },
+    sourcePath: { type: 'char', label: { ar: 'الصفحة', en: 'Source page' }, readonly: true },
     body: { type: 'text', label: { ar: 'التفاصيل', en: 'Details' }, widget: 'textarea', maxLen: 2000, list: true },
     dueAt: { type: 'datetime', label: { ar: 'موعد المتابعة', en: 'Due' }, filter: true, sort: true, list: true },
   },

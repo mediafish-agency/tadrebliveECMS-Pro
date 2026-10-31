@@ -790,7 +790,7 @@ export interface OtpChallengeInfo {
 
 /* ------------------------------------------------------------------ leads (§5.1 /demo, /contact) */
 
-export const LEAD_KINDS = ['demo', 'contact', 'pricing', 'assisted_signup', 'signup_abandoned'] as const;
+export const LEAD_KINDS = ['demo', 'contact', 'pricing', 'signup', 'assisted_signup', 'signup_abandoned'] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];
 /** Kinds a public form may send (the others are created by the signup flow). */
 export const PUBLIC_LEAD_KINDS = ['demo', 'contact', 'pricing'] as const satisfies readonly LeadKind[];
@@ -801,7 +801,8 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 /** Statuses that close a lead (`closed_at`; lost / spam are purged 24 months later). */
 export const LEAD_CLOSED_STATUSES = ['won', 'lost', 'spam'] as const satisfies readonly LeadStatus[];
 
-export const LEAD_ACTIVITY_KINDS = ['note', 'call', 'whatsapp', 'status', 'demo'] as const;
+/** `inbound`: the customer reached out (a form, a signup); written by the server, never by hand. */
+export const LEAD_ACTIVITY_KINDS = ['note', 'call', 'whatsapp', 'status', 'demo', 'inbound'] as const;
 export type LeadActivityKind = (typeof LEAD_ACTIVITY_KINDS)[number];
 
 export const LEAD_LIMITS = {

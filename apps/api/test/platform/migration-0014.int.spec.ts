@@ -65,9 +65,9 @@ describe.skipIf(!up)('platform migration 0014_owner_password_reset (integration)
   // 0018_plans_addons (Phase 10, p10-0): its four tables, plans.entitlements, the subscriptions' grace / pending columns
   // and their constraints, the widened kind / cancel-reason checks and the redefined billing_orders_live_period_uq;
   // 0019_tenant_activity (sales): tenant_activity; 0020_tenant_wipes: tenant_wipes (and otp_challenges_purpose_chk + center_reset:
-  // the check is compared on its `password_reset`, below)
+  // the check is compared on its `password_reset`, below); 0021_leads_one_per_phone: leads, lead_activities, leads_merged
   const LATER = `'learning_jobs', 'learning_usage_daily', 'app_directory', 'learning_workers', 'addons', 'addon_prices', 'subscription_addons', 'billing_lines',
-    'tenant_activity', 'tenant_wipes'`;
+    'tenant_activity', 'tenant_wipes', 'leads', 'lead_activities', 'leads_merged'`;
   const LATER_CONS = `'platform_secrets_key_chk', 'plans_entitlements_chk', 'plans_entitlements_not_null', 'subscriptions_pending_chk', 'subscriptions_pending_plan_id_plans_id_fk',
     'billing_invoices_kind_chk', 'billing_orders_kind_chk', 'billing_orders_cancel_reason_chk'`;
   const LATER_COLS = `('plans', 'entitlements'), ('subscriptions', 'learning_grace_until'), ('subscriptions', 'pending_plan_id'), ('subscriptions', 'pending_from'), ('otp_challenges', 'device_hash')`;

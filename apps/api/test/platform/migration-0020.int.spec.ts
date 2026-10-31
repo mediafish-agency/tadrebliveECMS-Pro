@@ -65,12 +65,12 @@ describe.skipIf(!up)('platform migration 0020_tenant_wipes (integration)', () =>
     (await q<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'otp_challenges_purpose_chk'`))[0]?.def ?? '';
   // everything but the new table and the widened check (expand only: nothing else changes)
   const shape = async () => ({
-    tables: await q(`select table_name from information_schema.tables where table_schema = 'public' and table_name <> 'tenant_wipes' order by 1`),
+    tables: await q(`select table_name from information_schema.tables where table_schema = 'public' and table_name not in ('tenant_wipes', 'leads', 'lead_activities', 'leads_merged') order by 1`),
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where connamespace = 'public'::regnamespace and conrelid::regclass::text <> 'tenant_wipes' and conname <> 'otp_challenges_purpose_chk' order by 1, 2`),
-    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename <> 'tenant_wipes' order by 1, 2`),
+      where connamespace = 'public'::regnamespace and conrelid::regclass::text not in ('tenant_wipes', 'leads', 'lead_activities', 'leads_merged') and conname <> 'otp_challenges_purpose_chk' order by 1, 2`),
+    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename not in ('tenant_wipes', 'leads', 'lead_activities', 'leads_merged') order by 1, 2`),
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_schema = 'public' and table_name <> 'tenant_wipes' order by 1, 2`),
+      where table_schema = 'public' and table_name not in ('tenant_wipes', 'leads', 'lead_activities', 'leads_merged') order by 1, 2`),
   });
   const own = async () => ({
     cols: await q(`select column_name, data_type, is_nullable, column_default from information_schema.columns where table_name = 'tenant_wipes' order by ordinal_position`),

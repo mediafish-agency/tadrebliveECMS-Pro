@@ -615,6 +615,7 @@
     "search": "Search by name, center or mobile",
     "mine": "Assigned to me",
     "boardCap": "The board shows the {{n}} newest leads; use the list for the rest.",
+    "lastContact": "Last contact from customer",
     "columnEmpty": "No leads in this status",
     "moveTo": "Move to",
     "moved": "Moved to “{{status}}”",
@@ -641,6 +642,7 @@
     "noFollowUp": "No follow-up scheduled",
     "due": "Follow-up:",
     "activity": {
+      "inbound": "New contact from customer",
       "note": "Note",
       "call": "Call",
       "whatsapp": "WhatsApp message",

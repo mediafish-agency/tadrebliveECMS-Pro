@@ -408,13 +408,18 @@ export const leads = pgTable('leads', {
   eventId: text(),
   /** Phase 7 (0011_tracking): the first touch site.js kept (analytics consent only) */
   utmFirst: jsonb().$type<SaasFirstTouch>(),
+  /** 0021: the customer's last form or signup; the list sorts by it, so a reopened lead comes first */
+  lastInboundAt: ts().notNull().defaultNow(),
+  /** 0021: the status of this phone's latest signup (the `leads_follow_signup` trigger keeps it); null = never started one */
+  signupStage: text().$type<SignupStatus>(),
 }, (t) => [
   uniqueIndex('leads_event_id_uq').on(t.eventId),
-  check('leads_kind_chk', sql`${t.kind} in ('demo','contact','pricing','assisted_signup','signup_abandoned')`),
+  check('leads_kind_chk', sql`${t.kind} in ('demo','contact','pricing','signup','assisted_signup','signup_abandoned')`),
   check('leads_status_chk', sql`${t.status} in ('new','contacted','demo_scheduled','qualified','won','lost','spam')`),
   check('leads_lang_chk', sql`${t.lang} in ('ar','en')`),
   index('leads_status_idx').on(t.status, t.createdAt),
-  index('leads_phone_created_idx').on(t.phoneE164, t.createdAt),
+  uniqueIndex('leads_phone_uq').on(t.phoneE164).where(sql`${t.phoneE164} is not null`),
+  index('leads_last_inbound_idx').on(t.lastInboundAt),
   index('leads_ip_created_idx').on(t.ipHash, t.createdAt),
   index('leads_follow_up_idx').on(t.nextFollowUpAt),
 ]);
@@ -427,10 +432,23 @@ export const leadActivities = pgTable('lead_activities', {
   kind: text().$type<LeadActivityKind>().notNull(),
   body: text(),
   dueAt: ts(),
+  /** 0021, `inbound` rows: what the customer did, where, and the daily-salted address the public limits count (cleared after 2 days) */
+  leadKind: text().$type<LeadKind>(),
+  sourcePath: text(),
+  ipHash: text(),
 }, (t) => [
-  check('lead_activities_kind_chk', sql`${t.kind} in ('note','call','whatsapp','status','demo')`),
+  check('lead_activities_kind_chk', sql`${t.kind} in ('note','call','whatsapp','status','demo','inbound')`),
   index('lead_activities_lead_at_idx').on(t.leadId, sql`${t.at} desc`),
+  index('lead_activities_inbound_at_idx').on(t.at).where(sql`${t.kind} = 'inbound'`),
 ]);
+
+/** 0021: a copy of each lead merged into another (one lead per phone), for support; purged after 90 days (R50). */
+export const leadsMerged = pgTable('leads_merged', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  mergedInto: integer().notNull().references(() => leads.id, { onDelete: 'cascade' }),
+  row: jsonb().notNull(),
+  mergedAt: ts().notNull().defaultNow(),
+});
 
 /* ------------------------------------------------------------------ CMS */
 

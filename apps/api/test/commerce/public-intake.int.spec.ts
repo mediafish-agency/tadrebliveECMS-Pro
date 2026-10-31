@@ -117,7 +117,7 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
       const [after] = await leadsOf('+201044400001');
       expect(after!.closedAt).toBeInstanceOf(Date);
       const acts = await platformDb().select().from(leadActivities).where(eq(leadActivities.leadId, row!.id));
-      expect(acts.map((a) => [a.kind, a.body, a.adminId])).toEqual([['status', 'won', admin.id]]);
+      expect(acts.filter((a) => a.kind !== 'inbound').map((a) => [a.kind, a.body, a.adminId])).toEqual([['status', 'won', admin.id]]);
       await h.call('PATCH', API.record('lead', row!.id), { token: admin.token, body: { status: 'contacted' } });
       expect((await leadsOf('+201044400001'))[0]!.closedAt).toBeNull();
       const due = new Date(Date.now() + 2 * 86_400_000);
