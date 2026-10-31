@@ -111,7 +111,7 @@ Settings: `/admin/settings/signup` (`platform_settings.signup`):
 - **After signup:** the owner lands in the center through a single-use link valid 120 seconds, only within 10 minutes
   of the center's creation (otherwise the login page with the phone prefilled).
 - **Housekeeping (every 15 minutes):** unverified requests expire after 24 hours; a verified request abandoned for 24
-  hours expires and, when the visitor accepted marketing contact, becomes a `signup_abandoned` lead; requests whose
+  hours expires and its lead becomes `signup_abandoned`; requests whose
   provisioning finished or failed follow their center.
 - Bots: a hidden honeypot field, a signed time trap (`GET /api/public/form-token`), and limits counted in the database
   (10 starts an hour per network address, 5 a day per phone). Every answer to «بياناتك» is identical whatever the phone:
@@ -152,13 +152,20 @@ put in the message itself). It uses the find-center OTP budget and limits.
 
 ## 7. Leads «العملاء المحتملون»
 
-- Sources: /demo, /contact and the pricing forms (`demo`, `contact`, `pricing`), assisted signups and abandoned
-  signups. Each lead records its page, UTM, language and consents (privacy required; marketing optional).
+- **One customer, one lead, by mobile number.** Every source lands here: /demo, /contact and the pricing forms (`demo`,
+  `contact`, `pricing`) and every signup from its first step (`signup`, then `assisted_signup` or `signup_abandoned`).
+  A number already in the list is never created twice: its lead goes back to «جديد» (a closed one reopens) and moves to the
+  top, the new details replace the old, the same person keeps following it, and the earlier message stays in its
+  history as «تواصل جديد من العميل». The console refuses a second lead with the same number.
+- «مرحلة التسجيل» on the lead shows how far its latest signup got, and «المركز» its center. «سجل التسجيل» remains the
+  technical log of signup attempts and where assisted requests are approved; sales work from the leads.
+- Each lead records its page, UTM, language and consents (privacy required; marketing optional). A signup that did not
+  accept marketing contact is still a lead: check its consents before any marketing message.
 - Work them at `/admin/m/lead` and the board `/admin/leads/board` (owner, sales; content can read): statuses «جديد»
   → «تم التواصل» → «تم تحديد عرض توضيحي» → «مؤهل» → «تم التعاقد» / «لم يتم التعاقد» / «غير جاد». A closing status
   stamps the closing date; reopening clears it; every status change is logged as an activity. An activity with a due
   date sets the lead's next follow-up.
-- Limits, counted in the database: 5 leads an hour per network address, 3 a day per phone; a honeypot submission is
+- Limits, counted in the database: 5 form submissions an hour per network address, 3 a day per phone; a honeypot submission is
   answered normally and dropped.
 - Retention (docs/PRIVACY.md R1): leads marked lost or spam are deleted with their activities 24 months after closing.
   A person who asks to stop being contacted: set the lead to «لم يتم التعاقد» and note it (docs/PRIVACY.md §6.3).

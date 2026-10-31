@@ -126,7 +126,8 @@ describe.skipIf(!up)('platform migration 0011_tracking (integration)', () => {
   });
 
   it('expand only: the Phase 6 rows keep their data; the new key, unique event ids', async () => {
-    expect(await q(`select name, utm, event_id, utm_first from leads`)).toEqual([{ name: 'قديم', utm: { source: 'google' }, event_id: null, utm_first: null }]);
+    // (0021 gives the signup its own lead)
+    expect(await q(`select name, utm, event_id, utm_first from leads where name = 'قديم'`)).toEqual([{ name: 'قديم', utm: { source: 'google' }, event_id: null, utm_first: null }]);
     expect(await q(`select cid, ad_ctx from signups`)).toEqual([{ cid: 'cid12345678', ad_ctx: null }]);
     await q(`insert into platform_secrets (key, sealed) values ('tiktok.events_token', 'v1.sealed')`);
     await expect(q(`insert into platform_secrets (key, sealed) values ('tiktok.other', 'x')`)).rejects.toMatchObject({ constraint: 'platform_secrets_key_chk' });

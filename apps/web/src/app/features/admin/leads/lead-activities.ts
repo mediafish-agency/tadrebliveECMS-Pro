@@ -5,7 +5,7 @@ import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, Tu
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiSelect, TuiTextarea } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { LEAD_ACTIVITY_KINDS, LEAD_CLOSED_STATUSES, LEAD_STATUSES, LEAD_STATUS_OPTIONS, normalizeEgMobile, type LeadActivityKind, type LeadStatus, type M2O } from '@ecms/shared';
+import { LEAD_ACTIVITY_KINDS, LEAD_CLOSED_STATUSES, LEAD_KIND_OPTIONS, LEAD_STATUSES, LEAD_STATUS_OPTIONS, normalizeEgMobile, type LeadActivityKind, type LeadKind, type LeadStatus, type M2O } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -25,11 +25,12 @@ interface ActivityRow {
   kind: LeadActivityKind;
   body: string | null;
   dueAt: string | null;
+  leadKind: LeadKind | null;
 }
 
-const KIND_ICON: Record<string, string> = { note: 'sticky-note', call: 'phone', whatsapp: 'message-circle', status: 'arrow-right-left', demo: 'presentation' };
-/** kinds a member logs by hand (`status` rows are written when the status changes) */
-const MANUAL_KINDS = LEAD_ACTIVITY_KINDS.filter((k) => k !== 'status');
+const KIND_ICON: Record<string, string> = { inbound: 'inbox', note: 'sticky-note', call: 'phone', whatsapp: 'message-circle', status: 'arrow-right-left', demo: 'presentation' };
+/** kinds a member logs by hand (`status` rows are written when the status changes, `inbound` when the customer reaches out) */
+const MANUAL_KINDS = LEAD_ACTIVITY_KINDS.filter((k) => k !== 'status' && k !== 'inbound');
 
 /**
  * The lead page's follow-up column (inside the lead's form shell, FormStore scope): quick actions (call, WhatsApp,
@@ -53,6 +54,7 @@ export class LeadActivities {
   protected readonly TID = ADMIN_TID;
   protected readonly kinds = MANUAL_KINDS;
   protected readonly statusOptions = LEAD_STATUS_OPTIONS;
+  protected readonly leadKindOptions = LEAD_KIND_OPTIONS;
   protected readonly store = inject(FormStore);
   private models = inject(ModelApi);
   private toast = inject(Toast);
@@ -113,7 +115,7 @@ export class LeadActivities {
     this.loading.set(true);
     try {
       const r = await firstValueFrom(this.models.search<Omit<ActivityRow, 'id'>>('lead-activity', {
-        domain: ['leadId', '=', id], order: 'at desc', limit: 100, fields: ['at', 'adminId', 'kind', 'body', 'dueAt'],
+        domain: ['leadId', '=', id], order: 'at desc', limit: 100, fields: ['at', 'adminId', 'kind', 'body', 'dueAt', 'leadKind'],
       }));
       this.activities.set(r.records);
       this.loadFailed.set(false);

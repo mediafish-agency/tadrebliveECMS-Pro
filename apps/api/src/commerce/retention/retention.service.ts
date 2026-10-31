@@ -25,6 +25,8 @@ export interface RetentionResult {
   webVitals: number;
   /** signups whose ad context was cleared (R30) */
   adContexts: number;
+  /** copies of merged leads purged (R50) */
+  leadsMerged: number;
 }
 
 const affected = (r: unknown): number => (r as { rowCount?: number | null }).rowCount ?? 0;
@@ -39,7 +41,10 @@ export class RetentionService {
     const handoffs = await conn.execute(sql`delete from auth_handoffs where expires_at < ${now}::timestamptz - interval '1 day'`);
     const vitals = await conn.execute(sql`delete from web_vitals_daily where day < ${addDays(cairoToday(now), -730)}::date`);
     const adCtx = await conn.execute(sql`update signups set ad_ctx = null where ad_ctx is not null and created_at < ${now}::timestamptz - make_interval(days => ${TRACKING_CONSENT_MAX_DAYS})`);
+    const merged = await conn.execute(sql`delete from leads_merged where merged_at < ${now}::timestamptz - interval '90 days'`);
+    await conn.execute(sql`update lead_activities set ip_hash = null where ip_hash is not null and at < ${now}::timestamptz - interval '2 days'`);
     return {
+      leadsMerged: affected(merged),
       leads: affected(leads), signups: affected(signups), otpChallenges: affected(otp), handoffs: affected(handoffs), webVitals: affected(vitals), adContexts: affected(adCtx),
     };
   }

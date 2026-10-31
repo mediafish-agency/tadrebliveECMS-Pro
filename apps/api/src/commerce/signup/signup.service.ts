@@ -43,7 +43,7 @@ import { assertHuman, FORM_TOKEN_MIN_SEC } from '../common/form-guard.js';
 import { limitAddress, limitIpHash, phoneHash } from '../common/keys.js';
 import { saasError, TRIAL_USED_MESSAGE } from '../common/messages.js';
 import { visitorAudit } from '../common/request.js';
-import { insertLead } from '../leads/leads.service.js';
+import { NO_NAME, recordLead } from '../leads/leads.service.js';
 import { InvoiceIssuerRef } from '../lifecycle/subscription-billing.js';
 import { OtpService } from '../otp/otp.service.js';
 import { planByCode } from '../plans/plans.service.js';
@@ -130,11 +130,20 @@ export class SignupService {
     if (mode === 'instant' && (!this.otp.deliveryAvailable() || counts.hour >= settings.hourlyCap || counts.day >= settings.dailyCap)) mode = 'assisted';
 
     const publicId = randomUUID();
-    const [row] = await runInPlatformTx((tx) => tx.insert(signups).values({
-      publicId, status: 'started', phoneE164: i.phoneE164, ownerName: i.ownerName, planCode, periodPref: i.period ?? null,
-      consents: { terms: i.consents.terms, privacy: i.consents.privacy, marketing: i.consents.marketing, versions: i.consents.versions ?? {}, at: now.toISOString() },
-      utm: i.utm ?? null, utmFirst: i.utmFirst ?? null, adCtx: i.adCtx ?? null, cid: i.cid ?? null, ipHash: ih, lang: i.lang,
-    }).returning());
+    // the customer is a lead from the first step; a trigger then keeps the lead's stage and details with the signup (0021)
+    const row = await runInPlatformTx(async (tx) => {
+      const [s] = await tx.insert(signups).values({
+        publicId, status: 'started', phoneE164: i.phoneE164, ownerName: i.ownerName, planCode, periodPref: i.period ?? null,
+        consents: { terms: i.consents.terms, privacy: i.consents.privacy, marketing: i.consents.marketing, versions: i.consents.versions ?? {}, at: now.toISOString() },
+        utm: i.utm ?? null, utmFirst: i.utmFirst ?? null, adCtx: i.adCtx ?? null, cid: i.cid ?? null, ipHash: ih, lang: i.lang,
+      }).returning();
+      const lead = await recordLead(tx, {
+        kind: 'signup', name: i.ownerName ?? NO_NAME, phoneE164: i.phoneE164, utm: i.utm ?? null, utmFirst: i.utmFirst ?? null, lang: i.lang,
+        consent: { privacy: i.consents.privacy, marketing: i.consents.marketing }, ipHash: ih, signupId: s!.id, sourcePath: '/signup',
+      }, now);
+      await tx.update(signups).set({ leadId: lead.id }).where(eq(signups.id, s!.id));
+      return s!;
+    });
 
     if (mode === 'instant') {
       try {
@@ -266,12 +275,7 @@ export class SignupService {
     const hash = await hashPassword(body.password);
     const lang = body.lang ?? s.lang ?? maybeCtx()?.lang ?? 'ar';
     await this.claim(s, body, 'awaiting_approval', hash, now, async (tx) => {
-      const lead = await insertLead(tx, {
-        kind: 'assisted_signup', name: s.ownerName ?? body.centerNameAr, phoneE164: s.phoneE164, centerName: body.centerNameAr, governorate: body.governorate,
-        studentsRange: body.studentsRange, utm: s.utm, lang, consent: { privacy: s.consents.privacy ?? true, marketing: s.consents.marketing ?? false },
-        ipHash: s.ipHash, signupId: s.id, sourcePath: '/signup',
-      });
-      await tx.update(signups).set({ leadId: lead.id }).where(eq(signups.id, s.id));
+      if (s.leadId) await tx.update(leads).set({ kind: 'assisted_signup', lang, updatedAt: now }).where(eq(leads.id, s.leadId));
     });
     await visitorAudit('signup.awaiting_approval', null, { signupId: s.id });
     return this.statusOf(await this.byPublicId(s.publicId), null);
@@ -421,19 +425,15 @@ export class SignupService {
 
     const dayAgo = new Date(now.getTime() - SIGNUP_LIMITS.abandonedLeadAfterHours * 3_600_000);
     const abandoned = await platformConn().select().from(signups)
-      .where(and(eq(signups.status, 'verified'), lt(signups.verifiedAt, dayAgo), sql`${signups.leadId} is null`));
+      .where(and(eq(signups.status, 'verified'), lt(signups.verifiedAt, dayAgo)));
     for (const s of abandoned) {
       await runInPlatformTx(async (tx) => {
         const [cur] = await tx.select().from(signups).where(eq(signups.id, s.id)).for('update');
         if (!cur || cur.status !== 'verified') return;
-        if (cur.consents.marketing) {
-          const lead = await insertLead(tx, {
-            kind: 'signup_abandoned', name: cur.ownerName ?? '—', phoneE164: cur.phoneE164, centerName: cur.centerNameAr, governorate: cur.governorate,
-            studentsRange: cur.studentsRange, utm: cur.utm, lang: cur.lang ?? 'ar', consent: { privacy: cur.consents.privacy ?? true, marketing: true },
-            ipHash: cur.ipHash, signupId: cur.id, sourcePath: '/signup',
-          });
-          await tx.update(signups).set({ leadId: lead.id }).where(eq(signups.id, cur.id));
-          abandonedLeads++;
+        if (cur.leadId) {
+          const moved = await tx.update(leads).set({ kind: 'signup_abandoned', updatedAt: now })
+            .where(and(eq(leads.id, cur.leadId), eq(leads.kind, 'signup'))).returning({ id: leads.id });
+          abandonedLeads += moved.length;
         }
         await tx.update(signups).set({ status: 'expired', ownerPasswordHash: null, slugReservedUntil: null, updatedAt: now }).where(eq(signups.id, cur.id));
         expired++;

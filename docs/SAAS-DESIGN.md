@@ -1129,7 +1129,7 @@ The plan and period come from the pricing CTA (`?plan=&period=`) and appear as a
   - The admin sends «بيانات الدخول» through the existing `wa.me` pattern: the URL and the login phone. The password is never sent and the admin never sees it.
 - `off`: the CTA goes to `/demo`.
 - Exceeding the hourly or daily cap switches the request to `assisted` automatically.
-- A verified but abandoned signup becomes a `signup_abandoned` lead after 24 h, only with consent.
+- Every signup is a lead from its first step (`signup`; 0021, one lead per phone). A verified signup abandoned for 24 h moves that lead to `signup_abandoned`. The lead's `consent` shows whether marketing contact was accepted.
 
 ### 5.5 «نسيت رابط مركزك؟»
 

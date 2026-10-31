@@ -505,7 +505,7 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
     expect((await h.call('GET', `${API.saas.signup.slug}?s=abc&id=not-a-uuid`)).status).toBe(404);
   });
 
-  it('the sweep: a verified signup abandoned for 24 h becomes a signup_abandoned lead (marketing consent) and expires', async () => {
+  it('the sweep: a verified signup abandoned for 24 h turns its lead into a signup_abandoned one and expires', async () => {
     const { SignupService } = await import('../../src/commerce/signup/signup.service.js');
     await putSetting('signup', { mode: 'instant', hourlyCap: 50, dailyCap: 100 }, platformDb());
     const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody('01011100011') });

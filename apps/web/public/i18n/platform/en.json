@@ -641,6 +641,7 @@
     "noFollowUp": "No follow-up scheduled",
     "due": "Follow-up:",
     "activity": {
+      "inbound": "New contact from customer",
       "note": "Note",
       "call": "Call",
       "whatsapp": "WhatsApp message",
