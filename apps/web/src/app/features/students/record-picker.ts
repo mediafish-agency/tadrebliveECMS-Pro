@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, booleanAttribute, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TuiDataList, TuiDropdown, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiComboBox } from '@taiga-ui/kit';
-import { catchError, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap, type Observable } from 'rxjs';
 import { TID, getModelDef, type Domain } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -17,6 +18,27 @@ export function recordDisplay(model: string, r: PickedRecord | null | undefined)
   const v = r[rec] ?? r['display'] ?? r['name'];
   if (v && typeof v === 'object' && 'display' in (v as object)) return String((v as { display: unknown }).display ?? '');
   return v == null ? `#${r.id}` : String(v);
+}
+
+/** Why a search has no records to show: `offline`: it could not reach the server; `failed`: the server refused or broke. */
+export type PickerFailure = 'offline' | 'failed' | null;
+
+/** A search that failed says so: an empty list here would read as «no such student». No status, or a gateway with no server behind it, is no connection. */
+export function pickerSearch<T>(search: Observable<{ records: T[] }>): Observable<{ records: T[]; failure: PickerFailure }> {
+  return search.pipe(
+    map((r) => ({ records: r.records, failure: null as PickerFailure })),
+    catchError((e: unknown) => {
+      const status = e instanceof HttpErrorResponse ? e.status : 0;
+      return of({ records: [] as T[], failure: (status === 0 || status === 502 || status === 503 || status === 504 ? 'offline' : 'failed') as PickerFailure });
+    }),
+  );
+}
+
+export function pickerEmptyLabel(failure: PickerFailure, lang: string): string {
+  const ar = lang === 'ar';
+  if (failure === 'offline') return ar ? 'لا يوجد اتصال. تحقّق من الشبكة وحاول مرة أخرى.' : 'No connection. Check your network and try again.';
+  if (failure === 'failed') return ar ? 'تعذّر البحث. حاول مرة أخرى.' : 'The search failed. Try again.';
+  return ar ? 'لا توجد نتائج مطابقة' : 'No matches';
 }
 
 /**
@@ -84,9 +106,10 @@ export class RecordPicker {
   protected readonly results = signal<PickedRecord[]>([]);
   protected readonly loading = signal(false);
   protected readonly searched = signal(false);
+  private readonly failure = signal<PickerFailure>(null);
   private readonly query = signal<string | null>(null);
 
-  protected readonly emptyLabel = computed(() => (this.i18n.lang() === 'ar' ? 'لا توجد نتائج مطابقة' : 'No matches'));
+  protected readonly emptyLabel = computed(() => pickerEmptyLabel(this.failure(), this.i18n.lang()));
   protected readonly loadingLabel = computed(() => (this.i18n.lang() === 'ar' ? 'جارٍ البحث…' : 'Searching…'));
   protected readonly displayFn = (v: PickedRecord | string | null): string => (v && typeof v === 'object' ? this.display(v) : (v ?? ''));
   protected readonly sameId = (a: PickedRecord | null, b: PickedRecord | null): boolean => !!a && !!b && a.id === b.id;
@@ -108,19 +131,18 @@ export class RecordPicker {
         distinctUntilChanged(),
         tap(() => this.loading.set(true)),
         switchMap((q) =>
-          this.api
-            .search<Record<string, unknown>>(this.model(), {
-              search: q?.trim() || undefined,
-              domain: this.domain() ?? undefined,
-              limit: 10,
-              ...(this.fields() ? { fields: this.fields()! } : {}),
-            })
-            .pipe(catchError(() => of({ records: [] as PickedRecord[], total: 0 }))),
+          pickerSearch(this.api.search<Record<string, unknown>>(this.model(), {
+            search: q?.trim() || undefined,
+            domain: this.domain() ?? undefined,
+            limit: 10,
+            ...(this.fields() ? { fields: this.fields()! } : {}),
+          })),
         ),
         takeUntilDestroyed(destroyRef),
       )
       .subscribe((r) => {
         this.results.set(r.records as PickedRecord[]);
+        this.failure.set(r.failure);
         this.loading.set(false);
         this.searched.set(true);
       });
