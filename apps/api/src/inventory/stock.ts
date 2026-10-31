@@ -18,6 +18,7 @@
  * (> 0), cleared when it rises above it — delivered after the commit (notify() queues inside a transaction).
  */
 import { sql } from 'drizzle-orm';
+import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { INV_ERRORS, type InvMoveKind } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
 import type { TenantConn } from '../db/types.js';
@@ -116,7 +117,12 @@ export async function issueStock(
       : opts.justReturned ? true
       : opts.fromReserved ? s.reserved >= t.qty && (s.onHand >= t.qty || s.allowNegative)
       : s.onHand - s.reserved >= t.qty || s.allowNegative;
-    if (!ok) throw insufficient(s, t.itemId);
+    if (!ok) {
+      // the book already left the desk, with no connection to ask: the sale stands, the stock goes short, and a manager is told
+      const off = maybeCtx()?.offline;
+      if (!off || !s || (opts.fromReserved && s.reserved < t.qty)) throw insufficient(s, t.itemId);
+      off.flags.push('stock_short');
+    }
   }
   const costs = new Map<number, number>();
   for (const t of totals) {

@@ -12,6 +12,7 @@ import { addDays, cairoToday, weekdayOf, type ScheduleSlot } from '@ecms/shared'
 import type { TenantConn } from '../../db/types.js';
 import { onTenantWiped } from '../../core/tenancy/tenant-wiped.js';
 import { apiError } from '../../core/http/errors.js';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { maxDate } from '../billing/dates.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { MAX_RANGE_DAYS, sessionOccurrences } from './schedule.js';
@@ -46,7 +47,8 @@ export async function generateSessions(tx: TenantConn, groupId: number, range: {
     throw apiError(409, 'group_not_active', { ar: 'فعّل المجموعة أولًا لتوليد الحصص', en: 'Activate the group first to generate sessions' });
   }
   const center = await loadCenter(tx);
-  const today = cairoToday();
+  // an offline operation may reach a day that has passed and was never generated: its own day counts as today
+  const today = maybeCtx()?.offline?.date ?? cairoToday();
   const from = maxDate([g.startDate, today, range.from ?? today]);
   let to = range.to ?? addDays(today, center.sessionHorizonDays);
   if (g.endDate && g.endDate < to) to = g.endDate;

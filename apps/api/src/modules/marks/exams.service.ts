@@ -16,6 +16,7 @@ import {
 } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError, tableError } from '../../core/http/errors.js';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { subjectName, teacherName } from '../attendance/session-cards.js';
 import { audit } from '../billing/ledger.js';
@@ -284,13 +285,16 @@ export async function saveExamResults(
     removed = del.length;
   }
   if (keep.length) {
+    // when an offline operation says it happened, so an online save after it reads as newer
+    const off = maybeCtx()?.offline;
+    const stamp = off ? sql`${off.at.toISOString()}::timestamptz` : sql`now()`;
     await tx.execute(sql`
       insert into exam_results (exam_id, student_id, score, absent, note, marked_by, updated_at)
-      select ${examId}, v.student_id, v.score, v.absent, v.note, ${actor.userId}::int, now()
+      select ${examId}, v.student_id, v.score, v.absent, v.note, ${actor.userId}::int, ${stamp}
       from unnest(${pgArray(keep.map((k) => k.studentId))}::int[], ${pgArray(keep.map((k) => k.score))}::numeric[],
                   ${pgArray(keep.map((k) => k.absent))}::boolean[], ${pgArray(keep.map((k) => k.note))}::text[]) as v(student_id, score, absent, note)
       on conflict (exam_id, student_id) do update set
-        score = excluded.score, absent = excluded.absent, note = excluded.note, marked_by = excluded.marked_by, updated_at = now()
+        score = excluded.score, absent = excluded.absent, note = excluded.note, marked_by = excluded.marked_by, updated_at = ${stamp}
       where (exam_results.score, exam_results.absent, exam_results.note) is distinct from (excluded.score, excluded.absent, excluded.note)`);
   }
   return { saved: keep.length, removed, rejected, maxScore: x.maxScore };

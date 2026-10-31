@@ -6,6 +6,7 @@
  * deferred constraint trigger acc_entries_balanced) and refuses entries on or before the lock date.
  */
 import { sql } from 'drizzle-orm';
+import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import {
   ACC_ERRORS, ACC_KEYS, addDays, cairoToday, round2,
   type AccEntryKind, type AccKey, type AccPartyType,
@@ -28,7 +29,7 @@ export interface PostingContext {
   today: string;
 }
 
-export async function postingContext(conn: TenantConn, today: string = cairoToday()): Promise<PostingContext> {
+export async function postingContext(conn: TenantConn, today: string = maybeCtx()?.offline?.date ?? cairoToday()): Promise<PostingContext> {
   const accounts = await rows<{ key: AccKey; id: number }>(conn, sql`select system_key as key, id from acc_accounts where system_key is not null`);
   const s = await one<{ lockDate: string | null; methodAccounts: Record<string, number>; live: boolean }>(conn, sql`
     select lock_date as "lockDate", method_accounts as "methodAccounts", live from acc_settings where id = 1`);

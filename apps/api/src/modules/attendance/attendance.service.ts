@@ -13,6 +13,7 @@ import {
 } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError, tableError } from '../../core/http/errors.js';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso, type CenterRow } from '../billing/sql.js';
 import { resultsPublicUrl } from '../marks/results-link.js';
@@ -280,7 +281,7 @@ async function applySessionMarks(
         recitation_max = case when v.r_set then v.r_max else a.recitation_max end,
         homework_score = case when v.h_set then v.h_score else a.homework_score end,
         homework_max = case when v.h_set then v.h_max else a.homework_max end,
-        updated_at = now()
+        updated_at = ${markedNow()}
       from unnest(${pgArray(changes.map((c) => c.studentId))}::int[],
                   ${col('recitation', 'set')}::boolean[], ${col('recitation', 'score')}::numeric[], ${col('recitation', 'max')}::numeric[],
                   ${col('homework', 'set')}::boolean[], ${col('homework', 'score')}::numeric[], ${col('homework', 'max')}::numeric[])
@@ -296,6 +297,12 @@ async function applySessionMarks(
 /** A row as stored, for the marks a save did not write (KeptMark) and their scores. */
 type KeptRow = StoredMarks & { note: string | null; checkInAt: Date | string | null };
 
+/** When a mark was made: now, or when an offline operation (ReqCtx.offline) says it happened, so an online save after it reads as newer. */
+function markedNow(): SQL {
+  const at = maybeCtx()?.offline?.at;
+  return at ? sql`${at.toISOString()}::timestamptz` : sql`now()`;
+}
+
 /** The ON CONFLICT action of each write mode (AttendanceWriteMode); `keepNote`: the marks sent no note. */
 function onConflict(mode: AttendanceWriteMode, keepNote: boolean): SQL {
   if (mode === 'ifUnmarked') return sql`on conflict (session_id, student_id) do nothing`;
@@ -304,8 +311,8 @@ function onConflict(mode: AttendanceWriteMode, keepNote: boolean): SQL {
       status = excluded.status,
       note = ${keepNote ? sql`attendance.note` : sql`excluded.note`},
       marked_by = excluded.marked_by,
-      updated_at = now(),
-      check_in_at = case when excluded.status in ('present', 'late') then coalesce(attendance.check_in_at, now()) end,
+      updated_at = ${markedNow()},
+      check_in_at = case when excluded.status in ('present', 'late') then coalesce(attendance.check_in_at, ${markedNow()}) end,
       enrollment_id = coalesce(attendance.enrollment_id, excluded.enrollment_id),
       -- marks only on a present / late row (attendance_marks_status_chk): another status clears them
       recitation_score = case when excluded.status in ('present', 'late') then attendance.recitation_score end,
@@ -338,7 +345,7 @@ async function writeMarks(
         (select e.id from enrollments e where e.group_id = ${s.groupId} and e.student_id = v.student_id
            and e.state in ('active', 'suspended', 'waitlist') order by (e.state = 'active') desc, e.id desc limit 1),
         ${s.groupId}, ${s.date}::date, v.status,
-        case when v.status in ('present', 'late') then now() end, ${userId}::int, nullif(v.note, ''), now()
+        case when v.status in ('present', 'late') then ${markedNow()} end, ${userId}::int, nullif(v.note, ''), ${markedNow()}
       from unnest(${pgArray(list.map((m) => m.studentId))}::int[], ${pgArray(list.map((m) => m.status))}::text[],
                   ${pgArray(list.map((m) => m.note ?? null))}::text[]) as v(student_id, status, note)
       join students st on st.id = v.student_id
@@ -400,7 +407,7 @@ async function saveLocked(
   const marked = marksChangedFor(marks, marksRejected, [...saved, ...kept]);
   if (marked.length) await runWaAutoHook('onMarksSaved', tx, { sessionId: s.id, studentIds: marked, userId });
   // Phase 8 (P8-A3): the portal's `attendance.late`, 5 minutes after the mark (a no-op unless the app's push is on)
-  await portalPushEvent(tx, { kind: 'attendance.late', studentIds: saved.filter((m) => m.status === 'late').map((m) => m.studentId), params: { sessionId: s.id, groupId: s.groupId, date: s.date }, key: `attendance.late:${s.id}`, dueAt: new Date(Date.now() + LATE_PUSH_DELAY_MS) });
+  if (!maybeCtx()?.offline) await portalPushEvent(tx, { kind: 'attendance.late', studentIds: saved.filter((m) => m.status === 'late').map((m) => m.studentId), params: { sessionId: s.id, groupId: s.groupId, date: s.date }, key: `attendance.late:${s.id}`, dueAt: new Date(Date.now() + LATE_PUSH_DELAY_MS) });
   return { saved: saved.length, charged, rejected, marksRejected, savedMarks, kept: kept.map(toKept) };
 }
 

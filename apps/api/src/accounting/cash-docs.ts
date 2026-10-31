@@ -26,6 +26,7 @@ import {
   type TransferRequest, type VoidDocRequest,
 } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
+import { maybeCtx } from '../core/tenancy/tenant-context.js';
 import { nextSequence } from '../db/sequences.js';
 import type { TenantConn } from '../db/types.js';
 import { audit } from '../modules/billing/ledger.js';
@@ -82,6 +83,12 @@ async function categoryAccount(conn: TenantConn, id: number, category: 'expense'
 
 /** The user's open shift: its id and drawer (FOR SHARE: a close waits for this document), whatever the screen. */
 async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number; drawerId: number } | null> {
+  // an offline operation's shift is the one it was recorded in, never the one open when it reaches the server
+  const off = maybeCtx()?.offline;
+  if (off) {
+    if (off.sessionId === null) return null;
+    return (await one<{ id: number; drawerId: number }>(tx, sql`select id, drawer_id as "drawerId" from cash_sessions where id = ${off.sessionId} for share`)) ?? null;
+  }
   return (await one<{ id: number; drawerId: number }>(tx, sql`
     select id, drawer_id as "drawerId" from cash_sessions where user_id = ${userId} and state = 'open' for share`)) ?? null;
 }
@@ -121,7 +128,7 @@ export async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasu
 }
 
 export function docDate(date: string | null | undefined, pc: PostingContext, actor: CashActor): string {
-  const today = cairoToday();
+  const today = maybeCtx()?.offline?.date ?? cairoToday();
   const d = date ?? today;
   if (d > today) throw err('acc_date_future');
   if (!free(actor) && d !== today) throw err('acc_today_only');

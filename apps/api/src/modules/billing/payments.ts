@@ -8,6 +8,7 @@ import type { TenantConn } from '../../db/types.js';
 import { payments } from '../../db/tenant.schema.js';
 import { nextSequence } from '../../db/sequences.js';
 import { apiError } from '../../core/http/errors.js';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
 import { paymentCollected, paymentVoided } from '../notifications/events.js';
 import { portalPushEvent } from '../push/hooks.js';
@@ -181,6 +182,8 @@ export async function collectPayment(
       idempotencyKey,
       sessionId,
       publicToken: newReceiptToken(),
+      offlineNo: maybeCtx()?.offline?.no ?? null,
+      deviceId: maybeCtx()?.offline?.deviceId ?? null,
       createdBy: actor.userId,
       updatedBy: actor.userId,
     }).returning({ id: payments.id });

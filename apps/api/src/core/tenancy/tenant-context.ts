@@ -19,6 +19,21 @@ export interface AuthUser {
   tokenVersion: number;
 }
 
+/** The operation being applied. */
+export interface OfflineCtx {
+  deviceId: number;
+  /** when it happened, corrected by the PC's offset */
+  at: Date;
+  /** `at`'s day in Cairo */
+  date: string;
+  /** what the paper said */
+  no: string | null;
+  /** the shift this operation's cash belongs to (never the shift open now); null = none */
+  sessionId: number | null;
+  /** what it asks a manager to look at, though it took effect (OfflineReason) */
+  flags: string[];
+}
+
 /**
  * Per-request context, stored in AsyncLocalStorage by TenancyMiddleware (core/tenancy).
  * The object is mutable: the auth guard sets `user`, runInTx sets/clears `tx`, runInPlatformTx sets/clears `ptx`.
@@ -72,6 +87,11 @@ export interface ReqCtx {
    * attaches and «تتطلب التحصيل النقدي وردية مفتوحة» applies to those requests only. Absent / null elsewhere (jobs, CLIs).
    */
   station?: 'pos' | null;
+  /**
+   * The desktop's offline work (modules/offline/ops.ts; docs/DESKTOP-OFFLINE-PLAN.md): set only while one of a PC's operations is applied. It
+   * is what makes the ordinary services record what happened then rather than now, and it only ever narrows their reading of "today".
+   */
+  offline?: OfflineCtx;
   ip?: string;
   requestId?: string;
   /** notification bus state of this request / job (modules/notifications/bus.ts owns the contents) */
