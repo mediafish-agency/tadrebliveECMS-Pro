@@ -83,6 +83,7 @@ POST    /api/chat/start                                       tenant -       -  
 GET     /api/chat/templates                                   tenant -       -    -     tenant
 GET     /api/dashboard                                        tenant -       -    -     tenant
 POST    /api/desktop/pc/heartbeat                             tenant -       -    -     tenant  public
+GET     /api/desktop/pc/offline/snapshot                      tenant -       -    -     tenant  public
 POST    /api/desktop/pc/redeem                                tenant -       -    -     tenant  public
 POST    /api/exams                                            tenant -       -    -     tenant
 DELETE  /api/exams/:id/publish                                tenant -       -    -     tenant

@@ -83,6 +83,7 @@ POST    /api/chat/start  tenant  can=chat:reply  access="read_only"  wa="chat"  
 GET     /api/chat/templates  tenant  can=chat:read  wa="chat"  ChatController.templates
 GET     /api/dashboard  tenant  DashboardController.get
 POST    /api/desktop/pc/heartbeat  tenant  public  PcAppController.heartbeat
+GET     /api/desktop/pc/offline/snapshot  tenant  public  OfflinePcController.snapshot
 POST    /api/desktop/pc/redeem  tenant  public  PcAppController.redeem
 POST    /api/exams  tenant  can=exam:create  ExamsController.create
 DELETE  /api/exams/:id/publish  tenant  can=exam:update  ExamsController.unpublish
