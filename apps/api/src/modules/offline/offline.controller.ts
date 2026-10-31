@@ -31,6 +31,7 @@ import { buildSnapshot, gzipSnapshot } from './snapshot.js';
 @Controller('api/pcs')
 export class OfflineStaffController {
   @AllowReadOnly()
+  @Throttle({ default: { limit: OFFLINE_LIMITS.pinPerMin, ttl: 60_000 } })
   @Put('pin')
   @HttpCode(204)
   async myPin(@Body(new ZodPipe(OfflinePinSetSchema)) body: OfflinePinSetRequest, @Req() req: Request): Promise<void> {
@@ -109,7 +110,7 @@ export class OfflinePcController {
   async snapshot(@Headers('authorization') authorization: string | undefined, @Req() req: Request, @Res() res: Response): Promise<void> {
     const pc = await pcOf(authorization);
     if (pc.revokedAt) throw tableError(PC_ERRORS, 'pc_revoked');
-    const gz = gzipSnapshot(await buildSnapshot(pc));
+    const gz = await gzipSnapshot(await buildSnapshot(pc));
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     // reqwest and curl ask for it; the bytes stay compressed either way, since the app's Rust side is the only client

@@ -1,17 +1,20 @@
 /**
  * The offline PIN (docs/DESKTOP-OFFLINE-PLAN.md §5). Set online: by the staff member (with their password), or set or cleared by whoever
- * manages the center's PCs. Only a scrypt verifier is stored, in a table of its own so no user read carries it; it travels to the center's
- * approved PCs inside their encrypted snapshot, where the app checks a PIN with no connection and keeps its own lockout. Four to six digits
- * are weak against whoever holds the decrypted file: this says who is working, it does not protect the data.
- *   Format: `scrypt$N$r$p$<salt, base64>$<key, base64>`: the parameters travel with it, so the Rust side reads them and they can change.
+ * manages the center's PCs, never an owner's by anyone but that owner or another owner. Only a scrypt key is stored, in a table of its own so no
+ * user read carries it. Four to six digits are weak against whoever holds the decrypted file: this says who is working, it does not protect the data.
+ *   Stored: `scrypt$N$r$p$<salt, base64>$<key, base64>`: the parameters travel with it, so the Rust side reads them and they can change.
+ *   On a PC's snapshot: the same with `<check>` for `<key>` (snapshotVerifier): enough to check a PIN with no connection, not enough to act for
+ *   someone without guessing their PIN. With the key derived from the PIN, the app signs each operation (opProof), so the server can tell the PIN
+ *   was entered: it only compares an HMAC, so a client can make it burn no scrypt.
  */
-import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import { asc, eq, sql } from 'drizzle-orm';
 import { OFFLINE_ERRORS, OFFLINE_PIN_RE, type OfflineStaffRow } from '@ecms/shared';
 import { verifyPassword } from '../../auth/password.js';
 import { tableError } from '../../core/http/errors.js';
 import { currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { auditLog, staffPins, users } from '../../db/tenant.schema.js';
+import { ownerIdsAmong, ownerOnlyError } from '../users/owners.js';
 
 const N = 32_768;
 const R = 8;
@@ -40,6 +43,37 @@ export async function checkPin(pin: string, verifier: string): Promise<boolean> 
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+const checkOf = (key: Buffer): string => createHash('sha256').update('ecms-offline-pin-check:').update(key).digest('base64');
+
+/** What a PC's snapshot carries for a stored verifier: never the key. */
+export function snapshotVerifier(verifier: string): string {
+  const parts = verifier.split('$');
+  parts[5] = checkOf(Buffer.from(parts[5] ?? '', 'base64'));
+  return parts.join('$');
+}
+
+/** The key of a PIN, from either form of the verifier: what the app does when someone signs in. Null when the PIN is wrong. */
+export async function pinKey(pin: string, verifier: string): Promise<Buffer | null> {
+  const [kind, n, r, p, salt, last] = verifier.split('$');
+  if (kind !== 'scrypt' || !n || !r || !p || !salt || !last) return null;
+  const key = await derive(pin, Buffer.from(salt, 'base64'), { N: Number(n), r: Number(r), p: Number(p), maxmem: MAX_MEM }, KEY_LEN);
+  const want = Buffer.from(last, 'base64');
+  const got = want.equals(Buffer.from(checkOf(key), 'base64')) ? want : key;
+  return got.length === want.length && timingSafeEqual(got, want) ? key : null;
+}
+
+/** HMAC-SHA256 with the PIN's key over the operation's id and its hash (ops.ts opHash). */
+export const opProof = (key: Buffer, opId: string, hash: string): string => createHmac('sha256', key).update(`ecms-offline-op:v1:${opId}:${hash}`).digest('base64');
+
+/** Is this the proof of the stored verifier's staff member? */
+export function proofMatches(verifier: string, opId: string, hash: string, proof: string): boolean {
+  const key = verifier.split('$')[5];
+  if (!key) return false;
+  const want = Buffer.from(opProof(Buffer.from(key, 'base64'), opId, hash), 'base64');
+  const got = Buffer.from(proof, 'base64');
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
 async function write(userId: number, pin: string, by: number, ip: string | null): Promise<void> {
   if (!OFFLINE_PIN_RE.test(pin)) throw tableError(OFFLINE_ERRORS, 'offline_pin_invalid');
   const verifier = await pinVerifier(pin);
@@ -59,9 +93,12 @@ export async function setMyPin(pin: string, currentPassword: string, ip: string 
   await write(me.id, pin, me.id, ip);
 }
 
+/** The rule of users.service.ts for a password: a PIN signs work in someone's name, so an owner's is out of a non-owner's reach. */
 async function assertStaff(userId: number): Promise<void> {
   const [u] = await tdb().select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
   if (!u) throw tableError(OFFLINE_ERRORS, 'offline_staff_not_found');
+  const me = currentUser();
+  if (userId !== me.id && !me.isOwner && (await ownerIdsAmong(tdb(), [userId])).length) throw ownerOnlyError();
 }
 
 /** PUT API.offline.staffPin(id) (pc:manage). */

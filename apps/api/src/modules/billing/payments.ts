@@ -158,8 +158,16 @@ export async function collectPayment(
   let result: AllocationResult;
   if (req.allocations?.length) {
     const v = validateManualAllocations(amount, req.allocations, open);
-    if (!v.ok) throw ERR.allocation(v.code, v.installmentId);
-    result = v;
+    const off = maybeCtx()?.offline;
+    if (v.ok) {
+      result = v;
+    } else if (off) {
+      // the money was taken against charges that have moved since: oldest first, and a manager is told
+      off.flags.push('allocation_changed');
+      result = allocate(amount, open);
+    } else {
+      throw ERR.allocation(v.code, v.installmentId);
+    }
   } else {
     result = allocate(amount, open);
   }

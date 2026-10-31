@@ -19,7 +19,7 @@
  * (a negative WS row; payment:refund). Book charges are never «استرداد» candidates (refunds.ts candidateSql).
  */
 import { sql } from 'drizzle-orm';
-import { happenedAt } from '../core/tenancy/tenant-context.js';
+import { happenedAt, maybeCtx } from '../core/tenancy/tenant-context.js';
 import {
   INV_ERRORS, bookChargeNote, cairoToday, round2,
   type CheckoutLine, type CheckoutRequest, type CheckoutResponse, type DeliverRequest, type InvOrderStatus, type PreOrderRequest,
@@ -268,7 +268,8 @@ async function chargeAndCollect(
  * same key replays the recorded result; another body under it is 409 inv_idempotency_mismatch).
  */
 export async function checkout(
-  tx: TenantConn, req: CheckoutRequest, key: string, actor: Actor, rights: SaleRights, opts: { today?: string } = {},
+  tx: TenantConn, req: CheckoutRequest, key: string, actor: Actor, rights: SaleRights,
+  opts: { today?: string; /** an offline sale: the prices the PC charged, per item; the book already left at them */ paper?: ReadonlyMap<number, number> } = {},
 ): Promise<CheckoutResponse> {
   const today = opts.today ?? cairoToday();
   const studentId = req.studentId ?? null;
@@ -306,10 +307,19 @@ export async function checkout(
 
   // 4. the items, the prices the screen showed, the free copies
   const items = await loadItems(tx, req.lines.map((l) => l.itemId));
+  let repriced = false;
+  for (const [id, price] of opts.paper ?? []) {
+    const it = items.get(id);
+    if (it && it.price !== price) {
+      items.set(id, { ...it, price });
+      repriced = true;
+    }
+  }
   const total = totalOf(req.lines, (id) => items.get(id)!.price);
   if (total !== round2(req.expectedTotal)) {
     throw err('inv_price_changed', { total, prices: [...items.values()].map((i) => ({ itemId: i.id, price: i.price })) });
   }
+  if (repriced) maybeCtx()?.offline?.flags.push('price_changed');
   if (total > 0 && !req.method) throw err('inv_method_required');
   const freeGroups = studentId ? await checkFree(tx, studentId, req.lines, items, null) : new Map<number, number>();
 

@@ -43,6 +43,10 @@ export const OFFLINE_LIMITS = {
   reviewPageMax: 100,
   /** held operations settled by one call; while more wait, the call applies nothing new and answers `retry` */
   heldPerCall: 100,
+  /** what a revoked PC may still leave for a manager; past it the call is refused and the PC keeps its journal */
+  revokedKeepMax: 500,
+  /** tries at PUT API.offline.myPin (it checks a password) */
+  pinPerMin: 10,
   /** the temporary number on an offline receipt: `OFF-<device>-<seq>` */
   offlineNoMax: 40,
 } as const;
@@ -60,8 +64,10 @@ export const OFFLINE_REASONS = [
   'pc_revoked', 'epoch_mismatch', 'uuid_body_mismatch', 'invalid_body', 'unknown_kind', 'staff_removed', 'no_permission', 'clock_future', 'refused', 'server_newer',
   // cash waiting for its shift's `shift.open`; a `shift.close` waiting for its shift's operations; cash of a shift already closed
   'shift_pending', 'shift_unsettled', 'shift_closed',
+  // no valid proof that the staff member's PIN was entered; what this PC's profile may not send; a transfer or a withdrawal to the owner
+  'attribution_failed', 'pc_profile', 'money_out',
   // applied, to be looked at
-  'possible_duplicate', 'stock_short', 'shift_overlap', 'shift_float_gap', 'shift_missing',
+  'possible_duplicate', 'stock_short', 'shift_overlap', 'shift_float_gap', 'shift_missing', 'price_changed', 'allocation_changed', 'period_locked',
 ] as const;
 export type OfflineReason = (typeof OFFLINE_REASONS)[number];
 
@@ -79,6 +85,7 @@ export const OFFLINE_ERRORS = {
   offline_note_required: { status: 422, message: { ar: 'اكتب سبب إغلاق هذه العملية.', en: 'Write why this operation is closed.' } as L },
   offline_out_of_order: { status: 409, message: { ar: 'سوِّ عمليات هذا الجهاز السابقة أولًا: تُطبَّق بالترتيب الذي حدثت به.', en: "Settle this PC's earlier operations first: they apply in the order they happened." } as L },
   offline_shift_unsettled: { status: 409, message: { ar: 'سوِّ عمليات هذه الوردية أولًا، ثم تُغلق الوردية.', en: "Settle this shift's operations first, then it closes." } as L },
+  offline_revoked_full: { status: 403, message: { ar: 'تم إلغاء الموافقة على هذا الجهاز.', en: 'This PC is no longer approved.' } as L },
   offline_server_refused: { status: 409, message: { ar: 'تعذّر تطبيق هذه العملية الآن.', en: 'This operation cannot be applied now.' } as L },
 } as const;
 export type OfflineErrorCode = keyof typeof OFFLINE_ERRORS;
@@ -137,6 +144,8 @@ export const OfflineOpSchema = z
     /** what the paper said */
     no: z.string().regex(OFFLINE_NO_RE).max(OFFLINE_LIMITS.offlineNoMax).nullish(),
     body: z.record(z.string(), z.unknown()),
+    /** that `staffId`'s PIN was entered: docs/CONTRACTS.md «Desktop offline». A missing or wrong one is kept for review, not refused */
+    proof: z.string().max(200).nullish(),
   })
   .strict();
 export type OfflineOp = z.infer<typeof OfflineOpSchema>;
@@ -274,7 +283,7 @@ export interface OfflineSnapshot {
   attendance: { sessionId: number; studentId: number; status: string; checkInAt: string | null; recitationScore: number | null; recitationMax: number | null; homeworkScore: number | null; homeworkMax: number | null }[];
   /** only students who owe or hold anything */
   balances: { studentId: number; dueNow: number; overdue: number; totalOpen: number; nextDue: string | null; credit: number }[];
-  installments: { id: number; studentId: number; enrollmentId: number | null; groupId: number | null; kind: string; dueDate: string; residual: number; note: string | null }[];
+  installments: { id: number; studentId: number; enrollmentId: number | null; groupId: number | null; kind: string; dueDate: string; residual: number }[];
   lastPayments: { studentId: number; receiptNo: string; date: string; amount: number }[];
   exams: { id: number; groupId: number; name: string; date: string; maxScore: number }[];
   examResults: { examId: number; studentId: number; score: number | null; absent: boolean }[];
@@ -290,9 +299,16 @@ export interface OfflineSnapshot {
     treasuries: { id: number; code: string; nameAr: string; nameEn: string | null; kind: string }[];
     categories: { id: number; code: string; nameAr: string; nameEn: string | null; category: string }[];
   };
-  /** those who may sign in on this PC: active, with a PIN */
+  /**
+   * Those who may sign in on this PC: active, with a PIN. `pinVerifier`: `scrypt$N$r$p$<salt>$<check>`, base64: the app derives the key from the PIN
+   * and compares its check (see docs/CONTRACTS.md). The key itself never leaves the server, and the app holds it only while someone is signed in.
+   */
   staff: { id: number; name: string; isOwner: boolean; teacherId: number | null; perms: string[]; pinVerifier: string }[];
 }
+
+/** An `attendance` PC: its kinds of operation, and the only permissions its snapshot names. */
+export const OFFLINE_ATTENDANCE_KINDS: readonly OfflineOpKind[] = ['attendance.check_in', 'attendance.marks'];
+export const OFFLINE_ATTENDANCE_PERMS = ['attendance:mark', 'student:read'] as const;
 
 /** The permissions a PC needs to know: what the reception screen checks. `*` for an owner. */
 export const OFFLINE_STAFF_PERMS = [

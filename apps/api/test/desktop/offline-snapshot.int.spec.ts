@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cairoToday, DESKTOP_PATHS, OFFLINE_PATHS as P, type OfflineSnapshot, type PcApprovalCreateResponse, type PcRedeemResponse } from '@ecms/shared';
 import { SEED_GRADES } from '../../src/db/seed-data.js';
 import { grades } from '../../src/db/tenant.schema.js';
-import { pinVerifier } from '../../src/modules/offline/pins.js';
+import { pinVerifier, snapshotVerifier } from '../../src/modules/offline/pins.js';
 
 const w: World = await openWorld();
 afterAll(async () => {
@@ -97,7 +97,8 @@ describe.skipIf(!w.up)('offline: the snapshot', () => {
       const secretary = staff.find((s) => s.id === w.c1.users.secretary)!;
       expect(secretary.perms).toContain('payment:collect');
       expect(secretary.perms).not.toContain('*');
-      expect(secretary.pinVerifier).toBe(verifier);
+      expect(secretary.pinVerifier).toBe(snapshotVerifier(verifier));
+      expect(JSON.stringify(staff)).not.toContain(verifier.split('$')[5]!);
       expect(staff.find((s) => s.id === w.c1.users.owner)!.perms).toEqual(['*']);
       expect(staff.find((s) => s.id === w.c1.users.teacher)!.perms).not.toContain('payment:collect');
     } finally {

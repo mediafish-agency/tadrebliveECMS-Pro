@@ -7,7 +7,8 @@
  *     a revoked PC → review (pc_revoked); another epoch → review (epoch_mismatch, and never appliable: the ids may name nothing);
  *     an unknown kind, a newer shape or a body that does not parse → review (unknown_kind, invalid_body: kept for the next release to read);
  *     a time ahead of the server by more than the skew allowed → review (clock_future), within it → the server's time;
- *     a staff member gone or inactive → review (staff_removed), without the permission now → review (no_permission);
+ *     a staff member gone or inactive → review (staff_removed); no PIN, or no valid proof it was entered → review (attribution_failed);
+ *     what an attendance PC may not send → review (pc_profile); without the permission now → review (no_permission);
  *     a suspended center → held, applied by the first call after it returns;
  *     applied through the ordinary services (handlers.ts). A refusal of theirs → review (refused, with their code).
  * Only a passing failure of the server (a deadlock, a lost connection, a 503) answers `retry`: nothing was recorded, and the call stops there so
@@ -19,16 +20,17 @@ import { createHash } from 'node:crypto';
 import { HttpException, Logger } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import {
-  cairoToday, OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_NEVER_APPLY, OFFLINE_OP_KINDS, OFFLINE_OP_VERSION,
+  cairoToday, OFFLINE_ATTENDANCE_KINDS, OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_NEVER_APPLY, OFFLINE_OP_KINDS, OFFLINE_OP_VERSION,
   type OfflineBatchRequest, type OfflineBatchResponse, type OfflineOp, type OfflineOpKind, type OfflineOpResult, type OfflineOpState, type OfflineReason,
 } from '@ecms/shared';
 import { TenantAccounts } from '../../auth/accounts.js';
 import { tableError } from '../../core/http/errors.js';
 import { ctx, currentTenant, runInTx, tdb, type AuthUser, type OfflineCtx } from '../../core/tenancy/tenant-context.js';
-import { offlineOps, pcDevices, users } from '../../db/tenant.schema.js';
+import { offlineOps, type pcDevices, staffPins, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { currentEpoch } from './epoch.js';
 import { ReviewSignal, handlerFor, mayRun, type Handler } from './handlers.js';
+import { proofMatches } from './pins.js';
 
 const log = new Logger('OfflineOps');
 
@@ -44,8 +46,9 @@ function canonical(v: unknown): unknown {
   return v;
 }
 
+/** What an operation is, whoever signs it: every field but its id and its proof, keys sorted at every level. */
 export function opHash(op: OfflineOp): string {
-  const { id: _id, ...rest } = op;
+  const { id: _id, proof: _proof, ...rest } = op;
   return createHash('sha256').update(JSON.stringify(canonical({ ...rest, no: rest.no ?? null })), 'utf8').digest('hex');
 }
 
@@ -194,6 +197,10 @@ async function processOne(device: PcRow, epoch: string, currentEpochNow: string,
 
   const user = await new TenantAccounts(tdb(), currentTenant()).loadAuthUser(op.staffId);
   if (!user) return keep(device, epoch, op, times, hash, 'review', 'staff_removed');
+  const [pin] = await tdb().select({ verifier: staffPins.verifier }).from(staffPins).where(eq(staffPins.userId, op.staffId)).limit(1);
+  const refusedProof = !pin ? 'pin_missing' : !op.proof ? 'pin_proof_missing' : proofMatches(pin.verifier, op.id, hash, op.proof) ? null : 'pin_proof_invalid';
+  if (refusedProof) return keep(device, epoch, op, times, hash, 'review', 'attribution_failed', { code: refusedProof });
+  if (device.profile === 'attendance' && !OFFLINE_ATTENDANCE_KINDS.includes(kind)) return keep(device, epoch, op, times, hash, 'review', 'pc_profile');
   if (!mayRun(kind, user, parsed.data)) return keep(device, epoch, op, times, hash, 'review', 'no_permission');
   if (suspended) return keep(device, epoch, op, times, hash, 'held', null);
 
@@ -328,6 +335,11 @@ export async function applyByManager(row: OpRow, manager: AuthUser, note: string
 
 /** POST API.offline.ops: in order, stopping at the first `retry`. */
 export async function processBatch(device: PcRow, batch: OfflineBatchRequest, ip: string | null): Promise<OfflineBatchResponse> {
+  // a stolen token's reach: it can leave only so many rows for a manager to read. The PC keeps its journal, and approving it again sends them
+  if (device.revokedAt) {
+    const [kept] = await tdb().select({ n: sql<number>`count(*)::int` }).from(offlineOps).where(and(eq(offlineOps.deviceId, device.id), eq(offlineOps.reason, 'pc_revoked')));
+    if ((kept?.n ?? 0) >= OFFLINE_LIMITS.revokedKeepMax) throw tableError(OFFLINE_ERRORS, 'offline_revoked_full');
+  }
   const suspended = currentTenant().status === 'suspended';
   if (!suspended && !(await applyHeld())) {
     return { results: [{ id: batch.ops[0]!.id, state: 'retry', applied: false, reason: null, code: null, result: null }], serverTime: new Date().toISOString() };

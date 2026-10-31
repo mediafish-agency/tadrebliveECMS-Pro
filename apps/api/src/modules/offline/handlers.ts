@@ -61,9 +61,13 @@ const SessionRefSchema = z.object({ sessionId: id.nullish(), groupId: id.nullish
 /** The key an operation's document carries, so the service's own replay rule agrees with ours. */
 const docKey = (env: HandlerEnv): string => `off:${env.opId}`;
 const who = (env: HandlerEnv) => ({ userId: env.user.id, ip: env.ip });
-const cashActor = (env: HandlerEnv): CashActor => ({
-  userId: env.user.id, ip: env.ip, canApprove: canApproveExpense(env.user), canTransfer: canTransferCash(env.user), atPos: true,
-});
+/**
+ * Who a cash document acts as. `moneyOut`: an offline expense approves nothing by itself, whatever its recorder may do online, and works from their
+ * own shift (it stays `pending`, its cash the recorder's advance, until someone approves it). A manager's «تطبيق» is that approval, in their name.
+ */
+const cashActor = (env: HandlerEnv, moneyOut = false): CashActor => (env.manager
+  ? { userId: env.user.id, ip: env.ip, canApprove: true, canTransfer: true, atPos: true, approvedBy: env.manager.id }
+  : { userId: env.user.id, ip: env.ip, canApprove: !moneyOut && canApproveExpense(env.user), canTransfer: !moneyOut && canTransferCash(env.user), atPos: true });
 const scope = (u: AuthUser): number | null => (isTeacherLimited(u) ? u.teacherId ?? -1 : null);
 
 interface ShiftOpenRow {
@@ -136,7 +140,8 @@ const CheckInBody = SessionRefSchema.and(CheckInSchema);
 const MarksBody = SessionRefSchema.and(StudentMarksSchema.and(z.object({ studentId: id })));
 const ExamBody = SaveExamResultsSchema.and(z.object({ examId: id }));
 const ShiftCloseBody = ShiftCloseSchema.and(z.object({ shiftOp: z.string().uuid() }));
-const CheckoutBody = CheckoutSchema.and(OfflineShiftRefSchema);
+/** `prices`: what the PC charged per item, from its snapshot: the book left at that price, whatever the price is now. */
+const CheckoutBody = CheckoutSchema.and(OfflineShiftRefSchema).and(z.object({ prices: z.array(z.object({ itemId: id, price: z.number().nonnegative() })).max(200).nullish() }));
 const DeliverBody = DeliverSchema.and(OfflineShiftRefSchema).and(z.object({ orderId: id }));
 /** An attachment needs its own upload (a later step): the PC sends it on its own, and the document goes without. */
 const ExpenseBody = ExpenseSchema.omit({ attachmentId: true }).merge(OfflineShiftRefSchema);
@@ -241,8 +246,9 @@ const HANDLERS = {
     may: (u) => canSellBooks(u),
     run: async (tx, b, env) => {
       await bindShift(tx, b.shiftOp, env);
-      const { shiftOp: _shift, ...req } = b;
-      const r = await checkout(tx, req, docKey(env), who(env), { collect: canSellPaidBooks(env.user) }, { today: env.off.date });
+      const { shiftOp: _shift, prices, ...req } = b;
+      const paper = prices ? new Map(prices.map((p) => [p.itemId, p.price])) : undefined;
+      const r = await checkout(tx, req, docKey(env), who(env), { collect: canSellPaidBooks(env.user) }, { today: env.off.date, paper });
       return { result: { orderId: r.orderId, orderNo: r.orderNo, receiptNo: r.receiptNo, saleNo: r.saleNo, total: r.total, offlineNo: env.off.no }, recordModel: 'inv-order', recordId: r.orderId };
     },
   }),
@@ -262,7 +268,7 @@ const HANDLERS = {
     run: async (tx, b, env) => {
       await bindShift(tx, b.shiftOp, env);
       const { shiftOp: _shift, ...req } = b;
-      const r = await createExpense(tx, req, docKey(env), cashActor(env));
+      const r = await createExpense(tx, req, docKey(env), cashActor(env, true));
       return { result: { id: r.id, no: r.no, state: r.state, amount: r.amount }, recordModel: 'expense', recordId: r.id };
     },
   }),
@@ -280,6 +286,11 @@ const HANDLERS = {
     schema: TransferBody,
     may: (u, b) => (b.kind === 'transfer' ? canTransferCash(u) : canUseShift(u)),
     run: async (tx, b, env) => {
+      // money leaving the center's cash on one PC's word, and cash moved between treasuries: a manager first. A hand-over to the main treasury is the shift's own
+      if (!env.manager) {
+        const owner = await one<{ id: number }>(tx, sql`select id from acc_accounts where system_key = 'owner_current'`);
+        if (b.kind === 'transfer' || (b.kind === 'out' && b.toId === owner?.id)) throw new ReviewSignal('money_out', 'money_out');
+      }
       await bindShift(tx, b.shiftOp, env);
       const { shiftOp: _shift, ...req } = b;
       const r = await createTransfer(tx, req, docKey(env), cashActor(env));

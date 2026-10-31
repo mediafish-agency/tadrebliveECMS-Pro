@@ -19,7 +19,8 @@ import { tenants } from '../../src/db/platform.schema.js';
 import { grades, paymentPlans, sequences } from '../../src/db/tenant.schema.js';
 import { createPreOrder } from '../../src/inventory/sales.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
-import { isTransient } from '../../src/modules/offline/ops.js';
+import { isTransient, opHash } from '../../src/modules/offline/ops.js';
+import { opProof, pinKey, pinVerifier } from '../../src/modules/offline/pins.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, createStudents, createTeacher, enroll, type Basics } from '../domain/sessions/fixtures.js';
 import { eq } from 'drizzle-orm';
@@ -51,6 +52,20 @@ async function approve(name: string, c: Center = w.c1): Promise<string> {
   return r.body.token;
 }
 
+/** Everyone in the world has a PIN, and what they send carries its proof, as the app does once they have signed in. */
+const pinKeys = new Map<number, Buffer>();
+const signed = (o: OfflineOp): OfflineOp => {
+  const key = o.proof === undefined ? pinKeys.get(o.staffId) : undefined;
+  return key ? { ...o, proof: opProof(key, o.id, opHash(o)) } : o;
+};
+async function givePins(c: Center): Promise<void> {
+  for (const u of [c.users.owner, c.users.admin, c.users.secretary, c.users.teacher, c.users.accountant]) {
+    const verifier = await pinVerifier('1234');
+    await c.db.execute(sql`insert into staff_pins (user_id, verifier) values (${u}, ${verifier}) on conflict (user_id) do update set verifier = excluded.verifier`);
+    pinKeys.set(u, (await pinKey('1234', verifier))!);
+  }
+}
+
 let noSeq = 0;
 function op(kind: string, body: Record<string, unknown>, o: Partial<OfflineOp> = {}): OfflineOp {
   return {
@@ -60,7 +75,7 @@ function op(kind: string, body: Record<string, unknown>, o: Partial<OfflineOp> =
 }
 
 async function send(ops: OfflineOp[], token = pc, ep = epoch, c: Center = w.c1): Promise<OfflineOpResult[]> {
-  const r = await w.call<OfflineBatchResponse>('POST', P.ops, { center: c, ip: freshIp(), headers: { authorization: `Bearer ${token}` }, body: { epoch: ep, ops } });
+  const r = await w.call<OfflineBatchResponse>('POST', P.ops, { center: c, ip: freshIp(), headers: { authorization: `Bearer ${token}` }, body: { epoch: ep, ops: ops.map(signed) } });
   expect(r.status, r.text.slice(0, 300)).toBe(200);
   return r.body.results;
 }
@@ -108,6 +123,7 @@ describe.skipIf(!w.up)('offline: operations', () => {
     epoch = row<{ epoch: string }>(await w.c1.db.execute(sql`select epoch from offline_state`)).epoch;
     secretary = w.c1.users.secretary;
     admin = await w.webToken(w.c1, 'admin');
+    await givePins(w.c1);
     await w.c1.db.execute(sql`update roles set permissions = permissions || ARRAY['cash:shift','expense:create','income:create','book:sell','exam:mark']::text[] where key = 'secretary'`);
   });
 
@@ -521,14 +537,14 @@ describe.skipIf(!w.up)('offline: operations', () => {
       }
     });
 
-    it('a locked period: a dated expense goes to review; a payment applies, its date kept, its entry on the first open day', async () => {
+    it('a locked period: a document keeps its date, flagged; a payment applies, its date kept, its entry on the first open day', async () => {
       const lock = addDays(today, -3);
       const inLock = addDays(today, -5);
-      const cat = row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where category = 'expense' and not is_group and active order by id limit 1`)).id;
+      const cat = row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where category = 'income' and not is_group and active order by id limit 1`)).id;
       await w.c1.db.execute(sql`update acc_settings set lock_date = ${lock}::date where id = 1`);
       try {
-        const e = await one1(op('expense.create', { categoryId: cat, amount: 15, date: inLock }, { at: noon(inLock), staffId: w.c1.users.admin }));
-        expect(e, JSON.stringify(e)).toMatchObject({ state: 'review', applied: false, reason: 'refused', code: 'acc_period_locked' });
+        const e = await one1(op('income.create', { categoryId: cat, amount: 15, date: inLock }, { at: noon(inLock), staffId: w.c1.users.admin }));
+        expect(e, JSON.stringify(e)).toMatchObject({ state: 'applied', applied: true, reason: 'period_locked' });
         const s = await owing(25, inLock);
         const p = await one1(op('payment.collect', { studentId: s, amount: 25, method: 'cash' }, { at: noon(inLock) }));
         expect(p, JSON.stringify(p)).toMatchObject({ state: 'applied' });

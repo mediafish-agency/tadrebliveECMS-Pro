@@ -1,11 +1,13 @@
 /**
  * What an approved PC keeps so the reception can work with no connection (docs/DESKTOP-OFFLINE-PLAN.md §3): one file, replaced whole, fetched with
- * the device token by the app's Rust side, never by a page. Only what the reception screen shows or checks: no national ID, no notes on students,
- * no sign-in details, no past years' money. A full download, because the API has no `updatedSince` to ask with.
+ * the device token by the app's Rust side, never by a page. Only what the reception screen shows or checks: no national ID, no notes, no sign-in
+ * details, no past years' money. A full download, because the API has no `updatedSince` to ask with. An `attendance` PC gets what taking
+ * attendance needs: names and codes, groups, sessions and today's marks; no phones, money, books, exams or accounts.
  */
-import { gzipSync } from 'node:zlib';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { sql } from 'drizzle-orm';
-import { addDays, cairoToday, OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_STAFF_PERMS, round2, type OfflineSnapshot } from '@ecms/shared';
+import { addDays, cairoToday, OFFLINE_ATTENDANCE_PERMS, OFFLINE_ERRORS, OFFLINE_LIMITS, OFFLINE_STAFF_PERMS, round2, type OfflineSnapshot } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { centerLogo, type pcDevices } from '../../db/tenant.schema.js';
@@ -13,12 +15,14 @@ import { sessionMarksSettings } from '../attendance/attendance.service.js';
 import { loadCenter, one, rows, toIso } from '../billing/sql.js';
 import { ensureTodayOnce } from '../groups/sessions.js';
 import { currentEpoch } from './epoch.js';
+import { snapshotVerifier } from './pins.js';
 
 type PcRow = typeof pcDevices.$inferSelect;
 
 export async function buildSnapshot(device: PcRow, now: Date = new Date()): Promise<OfflineSnapshot> {
   const conn = tdb();
   const today = cairoToday(now);
+  const reception = device.profile !== 'attendance';
   const counted = await one<{ n: number }>(conn, sql`select count(*)::int as n from students`);
   if ((counted?.n ?? 0) > OFFLINE_LIMITS.snapshotStudentsMax) throw tableError(OFFLINE_ERRORS, 'offline_snapshot_too_large');
   await ensureTodayOnce(conn, currentTenant().id, today);
@@ -52,7 +56,7 @@ export async function buildSnapshot(device: PcRow, now: Date = new Date()): Prom
       coalesce(b.total_open, 0)::float8 as "totalOpen", b.next_due as "nextDue", coalesce(c.v, 0)::float8 as credit
     from student_balances b full join credit c on c.student_id = b.student_id`);
   const installments = await rows<OfflineSnapshot['installments'][number]>(conn, sql`
-    select id, student_id as "studentId", enrollment_id as "enrollmentId", group_id as "groupId", kind, due_date as "dueDate", residual::float8 as residual, note
+    select id, student_id as "studentId", enrollment_id as "enrollmentId", group_id as "groupId", kind, due_date as "dueDate", residual::float8 as residual
     from installments where state = 'open' and residual > 0 order by due_date, id`);
   const lastPayments = await rows<OfflineSnapshot['lastPayments'][number]>(conn, sql`
     select distinct on (student_id) student_id as "studentId", receipt_no as "receiptNo", payment_date as date, amount::float8 as amount
@@ -87,7 +91,8 @@ export async function buildSnapshot(device: PcRow, now: Date = new Date()): Prom
     select u.id, u.name, u.is_owner as "isOwner", u.teacher_id as "teacherId", p.verifier as "pinVerifier",
       (select array_agg(distinct x) from user_roles ur join roles r on r.id = ur.role_id, unnest(r.permissions) as x where ur.user_id = u.id) as perms
     from staff_pins p join users u on u.id = p.user_id where u.active order by u.id`);
-  const wanted = new Set<string>(OFFLINE_STAFF_PERMS);
+  const wanted = new Set<string>(reception ? OFFLINE_STAFF_PERMS : OFFLINE_ATTENDANCE_PERMS);
+  const signsIn = (s: (typeof staff)[number]) => reception || s.isOwner || (s.perms ?? []).includes('attendance:mark');
 
   return {
     epoch,
@@ -101,21 +106,31 @@ export async function buildSnapshot(device: PcRow, now: Date = new Date()): Prom
       lateAfterMin: center.lateAfterMin, receiptPaper: center.receiptPaper, receiptFooter: center.receiptFooter ?? null, paymentMethods: center.paymentMethods,
       showPiasters: center.showPiasters, holidays: center.holidays, marks: sessionMarksSettings(center),
     },
-    grades, students, groups, enrollments, sessions,
+    grades, groups, enrollments, sessions,
+    students: reception ? students : students.map((s) => ({ ...s, phone: null, guardianPhone: null, guardianName: null })),
     attendance: attendance.map((a) => ({ ...a, checkInAt: toIso(a.checkInAt) })),
-    balances: balances.map((b) => ({ ...b, dueNow: round2(b.dueNow), overdue: round2(b.overdue), totalOpen: round2(b.totalOpen), credit: round2(b.credit) })),
-    installments, lastPayments, exams, examResults, items, freeGiven, readyOrders,
-    accounting: {
+    balances: reception ? balances.map((b) => ({ ...b, dueNow: round2(b.dueNow), overdue: round2(b.overdue), totalOpen: round2(b.totalOpen), credit: round2(b.credit) })) : [],
+    installments: reception ? installments : [],
+    lastPayments: reception ? lastPayments : [],
+    exams: reception ? exams : [],
+    examResults: reception ? examResults : [],
+    items: reception ? items : [],
+    freeGiven: reception ? freeGiven : [],
+    readyOrders: reception ? readyOrders : [],
+    accounting: reception ? {
       live: acc?.live ?? false, requireShift: acc?.requireShift ?? false, expenseLimit: acc?.expenseLimit ?? 0,
       drawers: accounts.filter((a) => a.kind === 'drawer').map((a) => ({ ...pick(a), balance: round2(a.balance) })),
       treasuries: accounts.filter((a) => a.kind).map((a) => ({ ...pick(a), kind: a.kind! })),
       categories: accounts.filter((a) => a.category).map((a) => ({ ...pick(a), category: a.category! })),
-    },
-    staff: staff.map((s) => ({
-      id: s.id, name: s.name, isOwner: s.isOwner, teacherId: s.teacherId, pinVerifier: s.pinVerifier,
+    } : { live: acc?.live ?? false, requireShift: false, expenseLimit: 0, drawers: [], treasuries: [], categories: [] },
+    staff: staff.filter(signsIn).map((s) => ({
+      id: s.id, name: s.name, isOwner: s.isOwner, teacherId: s.teacherId, pinVerifier: snapshotVerifier(s.pinVerifier),
       perms: s.isOwner ? ['*'] : (s.perms ?? []).filter((p) => wanted.has(p)),
     })),
   };
 }
 
-export const gzipSnapshot = (s: OfflineSnapshot): Buffer => gzipSync(Buffer.from(JSON.stringify(s), 'utf8'), { level: 9 });
+const gzipAsync = promisify(gzip);
+
+/** Off the event loop: the other centers' requests keep moving while a large one compresses. */
+export const gzipSnapshot = (s: OfflineSnapshot): Promise<Buffer> => gzipAsync(Buffer.from(JSON.stringify(s), 'utf8'), { level: 9 });

@@ -44,6 +44,8 @@ export interface CashActor extends AccActor {
   canTransfer: boolean;
   /** the request came from the reception screen */
   atPos?: boolean;
+  /** an offline expense applied by a manager: they approved it, and `userId` stays who recorded it */
+  approvedBy?: number;
 }
 
 /** May choose any treasury and date (an approver or a treasurer); a cashier works in their own shift, today. */
@@ -132,6 +134,12 @@ export function docDate(date: string | null | undefined, pc: PostingContext, act
   const d = date ?? today;
   if (d > today) throw err('acc_date_future');
   if (!free(actor) && d !== today) throw err('acc_today_only');
+  const off = maybeCtx()?.offline;
+  // it happened then, and nobody could know of the lock: the date stays, its entry goes to the first open day (dating 'clamp'), and a manager is told
+  if (off && pc.lockDate && d <= pc.lockDate) {
+    off.flags.push('period_locked');
+    return d;
+  }
   assertOpen(pc, d);
   return d;
 }
@@ -215,7 +223,10 @@ export async function createExpense(tx: TenantConn, req: ExpenseRequest, key: st
   }
   // «حد المصروفات اليومي لكل كاشير»: the day's running total, this expense included (the user's lock, held to the commit)
   let state: CashDocState = 'posted';
-  if (!actor.canApprove) {
+  // an offline expense never approves itself (modules/offline/handlers.ts): no limit to count, it waits for someone
+  if (maybeCtx()?.offline && !actor.canApprove) {
+    state = 'pending';
+  } else if (!actor.canApprove) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('acc-expense-cap'), ${actor.userId}::int)`);
     const limit = (await one<{ limit: number }>(tx, sql`select expense_limit::float8 as limit from acc_settings where id = 1`))?.limit ?? 0;
     if (round2((await spentToday(tx, actor.userId)) + amount) > limit) state = 'pending';
@@ -225,7 +236,7 @@ export async function createExpense(tx: TenantConn, req: ExpenseRequest, key: st
     insert into acc_expenses (expense_no, category_id, treasury_id, payee, attachment_id, date, amount, state, note, session_id, idempotency_key,
       approved_by, approved_at, created_by, updated_by)
     values (${no!}, ${req.categoryId}, ${treasuryId}, ${req.payee?.trim() || null}, ${req.attachmentId ?? null}, ${date}, ${amount}, ${state},
-      ${req.note?.trim() || null}, ${sessionId}, ${key}, ${state === 'posted' ? actor.userId : null}, ${state === 'posted' ? sql`now()` : null},
+      ${req.note?.trim() || null}, ${sessionId}, ${key}, ${state === 'posted' ? actor.approvedBy ?? actor.userId : null}, ${state === 'posted' ? sql`now()` : null},
       ${actor.userId}, ${actor.userId})
     returning id`))!.id;
   const entryId = state === 'posted' ? await postExpense(tx, pc, id, actor.userId) : await postPendingCash(tx, pc, id, actor.userId);
