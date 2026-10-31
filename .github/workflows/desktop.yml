@@ -318,7 +318,10 @@ jobs:
           $version = (Get-Content apps\desktop\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force dist-store | Out-Null
           $out = Join-Path (Resolve-Path dist-store).Path "ECMSPro_${version}_x64.msix"
-          & apps\desktop\ci\make-msix.ps1 -Exe (Resolve-Path apps\desktop\src-tauri\target\release\ecms-pro.exe).Path -Icons (Resolve-Path apps\desktop\src-tauri\icons).Path -Version $version -Out $out
+          # the Store refuses a package version starting with 0, so the package's first part is the app's plus one: it always rises
+          $v = [version]$version
+          $package = "$($v.Major + 1).$($v.Minor).$($v.Build)"
+          & apps\desktop\ci\make-msix.ps1 -Exe (Resolve-Path apps\desktop\src-tauri\target\release\ecms-pro.exe).Path -Icons (Resolve-Path apps\desktop\src-tauri\icons).Path -Version $package -Out $out
       - uses: actions/upload-artifact@v4
         with:
           name: ecms-pro-store-msix
