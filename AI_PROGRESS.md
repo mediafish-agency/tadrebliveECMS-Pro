@@ -732,6 +732,7 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
 ## 6p. One lead per phone (owner 2026-10-31, urgent)
+**LIVE 2026-10-31 (7c7ce227):** 107 leads, 107 phones, 27 merged into 25; every signup linked. Not yet seen by a person: the signed-in console screens; 2 spam leads have real centers. Sporadic connection timeouts to ecms.tadreb.live from the dev PC right after the deploy (before reaching the server; origin answered in 2 ms, no Caddy errors): watch.
 Every form and signup is one lead per mobile number (`recordLead`, unique `leads_phone_uq`, platform migration 0021): a repeat contact reopens it as `new` and moves it to the top; the migration merged existing rows and gave signup-only phones a lead (copies in `leads_merged` for 90 days). `docs/SALES.md` §7. Decisions to tell the owner about: merge takes the newest row's status and does not reopen closed leads; a signup that declined marketing is still a lead.
 
 ## 6b. Other possible next steps (not requested yet)
