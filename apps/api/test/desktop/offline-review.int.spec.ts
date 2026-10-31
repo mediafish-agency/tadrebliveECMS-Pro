@@ -2,7 +2,8 @@
  * What the independent review of the offline server found (docs/DESKTOP-OFFLINE-PLAN.md §9), each as the scenario it described, over HTTP with the
  * real guards (mobile/staff-world.ts): late numbers, revenue that must not go backwards, a shift's order, held operations, a sale's date, passing
  * failures, a shift's numbers next to an online one; who an operation names, money going out, a PC's profile, a PIN's owner, a revoked PC; and what
- * could never apply.
+ * could never apply. The second review: one box of cash, cash that was refused, a transfer counted once, forged authors, how much a PC can leave, a
+ * shift's report. Where these use real counts, they set the drawer's balance against what is physically in it, and 5209 against nothing.
  */
 import { listing, openWorld, sql, freshIp, type Center, type World } from '../mobile/staff-world.js';
 import { randomUUID } from 'node:crypto';

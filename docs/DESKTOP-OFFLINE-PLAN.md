@@ -28,7 +28,7 @@ offline:  bundled reception page ──IPC──▶  Rust: snapshot + journal  �
 
 ## 3. Local data
 Rust owns it, and center pages never see it.
-- **Snapshot:** one file, replaced whole, read into memory: students and card codes, groups, enrollments and schedules, balances and installments, the book catalog and stock, treasuries and categories, the receipt's settings and logo, staff with their permissions and a check of each PIN (§5). An `attendance` PC gets names, codes, groups, sessions and today's marks only. Downloaded with the PC token. A full download, because the API has no `updatedSince`.
+- **Snapshot:** one file, replaced whole, read into memory: students and card codes, groups, enrollments and schedules, balances and installments, the book catalog and stock, treasuries and categories, the receipt's settings and logo, the shifts open now, staff with their permissions and a check of each PIN (§5). An `attendance` PC gets names, codes, groups, sessions and today's marks only. Downloaded with the PC token. A full download, because the API has no `updatedSince`.
 - **Journal:** append-only, one record per operation, flushed to disk **before** a receipt prints. Nothing is ever edited in it, and sent records are only marked.
 - **Encryption:** AES-GCM, with the key wrapped by DPAPI. This protects a copied file, but not against another program running as the same Windows user (README, the token).
 - **Where:** `%USERPROFILE%\ECMS-Pro-Data`, so an MSIX uninstall does not delete unsent cash. Measured on a normal account in O0 (§8).
@@ -86,7 +86,7 @@ Each step ends with its tests passing, and each step can stop without harming D1
 | **O1 server** | Epoch; snapshot route; operations route with UUIDs; `asOf`; client time for check-in; past shifts; device in the audit log; staff PINs; review tables; tenant migration, expand-only | Integration tests, including replay of every operation |
 | **O2 local store** | Snapshot download, journal, encryption, IPC | Rust tests; a kill during a write loses nothing |
 | **O3 offline screen** | The API layer for every call the reception screen makes; switching between online and offline; PIN sign-in; offline receipt | e2e against the fake store |
-| **O4 sync and review** | Sending, retrying, and the manager's review page, in Arabic and English | Every row of §4's table has a test |
+| **O4 sync and review** | Sending, retrying, and the manager's review page, in Arabic and English. Everything is sent before the online page comes back (§4) | Every row of §4's table has a test |
 | **O5 real PC** | Cable pulled through a whole day: payments, shifts, books; duplicates; two PCs; an uninstall with work queued; a real thermal printer | The owner's checklist |
 
 Server changes deploy only with the owner's OK, as in `docs/OPS.md` §20.7. A desktop release goes through the Store (§20.8).
