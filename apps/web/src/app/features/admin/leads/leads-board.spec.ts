@@ -3,7 +3,7 @@ import { boardColumns, filterCards, followUpState, moveCard, type LeadCard } fro
 
 const card = (id: number, over: Partial<LeadCard> = {}): LeadCard => ({
   id, number: `L-${String(id).padStart(6, '0')}`, name: `Lead ${id}`, phoneE164: null, centerName: null, kind: 'demo', status: 'new', assignedTo: null,
-  nextFollowUpAt: null, createdAt: null, ...over,
+  nextFollowUpAt: null, createdAt: null, lastInboundAt: null, signupStage: null, ...over,
 });
 
 describe('the leads pipeline board', () => {
@@ -15,11 +15,22 @@ describe('the leads pipeline board', () => {
     expect(cols[4]!.cards.map((c) => c.id)).toEqual([1]);
   });
 
-  it('inside a column: the earliest follow-up first, leads without one after them, newest first', () => {
+  it('«جديد»: whoever contacted us last is first, so a reopened old lead is above newer ones, whatever its follow-up', () => {
     const cols = boardColumns([
-      card(1), card(2, { nextFollowUpAt: '2026-10-12T08:00:00Z' }), card(3), card(4, { nextFollowUpAt: '2026-10-10T08:00:00Z' }),
+      card(5, { lastInboundAt: '2026-10-30T08:00:00Z' }),
+      card(1, { lastInboundAt: '2026-10-31T08:00:00Z' }),
+      card(4, { lastInboundAt: '2026-10-29T08:00:00Z', nextFollowUpAt: '2026-10-10T08:00:00Z' }),
     ]);
-    expect(cols[0]!.cards.map((c) => c.id)).toEqual([4, 2, 3, 1]);
+    expect(cols[0]!.cards.map((c) => c.id)).toEqual([1, 5, 4]);
+  });
+
+  it('the other columns: the earliest follow-up first, then those without one, the latest contact first', () => {
+    const contacted = (id: number, over: Partial<LeadCard> = {}) => card(id, { status: 'contacted', ...over });
+    const cols = boardColumns([
+      contacted(1, { lastInboundAt: '2026-10-31T08:00:00Z' }), contacted(2, { nextFollowUpAt: '2026-10-12T08:00:00Z' }),
+      contacted(3, { lastInboundAt: '2026-10-30T08:00:00Z' }), contacted(4, { nextFollowUpAt: '2026-10-10T08:00:00Z' }),
+    ]);
+    expect(cols[1]!.cards.map((c) => c.id)).toEqual([4, 2, 1, 3]);
   });
 
   it('moving a card changes only its status; moving to its own column or an unknown card changes nothing', () => {

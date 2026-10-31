@@ -61,8 +61,12 @@
               </div>
               @if (c.centerName) { <div class="lead-center"><tui-icon icon="@tui.building-2" /><bdi class="trunc">{{ c.centerName }}</bdi></div> }
               @if (c.phoneE164) { <div class="lead-phone"><tui-icon icon="@tui.smartphone" /><bdi dir="ltr" class="num">{{ c.phoneE164 | phone }}</bdi></div> }
+              @if (c.lastInboundAt) {
+                <div class="lead-phone" [title]="'platform.leads.lastContact' | transloco"><tui-icon icon="@tui.clock" />{{ c.lastInboundAt | appDate: 'datetime' }}</div>
+              }
               <div class="lead-foot">
                 <ecms-status-badge [value]="c.kind" [options]="kindOptions" />
+                @if (c.signupStage) { <ecms-status-badge [value]="c.signupStage" [options]="stageOptions" /> }
                 @if (follow(c); as f) {
                   <span class="follow" [attr.data-state]="f"><tui-icon icon="@tui.alarm-clock" />{{ c.nextFollowUpAt | appDate: 'datetime' }}</span>
                 }
