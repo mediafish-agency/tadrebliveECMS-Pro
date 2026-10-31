@@ -189,6 +189,7 @@ export async function collectPayment(
       unallocatedAmount: result.leftover,
       idempotencyKey,
       sessionId,
+      drawerId: maybeCtx()?.offline?.drawerId ?? null,
       publicToken: newReceiptToken(),
       offlineNo: maybeCtx()?.offline?.no ?? null,
       deviceId: maybeCtx()?.offline?.deviceId ?? null,

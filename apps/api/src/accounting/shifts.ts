@@ -51,7 +51,7 @@ export async function takenInShift(tx: TenantConn, method: string): Promise<bool
 export async function cashShiftFor(tx: TenantConn, userId: number | null, method: string): Promise<number | null> {
   const settings = await cashSettings(tx, method);
   if (!settings?.live || !settings.cashLike) return null;
-  // an offline operation's cash belongs to the shift it was taken in, never to whatever is open when it reaches the server
+  // an offline operation already knows (modules/offline/handlers.ts placeCash), and it never waits: require_shift is for online work
   const off = maybeCtx()?.offline;
   if (off) return off.sessionId;
   if (userId != null) {
@@ -129,13 +129,9 @@ export async function shiftCash(conn: TenantConn, shiftId: number): Promise<Shif
         where l.account_id = s.drawer_id and l.session_id = s.id and e.source_type = 'vendor_payment'
           and exists (select 1 from acc_vendor_payments d where d.id = e.source_id and d.session_id = s.id)), 0)::float8 as "vendorPayments",
       -- everything else that moved this drawer while the shift was open: entries not from this shift's own documents (nor
-      -- their voids), e.g. an earlier shift's receipt voided at the desk now. An open shift counts all of them, an offline operation's too: its
-      -- float was posted, so its expected cash is the drawer's balance and its close makes the balance what was counted. A shift that opened
-      -- offline leaves out what other offline operations posted (device_id): its float was counted by hand and posted nothing, the entry was written
-      -- now, and its money moved when it happened, maybe before that count
+      -- their voids), e.g. an earlier shift's receipt voided at the desk now
       coalesce((select sum(l.debit - l.credit) from acc_lines l join acc_entries e on e.id = l.entry_id
         where l.account_id = s.drawer_id and e.created_at >= s.opened_at and (s.closed_at is null or e.created_at <= s.closed_at)
-          and (e.device_id is null or s.state = 'open')
           and not (e.source_type = 'cash_session' and e.source_id = s.id)
           and not (case e.source_type
             when 'payment' then exists (select 1 from payments d where d.id = e.source_id and d.session_id = s.id)
@@ -206,30 +202,18 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
   if (!d.active) throw err('acc_account_inactive');
   const float = round2(req.openingFloat);
   if (float < 0) throw err('acc_amount_positive');
-  // a shift a PC opened with no connection: `offline`, outside the open-shift rules (they are about now); modules/offline/ops.ts flags an overlap
-  const off = maybeCtx()?.offline;
-  if (!off && await one(tx, sql`select 1 from cash_sessions where user_id = ${actor.userId} and state = 'open'`)) throw err('acc_shift_open');
+  if (await one(tx, sql`select 1 from cash_sessions where user_id = ${actor.userId} and state = 'open'`)) throw err('acc_shift_open');
   // what the drawer should hold: its ledger balance (its last close's counted − handover, plus what was posted to it since)
   const gap = round2(float - (await accountBalance(tx, drawerId)));
-  let floatReason = req.floatReason?.trim() || null;
-  if (off) {
-    // the PC counted against the balance it knew, and the books have moved since: this gap is measured at sync, so it proves nothing about the
-    // cashier. The declared float is on record and a manager is told (the handler's result carries the amount); nothing posts
-    if (gap !== 0) {
-      floatReason = 'وردية دون اتصال: رصيد الخزينة تغيّر عما كان على الجهاز';
-      off.flags.push('shift_float_gap');
-    }
-  } else if (gap !== 0 && !floatReason) {
-    throw err('acc_float_reason', { gap });
-  }
+  const floatReason = req.floatReason?.trim() || null;
+  if (gap !== 0 && !floatReason) throw err('acc_float_reason', { gap });
   const [shiftNo] = await nextSequence(tx, 'acc_shift');
   let id: number;
   try {
     // a savepoint: a concurrent open of the same drawer / by the same user fails here without aborting the transaction
     id = await tx.transaction(async (sp) => (await one<{ id: number }>(sp as unknown as TenantConn, sql`
-      insert into cash_sessions (shift_no, drawer_id, user_id, opening_float, open_note, state, opened_at)
-      values (${shiftNo!}, ${drawerId}, ${actor.userId}, ${float}, ${req.note?.trim() || null}, ${off ? 'offline' : 'open'},
-        ${off ? sql`${off.at.toISOString()}::timestamptz` : sql`now()`}) returning id`))!.id);
+      insert into cash_sessions (shift_no, drawer_id, user_id, opening_float, open_note)
+      values (${shiftNo!}, ${drawerId}, ${actor.userId}, ${float}, ${req.note?.trim() || null}) returning id`))!.id);
   } catch (e) {
     if (isUniqueViolation(e, 'cash_sessions_open_user_uq')) throw err('acc_shift_open');
     if (isUniqueViolation(e, 'cash_sessions_open_drawer_uq')) throw err('acc_drawer_busy');
@@ -237,7 +221,7 @@ export async function openShift(tx: TenantConn, req: ShiftOpenRequest, actor: Ac
   }
   // a float that differs from what the drawer should hold is an over / short (5209) with its reason — never a transfer
   // from the main treasury (topping up is an explicit «إيداع نقدية» after opening)
-  if (gap !== 0 && !off) {
+  if (gap !== 0) {
     await postEntry(tx, pc, {
       date: pc.today, kind: 'auto', source: { type: 'cash_session', id, purpose: 'open', ref: shiftNo }, createdBy: actor.userId, dating: 'clamp',
       memo: `${gap > 0 ? 'زيادة' : 'عجز'} في رصيد بداية الوردية ${shiftNo}: ${floatReason}`,
@@ -255,10 +239,7 @@ export async function closeShift(
   const s = await one<{ id: number; shiftNo: string; userId: number; drawerId: number; state: string }>(tx, sql`
     select id, shift_no as "shiftNo", user_id as "userId", drawer_id as "drawerId", state from cash_sessions where id = ${id} for update`);
   if (!s) throw err('acc_shift_not_found');
-  const off = maybeCtx()?.offline;
-  if (s.state === 'closed') throw err('acc_shift_closed');
-  // a shift a PC opened and will never close (lost, or a manager dismissed its close): the way out is a manager, counting what is there
-  if (s.state === 'offline' && !off && !actor.canCloseOthers) throw err('acc_shift_not_yours');
+  if (s.state !== 'open') throw err('acc_shift_closed');
   if (s.userId !== actor.userId && !actor.canCloseOthers) throw err('acc_shift_not_yours');
   // every queued posting of this shift's documents first (a failed flush of another transaction, and this one's own) —
   // and of the voids whose cash went into this shift — so the drawer's movements are all in the ledger before it is counted
@@ -275,24 +256,17 @@ export async function closeShift(
       delete from acc_queue q using unnest(${pgArray(waiting.map((w) => w.kind))}::text[], ${pgArray(waiting.map((w) => w.refId))}::bigint[]) as d(kind, ref_id)
       where q.kind = d.kind and q.ref_id = d.ref_id`);
   }
-  // an offline shift ended when the PC says: only what moved its drawer in that window is its own
-  if (off) await tx.execute(sql`update cash_sessions set closed_at = ${off.at.toISOString()}::timestamptz where id = ${id}`);
   const cash = await shiftCash(tx, id);
   const counted = round2(req.counted);
   if (counted < 0) throw err('acc_amount_positive');
   const variance = round2(counted - cash.expected);
-  let reason = req.varianceReason?.trim() || null;
-  if (variance !== 0 && !reason) {
-    if (!off) throw err('acc_variance_reason', { variance });
-    // the cashier counted what they counted: on record, and for a manager to look at
-    reason = 'وردية دون اتصال: الفرق ظهر عند الإرسال';
-    off.flags.push('shift_float_gap');
-  }
+  const reason = req.varianceReason?.trim() || null;
+  if (variance !== 0 && !reason) throw err('acc_variance_reason', { variance });
   const handover = round2(req.handover ?? 0);
   if (handover < 0) throw err('acc_amount_positive');
   if (handover > counted) throw err('acc_handover_exceeds');
   await tx.execute(sql`
-    update cash_sessions set state = 'closed', closed_at = ${off ? sql`${off.at.toISOString()}::timestamptz` : sql`now()`}, closed_by = ${actor.userId}, counted = ${counted}, expected = ${cash.expected},
+    update cash_sessions set state = 'closed', closed_at = now(), closed_by = ${actor.userId}, counted = ${counted}, expected = ${cash.expected},
       pending_expenses = ${cash.pendingExpenses}, variance = ${variance}, variance_reason = ${reason}, handover = ${handover},
       close_snapshot = ${JSON.stringify(cash)}::jsonb
     where id = ${id}`);

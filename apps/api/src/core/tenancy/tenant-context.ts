@@ -29,8 +29,10 @@ export interface OfflineCtx {
   date: string;
   /** what the paper said */
   no: string | null;
-  /** the shift this operation's cash belongs to (never the shift open now); null = none */
+  /** the open shift this operation's cash is in; null = none */
   sessionId: number | null;
+  /** with no shift: the box its cash physically sits in (modules/offline/handlers.ts placeCash), or the treasury its document names; null = the method's treasury */
+  drawerId: number | null;
   /** what it asks a manager to look at, though it took effect (OfflineReason) */
   flags: string[];
 }

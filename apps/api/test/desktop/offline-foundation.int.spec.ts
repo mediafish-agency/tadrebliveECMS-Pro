@@ -31,14 +31,14 @@ describe.skipIf(!w.up)('offline: the foundation', () => {
     expect(await epochOf(w.c1.db)).toHaveLength(1);
   });
 
-  it('migration 0028 run again changes nothing, and a shift may be offline', async () => {
+  it('migration 0028 run again changes nothing, and a shift is only ever open or closed', async () => {
     const [before] = await epochOf(w.c1.db);
     const file = fileURLToPath(new URL('../../drizzle/tenant/0028_offline.sql', import.meta.url));
     for (const stmt of readFileSync(file, 'utf8').split('--> statement-breakpoint')) await w.c1.db.execute(sql.raw(stmt));
     const [after] = await epochOf(w.c1.db);
     expect(after!.epoch).toBe(before!.epoch);
     const { rows } = await w.c1.db.execute(sql`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'cash_sessions_state_chk'`);
-    expect((rows[0] as { d: string }).d).toContain('offline');
+    expect((rows[0] as { d: string }).d).not.toContain('offline');
   });
 
   it('the verifier: scrypt, salted, its parameters with it; the right PIN only', async () => {

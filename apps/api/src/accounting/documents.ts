@@ -23,24 +23,25 @@ import { acct, cairoDateOf, cr, dr, entryOf, methodTreasury, postEntry, postOrFi
 const voidRemap = (pc: PostingContext, sessionId: number | null, accountId: number | null): ((l: Line) => Line) | undefined =>
   accountId ? voidCashSide(pc, { sessionId, accountId }) : undefined;
 
-async function drawerOf(conn: TenantConn, sessionId: number | null): Promise<number | null> {
-  if (!sessionId) return null;
+/** A document's drawer: its shift's, or with no shift the one an offline operation left on it (payments.drawer_id, inv_cash_sales.drawer_id). */
+async function drawerOf(conn: TenantConn, sessionId: number | null, drawerId: number | null = null): Promise<number | null> {
+  if (!sessionId) return drawerId;
   const s = await one<{ drawerId: number }>(conn, sql`select drawer_id as "drawerId" from cash_sessions where id = ${sessionId}`);
   return s?.drawerId ?? null;
 }
 
 /** A receipt: its collect entry, and its void entry once it is void. */
 export async function postPayment(tx: TenantConn, pc: PostingContext, paymentId: number): Promise<void> {
-  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null; voidSessionId: number | null; voidAccountId: number | null }>(tx, sql`
+  const p = await one<{ id: number; no: string; studentId: number; date: string; amount: number; method: string; state: string; sessionId: number | null; drawerId: number | null; voidedAt: Date | null; by: number | null; voidedBy: number | null; voidSessionId: number | null; voidAccountId: number | null }>(tx, sql`
     select id, receipt_no as no, student_id as "studentId", payment_date as date, amount::float8 as amount, method, state,
-      session_id as "sessionId", voided_at as "voidedAt", received_by as by, voided_by as "voidedBy",
+      session_id as "sessionId", drawer_id as "drawerId", voided_at as "voidedAt", received_by as by, voided_by as "voidedBy",
       void_session_id as "voidSessionId", void_account_id as "voidAccountId"
     from payments where id = ${paymentId}`);
   if (!p) return;
   const source = { type: 'payment', id: p.id, ref: p.no };
   let collect = await entryOf(tx, { type: 'payment', id: p.id, purpose: 'collect' });
   if (!collect) {
-    const treasury = (await drawerOf(tx, p.sessionId)) ?? (await methodTreasury(tx, pc, p.method));
+    const treasury = (await drawerOf(tx, p.sessionId, p.drawerId)) ?? (await methodTreasury(tx, pc, p.method));
     const party = { type: 'student' as const, id: p.studentId };
     collect = await postOrFind(tx, pc, {
       date: p.date, kind: 'auto', source: { ...source, purpose: 'collect' }, memo: `إيصال تحصيل ${p.no}`, createdBy: p.by, dating: 'clamp',
@@ -83,11 +84,11 @@ export async function postRefund(tx: TenantConn, pc: PostingContext, refundId: n
 
 /** A walk-in sale «بيع سريع» or its return (a negative row): cash against 4104. */
 export async function postCashSale(tx: TenantConn, pc: PostingContext, saleId: number): Promise<void> {
-  const s = await one<{ id: number; no: string; kind: string; amount: number; method: string; sessionId: number | null; createdAt: Date; by: number | null }>(tx, sql`
-    select id, sale_no as no, kind, amount::float8 as amount, method, session_id as "sessionId", created_at as "createdAt", received_by as by
+  const s = await one<{ id: number; no: string; kind: string; amount: number; method: string; sessionId: number | null; drawerId: number | null; createdAt: Date; by: number | null }>(tx, sql`
+    select id, sale_no as no, kind, amount::float8 as amount, method, session_id as "sessionId", drawer_id as "drawerId", created_at as "createdAt", received_by as by
     from inv_cash_sales where id = ${saleId}`);
   if (!s) return;
-  const treasury = (await drawerOf(tx, s.sessionId)) ?? (await methodTreasury(tx, pc, s.method));
+  const treasury = (await drawerOf(tx, s.sessionId, s.drawerId)) ?? (await methodTreasury(tx, pc, s.method));
   // a sale is positive (cash in), a return negative (cash out): Dr treasury amount / Cr 4104 amount, signs included
   await postEntry(tx, pc, {
     date: cairoDateOf(s.createdAt), kind: 'auto', source: { type: 'cash_sale', id: s.id, purpose: 'sale', ref: s.no },

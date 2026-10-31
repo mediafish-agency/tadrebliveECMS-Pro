@@ -444,8 +444,7 @@ export interface AccOptions {
 
 /* ------------------------------------------------------------------ shifts */
 
-/** `offline`: a shift a PC opened with no connection (docs/DESKTOP-OFFLINE-PLAN.md): its cash is bound to it, and no open-shift rule counts it. */
-export type ShiftState = 'open' | 'closed' | 'offline';
+export type ShiftState = 'open' | 'closed';
 
 export interface ShiftDto {
   id: number;

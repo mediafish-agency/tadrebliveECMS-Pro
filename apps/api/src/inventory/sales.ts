@@ -425,9 +425,9 @@ async function insertCashSale(tx: TenantConn, s: {
   const sessionId = await cashShiftFor(tx, s.actor.userId, s.method);
   const [saleNo] = await nextSequence(tx, 'inv_sale');
   const r = await one<{ id: number }>(tx, sql`
-    insert into inv_cash_sales (sale_no, order_id, kind, amount, method, reference, buyer_name, buyer_phone, return_of, received_by, idempotency_key, created_by, session_id, created_at)
+    insert into inv_cash_sales (sale_no, order_id, kind, amount, method, reference, buyer_name, buyer_phone, return_of, received_by, idempotency_key, created_by, session_id, drawer_id, created_at)
     values (${saleNo}, ${s.orderId}, ${s.kind}, ${s.amount}, ${s.method}, ${s.reference}, ${s.buyerName}, ${s.buyerPhone}, ${s.returnOf},
-      ${s.actor.userId}, ${s.key}, ${s.actor.userId}, ${sessionId}, ${happenedAt()})
+      ${s.actor.userId}, ${s.key}, ${s.actor.userId}, ${sessionId}, ${maybeCtx()?.offline?.drawerId ?? null}, ${happenedAt()})
     returning id`);
   await audit(tx, {
     userId: s.actor.userId, model: 'inv-cash-sale', recordId: r!.id, action: s.kind === 'sale' ? 'create' : 'return', ip: s.actor.ip,

@@ -8,7 +8,6 @@ const YEARLY_NUMBERS: Readonly<Record<string, { table: string; column: string }>
   receipt: { table: 'payments', column: 'receipt_no' },
   inv_order: { table: 'inv_orders', column: 'order_no' },
   inv_sale: { table: 'inv_cash_sales', column: 'sale_no' },
-  acc_shift: { table: 'cash_sessions', column: 'shift_no' },
   acc_expense: { table: 'acc_expenses', column: 'expense_no' },
   acc_income: { table: 'acc_other_income', column: 'income_no' },
   acc_transfer: { table: 'acc_cash_transfers', column: 'transfer_no' },

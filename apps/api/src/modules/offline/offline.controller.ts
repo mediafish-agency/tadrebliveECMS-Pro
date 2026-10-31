@@ -69,9 +69,10 @@ export class OfflineStaffController {
     @Query('open', new DefaultValuePipe(true), ParseBoolPipe) open: boolean,
     @Query('limit', new DefaultValuePipe(OFFLINE_LIMITS.reviewPageMax), ParseIntPipe) limit: number,
     @Query('before', new DefaultValuePipe(0), ParseIntPipe) before: number,
+    @Query('kind') kind?: string,
   ): Promise<OfflineReviewPage> {
     guardPcManager();
-    return reviewPage({ open, limit: Math.max(1, limit), before: before || null });
+    return reviewPage({ open, limit: Math.max(1, limit), before: before || null, kind: kind || null });
   }
 
   @Can('pc:manage')

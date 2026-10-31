@@ -14,8 +14,7 @@ export const OFFLINE_OP_KINDS = [
   'attendance.check_in',
   'attendance.marks',
   'exam.results',
-  'shift.open',
-  'shift.close',
+  'shift.count',
   'book.sale',
   'book.deliver',
   'expense.create',
@@ -64,12 +63,12 @@ export type OfflineOpState = (typeof OFFLINE_OP_STATES)[number];
 export const OFFLINE_REASONS = [
   // not applied
   'pc_revoked', 'epoch_mismatch', 'uuid_body_mismatch', 'invalid_body', 'unknown_kind', 'staff_removed', 'no_permission', 'clock_future', 'refused', 'server_newer',
-  // cash waiting for its shift's `shift.open`; a `shift.close` waiting for its shift's operations; cash of a shift already closed
-  'shift_pending', 'shift_unsettled', 'shift_closed',
   // no valid proof that the staff member's PIN was entered; what this PC's profile may not send; a transfer or a withdrawal to the owner
   'attribution_failed', 'pc_profile', 'money_out',
   // applied, to be looked at
-  'possible_duplicate', 'stock_short', 'shift_overlap', 'shift_float_gap', 'shift_missing', 'price_changed', 'allocation_changed', 'period_locked',
+  'possible_duplicate', 'stock_short', 'shift_missing', 'drawer_invalid', 'price_changed', 'allocation_changed', 'period_locked',
+  // applied to the box of a shift it could not join (closed since, another user's): on the row, and asks nobody to look: the next count nets it
+  'after_close', 'shift_not_own',
   // a manager applied it with a corrected body: on the row, and asks nobody to look again
   'manager_edited',
 ] as const;
@@ -88,12 +87,12 @@ export const OFFLINE_ERRORS = {
   offline_never_apply: { status: 409, message: { ar: 'لا يمكن تطبيق هذه العملية. سجّل ما حدث ثم أغلقها.', en: 'This operation cannot be applied. Record what happened and close it.' } as L },
   offline_note_required: { status: 422, message: { ar: 'اكتب سبب إغلاق هذه العملية.', en: 'Write why this operation is closed.' } as L },
   offline_out_of_order: { status: 409, message: { ar: 'سوِّ عمليات هذا الجهاز السابقة أولًا: تُطبَّق بالترتيب الذي حدثت به.', en: "Settle this PC's earlier operations first: they apply in the order they happened." } as L },
-  offline_shift_unsettled: { status: 409, message: { ar: 'سوِّ عمليات هذه الوردية أولًا، ثم تُغلق الوردية.', en: "Settle this shift's operations first, then it closes." } as L },
   offline_revoked_full: { status: 403, message: { ar: 'تم إلغاء الموافقة على هذا الجهاز.', en: 'This PC is no longer approved.' } as L },
   offline_server_refused: { status: 409, message: { ar: 'تعذّر تطبيق هذه العملية الآن.', en: 'This operation cannot be applied now.' } as L },
   offline_body_invalid: { status: 422, message: { ar: 'البيانات المصحَّحة غير صحيحة لهذا النوع من العمليات.', en: 'The corrected details are not valid for this kind of operation.' } as L },
   offline_body_shift: { status: 422, message: { ar: 'لا يمكن نقل العملية إلى وردية أخرى عند تصحيحها.', en: 'A correction cannot move an operation to another shift.' } as L },
-  offline_treasury_required: { status: 422, message: { ar: 'لا توجد وردية لهذه العملية. حدّد الخزينة في البيانات المصحَّحة.', en: 'This operation has no shift. Name the treasury in the corrected details.' } as L },
+  offline_treasury_required: { status: 422, message: { ar: 'لا توجد وردية ولا خزينة لهذه العملية. حدّد الخزينة في البيانات المصحَّحة.', en: 'This operation has no shift and no drawer. Name the treasury in the corrected details.' } as L },
+  offline_treasury_in_shift: { status: 422, message: { ar: 'هذه العملية داخل وردية مفتوحة، فلا تخرج إلا من خزينة هذه الوردية.', en: "This operation is inside an open shift: it can only use that shift's drawer." } as L },
 } as const;
 export type OfflineErrorCode = keyof typeof OFFLINE_ERRORS;
 
@@ -108,7 +107,7 @@ export const OFFLINE_PATHS = {
   staff: '/api/pcs/staff',
   /** PUT OfflinePinManagerRequest / DELETE (pc:manage) */
   staffPin: (id: number) => `/api/pcs/staff/${id}/pin`,
-  /** GET ?open=true|false&limit=&before= (pc:manage): OfflineReviewPage */
+  /** GET ?open=true|false&limit=&before=&kind= (pc:manage): OfflineReviewPage; `open=false&kind=shift.count`: who counted what, and when */
   review: '/api/pcs/offline/review',
   /** GET (pc:manage): OfflineReviewRow */
   reviewOne: (id: number) => `/api/pcs/offline/review/${id}`,
@@ -186,13 +185,13 @@ export interface OfflineBatchResponse {
   serverTime: string;
 }
 
-/* ------------------------------------------------------------------ the bodies of an offline shift's cash */
+/* ------------------------------------------------------------------ where an operation's cash is */
 
 /**
- * On every operation that moves cash, one or neither: `shiftOp`, the journal id of the `shift.open` this cash belongs to; `shiftId`, a shift the
- * snapshot said was open (`openShifts`) and the PC went on working in. Neither: the rule online uses (docs/CONTRACTS.md «Desktop offline»).
+ * On every operation that moves cash: `shiftId`, a shift the snapshot said was open for this user (`openShifts`) and they went on working in; or, no shift
+ * known for them, `drawerId`, the box the PC is using (`accounting.drawers`). Neither: the rule online uses (docs/CONTRACTS.md «Desktop offline»).
  */
-export const OfflineShiftRefSchema = z.object({ shiftOp: z.string().uuid().nullish(), shiftId: z.number().int().positive().nullish() });
+export const OfflineShiftRefSchema = z.object({ shiftId: z.number().int().positive().nullish(), drawerId: z.number().int().positive().nullish() });
 
 /* ------------------------------------------------------------------ review */
 
@@ -319,7 +318,7 @@ export interface OfflineSnapshot {
     treasuries: { id: number; code: string; nameAr: string; nameEn: string | null; kind: string }[];
     categories: { id: number; code: string; nameAr: string; nameEn: string | null; category: string }[];
   };
-  /** the shifts open now, so a signed-in cashier is told theirs goes on: `shiftId` on their operations, no count and no `shift.open`. `expected`: its cash when this file was made */
+  /** the shifts open now, so a signed-in cashier is told theirs goes on: `shiftId` on their cash operations. Shifts open and close only online. `expected`: its cash when this file was made */
   openShifts: { id: number; shiftNo: string; drawerId: number; userId: number; openedAt: string; openingFloat: number; expected: number }[];
   /**
    * Those who may sign in on this PC: active, with a PIN. `pinVerifier`: `scrypt$N$r$p$<salt>$<check>`, base64: the app derives the key from the PIN

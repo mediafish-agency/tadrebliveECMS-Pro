@@ -85,7 +85,7 @@ async function categoryAccount(conn: TenantConn, id: number, category: 'expense'
 
 /** The user's open shift: its id and drawer (FOR SHARE: a close waits for this document), whatever the screen. */
 async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number; drawerId: number } | null> {
-  // an offline operation's shift is the one it was recorded in, never the one open when it reaches the server
+  // an offline operation's shift was decided when it applied (modules/offline/handlers.ts placeCash), and null means none
   const off = maybeCtx()?.offline;
   if (off) {
     if (off.sessionId === null) return null;
@@ -106,6 +106,9 @@ async function openShiftOf(tx: TenantConn, userId: number): Promise<{ id: number
  */
 export async function resolveTreasury(tx: TenantConn, pc: PostingContext, treasuryId: number | null | undefined, actor: CashActor): Promise<{ treasuryId: number; sessionId: number | null }> {
   const own = await openShiftOf(tx, actor.userId);
+  // an offline operation's cash was placed already (modules/offline/handlers.ts), and having no shift fails nothing: the money moved with no connection to ask
+  const off = maybeCtx()?.offline;
+  if (off) return own ? { treasuryId: own.drawerId, sessionId: own.id } : { treasuryId: off.drawerId ?? acct(pc, 'cash_main'), sessionId: null };
   if (!free(actor)) {
     if (!own) throw err('acc_no_shift');
     if (treasuryId && treasuryId !== own.drawerId) throw err('acc_own_drawer_only');
@@ -349,20 +352,23 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
     date = docDate(req.date, pc, actor);
     fromId = req.fromId;
     toId = req.toId;
-    // an offline operation's shift (its manager's «تطبيق»): the document is that shift's, in its close's expected, when it moves that shift's drawer
-    const own = maybeCtx()?.offline ? await openShiftOf(tx, actor.userId) : null;
+    // an offline operation (its manager's «تطبيق»): the document is its shift's when it moves that shift's drawer. A drawer in another shift is not
+    // refused: the cash moved, and that shift's `other` counts it
+    const off = maybeCtx()?.offline;
+    const own = off ? await openShiftOf(tx, actor.userId) : null;
     if (own && (fromId === own.drawerId || toId === own.drawerId)) sessionId = own.id;
     for (const side of [fromId, toId]) {
       const a = await treasuryAccount(tx, side);
       if (a.treasuryKind === 'drawer' && side !== own?.drawerId) {
         // a drawer counted by an open shift is moved only from inside that shift (the cashier's «إيداع / سحب نقدية»)
         const busy = await one(tx, sql`select 1 from cash_sessions where drawer_id = ${side} and state = 'open' for share`);
-        if (busy) throw err('acc_drawer_in_shift');
+        if (busy && !off) throw err('acc_drawer_in_shift');
       }
     }
   } else {
     const own = await openShiftOf(tx, actor.userId);
-    if (!own && !actor.approvedBy) throw err('acc_no_shift');
+    const off = maybeCtx()?.offline;
+    if (!own && !off) throw err('acc_no_shift');
     date = docDate(req.date, pc, { ...actor, canApprove: false, canTransfer: false });
     sessionId = own?.id ?? null;
     // the other side: «الخزينة الرئيسية» (default) or «جاري المالك» only — the owner's side only for the owner or an
@@ -370,13 +376,9 @@ export async function createTransfer(tx: TenantConn, req: TransferRequest, key: 
     const other = (req.kind === 'in' ? req.fromId : req.toId) ?? acct(pc, 'cash_main');
     if (other !== acct(pc, 'cash_main') && other !== acct(pc, 'owner_current')) throw err('acc_pos_side', { accountId: other });
     if (other === acct(pc, 'owner_current') && !actor.canApprove) throw err('acc_pos_owner_side');
-    // a manager's «تطبيق» with no shift left to bind: the treasury they name
-    const named = own?.drawerId ?? (req.kind === 'in' ? req.toId : req.fromId);
+    // offline with no shift: where the operation's cash was placed. Nothing says where it is: it stays in review
+    const named = own?.drawerId ?? off?.drawerId;
     if (!named) throw tableError(OFFLINE_ERRORS, 'offline_treasury_required');
-    if (!own) {
-      const t = await treasuryAccount(tx, named);
-      if (t.treasuryKind === 'drawer' && await one(tx, sql`select 1 from cash_sessions where drawer_id = ${named} and state = 'open' for share`)) throw err('acc_drawer_in_shift');
-    }
     fromId = req.kind === 'in' ? other : named;
     toId = req.kind === 'in' ? named : other;
   }

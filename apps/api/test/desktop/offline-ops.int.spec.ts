@@ -17,11 +17,12 @@ import { SEED_GRADES, SEED_PLANS, SEED_SEQUENCES } from '../../src/db/seed-data.
 import { platformDb } from '../../src/db/platform-db.js';
 import { tenants } from '../../src/db/platform.schema.js';
 import { grades, paymentPlans, sequences } from '../../src/db/tenant.schema.js';
+import { closeShift, openShift } from '../../src/accounting/shifts.js';
 import { createPreOrder } from '../../src/inventory/sales.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { isTransient, opHash } from '../../src/modules/offline/ops.js';
 import { opProof, pinKey, pinVerifier } from '../../src/modules/offline/pins.js';
-import { withTenant } from '../helpers/tenant-ctx.js';
+import { testOwner, withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, createStudents, createTeacher, enroll, type Basics } from '../domain/sessions/fixtures.js';
 import { eq } from 'drizzle-orm';
 
@@ -216,86 +217,37 @@ describe.skipIf(!w.up)('offline: operations', () => {
       expect(out).toMatchObject({ state: 'review', reason: 'refused', code: 'out_of_range' });
     });
 
-    it('a whole offline shift: open, cash in it however late it arrives, an expense, income and a transfer in it, close with no variance; all replayed', async () => {
+    it('a whole shift through an outage: opened online, cash in it however late it arrives, an expense, income and a transfer in it, closed online with no variance; all replayed', async () => {
       const float = await drawerBalance();
       const d = await drawer();
-      const openAt = Date.now() - 3 * 3_600_000;
-      const at = (m: number) => new Date(openAt + m * 60_000).toISOString();
-      const opened = op('shift.open', { drawerId: d, openingFloat: float }, { at: at(0) });
-      const r = await one1(opened);
-      expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', reason: null });
-      const shiftId = r.result!['shiftId'] as number;
-      const row1 = row<{ state: string; opened_at: Date }>(await w.c1.db.execute(sql`select state, opened_at from cash_sessions where id = ${shiftId}`));
-      expect(row1.state).toBe('offline');
-      expect(new Date(row1.opened_at).toISOString()).toBe(at(0));
-
+      const me = { ...testOwner, id: secretary };
+      const A = await withTenant(w.c1.db, () => runInTx((tx) => openShift(tx, { drawerId: d, openingFloat: float }, { userId: secretary }, 'ar')), me);
+      const at = (m: number) => new Date(Date.now() - (60 - m) * 60_000).toISOString();
       const s = await owing(300);
       const cat = row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where category = 'expense' and not is_group and active order by id limit 1`)).id;
       const inc = row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where category = 'income' and not is_group and active order by id limit 1`)).id;
       await w.c1.db.execute(sql`update acc_settings set expense_limit = 10000 where id = 1`);
-      const pay = op('payment.collect', { studentId: s, amount: 300, method: 'cash', shiftOp: opened.id }, { at: at(10) });
-      const exp = op('expense.create', { categoryId: cat, amount: 40, shiftOp: opened.id }, { at: at(20) });
-      const income = op('income.create', { categoryId: inc, amount: 25, shiftOp: opened.id }, { at: at(30) });
-      const out = op('transfer.create', { kind: 'out', amount: 10, shiftOp: opened.id }, { at: at(40) });
+      const pay = op('payment.collect', { studentId: s, amount: 300, method: 'cash', shiftId: A.id }, { at: at(10) });
+      const exp = op('expense.create', { categoryId: cat, amount: 40, shiftId: A.id }, { at: at(20) });
+      const income = op('income.create', { categoryId: inc, amount: 25, shiftId: A.id }, { at: at(30) });
+      const out = op('transfer.create', { kind: 'out', amount: 10, shiftId: A.id }, { at: at(40) });
       const [rp, re, ri, ro] = await send([pay, exp, income, out]);
       for (const x of [rp, re, ri, ro]) expect(x, JSON.stringify(x)).toMatchObject({ state: 'applied', applied: true });
 
       const receipt = row<{ session_id: number }>(await w.c1.db.execute(sql`select session_id from payments where receipt_no = ${rp!.result!['receiptNo'] as string}`));
-      expect(receipt.session_id).toBe(shiftId);
+      expect(receipt.session_id).toBe(A.id);
       for (const [t, x] of [['acc_expenses', re], ['acc_other_income', ri], ['acc_cash_transfers', ro]] as const) {
         const doc = row<{ session_id: number }>(await w.c1.db.execute(sql`select session_id from ${sql.raw(t)} where id = ${x!.result!['id'] as number}`));
-        expect(doc.session_id, t).toBe(shiftId);
+        expect(doc.session_id, t).toBe(A.id);
       }
       expect(await send([pay, exp, income, out])).toEqual([rp, re, ri, ro]);
 
       const expected = float + 300 - 40 + 25 - 10;
-      const closed = op('shift.close', { shiftOp: opened.id, counted: expected }, { at: at(60) });
-      const c = await one1(closed);
-      expect(c, JSON.stringify(c)).toMatchObject({ state: 'applied', reason: null });
-      expect(c.result).toMatchObject({ expected, counted: expected, variance: 0 });
-      const ended = row<{ state: string; closed_at: Date }>(await w.c1.db.execute(sql`select state, closed_at from cash_sessions where id = ${shiftId}`));
-      expect(ended.state).toBe('closed');
-      expect(new Date(ended.closed_at).toISOString()).toBe(at(60));
-      expect(await one1(closed)).toEqual(c);
+      const closed = await withTenant(w.c1.db, () => runInTx((tx) => closeShift(tx, A.id, { counted: expected }, { userId: secretary, canCloseOthers: false }, 'ar')), me);
+      expect(closed.shift).toMatchObject({ state: 'closed', expected, counted: expected, variance: 0 });
       expect(await drawerBalance()).toBe(expected);
       const unbalanced = await w.c1.db.execute(sql`select e.id from acc_entries e join acc_lines l on l.entry_id = e.id group by e.id having sum(l.debit) <> sum(l.credit)`);
       expect(unbalanced.rows).toHaveLength(0);
-    });
-
-    it('an offline shift never catches the cash of a shift open now, nor is caught by it', async () => {
-      const d = await drawer();
-      const float = await drawerBalance();
-      const opened = op('shift.open', { drawerId: d, openingFloat: float }, { at: new Date(Date.now() - 7_200_000).toISOString() });
-      const r = await one1(opened);
-      const s = await owing(50);
-      const noShift = await one1(op('payment.collect', { studentId: s, amount: 50, method: 'cash' }));
-      expect(row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where receipt_no = ${noShift.result!['receiptNo'] as string}`)).session_id).toBeNull();
-      // and it does not stop the online rule: a shift with no connection is not "the user's open shift"
-      expect((await w.c1.db.execute(sql`select 1 from cash_sessions where user_id = ${secretary} and state = 'open'`)).rows).toHaveLength(0);
-      await one1(op('shift.close', { shiftOp: opened.id, counted: float }, { at: new Date().toISOString() }));
-      expect(r.state).toBe('applied');
-    });
-
-    it('a shift over a drawer already in a shift applies and is flagged', async () => {
-      const d = await drawer();
-      const float = await drawerBalance();
-      const first = op('shift.open', { drawerId: d, openingFloat: float }, { at: new Date(Date.now() - 7_200_000).toISOString() });
-      await one1(first);
-      const secondUser = op('shift.open', { drawerId: d, openingFloat: float }, { at: new Date(Date.now() - 3_600_000).toISOString(), staffId: w.c1.users.admin }, );
-      const second = await one1(secondUser);
-      expect(second).toMatchObject({ state: 'applied', applied: true, reason: 'shift_overlap' });
-      for (const [x, by] of [[first, secretary], [secondUser, w.c1.users.admin]] as const) {
-        await one1(op('shift.close', { shiftOp: x.id, counted: await drawerBalance() }, { staffId: by }));
-      }
-    });
-
-    it('cash of a shift nobody has heard of waits for a manager, who may put it in the treasury, flagged', async () => {
-      const token = await approve('Unknown shift');
-      const s = await owing(20);
-      const r = await one1(op('payment.collect', { studentId: s, amount: 20, method: 'cash', shiftOp: randomUUID() }), token);
-      expect(r).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending', code: 'shift_unknown' });
-      const { id } = await opRow(r.id);
-      expect((await resolve(id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
     });
 
     describe('books', () => {

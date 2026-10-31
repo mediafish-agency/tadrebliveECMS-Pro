@@ -1,18 +1,18 @@
 /**
- * One handler per kind of operation (docs/DESKTOP-OFFLINE-PLAN.md §4). Each only says which ordinary service to call: the money, the stock, the
- * attendance and the shifts stay theirs. ReqCtx.offline (ops.ts) is what makes those services take the operation's date, time and shift, so
- * there is no second copy of any rule here. What a service refuses goes to review, with its own code.
+ * One handler per kind of operation (docs/DESKTOP-OFFLINE-PLAN.md §4). Each only says which ordinary service to call: the money, the stock and the
+ * attendance stay theirs. ReqCtx.offline (ops.ts) is what makes those services take the operation's date, time and box of cash, so there is no
+ * second copy of any rule here. What a service refuses goes to review, with its own code. Shifts open and close only online: no kind here does either.
  */
 import { sql } from 'drizzle-orm';
 import { z, type ZodType } from 'zod';
 import {
-  canApproveExpense, canCreateExpense, canCreateIncome, canPostJournal, canSellBooks, canSellPaidBooks, canTransferCash, canUseShift,
-  isTeacherLimited, OfflineShiftRefSchema, round2, type OfflineOpKind, type OfflineReason,
+  ACC_ERRORS, canApproveExpense, canCreateExpense, canCreateIncome, canSellBooks, canSellPaidBooks, canTransferCash, canUseShift,
+  isTeacherLimited, OFFLINE_ERRORS, OfflineShiftRefSchema, round2, type OfflineOpKind, type OfflineReason,
 } from '@ecms/shared';
 import { createExpense, createIncome, createTransfer, type CashActor } from '../../accounting/cash-docs.js';
-import { ExpenseSchema, IncomeSchema, ShiftCloseSchema, ShiftOpenSchema, TransferSchema } from '../../accounting/accounting.schemas.js';
-import { accountBalance, closeShift, openShift, takenInShift } from '../../accounting/shifts.js';
-import { apiError } from '../../core/http/errors.js';
+import { ExpenseSchema, IncomeSchema, ShiftCloseSchema, TransferSchema } from '../../accounting/accounting.schemas.js';
+import { takenInShift } from '../../accounting/shifts.js';
+import { apiError, tableError } from '../../core/http/errors.js';
 import type { AuthUser, OfflineCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { CheckoutSchema, DeliverSchema } from '../../inventory/inventory.schemas.js';
@@ -21,7 +21,7 @@ import { checkInStudent, saveStudentMarks } from '../attendance/attendance.servi
 import { CheckInSchema, StudentMarksSchema } from '../attendance/attendance.controller.js';
 import { CollectPaymentSchema } from '../billing/billing.schemas.js';
 import { collectPayment } from '../billing/payments.js';
-import { one, pgArray, rows, toIso } from '../billing/sql.js';
+import { one, pgArray, rows } from '../billing/sql.js';
 import { generateSessions } from '../groups/sessions.js';
 import { SaveExamResultsSchema } from '../marks/exams.schemas.js';
 import { saveExamResults } from '../marks/exams.service.js';
@@ -62,183 +62,97 @@ const SessionRefSchema = z.object({ sessionId: id.nullish(), groupId: id.nullish
 const docKey = (env: HandlerEnv): string => `off:${env.opId}`;
 const who = (env: HandlerEnv) => ({ userId: env.user.id, ip: env.ip });
 /**
- * Who a cash document acts as. `moneyOut`: an offline expense approves nothing by itself, whatever its recorder may do online, and works from their
- * own shift (it stays `pending`, its cash the recorder's advance, until someone approves it). A manager's «تطبيق» is that approval, in their name.
+ * Who a cash document acts as. `moneyOut`: an offline expense approves nothing by itself, whatever its recorder may do online (it stays `pending`,
+ * its cash the recorder's advance, until someone approves it). A manager's «تطبيق» is that approval, in their name.
  */
 const cashActor = (env: HandlerEnv, moneyOut = false): CashActor => (env.manager
   ? { userId: env.user.id, ip: env.ip, canApprove: true, canTransfer: true, approvedBy: env.manager.id }
   : { userId: env.user.id, ip: env.ip, canApprove: !moneyOut && canApproveExpense(env.user), canTransfer: !moneyOut && canTransferCash(env.user), atPos: true });
 const scope = (u: AuthUser): number | null => (isTeacherLimited(u) ? u.teacherId ?? -1 : null);
 
-interface ShiftOpenRow {
-  id: number | null;
-  applied: boolean;
-  resolution: string | null;
-}
-
-const shiftOpenRow = (tx: TenantConn, shiftOp: string) => one<ShiftOpenRow>(tx, sql`
-  select record_id as id, applied, resolution from offline_ops where op_uuid = ${shiftOp} and kind = 'shift.open' and conflict_of is null limit 1`);
-
-interface ShiftRef {
-  shiftOp?: string | null;
+/** What a cash operation names: a shift of the snapshot's `openShifts`, or the box of a PC that knows no shift for this user. */
+interface CashRef {
   shiftId?: number | null;
+  drawerId?: number | null;
 }
 
-const noShiftRef = <T extends ShiftRef>({ shiftOp: _op, shiftId: _id, ...req }: T): Omit<T, 'shiftOp' | 'shiftId'> => req;
+const noCashRef = <T extends CashRef>({ shiftId: _s, drawerId: _d, ...req }: T): Omit<T, 'shiftId' | 'drawerId'> => req;
 
-const bothNamed = (): ReviewSignal => new ReviewSignal('refused', 'shift_ref_both');
+/** The box itself, with no shift. Not an active drawer: the method's treasury, flagged. An open shift's close waits for this document (FOR SHARE), or the document sees it closed. */
+async function placeInDrawer(tx: TenantConn, drawerId: number, env: HandlerEnv): Promise<void> {
+  const d = await one<{ ok: boolean }>(tx, sql`select treasury_kind = 'drawer' and active as ok from acc_accounts where id = ${drawerId}`);
+  if (!d?.ok) {
+    env.off.flags.push('drawer_invalid');
+    return;
+  }
+  env.off.drawerId = drawerId;
+  await one(tx, sql`select 1 from cash_sessions where drawer_id = ${drawerId} and state = 'open' for share`);
+}
 
 /**
- * The cash of this operation belongs to the shift the PC recorded it in, named by its `shift.open` (`shiftOp`):
- *   that shift is on record and has not closed → it is bound to it (FOR SHARE: a close waits for it). A `shift.open` that found a shift already open
- *     on its drawer named that one, so this is that shift, whoever's it is: it is the same box;
- *   the shift is waiting for a manager, or nobody has heard of it → the cash waits too (shift_pending): nothing posts until the shift is settled;
- *   the shift has closed → review (shift_closed), because a closed shift never receives cash and its count may hold this money already;
- *   a manager dismissed the shift, or a manager applies this one past the last two → the method's treasury, and flagged.
- * Named by its id (`shiftId`, a shift the snapshot said was open): it must be open and the operation's user's, or it waits; closed is as above. A
- * manager's decision binds it to what is not closed, and flags another user's.
- * Naming neither, cash follows the rule online uses (bindByTime). `cash`: this operation takes money at the desk; other money has no shift to find.
+ * Where this operation's cash physically sits (docs/DESKTOP-OFFLINE-PLAN.md §4). It never waits and never refuses: so a drawer's ledger is its cash
+ * but for what has not arrived, and what arrives after a count comes back at the next shift's opening gap (variance +X, then gap −X).
+ *   `shiftId`, open, its user's → in that shift (FOR SHARE: a close waits for it), the normal path;
+ *   `shiftId`, closed or another user's → that shift's drawer with no shift, flagged (after_close, shift_not_own): no manager needs to do anything;
+ *   `drawerId`, or a shift nobody has heard of (flagged shift_missing) → the named drawer with no shift. Another user's open shift counts it in `other`;
+ *   nothing named → as online, a shift of its user open at the operation's time; closed since, its drawer with no shift, flagged after_close;
+ *   none → no shift and no box: the method's treasury.
  */
-async function bindShift(tx: TenantConn, ref: ShiftRef, env: HandlerEnv, cash = true): Promise<void> {
-  if (ref.shiftOp && ref.shiftId) throw bothNamed();
-  if (ref.shiftId) return bindById(tx, ref.shiftId, env);
-  if (!ref.shiftOp) return cash ? bindByTime(tx, env) : undefined;
-  const s = await shiftOpenRow(tx, ref.shiftOp);
-  if (s?.applied && s.id) {
-    const shift = await one<{ state: string }>(tx, sql`select state from cash_sessions where id = ${s.id} for share`);
-    if (shift?.state === 'offline' || shift?.state === 'open') {
-      env.off.sessionId = s.id;
+async function placeCash(tx: TenantConn, ref: CashRef, env: HandlerEnv): Promise<void> {
+  if (ref.shiftId) {
+    const shift = await one<{ state: string; userId: number; drawerId: number }>(tx, sql`
+      select state, user_id as "userId", drawer_id as "drawerId" from cash_sessions where id = ${ref.shiftId} for share`);
+    if (shift?.state === 'open' && shift.userId === env.user.id) {
+      env.off.sessionId = ref.shiftId;
       return;
     }
-    if (!env.manager) throw new ReviewSignal('shift_closed', 'shift_closed');
-  } else if (s?.resolution !== 'dismissed' && !env.manager) {
-    throw new ReviewSignal('shift_pending', s ? 'shift_pending' : 'shift_unknown');
-  }
-  env.off.flags.push('shift_missing');
-}
-
-async function bindById(tx: TenantConn, shiftId: number, env: HandlerEnv): Promise<void> {
-  const shift = await one<{ state: string; userId: number }>(tx, sql`select state, user_id as "userId" from cash_sessions where id = ${shiftId} for share`);
-  const mine = shift?.userId === env.user.id;
-  if (shift && shift.state !== 'closed' && env.manager) {
-    env.off.sessionId = shiftId;
-    if (!mine) env.off.flags.push('shift_overlap');
-    return;
-  }
-  if (env.manager) {
+    if (shift) {
+      env.off.flags.push(shift.state === 'open' ? 'shift_not_own' : 'after_close');
+      return placeInDrawer(tx, shift.drawerId, env);
+    }
     env.off.flags.push('shift_missing');
-    return;
   }
-  if (shift?.state === 'closed') throw new ReviewSignal('shift_closed', 'shift_closed');
-  if (shift?.state !== 'open') throw new ReviewSignal('shift_pending', 'shift_unknown');
-  if (!mine) throw new ReviewSignal('refused', 'shift_not_yours');
-  env.off.sessionId = shiftId;
+  if (ref.drawerId) return placeInDrawer(tx, ref.drawerId, env);
+  const at = env.off.at.toISOString();
+  const mine = await one<{ id: number; state: string; drawerId: number }>(tx, sql`
+    select id, state, drawer_id as "drawerId" from cash_sessions
+    where user_id = ${env.user.id} and opened_at <= ${at}::timestamptz and (state = 'open' or closed_at > ${at}::timestamptz)
+    order by opened_at desc limit 1 for share`);
+  if (mine?.state === 'open') {
+    env.off.sessionId = mine.id;
+  } else if (mine) {
+    env.off.flags.push('after_close');
+    await placeInDrawer(tx, mine.drawerId, env);
+  }
 }
 
 /**
- * Cash naming no shift, as online (cashShiftFor): a user with a shift open when it happened took it in that shift. Inside a shift of theirs that has
- * since closed → review (shift_closed), as if it had named it. Otherwise it was never in a shift: the method's treasury.
+ * A document may name its treasury. Inside an open shift it stays in that shift, so only its drawer will do (offline_treasury_in_shift); with no shift
+ * to leave, that treasury stands. What is no active treasury: a manager is told now, as online; what a PC sent is what happened, so it is flagged.
  */
-async function bindByTime(tx: TenantConn, env: HandlerEnv): Promise<void> {
-  const at = env.off.at.toISOString();
-  const open = await one<{ id: number }>(tx, sql`
-    select id from cash_sessions where user_id = ${env.user.id} and state = 'open' and opened_at <= ${at}::timestamptz for share`);
-  if (open) {
-    env.off.sessionId = open.id;
+async function placeDoc(tx: TenantConn, ref: CashRef, treasuryId: number | null | undefined, env: HandlerEnv): Promise<void> {
+  await placeCash(tx, ref, env);
+  if (!treasuryId) return;
+  if (env.off.sessionId) {
+    const shift = await one<{ drawerId: number }>(tx, sql`select drawer_id as "drawerId" from cash_sessions where id = ${env.off.sessionId}`);
+    if (shift?.drawerId !== treasuryId) throw tableError(OFFLINE_ERRORS, 'offline_treasury_in_shift');
     return;
   }
-  const closed = await one(tx, sql`
-    select 1 from cash_sessions where user_id = ${env.user.id} and state = 'closed' and opened_at <= ${at}::timestamptz and closed_at > ${at}::timestamptz limit 1`);
-  if (!closed) return;
-  if (!env.manager) throw new ReviewSignal('shift_closed', 'shift_closed');
-  env.off.flags.push('shift_missing');
-}
-
-/** A cash document: on a manager's «تطبيق» with no shift to bind, the method's or the named treasury, and they are told. */
-async function bindDoc(tx: TenantConn, ref: ShiftRef, env: HandlerEnv): Promise<void> {
-  await bindShift(tx, ref, env);
-  if (env.manager && env.off.sessionId === null) env.off.flags.push('shift_missing');
-}
-
-/**
- * A transfer between treasuries naming no shift (only a manager's «تطبيق» gets this far): the shift counting one of its drawers when it happened
- * takes it, the side it leaves first. One document has one shift, so a transfer between two drawers in two shifts is counted in the first only.
- * Inside a shift that has since closed, that count may hold it already: flagged.
- */
-async function bindTransfer(tx: TenantConn, b: { fromId?: number | null; toId?: number | null }, env: HandlerEnv): Promise<void> {
-  const sides = [b.fromId, b.toId].filter((x): x is number => !!x);
-  if (!sides.length) return;
-  const at = env.off.at.toISOString();
-  const drawers = pgArray(sides);
-  const unclosed = await one<{ id: number }>(tx, sql`
-    select id from cash_sessions where drawer_id = any(${drawers}::int[]) and state <> 'closed' and opened_at <= ${at}::timestamptz
-    order by (drawer_id = ${sides[0]!}) desc, opened_at desc limit 1 for share`);
-  if (unclosed) {
-    env.off.sessionId = unclosed.id;
-    return;
+  const t = await one<{ kind: string | null; active: boolean }>(tx, sql`select treasury_kind as kind, active from acc_accounts where id = ${treasuryId}`);
+  if (t?.kind && t.active) {
+    env.off.drawerId = treasuryId;
+    await one(tx, sql`select 1 from cash_sessions where drawer_id = ${treasuryId} and state = 'open' for share`);
+  } else if (env.manager) {
+    throw tableError(ACC_ERRORS, t?.kind ? 'acc_account_inactive' : 'acc_not_treasury', { accountId: treasuryId });
+  } else {
+    env.off.flags.push('drawer_invalid');
   }
-  const closed = await one(tx, sql`
-    select 1 from cash_sessions where drawer_id = any(${drawers}::int[]) and state = 'closed' and opened_at <= ${at}::timestamptz and closed_at > ${at}::timestamptz limit 1`);
-  if (closed) env.off.flags.push('shift_missing');
 }
 
 /** Every entry of this operation lands past a lock: its date stays, and a manager is told. Documents the user dates say so in docDate. */
 async function flagLocked(tx: TenantConn, env: HandlerEnv): Promise<void> {
   const s = await one<{ locked: boolean }>(tx, sql`select live and lock_date is not null and lock_date >= ${env.off.date}::date as locked from acc_settings where id = 1`);
   if (s?.locked) env.off.flags.push('period_locked');
-}
-
-interface CloseTarget {
-  id: number;
-  drawerId: number;
-  userId: number;
-  state: string;
-  openedAt: string;
-  /** a `shift.open` found this shift open on its drawer: the same box, whoever's it is */
-  joined: boolean;
-}
-
-/** The shift a `shift.close` closes, or why it waits. A count has nothing to apply to in a closed shift, a manager's decision included. */
-async function closeTarget(tx: TenantConn, b: ShiftRef, env: HandlerEnv): Promise<CloseTarget> {
-  if (b.shiftOp && b.shiftId) throw bothNamed();
-  let id = b.shiftId;
-  if (b.shiftOp) {
-    const s = await shiftOpenRow(tx, b.shiftOp);
-    if (!s?.applied || !s.id) {
-      if (s && s.resolution !== 'dismissed') throw new ReviewSignal('shift_pending', 'shift_pending');
-      throw new ReviewSignal('refused', 'offline_shift_missing');
-    }
-    id = s.id;
-  }
-  const shift = await one<Omit<CloseTarget, 'joined' | 'openedAt'> & { openedAt: Date | string }>(tx, sql`
-    select id, drawer_id as "drawerId", user_id as "userId", state, opened_at as "openedAt" from cash_sessions where id = ${id!}`);
-  if (!shift) throw new ReviewSignal('shift_pending', 'shift_unknown');
-  if (shift.state === 'closed') throw new ReviewSignal('shift_closed', 'shift_closed');
-  if (b.shiftId && !env.manager) {
-    if (shift.state !== 'open') throw new ReviewSignal('shift_pending', 'shift_unknown');
-    if (shift.userId !== env.user.id) throw new ReviewSignal('refused', 'shift_not_yours');
-  }
-  return { ...shift, openedAt: toIso(shift.openedAt)!, joined: !b.shiftId && shift.state === 'open' };
-}
-
-/**
- * What a close's count must already hold, and it is still waiting: a close now would book it as a variance, and the money would count twice when it
- * applies. What names this shift, either way; and what names none but will land in it, inside its window: a transfer from or to its drawer,
- * and in a shift that is open, the cash of its user (bindByTime).
- */
-async function closeWaits(tx: TenantConn, shift: CloseTarget, env: HandlerEnv): Promise<boolean> {
-  const at = env.off.at.toISOString();
-  const drawer = String(shift.drawerId);
-  const found = await one(tx, sql`
-    select 1 from offline_ops o where o.conflict_of is null and not o.applied and o.state in ('review', 'held') and o.op_uuid <> ${env.opId}::uuid and (
-      o.body ->> 'shiftId' = ${String(shift.id)}
-      or o.body ->> 'shiftOp' in (select x.op_uuid::text from offline_ops x where x.kind = 'shift.open' and x.applied and x.conflict_of is null and x.record_id = ${shift.id})
-      or (coalesce(o.body ->> 'shiftOp', o.body ->> 'shiftId') is null and o.occurred_at >= ${shift.openedAt}::timestamptz and o.occurred_at <= ${at}::timestamptz and (
-        (o.kind = 'transfer.create' and o.body ->> 'kind' = 'transfer' and (o.body ->> 'fromId' = ${drawer} or o.body ->> 'toId' = ${drawer}))
-        or (${shift.state === 'open'} and o.staff_id = ${shift.userId} and o.kind in ('payment.collect', 'book.sale', 'book.deliver', 'expense.create', 'income.create', 'transfer.create')
-          and o.body ->> 'kind' is distinct from 'transfer'))))
-    limit 1`);
-  return !!found;
 }
 
 /** The session of a mark, made now if the PC reached a day the server had not generated. */
@@ -278,7 +192,9 @@ const PaymentBody = CollectPaymentSchema.omit({ paymentDate: true }).merge(Offli
 const CheckInBody = SessionRefSchema.and(CheckInSchema);
 const MarksBody = SessionRefSchema.and(StudentMarksSchema.and(z.object({ studentId: id })));
 const ExamBody = SaveExamResultsSchema.and(z.object({ examId: id }));
-const ShiftCloseBody = ShiftCloseSchema.and(OfflineShiftRefSchema).refine((b) => !!b.shiftOp || !!b.shiftId, { message: 'a shift' });
+/** Information only: what a cashier counted while offline, and which drawer or shift it refers to. Nothing reads it to post. */
+const ShiftCountBody = OfflineShiftRefSchema.extend({ counted: ShiftCloseSchema.shape.counted, note: z.string().trim().max(500).nullish() })
+  .refine((b) => !!b.shiftId || !!b.drawerId, { message: 'a drawer or a shift' });
 /** `prices`: what the PC charged per item, from its snapshot: the book left at that price, whatever the price is now. */
 const CheckoutBody = CheckoutSchema.and(OfflineShiftRefSchema).and(z.object({ prices: z.array(z.object({ itemId: id, price: z.number().nonnegative() })).max(200).nullish() }));
 const DeliverBody = DeliverSchema.and(OfflineShiftRefSchema).and(z.object({ orderId: id }));
@@ -301,9 +217,9 @@ const HANDLERS = {
     schema: PaymentBody,
     may: (u) => has(u, 'payment:collect') && !isTeacherLimited(u),
     run: async (tx, b, env) => {
-      await bindShift(tx, b, env, await takenInShift(tx, b.method));
+      if (await takenInShift(tx, b.method)) await placeCash(tx, b, env);
       const date = env.off.date;
-      const r = await collectPayment(tx, { ...noShiftRef(b), paymentDate: date }, docKey(env), who(env), { asOf: date });
+      const r = await collectPayment(tx, { ...noCashRef(b), paymentDate: date }, docKey(env), who(env), { asOf: date });
       await flagDoubled(tx, { paymentId: r.paymentId, studentId: b.studentId, amount: round2(b.amount), date }, env);
       await flagLocked(tx, env);
       return { result: { paymentId: r.paymentId, receiptNo: r.receiptNo, offlineNo: env.off.no, unallocated: r.unallocated, balance: r.balance }, recordModel: 'payment', recordId: r.paymentId };
@@ -345,58 +261,17 @@ const HANDLERS = {
       return { result: { saved: r.saved, removed: r.removed }, recordModel: 'exam', recordId: b.examId };
     },
   }),
-  'shift.open': entry({
-    schema: ShiftOpenSchema,
+  'shift.count': entry({
+    schema: ShiftCountBody,
     may: (u) => canUseShift(u),
-    run: async (tx, b, env) => {
-      const at = env.off.at.toISOString();
-      // a shift was already open on this drawer when this one says it began (a snapshot too old to show it): one box, one shift. No shift is made: what
-      // names this operation goes to that one (bindShift), and what the PC counted is kept here for the manager. With no drawer, the user's own
-      const open = await one<{ id: number; shiftNo: string; drawerId: number }>(tx, sql`
-        select id, shift_no as "shiftNo", drawer_id as "drawerId" from cash_sessions
-        where state = 'open' and opened_at <= ${at}::timestamptz and ${b.drawerId ? sql`drawer_id = ${b.drawerId}` : sql`user_id = ${env.user.id}`} limit 1 for share`);
-      if (open) {
-        const declaredFloat = round2(b.openingFloat);
-        const atSync = await accountBalance(tx, open.drawerId);
-        env.off.flags.push('shift_overlap');
-        return {
-          result: { shiftId: open.id, shiftNo: open.shiftNo, drawerId: open.drawerId, joined: true, declaredFloat, drawerAtSync: atSync, gap: round2(declaredFloat - atSync) },
-          recordModel: 'cash_session', recordId: open.id,
-        };
-      }
-      const s = await openShift(tx, b, { ...who(env), userId: env.user.id }, 'ar');
-      const drawerAtSync = await accountBalance(tx, s.drawerId);
-      // inside a shift since closed: its cash may sit in that count as a variance already. It waits (everything above rolls back), and a manager decides
-      const inClosed = await one(tx, sql`
-        select 1 from cash_sessions x where x.drawer_id = ${s.drawerId} and x.id <> ${s.id} and x.state = 'closed' and x.opened_at <= ${at}::timestamptz and x.closed_at > ${at}::timestamptz limit 1`);
-      if (inClosed && !env.manager) throw new ReviewSignal('shift_closed', 'shift_overlap');
-      const overlap = inClosed ?? await one(tx, sql`
-        select 1 from cash_sessions x where x.drawer_id = ${s.drawerId} and x.id <> ${s.id}
-          and (x.state = 'open' or (x.state = 'offline' and x.opened_at <= ${at}::timestamptz))`);
-      if (overlap) env.off.flags.push('shift_overlap');
-      return {
-        result: { shiftId: s.id, shiftNo: s.shiftNo, drawerId: s.drawerId, declaredFloat: s.openingFloat, drawerAtSync, gap: round2(s.openingFloat - drawerAtSync) },
-        recordModel: 'cash_session', recordId: s.id,
-      };
-    },
-  }),
-  'shift.close': entry({
-    schema: ShiftCloseBody,
-    may: (u) => canUseShift(u) || canPostJournal(u),
-    run: async (tx, b, env) => {
-      const shift = await closeTarget(tx, b, env);
-      if (await closeWaits(tx, shift, env)) throw new ReviewSignal('shift_unsettled', 'offline_shift_unsettled');
-      if (shift.joined) env.off.flags.push('shift_overlap');
-      const r = await closeShift(tx, shift.id, noShiftRef(b), { ...who(env), userId: env.user.id, canCloseOthers: shift.joined || canPostJournal(env.user) }, 'ar');
-      return { result: { shiftId: shift.id, expected: r.shift.expected, counted: r.shift.counted, variance: r.shift.variance }, recordModel: 'cash_session', recordId: shift.id };
-    },
+    run: async (_tx, b) => ({ result: { counted: round2(b.counted) } }),
   }),
   'book.sale': entry({
     schema: CheckoutBody,
     may: (u) => canSellBooks(u),
     run: async (tx, b, env) => {
-      await bindShift(tx, b, env, !!b.method && await takenInShift(tx, b.method));
-      const { prices, ...req } = noShiftRef(b);
+      if (b.method && await takenInShift(tx, b.method)) await placeCash(tx, b, env);
+      const { prices, ...req } = noCashRef(b);
       const paper = prices ? new Map(prices.map((p) => [p.itemId, p.price])) : undefined;
       const r = await checkout(tx, req, docKey(env), who(env), { collect: canSellPaidBooks(env.user) }, { today: env.off.date, paper });
       await flagLocked(tx, env);
@@ -407,8 +282,8 @@ const HANDLERS = {
     schema: DeliverBody,
     may: (u) => canSellBooks(u),
     run: async (tx, b, env) => {
-      await bindShift(tx, b, env, !!b.method && await takenInShift(tx, b.method));
-      const { orderId, ...req } = noShiftRef(b);
+      if (b.method && await takenInShift(tx, b.method)) await placeCash(tx, b, env);
+      const { orderId, ...req } = noCashRef(b);
       const r = await deliverOrder(tx, orderId, req, docKey(env), who(env), { collect: canSellPaidBooks(env.user) }, { today: env.off.date });
       await flagLocked(tx, env);
       return { result: { orderId, orderNo: r.orderNo, receiptNo: r.receiptNo, total: r.total, offlineNo: env.off.no }, recordModel: 'inv-order', recordId: orderId };
@@ -418,8 +293,8 @@ const HANDLERS = {
     schema: ExpenseBody,
     may: (u) => canCreateExpense(u),
     run: async (tx, b, env) => {
-      await bindDoc(tx, b, env);
-      const r = await createExpense(tx, noShiftRef(b), docKey(env), cashActor(env, true));
+      await placeDoc(tx, b, b.treasuryId, env);
+      const r = await createExpense(tx, noCashRef(b), docKey(env), cashActor(env, true));
       return { result: { id: r.id, no: r.no, state: r.state, amount: r.amount }, recordModel: 'expense', recordId: r.id };
     },
   }),
@@ -427,8 +302,8 @@ const HANDLERS = {
     schema: IncomeBody,
     may: (u) => canCreateIncome(u),
     run: async (tx, b, env) => {
-      await bindDoc(tx, b, env);
-      const r = await createIncome(tx, noShiftRef(b), docKey(env), cashActor(env));
+      await placeDoc(tx, b, b.treasuryId, env);
+      const r = await createIncome(tx, noCashRef(b), docKey(env), cashActor(env));
       return { result: { id: r.id, no: r.no, state: r.state, amount: r.amount }, recordModel: 'other_income', recordId: r.id };
     },
   }),
@@ -436,15 +311,14 @@ const HANDLERS = {
     schema: TransferBody,
     may: (u, b) => (b.kind === 'transfer' ? canTransferCash(u) : canUseShift(u)),
     run: async (tx, b, env) => {
-      // money leaving the center's cash on one PC's word, and cash moved between treasuries: a manager first. A hand-over to the main treasury is the shift's own
+      // money leaving the center's cash on one PC's word, and cash moved between treasuries: a manager first. A hand-over to the main treasury is the drawer's own
       if (!env.manager) {
         const owner = await one<{ id: number }>(tx, sql`select id from acc_accounts where system_key = 'owner_current'`);
         if (b.kind === 'transfer' || (b.kind === 'out' && b.toId === owner?.id)) throw new ReviewSignal('money_out', 'money_out');
       }
-      if (b.kind === 'transfer' && !b.shiftOp && !b.shiftId) await bindTransfer(tx, b, env);
-      else if (b.kind === 'transfer') await bindShift(tx, b, env);
-      else await bindDoc(tx, b, env);
-      const r = await createTransfer(tx, noShiftRef(b), docKey(env), cashActor(env));
+      // the side of a hand-over that is not the main treasury or the owner: from a manager only. A PC names its box, and a treasury on its word would be a transfer
+      await placeDoc(tx, b, b.kind !== 'transfer' && env.manager ? (b.kind === 'in' ? b.toId : b.fromId) : null, env);
+      const r = await createTransfer(tx, noCashRef(b), docKey(env), cashActor(env));
       return { result: { id: r.id, no: r.no, state: r.state, amount: r.amount }, recordModel: 'cash_transfer', recordId: r.id };
     },
   }),

@@ -1,13 +1,13 @@
 -- The desktop's offline work (docs/DESKTOP-OFFLINE-PLAN.md, step O1). Tenant migration 0028. EXPAND-ONLY: three new tables nothing else
--- reads; nullable columns on audit_log, payments and acc_entries; `offline` added to the states a cash shift may hold. The previous release
--- ignores all of it, and only a PC writes an `offline` shift, so a rollback is the symlink switch.
+-- reads; nullable columns on audit_log, payments and inv_cash_sales. The previous release ignores all of it, so a rollback is the symlink switch.
 --   offline_state: one row; its random epoch is new whenever the database is (a center reset rebuilds it).
---   audit_log.device_id, acc_entries.device_id: their default reads ecms.device_id, which only an offline operation's transaction sets, so
---   every audit row and journal entry that operation writes names the PC, whoever writes it; a stable default, so adding it rewrites nothing.
--- Safe to run again: IF NOT EXISTS, each constraint only while pg_constraint lacks it (the state check by its text), one row on conflict.
+--   audit_log.device_id: its default reads ecms.device_id, which only an offline operation's transaction sets, so every audit row that
+--   operation writes names the PC, whoever writes it; a stable default, so adding it rewrites nothing.
+--   payments.drawer_id, inv_cash_sales.drawer_id: the drawer an offline document's cash sits in when it has no shift, read when it posts.
+-- Safe to run again: IF NOT EXISTS, each constraint only while pg_constraint lacks it, one row on conflict.
 -- Locks: the tables it alters and the ones its foreign keys reference, FIRST with NOWAIT and retried every 50 ms (the pattern of 0018 and
 --   0027; a failed try releases them), so live requests are never queued behind the migration. After 60 s of tries it waits (bounded by
---   the migrator's lock_timeout). Every change is to the catalog, except the state check's validation: one quick scan of cash_sessions.
+--   the migrator's lock_timeout). Every change is to the catalog.
 DO $$
 DECLARE
 	tries integer := 0;
@@ -15,13 +15,13 @@ BEGIN
 	LOOP
 		BEGIN
 			LOCK TABLE "users", "pc_devices" IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-			LOCK TABLE "audit_log", "payments", "cash_sessions", "acc_entries" IN ACCESS EXCLUSIVE MODE NOWAIT;
+			LOCK TABLE "audit_log", "payments", "inv_cash_sales" IN ACCESS EXCLUSIVE MODE NOWAIT;
 			EXIT;
 		EXCEPTION WHEN lock_not_available THEN
 			tries := tries + 1;
 			IF tries >= 1200 THEN
 				LOCK TABLE "users", "pc_devices" IN SHARE ROW EXCLUSIVE MODE;
-				LOCK TABLE "audit_log", "payments", "cash_sessions", "acc_entries" IN ACCESS EXCLUSIVE MODE;
+				LOCK TABLE "audit_log", "payments", "inv_cash_sales" IN ACCESS EXCLUSIVE MODE;
 				EXIT;
 			END IF;
 			PERFORM pg_sleep(0.05);
@@ -78,15 +78,10 @@ CREATE TABLE IF NOT EXISTS "staff_pins" (
 ALTER TABLE "offline_ops" ADD COLUMN IF NOT EXISTS "corrected_body" jsonb;--> statement-breakpoint
 ALTER TABLE "offline_ops" ADD COLUMN IF NOT EXISTS "attribution" text;--> statement-breakpoint
 ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
-ALTER TABLE "acc_entries" ADD COLUMN IF NOT EXISTS "device_id" integer DEFAULT nullif(current_setting('ecms.device_id', true), '')::integer;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "offline_no" text;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "device_id" integer;--> statement-breakpoint
-DO $$ BEGIN
-	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cash_sessions_state_chk' AND pg_get_constraintdef(oid) LIKE '%offline%') THEN
-		ALTER TABLE "cash_sessions" DROP CONSTRAINT IF EXISTS "cash_sessions_state_chk";
-		ALTER TABLE "cash_sessions" ADD CONSTRAINT "cash_sessions_state_chk" CHECK ("cash_sessions"."state" in ('open','closed','offline'));
-	END IF;
-END $$;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "drawer_id" integer;--> statement-breakpoint
+ALTER TABLE "inv_cash_sales" ADD COLUMN IF NOT EXISTS "drawer_id" integer;--> statement-breakpoint
 DO $$ BEGIN
 	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'offline_ops_conflict_of_offline_ops_id_fk') THEN
 		ALTER TABLE "offline_ops" ADD CONSTRAINT "offline_ops_conflict_of_offline_ops_id_fk" FOREIGN KEY ("conflict_of") REFERENCES "public"."offline_ops"("id") ON DELETE restrict ON UPDATE no action;

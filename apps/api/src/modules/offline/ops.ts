@@ -17,7 +17,8 @@
  * Only a passing failure of the server (a deadlock, a lost connection, a 503) answers `retry`: nothing was recorded, and the call stops there so
  * the order holds. A failure that would repeat goes to review, or one bad operation would hold up a PC's cash records for ever.
  *   The order: held operations are settled before anything new (a call with more left, or that met a passing failure, applies nothing new); a
- *   manager's «تطبيق» follows the PC's order (offline_out_of_order); what waits for a shift goes through by itself once that shift is settled.
+ *   manager's «تطبيق» of attendance and marks follows the PC's order (offline_out_of_order). Money waits for nothing: where it lands (handlers.ts
+ *   placeCash) does not depend on what else has arrived, and an online count nets out what arrives after it.
  */
 import { createHash } from 'node:crypto';
 import { HttpException, Logger } from '@nestjs/common';
@@ -151,14 +152,16 @@ async function operatorForManager(staffId: number, manager: AuthUser): Promise<A
   return { id: u.id, name: u.name, kind: 'tenant', isOwner: u.isOwner, roles: [], perms: new Set(['*']), teacherId: null, tokenVersion: u.tokenVersion };
 }
 
-/** What a manager's own decision leaves on a row: it says what happened, and asks nobody to look again. */
-const SEEN_BY_MANAGER: readonly string[] = ['attribution_failed', 'manager_edited'];
+/** What says what happened and asks nobody to look: a manager's own decision, and cash in its box by the rules, whose next count nets it. */
+const ASKS_NOBODY: readonly string[] = ['attribution_failed', 'manager_edited', 'after_close', 'shift_not_own'];
 
 /** What the operation found, once each: the row's reason is the first, and it stays open for what asks to be looked at. */
 function flagged(flags: readonly string[], result: Record<string, unknown>) {
-  const list = [...new Set(flags)];
+  const seen = [...new Set(flags)];
+  const asking = seen.filter((f) => !ASKS_NOBODY.includes(f));
+  const list = [...asking, ...seen.filter((f) => ASKS_NOBODY.includes(f))];
   return {
-    open: list.some((f) => !SEEN_BY_MANAGER.includes(f)), reason: (list[0] as OfflineReason | undefined) ?? null,
+    open: asking.length > 0, reason: (list[0] as OfflineReason | undefined) ?? null,
     result: { ...result, ...(list.length > 1 ? { flags: list } : {}) },
   };
 }
@@ -182,7 +185,7 @@ interface ApplyInput {
 async function applyInTx(a: ApplyInput): Promise<OpRow> {
   const c = ctx();
   const callerUser = c.user;
-  const off: OfflineCtx = { deviceId: a.deviceId, at: a.occurredAt, date: cairoToday(a.occurredAt), no: a.op.no, sessionId: null, flags: [] };
+  const off: OfflineCtx = { deviceId: a.deviceId, at: a.occurredAt, date: cairoToday(a.occurredAt), no: a.op.no, sessionId: null, drawerId: null, flags: [] };
   c.user = a.user;
   c.offline = off;
   try {
@@ -286,48 +289,25 @@ export async function applyHeld(limit: number = OFFLINE_LIMITS.heldPerCall): Pro
   return held.length <= limit;
 }
 
-/** What is in the way of `row`: the earliest of its PC's operations before it still waiting for a decision. What can never apply only needs a note. */
+/** What has an order of its own: a check-in before its marks, the marks of a day in the order they were given. Money has none. */
+export const OFFLINE_ORDERED_KINDS: readonly string[] = ['attendance.check_in', 'attendance.marks', 'exam.results'];
+
+/** What is in the way of an ordered row: the earliest of its PC's ordered operations before it still waiting for a decision. What can never apply only needs a note. */
 export async function firstUnsettled(deviceId: number, before?: number): Promise<number | null> {
   const [r] = await tdb().select({ id: offlineOps.id }).from(offlineOps).where(and(
     eq(offlineOps.deviceId, deviceId), isNull(offlineOps.conflictOf), eq(offlineOps.applied, false), inArray(offlineOps.state, ['review', 'held']),
+    inArray(offlineOps.kind, [...OFFLINE_ORDERED_KINDS]),
     notInArray(sql`coalesce(${offlineOps.reason}, '')`, [...OFFLINE_NEVER_APPLY]), before ? lt(offlineOps.id, before) : undefined,
   )).orderBy(asc(offlineOps.id)).limit(1);
   return r?.id ?? null;
 }
 
-/**
- * A shift's operation was settled: what was waiting for it runs now, in order, as it would have. Whatever is still refused stays in review with
- * its new reason. A passing failure leaves it for a manager's next look: the list still shows it.
- */
-export async function retryWaiting(settled: Pick<OpRow, 'kind' | 'opUuid' | 'body'>): Promise<void> {
-  const body = settled.body as { shiftOp?: unknown; shiftId?: unknown };
-  const shiftOp = settled.kind === 'shift.open' ? settled.opUuid : typeof body.shiftOp === 'string' ? body.shiftOp : null;
-  const shiftId = typeof body.shiftId === 'number' ? String(body.shiftId) : null;
-  // a close says for itself what it still waits for, so every close that waited looks again (what names no shift can hold one too)
-  const waiting = await tdb().select().from(offlineOps).where(and(
-    isNull(offlineOps.conflictOf), eq(offlineOps.applied, false), eq(offlineOps.state, 'review'),
-    sql`(${offlineOps.reason} = 'shift_unsettled' or (${offlineOps.reason} = 'shift_pending' and (${offlineOps.body} ->> 'shiftOp' = ${shiftOp} or ${offlineOps.body} ->> 'shiftId' = ${shiftId})))`,
-  )).orderBy(asc(offlineOps.id));
-  for (const row of waiting) {
-    try {
-      await settleRow(row, null);
-    } catch (e) {
-      if (!isTransient(e)) throw e;
-      log.warn({ msg: 'waiting offline operation: try again', op: row.opUuid, err: e instanceof Error ? e.message : String(e) });
-      return;
-    }
-  }
-}
-
-/** A manager's corrected body stays in the operation's shift: it may leave the shift out, and it may not name another. */
+/** A manager's corrected body stays where the operation was: it may leave the shift out and it may not name another; it keeps the drawer the PC named, unless it names one. */
 function inItsShift(row: OpRow, corrected: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...corrected };
-  for (const k of ['shiftOp', 'shiftId']) {
-    const was = row.body[k] ?? null;
-    if ((corrected[k] ?? null) !== null && corrected[k] !== was) throw tableError(OFFLINE_ERRORS, 'offline_body_shift');
-    if (was !== null) out[k] = was;
-  }
-  return out;
+  const was = row.body['shiftId'] ?? null;
+  if ((corrected['shiftId'] ?? null) !== null && corrected['shiftId'] !== was) throw tableError(OFFLINE_ERRORS, 'offline_body_shift');
+  const drawerId = corrected['drawerId'] ?? row.body['drawerId'] ?? null;
+  return { ...corrected, ...(was !== null ? { shiftId: was } : {}), ...(drawerId !== null ? { drawerId } : {}) };
 }
 
 /**
@@ -370,7 +350,7 @@ async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | n
   } catch (e) {
     if (isTransient(e)) throw e;
     if (manager) {
-      if (e instanceof ReviewSignal) throw e.code === 'offline_shift_unsettled' ? tableError(OFFLINE_ERRORS, 'offline_shift_unsettled') : tableError(OFFLINE_ERRORS, 'offline_server_refused', { reason: e.reason, code: e.code });
+      if (e instanceof ReviewSignal) throw tableError(OFFLINE_ERRORS, 'offline_server_refused', { reason: e.reason, code: e.code });
       throw e;
     }
     const r = refusalOf(e);
@@ -381,7 +361,7 @@ async function settleRow(row: OpRow, manager: { user: AuthUser; note: string | n
 /** A manager's «تطبيق»: not for what can never be applied. */
 export async function applyByManager(row: OpRow, manager: AuthUser, note: string | null, corrected: Record<string, unknown> | null = null): Promise<OpRow> {
   if (OFFLINE_NEVER_APPLY.includes(row.reason as OfflineReason) || !(OFFLINE_OP_KINDS as readonly string[]).includes(row.kind)) throw tableError(OFFLINE_ERRORS, 'offline_never_apply');
-  const before = await firstUnsettled(row.deviceId, row.id);
+  const before = OFFLINE_ORDERED_KINDS.includes(row.kind) ? await firstUnsettled(row.deviceId, row.id) : null;
   if (before) throw tableError(OFFLINE_ERRORS, 'offline_out_of_order', { blockedBy: before });
   return settleRow(row, { user: manager, note, corrected });
 }

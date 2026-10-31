@@ -656,13 +656,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "nullif(current_setting('ecms.device_id', true), '')::integer"
         }
       },
       "indexes": {
@@ -3368,7 +3361,7 @@
       "checkConstraints": {
         "cash_sessions_state_chk": {
           "name": "cash_sessions_state_chk",
-          "value": "\"cash_sessions\".\"state\" in ('open','closed','offline')"
+          "value": "\"cash_sessions\".\"state\" in ('open','closed')"
         },
         "cash_sessions_float_chk": {
           "name": "cash_sessions_float_chk",
@@ -5717,6 +5710,12 @@
         },
         "session_id": {
           "name": "session_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawer_id": {
+          "name": "drawer_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -14165,6 +14164,12 @@
         },
         "device_id": {
           "name": "device_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawer_id": {
+          "name": "drawer_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false

@@ -1,9 +1,9 @@
 /**
- * What the independent review of the offline server found (docs/DESKTOP-OFFLINE-PLAN.md §9), each as the scenario it described, over HTTP with the
- * real guards (mobile/staff-world.ts): late numbers, revenue that must not go backwards, a shift's order, held operations, a sale's date, passing
- * failures, a shift's numbers next to an online one; who an operation names, money going out, a PC's profile, a PIN's owner, a revoked PC; and what
- * could never apply. The second review: one box of cash, cash that was refused, a transfer counted once, forged authors, how much a PC can leave, a
- * shift's report. Where these use real counts, they set the drawer's balance against what is physically in it, and 5209 against nothing.
+ * What the independent reviews of the offline server found (docs/DESKTOP-OFFLINE-PLAN.md §9), each as the scenario it described, over HTTP with the
+ * real guards (mobile/staff-world.ts): late numbers, revenue that must not go backwards, a PC's order, held operations, a sale's date, passing
+ * failures; who an operation names, money going out, a PC's profile, a PIN's owner, a revoked PC; and what could never apply. Then the redesign of
+ * 2026-10-31: shifts open and close only online, and every offline movement of cash posts to the box it sits in: those scenarios are physically
+ * real, and each ends with the drawer's ledger set against what is in it, and 5209 against nothing but a shortage really counted.
  */
 import { listing, openWorld, sql, freshIp, type Center, type World } from '../mobile/staff-world.js';
 import { randomUUID } from 'node:crypto';
@@ -22,11 +22,13 @@ import { nextSequence } from '../../src/db/sequences.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { tenants } from '../../src/db/platform.schema.js';
 import { grades, offlineOps, paymentPlans, sequences } from '../../src/db/tenant.schema.js';
-import { createIncome, spentToday } from '../../src/accounting/cash-docs.js';
+import { createIncome, spentToday, voidCashDoc } from '../../src/accounting/cash-docs.js';
 import { postingContext } from '../../src/accounting/post.js';
+import { accFlushTestHooks, drainQueue } from '../../src/accounting/queue.js';
 import { closeShift, openShift, shiftCash, shiftReport } from '../../src/accounting/shifts.js';
 import { syncStudents } from '../../src/accounting/sync-students.js';
-import { collectPayment } from '../../src/modules/billing/payments.js';
+import { createPreOrder } from '../../src/inventory/sales.js';
+import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { applyByManager, isTransient, opHash } from '../../src/modules/offline/ops.js';
 import { opProof, pinKey, pinVerifier, snapshotVerifier } from '../../src/modules/offline/pins.js';
@@ -159,22 +161,16 @@ const onlineTake = async (userId: number, amount: number): Promise<number> => {
   return studentId;
 };
 
-/** A whole shift of `at`: every yearly number a PC can take in one. The cash is whatever the drawer holds, so it closes level. */
-async function wholeShift(at: string, token = pc): Promise<{ shiftNo: string; income: string; expense: string; transfer: string; results: OfflineOpResult[] }> {
-  const float = await drawerBalance();
-  const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at });
-  const docs = [
-    op('income.create', { categoryId: await firstCategory('income'), amount: 30, shiftOp: opened.id }, { at }),
-    op('expense.create', { categoryId: await firstCategory('expense'), amount: 10, shiftOp: opened.id }, { at }),
-    op('transfer.create', { kind: 'out', amount: 5, shiftOp: opened.id }, { at }),
-  ];
-  const close = op('shift.close', { shiftOp: opened.id, counted: float + 15 }, { at });
-  const results = await send([opened, ...docs, close], token);
+/** A whole day's documents of `at` on a drawer, no shift known: every yearly number a PC can take in one. */
+async function wholeDay(at: string, token = pc): Promise<{ income: string; expense: string; transfer: string; results: OfflineOpResult[] }> {
+  const named = { drawerId: await drawer() };
+  const results = await send([
+    op('income.create', { categoryId: await firstCategory('income'), amount: 30, ...named }, { at }),
+    op('expense.create', { categoryId: await firstCategory('expense'), amount: 10, ...named }, { at }),
+    op('transfer.create', { kind: 'out', amount: 5, ...named }, { at }),
+  ], token);
   for (const r of results) expect(r, JSON.stringify(r)).toMatchObject({ applied: true });
-  return {
-    shiftNo: results[0]!.result!['shiftNo'] as string, income: results[1]!.result!['no'] as string, expense: results[2]!.result!['no'] as string,
-    transfer: results[3]!.result!['no'] as string, results,
-  };
+  return { income: results[0]!.result!['no'] as string, expense: results[1]!.result!['no'] as string, transfer: results[2]!.result!['no'] as string, results };
 }
 
 describe.skipIf(!w.up)('offline: what the review found', () => {
@@ -193,6 +189,8 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     admin = await w.webToken(w.c1, 'admin');
     await givePins(w.c1);
     await w.c1.db.execute(sql`update roles set permissions = permissions || ARRAY['cash:shift','expense:create','income:create','book:sell','exam:mark']::text[] where key = 'secretary'`);
+    // a box with enough in it for any test to take money out
+    await onlineIncome(5000, await drawer());
   });
 
   beforeEach(async () => {
@@ -204,21 +202,19 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
   });
 
   describe('1. numbers', () => {
-    it('a whole late shift takes numbers of its own year, the counters do not move, and today\'s documents go on after it', async () => {
-      const first = await wholeShift(ago(30));
-      const counters = async () => (await w.c1.db.execute(sql`select code, year, next_value from sequences where code in ('acc_shift', 'acc_income', 'acc_expense', 'acc_transfer') order by code`)).rows;
+    it('a whole late day takes numbers of its own year, the counters do not move, and today\'s documents go on after it', async () => {
+      const first = await wholeDay(ago(30));
+      const counters = async () => (await w.c1.db.execute(sql`select code, year, next_value from sequences where code in ('acc_income', 'acc_expense', 'acc_transfer') order by code`)).rows;
       const before = await counters();
-      const late = await wholeShift(`${lastYear}-12-31T15:00:00+02:00`);
-      expect(late.shiftNo).toBe(`SH-${lastYear}-000001`);
+      const late = await wholeDay(`${lastYear}-12-31T15:00:00+02:00`);
       expect(late.income).toBe(`OI-${lastYear}-000001`);
       expect(late.expense).toBe(`EX-${lastYear}-000001`);
       expect(late.transfer).toBe(`CT-${lastYear}-000001`);
       expect(await counters()).toEqual(before);
-      const second = await wholeShift(`${lastYear}-12-31T16:00:00+02:00`);
+      const second = await wholeDay(`${lastYear}-12-31T16:00:00+02:00`);
       expect(second.income).toBe(`OI-${lastYear}-000002`);
-      const now = await wholeShift(new Date().toISOString());
+      const now = await wholeDay(new Date().toISOString());
       const next = (no: string) => `${no.slice(0, -6)}${String(Number(no.slice(-6)) + 1).padStart(6, '0')}`;
-      expect(now.shiftNo).toBe(next(first.shiftNo));
       expect(now.income).toBe(next(first.income));
       expect(now.expense).toBe(next(first.expense));
       expect(now.transfer).toBe(next(first.transfer));
@@ -235,7 +231,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     it('a yearly counter with no table to read from fails and never rewinds', async () => {
       await w.c1.db.execute(sql`update sequences set year = ${year}, next_value = 7 where code = 'refund'`);
       await expect(withTenant(w.c1.db, async () => {
-        ctx().offline = { deviceId: 1, at: new Date(`${lastYear}-12-31T12:00:00Z`), date: `${lastYear}-12-31`, no: null, sessionId: null, flags: [] };
+        ctx().offline = { deviceId: 1, at: new Date(`${lastYear}-12-31T12:00:00Z`), date: `${lastYear}-12-31`, no: null, sessionId: null, drawerId: null, flags: [] };
         return runInTx((tx) => nextSequence(tx, 'refund'));
       })).rejects.toThrow();
       expect(row<{ year: number; next_value: number }>(await w.c1.db.execute(sql`select year, next_value from sequences where code = 'refund'`))).toEqual({ year, next_value: 7 });
@@ -274,129 +270,33 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('3. a shift\'s order', () => {
-    it('the double count: a close waits for its shift\'s payment, whose «تطبيق» lets it through; the drawer is what was counted', async () => {
+  describe('3. a PC\'s order', () => {
+    it('«تطبيق» of attendance out of a PC\'s order is refused with a clear message, the list says what it waits for, and money waits for nothing', async () => {
       const token = await approve('Order 1');
-      const d = await drawer();
-      const float = await drawerBalance();
-      const opened = op('shift.open', { drawerId: d, openingFloat: float }, { at: ago(60) });
-      expect(await one(opened, token)).toMatchObject({ state: 'applied' });
-      const s = await owing(70);
-      await w.c1.db.execute(sql`update users set active = false where id = ${w.c1.users.accountant}`);
-      try {
-        const pay = op('payment.collect', { studentId: s, amount: 70, method: 'cash', shiftOp: opened.id }, { at: ago(50), staffId: w.c1.users.accountant, no: 'OFF-5-1' });
-        const paid = await one(pay, token);
-        expect(paid).toMatchObject({ state: 'review', reason: 'staff_removed' });
-        const close = op('shift.close', { shiftOp: opened.id, counted: float + 70 }, { at: ago(40) });
-        const closed = await one(close, token);
-        expect(closed, JSON.stringify(closed)).toMatchObject({ state: 'review', applied: false, reason: 'shift_unsettled' });
-        expect(await drawerBalance()).toBe(float);
-
-        const closeRow = await opRow(close.id);
-        const early = await resolve(closeRow.id, { action: 'apply' });
-        expect(early.status).toBe(409);
-        expect(early.body.code).toBe('offline_out_of_order');
-
-        const { id } = await opRow(pay.id);
-        expect((await resolve(id, { action: 'apply', note: 'الإيصال معنا' })).body).toMatchObject({ applied: true });
-        // the close that waited for it went through by itself
-        const settled = await opRow(close.id);
-        expect(settled, JSON.stringify(settled)).toMatchObject({ state: 'applied', applied: true });
-        expect(settled.result).toMatchObject({ expected: float + 70, counted: float + 70, variance: 0 });
-        expect(await drawerBalance()).toBe(float + 70);
-        const p = row<{ session_id: number }>(await w.c1.db.execute(sql`select session_id from payments where student_id = ${s}`));
-        expect(p.session_id).toBe((await opRow(opened.id)).result!['shiftId']);
-      } finally {
-        await w.c1.db.execute(sql`update users set active = true where id = ${w.c1.users.accountant}`);
-      }
-    });
-
-    it('the treasury variant: cash waits with its shift, and neither counts it twice once the shift is applied', async () => {
-      const token = await approve('Order 2');
-      const float = await drawerBalance();
-      const main = await balanceOf('cash_main');
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at: ago(60), staffId: w.c1.users.teacher });
-      expect(await one(opened, token)).toMatchObject({ state: 'review', reason: 'no_permission' });
-      const s = await owing(40);
-      const pay = op('payment.collect', { studentId: s, amount: 40, method: 'cash', shiftOp: opened.id }, { at: ago(50), no: 'OFF-6-1' });
-      expect(await one(pay, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending' });
-      expect((await w.c1.db.execute(sql`select 1 from payments where student_id = ${s}`)).rows).toHaveLength(0);
-      const close = op('shift.close', { shiftOp: opened.id, counted: float + 40 }, { at: ago(40), staffId: w.c1.users.teacher });
-      expect(await one(close, token)).toMatchObject({ state: 'review', applied: false });
-
-      const { id } = await opRow(opened.id);
-      expect((await resolve(id, { action: 'apply' })).body).toMatchObject({ applied: true });
-      expect(await opRow(pay.id)).toMatchObject({ applied: true, state: 'applied', open: false });
-      // the close named a teacher with no permission: that stays a manager's, and the order lets it through now
-      const closeRow = await opRow(close.id);
-      expect(closeRow.applied).toBe(false);
-      expect((await resolve(closeRow.id, { action: 'apply' })).body).toMatchObject({ applied: true });
-      expect((await opRow(close.id)).result).toMatchObject({ variance: 0 });
-      expect(await drawerBalance()).toBe(float + 40);
-      expect(await balanceOf('cash_main')).toBe(main);
-    });
-
-    it('a shift dismissed: the cash that waited goes to the treasury, flagged, by itself', async () => {
-      const token = await approve('Order 3');
-      const float = await drawerBalance();
-      const main = await balanceOf('cash_main');
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { staffId: w.c1.users.teacher, at: ago(30) });
-      await one(opened, token);
-      const s = await owing(25);
-      const pay = op('payment.collect', { studentId: s, amount: 25, method: 'cash', shiftOp: opened.id }, { at: ago(20) });
-      expect(await one(pay, token)).toMatchObject({ state: 'review', reason: 'shift_pending' });
-      const { id } = await opRow(opened.id);
-      expect((await resolve(id, { action: 'dismiss', note: 'لم تُفتح وردية فعلًا' })).body).toMatchObject({ resolution: 'dismissed' });
-      expect(await opRow(pay.id)).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-      expect(row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where student_id = ${s}`)).session_id).toBeNull();
-      expect(await balanceOf('cash_main')).toBe(main + 25);
-      expect(await drawerBalance()).toBe(float);
-    });
-
-    it('a closed shift never receives cash: review, and a manager\'s «تطبيق» puts it in the treasury, flagged, the shift untouched', async () => {
-      const token = await approve('Order 4');
-      const float = await drawerBalance();
-      const main = await balanceOf('cash_main');
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at: ago(60) });
-      await one(opened, token);
-      await one(op('shift.close', { shiftOp: opened.id, counted: float }, { at: ago(50) }), token);
-      const shiftId = (await opRow(opened.id)).result!['shiftId'] as number;
-      const snapshot = row<{ s: unknown }>(await w.c1.db.execute(sql`select close_snapshot as s from cash_sessions where id = ${shiftId}`)).s;
-      const s = await owing(15);
-      const late = op('payment.collect', { studentId: s, amount: 15, method: 'cash', shiftOp: opened.id }, { at: ago(55) });
-      expect(await one(late, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_closed' });
-      const { id } = await opRow(late.id);
-      expect((await resolve(id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-      expect(row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where student_id = ${s}`)).session_id).toBeNull();
-      expect(await drawerBalance()).toBe(float);
-      expect(await balanceOf('cash_main')).toBe(main + 15);
-      expect(row<{ s: unknown }>(await w.c1.db.execute(sql`select close_snapshot as s from cash_sessions where id = ${shiftId}`)).s).toEqual(snapshot);
-    });
-
-    it('a shift no one knows: the cash waits for a manager, and is not guessed into the treasury', async () => {
-      const token = await approve('Order 5');
-      const s = await owing(9);
-      const r = await one(op('payment.collect', { studentId: s, amount: 9, method: 'cash', shiftOp: randomUUID() }), token);
-      expect(r).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending', code: 'shift_unknown' });
-    });
-
-    it('«تطبيق» out of a PC\'s order is refused with a clear message, the list says what it waits for, and it goes through once that is settled', async () => {
-      const token = await approve('Order 6');
-      const bad = op('payment.collect', { studentId: 88_888_801, amount: 5, method: 'cash' });
-      expect(await one(bad, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
-      const s = await owing(11);
-      const next = op('payment.collect', { studentId: s, amount: 11, method: 'cash' }, { staffId: w.c1.users.teacher });
-      expect(await one(next, token)).toMatchObject({ state: 'review', reason: 'no_permission' });
-      const first = await opRow(bad.id);
-      const second = await opRow(next.id);
-      const refused = await resolve(second.id, { action: 'apply' });
+      const groupId = await createGroup(w.c1.db, b, { teacherId: await createTeacher(w.c1.db, 'مدرس الترتيب'), startDate: addDays(today, -30) });
+      const [s1, s2] = await createStudents(w.c1.db, b, 2);
+      const checkIn = (studentId: number, more: Record<string, unknown> = {}) => ({ groupId, date: today, startTime: '16:00', studentId, ...more });
+      const money = op('payment.collect', { studentId: 88_888_800, amount: 5, method: 'cash' });
+      expect(await one(money, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
+      const bad = op('attendance.check_in', checkIn(s1!));
+      expect(await one(bad, token)).toMatchObject({ state: 'review', code: 'guest_unconfirmed' });
+      const moneyAfter = op('payment.collect', { studentId: 88_888_801, amount: 6, method: 'cash' });
+      expect(await one(moneyAfter, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
+      const next = op('attendance.check_in', checkIn(s2!));
+      expect(await one(next, token)).toMatchObject({ state: 'review', code: 'guest_unconfirmed' });
+      const [first, second, cash] = await Promise.all([opRow(bad.id), opRow(next.id), opRow(moneyAfter.id)]);
+      const refused = await resolve(second.id, { action: 'apply', body: checkIn(s2!, { guestConfirmed: true }) });
       expect(refused.status).toBe(409);
       expect(refused.body.code).toBe('offline_out_of_order');
       const page = await review();
       expect(page.rows.find((x) => x.id === second.id)?.blockedBy).toBe(first.id);
       expect(page.rows.find((x) => x.id === first.id)?.blockedBy).toBeNull();
-      expect((await resolve(first.id, { action: 'dismiss', note: 'لا يوجد طالب بهذا الرقم' })).body).toMatchObject({ resolution: 'dismissed' });
-      expect((await resolve(second.id, { action: 'apply' })).body).toMatchObject({ applied: true });
+      // money behind an unsettled mark, and a mark behind unsettled money: neither is in the other's way
+      expect(page.rows.find((x) => x.id === cash.id)?.blockedBy).toBeNull();
+      const s = await owing(6);
+      expect((await resolve(cash.id, { action: 'apply', body: { studentId: s, amount: 6, method: 'cash' } })).body).toMatchObject({ applied: true });
+      expect((await resolve(first.id, { action: 'dismiss', note: 'لم يحضر' })).body).toMatchObject({ resolution: 'dismissed' });
+      expect((await resolve(second.id, { action: 'apply', body: checkIn(s2!, { guestConfirmed: true }) })).body).toMatchObject({ applied: true });
     });
 
     it("the manager's path keeps every flag: a doubled payment stays open for them to look at", async () => {
@@ -413,28 +313,27 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
   });
 
   describe('4. held operations', () => {
-    it('more held than one call drains: the new work waits its turn, so a shift held before it is on record first', async () => {
+    it('more held than one call drains: the new work waits its turn, and all of it lands in the shift it names, in order', async () => {
       const token = await approve('Held 1');
       const float = await drawerBalance();
+      const A = await onlineOpen(secretary, float);
       await setAccess('full', 'suspended');
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at: ago(240) });
       const [s] = await createStudents(w.c1.db, b, 1);
-      const held = Array.from({ length: OFFLINE_LIMITS.heldPerCall + 4 }, (_, i) => op('payment.collect', { studentId: s, amount: 1, method: 'cash', shiftOp: opened.id }, { at: ago(230 - i) }));
-      for (const list of [[opened, ...held.slice(0, 49)], held.slice(49, 99), held.slice(99)]) {
+      const held = Array.from({ length: OFFLINE_LIMITS.heldPerCall + 4 }, (_, i) => op('payment.collect', { studentId: s, amount: 1, method: 'cash', shiftId: A.id }, { at: ago(230 - i) }));
+      for (const list of [held.slice(0, 50), held.slice(50, 100), held.slice(100)]) {
         for (const r of await send(list, token)) expect(r.state).toBe('held');
       }
       await setAccess('full');
-      const fresh = op('payment.collect', { studentId: s, amount: 1, method: 'cash', shiftOp: opened.id }, { at: ago(10) });
+      const fresh = op('payment.collect', { studentId: s, amount: 1, method: 'cash', shiftId: A.id }, { at: ago(10) });
       const stopped = await send([fresh], token);
       expect(stopped).toEqual([expect.objectContaining({ id: fresh.id, state: 'retry', applied: false })]);
       expect((await w.c1.db.execute(sql`select 1 from offline_ops where op_uuid = ${fresh.id}`)).rows).toHaveLength(0);
       const after = await send([fresh], token);
       // the student's other payments of that amount are looked at, as any would be; the shift is what this test is about
       expect(after[0], JSON.stringify(after[0])).toMatchObject({ state: 'applied', applied: true });
-      const shiftId = (await opRow(opened.id)).result!['shiftId'] as number;
-      const count = row<{ n: number }>(await w.c1.db.execute(sql`select count(*)::int as n from payments where student_id = ${s} and session_id = ${shiftId}`)).n;
+      const count = row<{ n: number }>(await w.c1.db.execute(sql`select count(*)::int as n from payments where student_id = ${s} and session_id = ${A.id}`)).n;
       expect(count).toBe(held.length + 1);
-      expect(await one(op('shift.close', { shiftOp: opened.id, counted: float + held.length + 1 }), token)).toMatchObject({ applied: true });
+      expect((await onlineClose(A.id, float + held.length + 1, secretary)).shift.variance).toBe(0);
       expect(await drawerBalance()).toBe(float + held.length + 1);
     }, 180_000);
 
@@ -505,68 +404,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('7. a shift\'s numbers', () => {
-    it("an online shift's expected cash is what its drawer holds: an offline shift that took its money away leaves it level", async () => {
-      const token = await approve('Numbers 1');
-      const d = await drawer();
-      const m = await books();
-      const float = m.drawer;
-      const owner = w.c1.users.owner;
-      const opening = await withTenant(w.c1.db, () => runInTx((tx) => openShift(tx, { drawerId: d, openingFloat: float }, { userId: owner }, 'ar')));
-      const expected = () => withTenant(w.c1.db, () => runInTx((tx) => shiftCash(tx, opening.id)));
-      expect((await expected()).expected).toBe(float);
-      // yesterday's shift on this drawer, arriving now: it handed its 80 over, so the box holds what this shift counted
-      const yesterday = addDays(today, -1);
-      const opened = op('shift.open', { drawerId: d, openingFloat: float }, { at: `${yesterday}T10:00:00+03:00` });
-      expect(await one(opened, token)).toMatchObject({ applied: true, reason: 'shift_overlap' });
-      const s = await owing(80, yesterday);
-      expect(await one(op('payment.collect', { studentId: s, amount: 80, method: 'cash', shiftOp: opened.id }, { at: `${yesterday}T11:00:00+03:00` }), token)).toMatchObject({ applied: true });
-      await one(op('shift.close', { shiftOp: opened.id, counted: float + 80, handover: 80 }, { at: `${yesterday}T12:00:00+03:00` }), token);
-      expect(await expected()).toMatchObject({ expected: float, other: 0 });
-      const closed = await withTenant(w.c1.db, () => runInTx((tx) => closeShift(tx, opening.id, { counted: float }, { userId: owner, canCloseOthers: true }, 'ar')));
-      expect(closed.shift.variance).toBe(0);
-      expect(await books()).toEqual({ ...m, main: m.main + 80 });
-    });
-
-    it('a float that differs at sync posts no shortage: it is recorded and flagged, with the amount for the manager', async () => {
-      const token = await approve('Numbers 2');
-      const d = await drawer();
-      const float = await drawerBalance();
-      const overShort = await balanceOf('cash_over_short');
-      const opened = op('shift.open', { drawerId: d, openingFloat: float + 3000 }, { at: ago(60) });
-      const r = await one(opened, token);
-      expect(r, JSON.stringify(r)).toMatchObject({ applied: true, reason: 'shift_float_gap' });
-      expect(r.result).toMatchObject({ declaredFloat: float + 3000, drawerAtSync: float, gap: 3000 });
-      expect(await balanceOf('cash_over_short')).toBe(overShort);
-      expect(await drawerBalance()).toBe(float);
-      // as counted, by the balance it declared
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted: float + 3000 }, { at: ago(30) }), token);
-      expect(c.result).toMatchObject({ expected: float + 3000, variance: 0 });
-      expect(await balanceOf('cash_over_short')).toBe(overShort);
-    });
-
-    it('an online deposit inside the offline shift: one difference, once, and the drawer is what was counted', async () => {
-      const token = await approve('Numbers 3');
-      const d = await drawer();
-      const float = await drawerBalance();
-      const overShort = await balanceOf('cash_over_short');
-      const startedAt = ago(30);
-      // online, while the PC had no connection: into this drawer, no shift
-      await onlineIncome(3000, d);
-      const opened = op('shift.open', { drawerId: d, openingFloat: float }, { at: startedAt });
-      expect(await one(opened, token)).toMatchObject({ applied: true, reason: 'shift_float_gap' });
-      expect(await balanceOf('cash_over_short')).toBe(overShort);
-      const s = await owing(100);
-      expect(await one(op('payment.collect', { studentId: s, amount: 100, method: 'cash', shiftOp: opened.id }, { at: ago(20) }), token)).toMatchObject({ applied: true });
-      const counted = float + 100;
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted }, { at: new Date().toISOString() }), token);
-      expect(c.result, JSON.stringify(c)).toMatchObject({ expected: float + 3100, counted, variance: -3000 });
-      expect(await drawerBalance()).toBe(counted);
-      expect(await balanceOf('cash_over_short')).toBe(overShort + 3000);
-    });
-  });
-
-  describe('8. who an operation names', () => {
+  describe('7. who an operation names', () => {
     const paid = async (s: number) => (await w.c1.db.execute(sql`select 1 from payments where student_id = ${s}`)).rows.length;
 
     it('no proof, a wrong one, or one for another body: kept for a manager, nothing on the books; the right one applies', async () => {
@@ -613,65 +451,34 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('9. money going out', () => {
+  describe('8. money going out', () => {
     it('an offline expense never approves itself, whoever recorded it: its cash is out, as the recorder\'s advance, until someone approves it', async () => {
-      for (const [staffId, min] of [[secretary, 120], [w.c1.users.owner, 60]] as const) {
+      for (const staffId of [secretary, w.c1.users.owner]) {
         const token = await approve(`Expense ${staffId}`);
         const float = await drawerBalance();
-        const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { staffId, at: ago(min) });
-        expect(await one(opened, token)).toMatchObject({ applied: true });
-        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 12, shiftOp: opened.id }, { staffId, at: ago(min - 10) }), token);
+        const A = await onlineOpen(staffId, float);
+        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 12, shiftId: A.id }, { staffId }), token);
         expect(e, JSON.stringify(e)).toMatchObject({ state: 'applied', applied: true });
         expect(e.result).toMatchObject({ state: 'pending' });
         const doc = row<{ state: string; approved_by: number | null }>(await w.c1.db.execute(sql`select state, approved_by from acc_expenses where id = ${e.result!['id'] as number}`));
         expect(doc).toEqual({ state: 'pending', approved_by: null });
-        expect(await one(op('shift.close', { shiftOp: opened.id, counted: float - 12 }, { staffId, at: ago(min - 20) }), token)).toMatchObject({ applied: true });
+        expect((await onlineClose(A.id, float - 12, staffId)).shift).toMatchObject({ variance: 0, pendingExpenses: 12 });
         expect(await drawerBalance()).toBe(float - 12);
       }
     });
 
-    it('a transfer and a withdrawal to the owner go to review before posting; a hand-over to the main treasury applies; a manager\'s «تطبيق» posts them', async () => {
-      const token = await approve('Money out');
-      const main = await balanceOf('cash_main');
-      const owner = row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where system_key = 'owner_current'`)).id;
-      const staffId = w.c1.users.owner;
-      const float = await drawerBalance();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { staffId, at: ago(60) });
-      await one(opened, token);
-      const toMain = await one(op('transfer.create', { kind: 'out', amount: 4, shiftOp: opened.id }, { staffId, at: ago(55) }), token);
-      expect(toMain, JSON.stringify(toMain)).toMatchObject({ state: 'applied', applied: true });
-      const toOwner = op('transfer.create', { kind: 'out', amount: 6, toId: owner, shiftOp: opened.id }, { staffId, at: ago(50) });
-      expect(await one(toOwner, token)).toMatchObject({ state: 'review', applied: false, reason: 'money_out' });
-      const between = op('transfer.create', { kind: 'transfer', amount: 7, fromId: await drawer(), toId: row<{ id: number }>(await w.c1.db.execute(sql`select id from acc_accounts where system_key = 'cash_main'`)).id }, { staffId, at: ago(45) });
-      expect(await one(between, token)).toMatchObject({ state: 'review', applied: false, reason: 'money_out' });
-      expect(await balanceOf('cash_main')).toBe(main + 4);
-      expect(await drawerBalance()).toBe(float - 4);
-      const close = op('shift.close', { shiftOp: opened.id, counted: float - 10 }, { staffId, at: ago(40) });
-      expect(await one(close, token)).toMatchObject({ state: 'review', reason: 'shift_unsettled' });
-      expect((await resolve((await opRow(toOwner.id)).id, { action: 'apply', note: 'سحبها المالك' })).body).toMatchObject({ applied: true });
-      // the transfer names no shift, and it left this shift's drawer inside its window: the close still waits for it
-      expect(await opRow(close.id)).toMatchObject({ applied: false, reason: 'shift_unsettled' });
-      expect((await resolve((await opRow(between.id)).id, { action: 'dismiss', note: 'لم يحدث' })).body).toMatchObject({ applied: false });
-      expect(await opRow(close.id)).toMatchObject({ applied: true, state: 'applied' });
-      expect((await opRow(close.id)).result).toMatchObject({ variance: 0 });
-    });
-
     it('the manager who applies an expense is its approver, and the staff member stays its recorder', async () => {
       const token = await approve('Approver');
-      const float = await drawerBalance();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at: ago(60) });
-      await one(opened, token);
-      const e = op('expense.create', { categoryId: await firstCategory('expense'), amount: 8, shiftOp: opened.id }, { staffId: w.c1.users.teacher, at: ago(50) });
+      const e = op('expense.create', { categoryId: await firstCategory('expense'), amount: 8, drawerId: await drawer() }, { staffId: w.c1.users.teacher, at: ago(50) });
       expect(await one(e, token)).toMatchObject({ state: 'review', reason: 'no_permission' });
       const done = await resolve((await opRow(e.id)).id, { action: 'apply' });
       expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true });
       const doc = row<{ state: string; approved_by: number; created_by: number }>(await w.c1.db.execute(sql`select state, approved_by, created_by from acc_expenses where id = ${done.body.result!['id'] as number}`));
       expect(doc).toEqual({ state: 'posted', approved_by: w.c1.users.admin, created_by: w.c1.users.teacher });
-      await one(op('shift.close', { shiftOp: opened.id, counted: float - 8 }, { at: ago(40) }), token);
     });
   });
 
-  describe('10. a PC\'s profile', () => {
+  describe('9. a PC\'s profile', () => {
     it('an attendance PC: attendance data only, and it may send only attendance', async () => {
       const token = await approve('Door', w.c1, 'attendance');
       const s = await snapshotOf(token);
@@ -691,7 +498,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('11. a PIN\'s owner', () => {
+  describe('10. a PIN\'s owner', () => {
     it('a manager never sets or clears the owner\'s PIN; the owner sets a manager\'s; a manager still sets a secretary\'s', async () => {
       const owner = w.c1.users.owner;
       expect((await w.call('PUT', P.staffPin(owner), { center: w.c1, token: admin, body: { pin: '9999' } })).status).toBe(403);
@@ -712,7 +519,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('12. a revoked PC', () => {
+  describe('11. a revoked PC', () => {
     it('keeps a bounded number of rows, then gets an error and nothing more is kept', async () => {
       const token = await approve('Stolen');
       const list = (await w.call<{ devices: { id: number; name: string }[] }>('GET', DESKTOP_PATHS.pcs, { center: w.c1, token: admin })).body;
@@ -732,7 +539,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('13. what could never apply', () => {
+  describe('12. what could never apply', () => {
     it('a book sale at a changed price applies at the paper\'s price, flagged; with no price on the operation it stays a manager\'s', async () => {
       const item = await newItem(100, 5);
       const [s] = await createStudents(w.c1.db, b, 1);
@@ -760,502 +567,742 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
       const inLock = addDays(today, -5);
       await w.c1.db.execute(sql`update acc_settings set lock_date = ${lock}::date where id = 1`);
       try {
-        const float = await drawerBalance();
-        const opened = op('shift.open', { drawerId: await drawer(), openingFloat: float }, { at: `${inLock}T10:00:00+03:00` });
-        await one(opened, token);
-        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 15, shiftOp: opened.id }, { at: `${inLock}T11:00:00+03:00` }), token);
+        const box = await drawerBalance();
+        const named = { drawerId: await drawer() };
+        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 15, ...named }, { at: `${inLock}T11:00:00+03:00` }), token);
         expect(e, JSON.stringify(e)).toMatchObject({ state: 'applied', applied: true, reason: 'period_locked' });
-        const i = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 9, shiftOp: opened.id }, { at: `${inLock}T11:30:00+03:00` }), token);
+        const i = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 9, ...named }, { at: `${inLock}T11:30:00+03:00` }), token);
         expect(i, JSON.stringify(i)).toMatchObject({ state: 'applied', applied: true, reason: 'period_locked' });
         expect(row<{ d: string }>(await w.c1.db.execute(sql`select date::text as d from acc_expenses where id = ${e.result!['id'] as number}`)).d).toBe(inLock);
         const dated = row<{ d: string }>(await w.c1.db.execute(sql`select entry_date::text as d from acc_entries where source_type = 'other_income' and source_id = ${i.result!['id'] as number}`));
         expect(dated.d).toBe(addDays(lock, 1));
-        await one(op('shift.close', { shiftOp: opened.id, counted: float - 6 }, { at: `${inLock}T12:00:00+03:00` }), token);
-        expect(await drawerBalance()).toBe(float - 6);
+        expect(await drawerBalance()).toBe(box - 6);
       } finally {
         await w.c1.db.execute(sql`update acc_settings set lock_date = null where id = 1`);
       }
     });
   });
 
-  describe('14. one box of cash: offline work continues the shift that is open', () => {
-    // real counts from here on: a box with enough in it for any test to take money out
-    beforeAll(async () => {
-      await onlineIncome(5000, await drawer());
-    });
-
-    const shiftsOnDrawer = async () => row<{ n: number }>(await w.c1.db.execute(sql`select count(*)::int as n from cash_sessions`)).n;
-    const sessionOf = async (receiptNo: unknown) => row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where receipt_no = ${receiptNo as string}`)).session_id;
-    const shiftRow = async (id: number) => row<{ state: string; closed_at: Date | null; counted: number | null; variance: number | null; close_snapshot: unknown }>(await w.c1.db.execute(sql`
-      select state, closed_at, counted::float8 as counted, variance::float8 as variance, close_snapshot from cash_sessions where id = ${id}`));
+  describe('13. one box of cash: every offline movement posts to the box it sits in, and only an online count posts a variance', () => {
+    let boxNo = 0;
+    /** A box of its own for one scenario, holding `cash`: its ledger is compared with what is physically in it. */
+    const newBox = async (cash = 0): Promise<number> => {
+      const code = `19${String(Date.now()).slice(-7)}${String(++boxNo).padStart(3, '0')}`;
+      const id = row<{ id: number }>(await w.c1.db.execute(sql`
+        insert into acc_accounts (code, name_ar, type, parent_id, treasury_kind) select ${code}, ${`صندوق ${code}`}, type, parent_id, 'drawer' from acc_accounts where system_key = 'drawer_main' returning id`)).id;
+      if (cash) await onlineIncome(cash, id);
+      return id;
+    };
+    const ledger = async (account: number): Promise<number> => row<{ b: number }>(await w.c1.db.execute(sql`select coalesce(sum(debit - credit), 0)::float8 as b from acc_lines where account_id = ${account}`)).b;
+    const openOn = (box: number, userId: number, openingFloat: number, floatReason?: string) =>
+      withTenant(w.c1.db, () => runInTx((tx) => openShift(tx, { drawerId: box, openingFloat, floatReason }, { userId }, 'ar')), as(userId));
+    const closeOn = (id: number, counted: number, by: number, o: { handover?: number; varianceReason?: string } = {}) =>
+      withTenant(w.c1.db, () => runInTx((tx) => closeShift(tx, id, { counted, ...o }, { userId: by, canCloseOthers: true }, 'ar')), as(by));
+    /** The end of every scenario: the ledger is what is in the box, and 5209 holds only a shortage really counted. */
+    const settled = async (box: number, m: Awaited<ReturnType<typeof books>>, physical: number, o: { main?: number; shortage?: number } = {}) => {
+      expect(await ledger(box), 'the ledger is the box').toBe(physical);
+      expect(await balanceOf('cash_over_short'), '5209').toBe(m.overShort + (o.shortage ?? 0));
+      expect(await balanceOf('cash_main'), 'the main treasury').toBe(o.main ?? m.main);
+    };
     const pay = async (amount: number, o: Record<string, unknown>, at: Partial<OfflineOp> = {}) => op('payment.collect', { studentId: await owing(amount), amount, method: 'cash', ...o }, at);
-
-    it("the review's case: a cash payment in the shift it names, closed online by what is really there; the drawer is the count and 5209 has nothing", async () => {
-      const token = await approve('Box 1');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      const n = await shiftsOnDrawer();
-      await onlineTake(secretary, 50);
-      expect(await drawerBalance()).toBe(m.drawer + 50);
-      const r = await one(await pay(200, { shiftId: A.id }), token);
-      expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true });
-      expect(await sessionOf(r.result!['receiptNo'])).toBe(A.id);
-      expect(await shiftsOnDrawer()).toBe(n);
-      const counted = m.drawer + 250;
-      const closed = await onlineClose(A.id, counted, secretary);
-      expect(closed.shift).toMatchObject({ expected: counted, counted, variance: 0, state: 'closed' });
-      expect(await books()).toEqual({ ...m, drawer: counted });
-    });
-
-    it('the same shift closed offline: at the operation\'s time, by the normal close, with the cash in it', async () => {
-      const token = await approve('Box 2');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      await onlineTake(secretary, 50);
-      const paid = await one(await pay(200, { shiftId: A.id }), token);
-      expect(paid, JSON.stringify(paid)).toMatchObject({ applied: true });
-      const counted = m.drawer + 250;
-      const close = op('shift.close', { shiftId: A.id, counted });
-      const c = await one(close, token);
-      expect(c, JSON.stringify(c)).toMatchObject({ state: 'applied', applied: true, reason: null });
-      expect(c.result).toMatchObject({ shiftId: A.id, expected: counted, counted, variance: 0 });
-      const ended = await shiftRow(A.id);
-      expect(ended.state).toBe('closed');
-      expect(new Date(ended.closed_at!).toISOString()).toBe(close.at);
-      expect(await books()).toEqual({ ...m, drawer: counted });
-      // the drawer is free again: the online rules are back
-      const next = await onlineOpen(secretary, counted);
-      await onlineClose(next.id, counted, secretary);
-    });
-
-    it("no shift named: the user's open shift takes it, as online; a card payment stays out, and cash from before it opened goes to the treasury", async () => {
-      const token = await approve('Box 3');
-      const m = await books();
-      const before = ago(30);
-      const A = await onlineOpen(secretary, m.drawer);
-      await onlineTake(secretary, 50);
-      const r = await one(await pay(200, {}), token);
-      expect(r, JSON.stringify(r)).toMatchObject({ applied: true });
-      expect(await sessionOf(r.result!['receiptNo'])).toBe(A.id);
-      expect(await balanceOf('cash_main')).toBe(m.main);
-      const card = await one(await pay(30, { method: 'card' }), token);
-      expect(await sessionOf(card.result!['receiptNo'])).toBeNull();
-      const early = await one(await pay(11, {}, { at: before }), token);
-      expect(early, JSON.stringify(early)).toMatchObject({ applied: true, reason: null });
-      expect(await sessionOf(early.result!['receiptNo'])).toBeNull();
-      expect(await balanceOf('cash_main')).toBe(m.main + 11);
-      const counted = m.drawer + 250;
-      const closed = await onlineClose(A.id, counted, secretary);
-      expect(closed.shift).toMatchObject({ expected: counted, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: counted, main: m.main + 11 });
-    });
-
-    it('a shift already closed never receives cash: named, or by its window; a manager\'s «تطبيق» goes to the treasury, flagged, the shift untouched', async () => {
-      const token = await approve('Box 4');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      const inside = new Date().toISOString();
-      await onlineClose(A.id, m.drawer, secretary);
-      const snap = (await shiftRow(A.id)).close_snapshot;
-      const after = new Date().toISOString();
-
-      const named = await pay(40, { shiftId: A.id });
-      expect(await one(named, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_closed' });
-      const byWindow = await pay(15, {}, { at: inside });
-      expect(await one(byWindow, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_closed' });
-      const late = await one(op('shift.close', { shiftId: A.id, counted: m.drawer }), token);
-      expect(late).toMatchObject({ state: 'review', applied: false, reason: 'shift_closed' });
-      expect(await books()).toEqual(m);
-      expect((await resolve((await opRow(named.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-      expect((await resolve((await opRow(byWindow.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-      expect(await books()).toEqual({ ...m, main: m.main + 55 });
-      // its count stays what it was; the paper's close has nothing to apply to
-      const refused = await resolve((await opRow(late.id)).id, { action: 'apply' });
-      expect(refused.status).toBe(409);
-      expect(refused.body.code).toBe('offline_server_refused');
-      expect((await resolve((await opRow(late.id)).id, { action: 'dismiss', note: 'أُغلقت من الموقع' })).body).toMatchObject({ resolution: 'dismissed' });
-      expect((await shiftRow(A.id)).close_snapshot).toEqual(snap);
-
-      // after it closed, and not in cash: today's rule
-      const later = await one(await pay(9, {}, { at: after }), token);
-      expect(later, JSON.stringify(later)).toMatchObject({ state: 'applied', reason: null });
-      const card = await one(await pay(6, { method: 'card' }, { at: inside }), token);
-      expect(card, JSON.stringify(card)).toMatchObject({ state: 'applied' });
-    });
-
-    it('a stale snapshot: its shift.open makes no shift, the declared float is kept for the manager, and what names it goes to the shift that is open', async () => {
-      const token = await approve('Box 5');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      await onlineTake(secretary, 50);
-      const n = await shiftsOnDrawer();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer + 30 });
-      const r = await one(opened, token);
-      expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: 'shift_overlap' });
-      expect(r.result).toMatchObject({ shiftId: A.id, declaredFloat: m.drawer + 30, drawerAtSync: m.drawer + 50, gap: -20 });
-      expect(await shiftsOnDrawer()).toBe(n);
-      expect(row<{ record_id: number; record_model: string }>(await w.c1.db.execute(sql`select record_id, record_model from offline_ops where op_uuid = ${opened.id}`))).toEqual({ record_id: A.id, record_model: 'cash_session' });
-      expect(await drawerBalance()).toBe(m.drawer + 50);
-
-      const paid = await one(await pay(120, { shiftOp: opened.id }), token);
-      expect(paid, JSON.stringify(paid)).toMatchObject({ applied: true });
-      expect(await sessionOf(paid.result!['receiptNo'])).toBe(A.id);
-      const counted = m.drawer + 170;
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted }), token);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: 'shift_overlap' });
-      expect(c.result).toMatchObject({ shiftId: A.id, expected: counted, variance: 0 });
-      expect((await shiftRow(A.id)).state).toBe('closed');
-      expect(await books()).toEqual({ ...m, drawer: counted });
-    });
-
-    it('a stale snapshot, closed online after the sync: one count, nothing twice', async () => {
-      const token = await approve('Box 6');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer });
-      await one(opened, token);
-      await one(await pay(70, { shiftOp: opened.id }), token);
-      const closed = await onlineClose(A.id, m.drawer + 70, secretary);
-      expect(closed.shift).toMatchObject({ expected: m.drawer + 70, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 70 });
-      // what still names it finds it closed
-      expect(await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 70 }), token)).toMatchObject({ state: 'review', reason: 'shift_closed' });
-      expect(await one(await pay(5, { shiftOp: opened.id }), token)).toMatchObject({ state: 'review', reason: 'shift_closed' });
-    });
-
-    it("another user's shift on the drawer: the same box. The stale open joins it, its cash goes in it, and its close closes it, flagged", async () => {
-      const token = await approve('Box 7');
-      const m = await books();
-      const other = w.c1.users.admin;
-      const A = await onlineOpen(other, m.drawer);
-      await onlineTake(other, 25);
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer + 25 });
-      expect((await one(opened, token)).result).toMatchObject({ shiftId: A.id, gap: 0 });
-      const paid = await one(await pay(60, { shiftOp: opened.id }), token);
-      expect(await sessionOf(paid.result!['receiptNo'])).toBe(A.id);
-      const counted = m.drawer + 85;
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted }), token);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: 'shift_overlap' });
-      expect(c.result).toMatchObject({ shiftId: A.id, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: counted });
-    });
-
-    it("by id, a shift must be the user's own and known: anything else waits for a manager", async () => {
-      const token = await approve('Box 8');
-      const m = await books();
-      const A = await onlineOpen(w.c1.users.admin, m.drawer);
-      const theirs = await pay(10, { shiftId: A.id });
-      expect(await one(theirs, token)).toMatchObject({ state: 'review', applied: false, reason: 'refused', code: 'shift_not_yours' });
-      const unknown = await pay(10, { shiftId: 99_999_901 });
-      expect(await one(unknown, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending', code: 'shift_unknown' });
-      expect(await one(op('shift.close', { shiftId: A.id, counted: m.drawer }), token)).toMatchObject({ state: 'review', applied: false, reason: 'refused', code: 'shift_not_yours' });
-      expect(await one(await pay(10, { shiftId: A.id, shiftOp: randomUUID() }), token)).toMatchObject({ state: 'review', code: 'shift_ref_both' });
-      expect(await one(op('shift.close', { counted: m.drawer }), token)).toMatchObject({ state: 'review', reason: 'invalid_body' });
-      expect(await books()).toEqual(m);
-      await onlineClose(A.id, m.drawer);
-    });
-
-    it('a shift.open inside a shift since closed does not apply: its cash may be in that count; a manager\'s «تطبيق» is flagged, and what waited goes on', async () => {
-      const token = await approve('Box 9');
-      const m = await books();
-      const A = await onlineOpen(w.c1.users.admin, m.drawer);
-      const inside = new Date().toISOString();
-      // the PC's 40 is in the box when A counts it
-      await onlineClose(A.id, m.drawer + 40, w.c1.users.admin, 'زيادة');
-      const afterClose = await books();
-      expect(afterClose).toEqual({ ...m, drawer: m.drawer + 40, overShort: m.overShort - 40 });
-      const n = await shiftsOnDrawer();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: inside });
-      expect(await one(opened, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_closed', code: 'shift_overlap' });
-      const cash = await pay(40, { shiftOp: opened.id }, { at: inside });
-      expect(await one(cash, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_pending' });
-      expect(await shiftsOnDrawer()).toBe(n);
-      expect(await books()).toEqual(afterClose);
-
-      const applied = await resolve((await opRow(opened.id)).id, { action: 'apply' });
-      expect(applied.body).toMatchObject({ applied: true, open: true });
-      expect(applied.body.result!['flags']).toContain('shift_overlap');
-      expect(await shiftsOnDrawer()).toBe(n + 1);
-      expect(await opRow(cash.id)).toMatchObject({ applied: true, state: 'applied' });
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 40 }, { at: new Date().toISOString() }), token);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true });
-      // the shift it overlapped is counted in its window, so its count puts the box right, and the variance A posted comes back
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 40 });
-    });
-
-    it('a free drawer with no overlap behaves as before: a shift of its own, no flag', async () => {
-      const token = await approve('Box 10');
-      const m = await books();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(30) });
-      const r = await one(opened, token);
-      expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', reason: null });
-      expect((await shiftRow(r.result!['shiftId'] as number)).state).toBe('offline');
-      await one(await pay(35, { shiftOp: opened.id }, { at: ago(20) }), token);
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 35 }, { at: ago(10) }), token);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: null });
-      expect(c.result).toMatchObject({ variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 35 });
-    });
-
-    it('why an open shift counts what a PC posts to its drawer: yesterday\'s cash reaches a shift that counted it at opening, and nothing stays twice', async () => {
-      const token = await approve('Box 11');
-      const m = await books();
-      const yesterday = addDays(today, -1);
-      // the PC took 80 yesterday and has not sent it; today's cashier opens online and finds it in the box
-      const A = await onlineOpen(w.c1.users.admin, m.drawer + 80, 'زيادة من أمس');
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 80, overShort: m.overShort - 80 });
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: `${yesterday}T10:00:00+03:00` });
-      const r = await one(opened, token);
-      expect(r, JSON.stringify(r)).toMatchObject({ applied: true });
-      expect(r.result!['flags']).toEqual(['shift_float_gap', 'shift_overlap']);
-      await one(op('payment.collect', { studentId: await owing(80, yesterday), amount: 80, method: 'cash', shiftOp: opened.id }, { at: `${yesterday}T11:00:00+03:00` }), token);
-      await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 80 }, { at: `${yesterday}T12:00:00+03:00` }), token);
-      expect(await drawerBalance()).toBe(m.drawer + 160);
-      // the box still holds what was counted this morning
-      const closed = await onlineClose(A.id, m.drawer + 80, w.c1.users.admin, 'تصحيح');
-      expect(closed.shift).toMatchObject({ counted: m.drawer + 80, variance: -80 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 80 });
-    });
-
-    it('why an offline shift does not: its float was counted by hand, so an earlier shift sent while it runs is already in it', async () => {
-      const token = await approve('Box 12');
-      const m = await books();
-      const started = new Date().toISOString();
-      const first = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(120) });
-      await one(first, token);
-      await one(await pay(90, { shiftOp: first.id }, { at: ago(110) }), token);
-      await one(op('shift.close', { shiftOp: first.id, counted: m.drawer + 90 }, { at: ago(100) }), token);
-      const second = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer + 90 }, { at: started });
-      expect(await one(second, token)).toMatchObject({ applied: true, reason: null });
-      await one(await pay(10, { shiftOp: second.id }), token);
-      // the first shift's entries were written inside this one's window
-      const c = await one(op('shift.close', { shiftOp: second.id, counted: m.drawer + 100 }, { at: new Date().toISOString() }), token);
-      expect(c.result).toMatchObject({ expected: m.drawer + 100, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 100 });
-    });
-
-    it('a close by id waits for what names that id, and for the cash of its user with no shift named; a settled row lets it through by itself', async () => {
-      const token = await approve('Box 13');
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      const named = op('payment.collect', { studentId: 88_888_802, amount: 30, method: 'cash', shiftId: A.id });
-      expect(await one(named, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
-      const plain = op('payment.collect', { studentId: 88_888_803, amount: 20, method: 'cash' });
-      expect(await one(plain, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
-      const close = op('shift.close', { shiftId: A.id, counted: m.drawer + 50 });
-      expect(await one(close, token)).toMatchObject({ state: 'review', applied: false, reason: 'shift_unsettled' });
-      expect((await shiftRow(A.id)).state).toBe('open');
-      await resolve((await opRow(named.id)).id, { action: 'dismiss', note: 'لا يوجد طالب' });
-      expect(await opRow(close.id)).toMatchObject({ applied: false, reason: 'shift_unsettled' });
-      await resolve((await opRow(plain.id)).id, { action: 'dismiss', note: 'لا يوجد طالب' });
-      const done = await opRow(close.id);
-      expect(done, JSON.stringify(done)).toMatchObject({ applied: true, state: 'applied' });
-      expect((await shiftRow(A.id)).state).toBe('closed');
-      expect(await drawerBalance()).toBe(m.drawer + 50);
-    });
-
-    it('the snapshot says which shifts are open, for a reception PC only', async () => {
-      const m = await books();
-      const A = await onlineOpen(secretary, m.drawer);
-      await onlineTake(secretary, 50);
-      const offlineOnly = await approve('Box 14');
-      const s = await snapshotOf(offlineOnly);
-      expect(s.openShifts).toEqual([{ id: A.id, shiftNo: A.shiftNo, drawerId: await drawer(), userId: secretary, openedAt: expect.any(String), openingFloat: m.drawer, expected: m.drawer + 50 }]);
-      expect(new Date(s.openShifts[0]!.openedAt).getTime()).toBe(new Date(A.openedAt).getTime());
-      expect((await snapshotOf(await approve('Box 15', w.c1, 'attendance'))).openShifts).toEqual([]);
-      await onlineClose(A.id, m.drawer + 50, secretary);
-      expect((await snapshotOf(offlineOnly)).openShifts).toEqual([]);
-    });
-  });
-
-  describe('15. cash that was refused has a correct way in', () => {
-    const payRow = async (s: number) => row<{ session_id: number | null; amount: number; payment_date: string; device_id: number }>(await w.c1.db.execute(sql`
-      select session_id, amount::float8 as amount, payment_date::text as payment_date, device_id from payments where student_id = ${s}`));
-    const reviewRow = (id: number) => w.call<OfflineReviewRow>('GET', P.reviewOne(id), { center: w.c1, token: admin });
-
-    it('a student who is gone: a corrected body goes in through the same shift, date and device; the close then counts it once and 5209 has nothing', async () => {
-      const token = await approve('Fix 1');
-      const m = await books();
-      const yesterday = addDays(today, -1);
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: `${yesterday}T09:00:00+03:00` });
-      const shiftId = (await one(opened, token)).result!['shiftId'] as number;
-      const taken = op('payment.collect', { studentId: 88_888_804, amount: 70, method: 'cash', shiftOp: opened.id }, { at: `${yesterday}T10:00:00+03:00`, no: 'OFF-9-1' });
-      expect(await one(taken, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
-      const close = op('shift.close', { shiftOp: opened.id, counted: m.drawer + 70 }, { at: `${yesterday}T11:00:00+03:00` });
-      expect(await one(close, token)).toMatchObject({ state: 'review', reason: 'shift_unsettled' });
-
-      const s = await owing(70, yesterday);
-      const { id } = await opRow(taken.id);
-      const corrected = { studentId: s, amount: 70, method: 'cash' };
-      const done = await resolve(id, { action: 'apply', note: 'الطالب الصحيح', body: corrected });
-      expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, state: 'resolved', resolution: 'applied', reason: 'manager_edited', open: false });
-      // the original stays on the row, and what was applied beside it
-      expect(done.body.body).toMatchObject({ studentId: 88_888_804 });
-      expect(done.body.correctedBody).toEqual(corrected);
-      const p = await payRow(s);
-      expect(p).toMatchObject({ session_id: shiftId, amount: 70, payment_date: yesterday, device_id: row<{ device_id: number }>(await w.c1.db.execute(sql`select device_id from offline_ops where id = ${id}`)).device_id });
-      const log = row<{ changes: { correctedBody: unknown } }>(await w.c1.db.execute(sql`select changes from audit_log where model = 'offline-op' and record_id = ${id} and action = 'apply'`));
-      expect(log.changes.correctedBody).toEqual(corrected);
-
-      const c = await opRow(close.id);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, state: 'applied' });
-      expect(c.result).toMatchObject({ expected: m.drawer + 70, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 70 });
-    });
-
-    it('a corrected body is checked by its kind\'s own schema, keeps its shift, and only comes with «تطبيق»', async () => {
-      const token = await approve('Fix 2');
-      const taken = op('payment.collect', { studentId: 88_888_805, amount: 5, method: 'cash', shiftOp: randomUUID() });
-      await one(taken, token);
-      const { id } = await opRow(taken.id);
-      const s = await owing(5);
-      const bad = await resolve(id, { action: 'apply', body: { studentId: s, amount: -5, method: 'cash' } });
-      expect(bad.status).toBe(422);
-      expect(bad.body.code).toBe('offline_body_invalid');
-      const moved = await resolve(id, { action: 'apply', body: { studentId: s, amount: 5, method: 'cash', shiftOp: randomUUID() } });
-      expect(moved.status).toBe(422);
-      expect(moved.body.code).toBe('offline_body_shift');
-      const onDismiss = await resolve(id, { action: 'dismiss', note: 'x', body: { studentId: s, amount: 5, method: 'cash' } });
-      expect(onDismiss.status).toBe(422);
-      expect(onDismiss.body.code).toBe('offline_body_invalid');
-      const refused = await resolve(id, { action: 'apply', body: { studentId: 88_888_806, amount: 5, method: 'cash' } });
-      expect(refused.status).toBe(404);
-      const still = (await reviewRow(id)).body;
-      expect(still).toMatchObject({ applied: false, open: true, correctedBody: null });
-      expect((await w.c1.db.execute(sql`select 1 from payments where student_id = ${s}`)).rows).toHaveLength(0);
-    });
-
-    it('a proof that failed does not stop a corrected body: the manager\'s approval is the authority, and the row still says it failed', async () => {
-      const token = await approve('Fix 3');
-      const s = await owing(12);
-      const bad = op('payment.collect', { studentId: s, amount: 99, method: 'cash' }, { proof: Buffer.alloc(32, 3).toString('base64') });
-      expect(await one(bad, token)).toMatchObject({ state: 'review', reason: 'attribution_failed', code: 'pin_proof_invalid' });
-      const done = await resolve((await opRow(bad.id)).id, { action: 'apply', body: { studentId: s, amount: 12, method: 'cash' } });
-      expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, attribution: 'pin_proof_invalid', reason: 'attribution_failed', open: false });
-      expect(done.body.result!['flags']).toEqual(['attribution_failed', 'manager_edited']);
-      expect((await payRow(s)).amount).toBe(12);
-    });
-
-    it('dismissing a money row: the cash has no document, the close posts the difference to 5209 once, and that stands', async () => {
-      const token = await approve('Fix 4');
-      const m = await books();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(60) });
-      await one(opened, token);
-      const taken = op('payment.collect', { studentId: 88_888_807, amount: 70, method: 'cash', shiftOp: opened.id }, { at: ago(50) });
-      await one(taken, token);
-      const close = op('shift.close', { shiftOp: opened.id, counted: m.drawer + 70 }, { at: ago(40) });
-      expect(await one(close, token)).toMatchObject({ state: 'review', reason: 'shift_unsettled' });
-      expect((await resolve((await opRow(taken.id)).id, { action: 'dismiss', note: 'لا مستند لهذا المبلغ' })).body).toMatchObject({ resolution: 'dismissed', applied: false });
-      const c = await opRow(close.id);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: 'shift_float_gap' });
-      expect(c.result).toMatchObject({ expected: m.drawer, counted: m.drawer + 70, variance: 70 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 70, overShort: m.overShort - 70 });
-    });
-
-    it('a manager\'s fallback: an expense, income or hand-over with no shift to bind goes to the treasury, flagged, with a shift required or not', async () => {
-      const token = await approve('Fix 5');
+    const sessionOf = async (receiptNo: unknown) => row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where receipt_no = ${receiptNo as string}`)).session_id;
+    const docSession = async (table: string, id: unknown) => row<{ session_id: number | null; treasury_id?: number }>(await w.c1.db.execute(sql`select * from ${sql.raw(table)} where id = ${id as number}`)).session_id;
+    const shiftRow = async (id: number) => row<{ state: string; variance: number | null; close_snapshot: unknown }>(await w.c1.db.execute(sql`select state, variance::float8 as variance, close_snapshot from cash_sessions where id = ${id}`));
+    const withRequireShift = async (f: () => Promise<void>) => {
       await w.c1.db.execute(sql`update acc_settings set require_shift = true where id = 1`);
       try {
-        const m = await books();
-        const expense = op('expense.create', { categoryId: await firstCategory('expense'), amount: 8 });
-        expect(await one(expense, token)).toMatchObject({ state: 'review', code: 'acc_no_shift' });
-        const income = op('income.create', { categoryId: await firstCategory('income'), amount: 21 });
-        expect(await one(income, token)).toMatchObject({ state: 'review', code: 'acc_no_shift' });
-        const named = op('expense.create', { categoryId: await firstCategory('expense'), amount: 3, treasuryId: await accountOf('bank_main') }, { staffId: w.c1.users.teacher });
-        expect(await one(named, token)).toMatchObject({ state: 'review', reason: 'no_permission' });
-        for (const o of [expense, income]) expect((await resolve((await opRow(o.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-        expect((await resolve((await opRow(named.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-        expect(await books()).toEqual({ ...m, main: m.main + 13 });
+        await f();
       } finally {
         await w.c1.db.execute(sql`update acc_settings set require_shift = false where id = 1`);
       }
-    });
+    };
 
-    it('a hand-over with no shift and no treasury stays in review with a clear code, and the corrected body names one', async () => {
-      const token = await approve('Fix 6');
-      const m = await books();
-      const out = op('transfer.create', { kind: 'out', amount: 16 });
-      expect(await one(out, token)).toMatchObject({ state: 'review', code: 'acc_no_shift' });
-      const { id } = await opRow(out.id);
-      const refused = await resolve(id, { action: 'apply' });
-      expect(refused.status).toBe(422);
-      expect(refused.body.code).toBe('offline_treasury_required');
-      expect(await opRow(out.id)).toMatchObject({ applied: false });
-      const done = await resolve(id, { action: 'apply', body: { kind: 'out', amount: 16, fromId: await accountOf('cash_main'), toId: await accountOf('owner_current') } });
-      expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, open: true, reason: 'shift_missing' });
-      expect(done.body.result!['flags']).toEqual(['shift_missing', 'manager_edited']);
-      expect(await books()).toEqual({ ...m, main: m.main - 16 });
-      const t = row<{ kind: string; session_id: number | null }>(await w.c1.db.execute(sql`select kind, session_id from acc_cash_transfers where id = ${done.body.result!['id'] as number}`));
-      expect(t).toEqual({ kind: 'out', session_id: null });
-    });
-  });
-
-  describe('16. a transfer from the shift\'s own drawer is counted once', () => {
-    const transferBody = async (extra: Record<string, unknown>) => ({ kind: 'transfer', amount: 7, fromId: await drawer(), toId: await accountOf('cash_main'), ...extra });
-
-    for (const named of [true, false]) {
-      const how = named ? 'naming its shift' : 'naming no shift';
-
-      it(`${how}: applied before the close arrives, it is in the close's expected, and the drawer is the count`, async () => {
-        const token = await approve(`Tr ${named} 1`);
+    describe('a shift goes on through an outage', () => {
+      it('float 100, took 50 online, +200 offline by shiftId, closed online counting 350: variance 0, the ledger 350, the report right', async () => {
+        const token = await approve('Box 1');
+        const D = await newBox(100);
         const m = await books();
-        const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(60), staffId: w.c1.users.owner });
-        const shiftId = (await one(opened, token)).result!['shiftId'] as number;
-        const t = op('transfer.create', await transferBody(named ? { shiftOp: opened.id } : {}), { at: ago(50), staffId: w.c1.users.owner });
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        const r = await one(await pay(200, { shiftId: A.id }), token);
+        expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: null });
+        expect(await sessionOf(r.result!['receiptNo'])).toBe(A.id);
+        const closed = await closeOn(A.id, 350, secretary);
+        expect(closed.shift).toMatchObject({ state: 'closed', expected: 350, counted: 350, variance: 0 });
+        expect(closed.cash).toMatchObject({ receipts: 250, other: 0 });
+        expect(closed.lines.filter((l) => l.kind === 'payment').map((l) => l.amount).sort()).toEqual([200, 50]);
+        await settled(D, m, 350);
+      });
+
+      it('the same with an expense and its pending advance, a walk-in sale, income and a hand-over to main: all in it, variance 0', async () => {
+        const token = await approve('Box 2');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        const item = await newItem(40, 5);
+        const named = { shiftId: A.id };
+        const [paid, spent, sold, earned, out] = await send([
+          await pay(200, named),
+          op('expense.create', { categoryId: await firstCategory('expense'), amount: 30, ...named }),
+          op('book.sale', { walkIn: { name: 'زائر' }, lines: [{ itemId: item, qty: 1 }], method: 'cash', expectedTotal: 40, prices: [{ itemId: item, price: 40 }], ...named }, { no: 'OFF-3-1' }),
+          op('income.create', { categoryId: await firstCategory('income'), amount: 20, ...named }),
+          op('transfer.create', { kind: 'out', amount: 70, ...named }),
+        ], token);
+        for (const x of [paid, spent, sold, earned, out]) expect(x, JSON.stringify(x)).toMatchObject({ state: 'applied', applied: true, reason: null });
+        expect(spent!.result).toMatchObject({ state: 'pending' });
+        expect(await docSession('acc_expenses', spent!.result!['id'])).toBe(A.id);
+        expect(await docSession('acc_other_income', earned!.result!['id'])).toBe(A.id);
+        expect(await docSession('acc_cash_transfers', out!.result!['id'])).toBe(A.id);
+        expect(row<{ session_id: number }>(await w.c1.db.execute(sql`select session_id from inv_cash_sales where sale_no = ${sold!.result!['saleNo'] as string}`)).session_id).toBe(A.id);
+        const expected = 100 + 50 + 200 - 30 + 40 + 20 - 70;
+        expect(expected).toBe(310);
+        const closed = await closeOn(A.id, 310, secretary);
+        expect(closed.shift).toMatchObject({ expected: 310, variance: 0, pendingExpenses: 30 });
+        await settled(D, m, 310, { main: m.main + 70 });
+      });
+
+      it('a real shortage: counted 340 is a variance of −10, once; the next open has no gap', async () => {
+        const token = await approve('Box 3');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        expect(await one(await pay(200, { shiftId: A.id }), token)).toMatchObject({ applied: true });
+        const closed = await closeOn(A.id, 340, secretary, { varianceReason: 'عجز' });
+        expect(closed.shift).toMatchObject({ expected: 350, counted: 340, variance: -10 });
+        await settled(D, m, 340, { shortage: 10 });
+        const next = await openOn(D, secretary, 340);
+        await closeOn(next.id, 340, secretary);
+        await settled(D, m, 340, { shortage: 10 });
+      });
+
+      it("no shift named: the user's shift open when it happened takes it, as online; a card stays out; from before it opened, the method's treasury", async () => {
+        const token = await approve('Box 4');
+        const D = await newBox(100);
+        const m = await books();
+        const before = ago(30);
+        const A = await openOn(D, secretary, 100);
+        const r = await one(await pay(200, {}), token);
+        expect(r, JSON.stringify(r)).toMatchObject({ applied: true, reason: null });
+        expect(await sessionOf(r.result!['receiptNo'])).toBe(A.id);
+        const card = await one(await pay(30, { method: 'card', shiftId: A.id }), token);
+        expect(card, JSON.stringify(card)).toMatchObject({ applied: true, reason: null });
+        expect(await sessionOf(card.result!['receiptNo'])).toBeNull();
+        expect(await ledger(D)).toBe(300);
+        const early = await one(await pay(11, {}, { at: before }), token);
+        expect(early, JSON.stringify(early)).toMatchObject({ applied: true, reason: null });
+        expect(await sessionOf(early.result!['receiptNo'])).toBeNull();
+        const closed = await closeOn(A.id, 300, secretary);
+        expect(closed.shift).toMatchObject({ expected: 300, variance: 0 });
+        await settled(D, m, 300, { main: m.main + 11 });
+      });
+
+      it('a second shift on the same drawer later does not take what was counted before it: each close by what is there', async () => {
+        const token = await approve('Box 5');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        expect(await one(await pay(50, { shiftId: A.id }), token)).toMatchObject({ applied: true });
+        await closeOn(A.id, 150, secretary);
+        const B = await openOn(D, w.c1.users.admin, 150);
+        expect(await one(await pay(25, { shiftId: B.id }, { staffId: w.c1.users.admin }), token)).toMatchObject({ applied: true, reason: null });
+        const closed = await closeOn(B.id, 175, w.c1.users.admin);
+        expect(closed.shift).toMatchObject({ expected: 175, variance: 0, openingFloat: 150 });
+        await settled(D, m, 175);
+      });
+    });
+
+    describe('no shift known: the drawer the PC is using', () => {
+      it('a named drawer, a shift required or not: every kind goes in it with no shift; an online open counting the box has no gap, and its close none', async () => {
+        await withRequireShift(async () => {
+          const token = await approve('Named 1');
+          const D = await newBox(100);
+          const m = await books();
+          const item = await newItem(40, 5);
+          const named = { drawerId: D };
+          const [paid, spent, sold, earned, out, inn] = await send([
+            await pay(75, named),
+            op('expense.create', { categoryId: await firstCategory('expense'), amount: 5, ...named }),
+            op('book.sale', { walkIn: { name: 'زائر' }, lines: [{ itemId: item, qty: 1 }], method: 'cash', expectedTotal: 40, prices: [{ itemId: item, price: 40 }], ...named }, { no: 'OFF-3-2' }),
+            op('income.create', { categoryId: await firstCategory('income'), amount: 3, ...named }),
+            op('transfer.create', { kind: 'out', amount: 10, ...named }),
+            op('transfer.create', { kind: 'in', amount: 7, ...named }),
+          ], token);
+          const [st] = await createStudents(w.c1.db, b, 1);
+          const orderId = await withTenant(w.c1.db, () => runInTx((tx) => createPreOrder(tx, { studentId: st!, lines: [{ itemId: item, qty: 1, free: false }] }, { userId: secretary })));
+          const [bookSold, delivered] = await send([
+            op('book.sale', { studentId: st, lines: [{ itemId: item, qty: 1 }], method: 'cash', expectedTotal: 40, prices: [{ itemId: item, price: 40 }], ...named }, { no: 'OFF-3-21' }),
+            op('book.deliver', { orderId, method: 'cash', expectedTotal: 40, ...named }, { no: 'OFF-3-22' }),
+          ], token);
+          for (const x of [paid, spent, sold, earned, out, inn, bookSold, delivered]) expect(x, JSON.stringify(x)).toMatchObject({ state: 'applied', applied: true, reason: null, code: null });
+          expect(spent!.result).toMatchObject({ state: 'pending' });
+          expect(await sessionOf(paid!.result!['receiptNo'])).toBeNull();
+          for (const [t, x] of [['acc_expenses', spent], ['acc_other_income', earned], ['acc_cash_transfers', out], ['acc_cash_transfers', inn]] as const) expect(await docSession(t, x!.result!['id']), t).toBeNull();
+          const box = 100 + 75 - 5 + 40 + 3 - 10 + 7 + 40 + 40;
+          expect(await ledger(D)).toBe(box);
+          const B = await openOn(D, secretary, box);
+          const closed = await closeOn(B.id, box, secretary);
+          expect(closed.shift).toMatchObject({ openingFloat: box, expected: box, variance: 0 });
+          await settled(D, m, box, { main: m.main + 10 - 7 });
+        });
+      });
+
+      it("it costs another user's open shift nothing: `other` counts it, and that shift's close is level", async () => {
+        const token = await approve('Named 2');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, w.c1.users.admin, 100);
+        const r = await one(await pay(60, { drawerId: D }), token);
+        expect(r, JSON.stringify(r)).toMatchObject({ applied: true, reason: null });
+        expect(await sessionOf(r.result!['receiptNo'])).toBeNull();
+        const closed = await closeOn(A.id, 160, w.c1.users.admin);
+        expect(closed.cash).toMatchObject({ receipts: 0, other: 60 });
+        expect(closed.shift).toMatchObject({ expected: 160, variance: 0 });
+        await settled(D, m, 160);
+      });
+
+      for (const order of ['the shift first', 'the drawer first']) {
+        it(`two PCs on one drawer with a shift open, ${order}: the close is level whichever arrives first`, async () => {
+          const one1 = await approve(`Two ${order} 1`);
+          const two = await approve(`Two ${order} 2`);
+          const D = await newBox(100);
+          const m = await books();
+          const A = await openOn(D, secretary, 100);
+          const inShift = await pay(60, { shiftId: A.id });
+          const onDrawer = await pay(30, { drawerId: D }, { staffId: w.c1.users.admin });
+          const sends: [OfflineOp, string][] = [[inShift, one1], [onDrawer, two]];
+          if (order === 'the drawer first') sends.reverse();
+          for (const [o, t] of sends) expect(await one(o, t), o.id).toMatchObject({ applied: true, reason: null });
+          const closed = await closeOn(A.id, 190, secretary);
+          expect(closed.cash).toMatchObject({ receipts: 60, other: 30 });
+          expect(closed.shift).toMatchObject({ expected: 190, variance: 0 });
+          await settled(D, m, 190);
+        });
+      }
+
+      it("no drawer and no shift: the method's treasury, exactly as online, a shift required or not", async () => {
+        await withRequireShift(async () => {
+          const token = await approve('Named 3');
+          const m = await books();
+          const r = await one(await pay(13, {}), token);
+          expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: null });
+          expect(await sessionOf(r.result!['receiptNo'])).toBeNull();
+          const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 4 }), token);
+          expect(e, JSON.stringify(e)).toMatchObject({ applied: true, reason: null });
+          expect(e.result).toMatchObject({ state: 'pending' });
+          const i = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 2 }), token);
+          expect(i, JSON.stringify(i)).toMatchObject({ applied: true, reason: null });
+          expect(await books()).toEqual({ ...m, main: m.main + 13 - 4 + 2 });
+        });
+      });
+
+      it("a hand-over with no box to name stays in review with a clear code: a manager's corrected body names one", async () => {
+        const token = await approve('Named 4');
+        const m = await books();
+        const out = op('transfer.create', { kind: 'out', amount: 16 });
+        expect(await one(out, token)).toMatchObject({ state: 'review', code: 'offline_treasury_required' });
+        const { id } = await opRow(out.id);
+        const refused = await resolve(id, { action: 'apply' });
+        expect(refused.status).toBe(422);
+        expect(refused.body.code).toBe('offline_treasury_required');
+        const D = await newBox(100);
+        const done = await resolve(id, { action: 'apply', body: { kind: 'out', amount: 16, drawerId: D } });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, open: false, reason: 'manager_edited' });
+        expect(await ledger(D)).toBe(84);
+        expect(await balanceOf('cash_main')).toBe(m.main + 16);
+        // a PC names its box: a treasury on its word would be a transfer, and that waits for a manager
+        const onItsWord = op('transfer.create', { kind: 'out', amount: 3, fromId: await accountOf('bank_main') });
+        expect(await one(onItsWord, token)).toMatchObject({ state: 'review', code: 'offline_treasury_required' });
+        const inItsBox = await one(op('transfer.create', { kind: 'out', amount: 3, fromId: await accountOf('bank_main'), drawerId: D }), token);
+        expect(inItsBox, JSON.stringify(inItsBox)).toMatchObject({ state: 'applied', reason: null });
+        expect(await ledger(D)).toBe(81);
+      });
+
+      it("what is not an active drawer: the method's treasury, flagged for a manager to look at, and nothing refused", async () => {
+        const token = await approve('Named 5');
+        const inactive = await newBox();
+        await w.c1.db.execute(sql`update acc_accounts set active = false where id = ${inactive}`);
+        const m = await books();
+        for (const [i, wrong] of [await accountOf('cash_main'), inactive, 99_999_902].entries()) {
+          const r = await one(await pay(10 + i, { drawerId: wrong }), token);
+          expect(r, String(wrong)).toMatchObject({ state: 'applied', applied: true, reason: 'drawer_invalid' });
+          expect(await opRow(r.id)).toMatchObject({ open: true });
+          expect(await sessionOf(r.result!['receiptNo'])).toBeNull();
+        }
+        const e = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 5, drawerId: inactive }), token);
+        expect(e, JSON.stringify(e)).toMatchObject({ applied: true, reason: 'drawer_invalid' });
+        const named = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 2, treasuryId: inactive }), token);
+        expect(named, JSON.stringify(named)).toMatchObject({ applied: true, reason: 'drawer_invalid' });
+        await settled(inactive, m, 0, { main: m.main + 10 + 11 + 12 + 5 + 2 });
+      });
+
+      it('a posting that runs later, in the sweep, still finds its drawer on the document', async () => {
+        const token = await approve('Named 6');
+        const D = await newBox(100);
+        const m = await books();
+        const item = await newItem(40, 5);
+        accFlushTestHooks.rowFault = () => {
+          throw new Error('a flush that fails');
+        };
+        try {
+          expect(await one(await pay(45, { drawerId: D }), token)).toMatchObject({ applied: true });
+          expect(await one(op('book.sale', { walkIn: { name: 'زائر' }, lines: [{ itemId: item, qty: 1 }], method: 'cash', expectedTotal: 40, prices: [{ itemId: item, price: 40 }], drawerId: D }, { no: 'OFF-3-3' }), token)).toMatchObject({ applied: true });
+        } finally {
+          accFlushTestHooks.rowFault = null;
+        }
+        expect(await ledger(D)).toBe(100);
+        await withTenant(w.c1.db, () => drainQueue(w.c1.db, { maxRounds: 20 }));
+        await settled(D, m, 185);
+      });
+    });
+
+    describe('the shift it names has closed, or is not its user', () => {
+      it('sent after the close, the cash already counted: A has +X, the document is flagged and waits for nobody, the next open has −X, 5209 nets to 0', async () => {
+        const token = await approve('Late 1');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        const closed = await closeOn(A.id, 350, secretary, { varianceReason: 'زيادة' });
+        expect(closed.shift).toMatchObject({ expected: 150, counted: 350, variance: 200 });
+        const snap = (await shiftRow(A.id)).close_snapshot;
+        const late = await pay(200, { shiftId: A.id }, { at: ago(1) });
+        const r = await one(late, token);
+        expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: 'after_close' });
+        expect(await opRow(late.id), 'no manager click').toMatchObject({ open: false });
+        expect(await sessionOf(r.result!['receiptNo'])).toBeNull();
+        expect(await ledger(D)).toBe(550);
+        expect((await shiftRow(A.id)).close_snapshot).toEqual(snap);
+        const B = await openOn(D, secretary, 350, 'وصلت عملية بعد الجرد');
+        await settled(D, m, 350);
+        const end = await closeOn(B.id, 350, secretary);
+        expect(end.shift).toMatchObject({ variance: 0 });
+        await settled(D, m, 350);
+      });
+
+      it("the same when A's close handed everything to main: the box is empty, and so is its ledger after the next open", async () => {
+        const token = await approve('Late 2');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        await closeOn(A.id, 350, secretary, { varianceReason: 'زيادة', handover: 350 });
+        expect(await ledger(D)).toBe(0);
+        expect(await one(await pay(200, { shiftId: A.id }, { at: ago(1) }), token)).toMatchObject({ applied: true, reason: 'after_close' });
+        expect(await ledger(D)).toBe(200);
+        const B = await openOn(D, secretary, 0, 'وصلت عملية بعد الجرد');
+        await settled(D, m, 0, { main: m.main + 350 });
+        await closeOn(B.id, 0, secretary);
+        await settled(D, m, 0, { main: m.main + 350 });
+      });
+
+      it("the next shift already open when it arrives: its `other` counts it, and its own close takes it back", async () => {
+        const token = await approve('Late 3');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        await closeOn(A.id, 300, secretary, { varianceReason: 'زيادة' });
+        const B = await openOn(D, w.c1.users.admin, 300);
+        expect(await one(await pay(200, { shiftId: A.id }, { at: ago(1) }), token)).toMatchObject({ applied: true, reason: 'after_close' });
+        const closed = await closeOn(B.id, 300, w.c1.users.admin, { varianceReason: 'وصلت عملية بعد الجرد' });
+        expect(closed.cash).toMatchObject({ other: 200 });
+        expect(closed.shift).toMatchObject({ expected: 500, counted: 300, variance: -200 });
+        await settled(D, m, 300);
+      });
+
+      it("naming no shift, inside a shift of its user since closed: that shift's drawer, flagged, as if it had named it; after it closed, the method's treasury", async () => {
+        const token = await approve('Late 4');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        const inside = new Date().toISOString();
+        await new Promise((done) => setTimeout(done, 5));
+        await closeOn(A.id, 140, secretary, { varianceReason: 'زيادة' });
+        await new Promise((done) => setTimeout(done, 5));
+        const after = new Date().toISOString();
+        const byWindow = await one(await pay(40, {}, { at: inside }), token);
+        expect(byWindow, JSON.stringify(byWindow)).toMatchObject({ applied: true, reason: 'after_close' });
+        expect(await sessionOf(byWindow.result!['receiptNo'])).toBeNull();
+        expect(await ledger(D)).toBe(180);
+        const later = await one(await pay(9, {}, { at: after }), token);
+        expect(later, JSON.stringify(later)).toMatchObject({ applied: true, reason: null });
+        const B = await openOn(D, secretary, 140, 'وصلت عملية بعد الجرد');
+        await closeOn(B.id, 140, secretary);
+        await settled(D, m, 140, { main: m.main + 9 });
+      });
+
+      it("another user's shift named: in its drawer, not in it; flagged, no manager click, and its close is level", async () => {
+        const token = await approve('Theirs');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, w.c1.users.admin, 100);
+        const named = await pay(60, { shiftId: A.id });
+        const r = await one(named, token);
+        expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: 'shift_not_own' });
+        expect(await opRow(named.id)).toMatchObject({ open: false });
+        expect(await sessionOf(r.result!['receiptNo'])).toBeNull();
+        const closed = await closeOn(A.id, 160, w.c1.users.admin);
+        expect(closed.cash).toMatchObject({ receipts: 0, other: 60 });
+        expect(closed.shift).toMatchObject({ expected: 160, variance: 0 });
+        await settled(D, m, 160);
+      });
+
+      it('a shift nobody has heard of: the named drawer, or the rule for no shift; flagged for a manager, and nothing waits', async () => {
+        const token = await approve('Unknown');
+        const D = await newBox(100);
+        const m = await books();
+        const named = await one(await pay(20, { shiftId: 99_999_901, drawerId: D }), token);
+        expect(named, JSON.stringify(named)).toMatchObject({ state: 'applied', applied: true, reason: 'shift_missing' });
+        expect(await opRow(named.id)).toMatchObject({ open: true });
+        const bare = await one(await pay(6, { shiftId: 99_999_901 }), token);
+        expect(bare, JSON.stringify(bare)).toMatchObject({ state: 'applied', applied: true, reason: 'shift_missing' });
+        await settled(D, m, 120, { main: m.main + 6 });
+      });
+
+      it('a shift.open or a shift.close from an old build is a kind this server no longer knows: kept, and never applied', async () => {
+        const token = await approve('Old kinds');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        for (const o of [op('shift.open', { drawerId: D, openingFloat: 100 }), op('shift.close', { shiftId: A.id, counted: 100 })]) {
+          expect(await one(o, token), o.kind).toMatchObject({ state: 'review', applied: false, reason: 'unknown_kind' });
+          expect((await resolve((await opRow(o.id)).id, { action: 'apply' })).body.code).toBe('offline_never_apply');
+        }
+        expect((await shiftRow(A.id)).state).toBe('open');
+        await closeOn(A.id, 100, secretary);
+        await settled(D, m, 100);
+      });
+    });
+
+    describe('what was refused stays in review, and nothing waits on it', () => {
+      it('a student who is gone, corrected before the close: the same shift, date and device; a close is never held, and the count is level', async () => {
+        const token = await approve('Fix 1');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        const at = ago(2);
+        const taken = op('payment.collect', { studentId: 88_888_804, amount: 70, method: 'cash', shiftId: A.id }, { at, no: 'OFF-9-1' });
+        expect(await one(taken, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
+        const s = await owing(70);
+        const { id } = await opRow(taken.id);
+        const corrected = { studentId: s, amount: 70, method: 'cash' };
+        const done = await resolve(id, { action: 'apply', note: 'الطالب الصحيح', body: corrected });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, state: 'resolved', resolution: 'applied', reason: 'manager_edited', open: false });
+        // the original stays on the row, and what was applied beside it
+        expect(done.body.body).toMatchObject({ studentId: 88_888_804 });
+        expect(done.body.correctedBody).toEqual(corrected);
+        const p = row<{ session_id: number; amount: number; created_at: Date; device_id: number; offline_no: string }>(await w.c1.db.execute(sql`select session_id, amount::float8 as amount, created_at, device_id, offline_no from payments where student_id = ${s}`));
+        expect(p).toMatchObject({ session_id: A.id, amount: 70, offline_no: 'OFF-9-1', device_id: row<{ device_id: number }>(await w.c1.db.execute(sql`select device_id from offline_ops where id = ${id}`)).device_id });
+        expect(new Date(p.created_at).toISOString()).toBe(at);
+        const log = row<{ changes: { correctedBody: unknown } }>(await w.c1.db.execute(sql`select changes from audit_log where model = 'offline-op' and record_id = ${id} and action = 'apply'`));
+        expect(log.changes.correctedBody).toEqual(corrected);
+        const closed = await closeOn(A.id, 170, secretary);
+        expect(closed.shift).toMatchObject({ expected: 170, variance: 0 });
+        await settled(D, m, 170);
+      });
+
+      it('the same corrected after the close: A has +X, the document goes to its drawer flagged, the next open has −X, 5209 nets to 0', async () => {
+        const token = await approve('Fix 2');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        const taken = op('payment.collect', { studentId: 88_888_805, amount: 70, method: 'cash', shiftId: A.id }, { at: ago(2) });
+        expect(await one(taken, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
+        const closed = await closeOn(A.id, 170, secretary, { varianceReason: 'زيادة' });
+        expect(closed.shift).toMatchObject({ expected: 100, variance: 70 });
+        const s = await owing(70);
+        const done = await resolve((await opRow(taken.id)).id, { action: 'apply', body: { studentId: s, amount: 70, method: 'cash' } });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, open: false, reason: 'after_close' });
+        expect(done.body.result!['flags']).toEqual(['after_close', 'manager_edited']);
+        expect(row<{ session_id: number | null }>(await w.c1.db.execute(sql`select session_id from payments where student_id = ${s}`)).session_id).toBeNull();
+        expect(await ledger(D)).toBe(240);
+        const B = await openOn(D, secretary, 170, 'وصلت عملية بعد الجرد');
+        await closeOn(B.id, 170, secretary);
+        await settled(D, m, 170);
+      });
+
+      it('a corrected body keeps the drawer the PC named', async () => {
+        const token = await approve('Fix 3');
+        const D = await newBox(100);
+        const m = await books();
+        const taken = op('payment.collect', { studentId: 88_888_808, amount: 15, method: 'cash', drawerId: D });
+        expect(await one(taken, token)).toMatchObject({ state: 'review', code: 'student_not_found' });
+        const s = await owing(15);
+        const done = await resolve((await opRow(taken.id)).id, { action: 'apply', body: { studentId: s, amount: 15, method: 'cash' } });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, open: false, reason: 'manager_edited' });
+        await settled(D, m, 115);
+      });
+
+      it('dismissing it: the cash has no document, the close\'s variance stands, and the next open has no gap', async () => {
+        const token = await approve('Fix 4');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        const taken = op('payment.collect', { studentId: 88_888_807, amount: 70, method: 'cash', shiftId: A.id }, { at: ago(2) });
+        await one(taken, token);
+        expect((await resolve((await opRow(taken.id)).id, { action: 'dismiss', note: 'لا مستند لهذا المبلغ' })).body).toMatchObject({ resolution: 'dismissed', applied: false });
+        const closed = await closeOn(A.id, 170, secretary, { varianceReason: 'زيادة' });
+        expect(closed.shift).toMatchObject({ variance: 70 });
+        const B = await openOn(D, secretary, 170);
+        await closeOn(B.id, 170, secretary);
+        await settled(D, m, 170, { shortage: -70 });
+      });
+
+      it("a corrected body is checked by its kind's schema, keeps its shift, and only comes with «تطبيق»", async () => {
+        const token = await approve('Fix 5');
+        const D = await newBox(100);
+        const A = await openOn(D, secretary, 100);
+        const taken = op('payment.collect', { studentId: 88_888_806, amount: 5, method: 'cash', shiftId: A.id });
+        await one(taken, token);
+        const { id } = await opRow(taken.id);
+        const s = await owing(5);
+        const bad = await resolve(id, { action: 'apply', body: { studentId: s, amount: -5, method: 'cash' } });
+        expect(bad.status).toBe(422);
+        expect(bad.body.code).toBe('offline_body_invalid');
+        const moved = await resolve(id, { action: 'apply', body: { studentId: s, amount: 5, method: 'cash', shiftId: A.id + 1 } });
+        expect(moved.status).toBe(422);
+        expect(moved.body.code).toBe('offline_body_shift');
+        const onDismiss = await resolve(id, { action: 'dismiss', note: 'x', body: { studentId: s, amount: 5, method: 'cash' } });
+        expect(onDismiss.status).toBe(422);
+        expect(onDismiss.body.code).toBe('offline_body_invalid');
+        const refused = await resolve(id, { action: 'apply', body: { studentId: 88_888_809, amount: 5, method: 'cash' } });
+        expect(refused.status).toBe(404);
+        expect((await w.call<OfflineReviewRow>('GET', P.reviewOne(id), { center: w.c1, token: admin })).body).toMatchObject({ applied: false, open: true, correctedBody: null });
+        expect((await w.c1.db.execute(sql`select 1 from payments where student_id = ${s}`)).rows).toHaveLength(0);
+      });
+
+      it('a proof that failed does not stop a corrected body: the manager\'s approval is the authority, and the row still says it failed', async () => {
+        const token = await approve('Fix 6');
+        const s = await owing(12);
+        const bad = op('payment.collect', { studentId: s, amount: 99, method: 'cash' }, { proof: Buffer.alloc(32, 3).toString('base64') });
+        expect(await one(bad, token)).toMatchObject({ state: 'review', reason: 'attribution_failed', code: 'pin_proof_invalid' });
+        const done = await resolve((await opRow(bad.id)).id, { action: 'apply', body: { studentId: s, amount: 12, method: 'cash' } });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, attribution: 'pin_proof_invalid', reason: 'attribution_failed', open: false });
+        expect(done.body.result!['flags']).toEqual(['attribution_failed', 'manager_edited']);
+      });
+
+      it('`treasuryId` cannot take a document out of its open shift: not as sent, not in a corrected body, named or by time; its own drawer is fine', async () => {
+        const token = await approve('Stay 1');
+        const D = await newBox(100);
+        const m = await books();
+        const main = await accountOf('cash_main');
+        const A = await openOn(D, secretary, 100);
+        const sent = op('expense.create', { categoryId: await firstCategory('expense'), amount: 8, shiftId: A.id, treasuryId: main });
+        expect(await one(sent, token)).toMatchObject({ state: 'review', applied: false, reason: 'refused', code: 'offline_treasury_in_shift' });
+        const { id } = await opRow(sent.id);
+        const asIs = await resolve(id, { action: 'apply' });
+        expect(asIs.status).toBe(422);
+        expect(asIs.body.code).toBe('offline_treasury_in_shift');
+        const corrected = await resolve(id, { action: 'apply', body: { categoryId: await firstCategory('expense'), amount: 8, treasuryId: main } });
+        expect(corrected.status).toBe(422);
+        expect(corrected.body.code).toBe('offline_treasury_in_shift');
+        const byTime = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 9, treasuryId: main }), token);
+        expect(byTime).toMatchObject({ state: 'review', code: 'offline_treasury_in_shift' });
+        await settled(D, m, 100);
+        const own = await resolve(id, { action: 'apply', body: { categoryId: await firstCategory('expense'), amount: 8, treasuryId: D } });
+        expect(own.body, JSON.stringify(own.body)).toMatchObject({ applied: true });
+        expect(await docSession('acc_expenses', own.body.result!['id'])).toBe(A.id);
+        const closed = await closeOn(A.id, 92, secretary);
+        expect(closed.shift).toMatchObject({ expected: 92, variance: 0 });
+        await settled(D, m, 92);
+      });
+
+      it('with its shift closed there is nothing to leave: the treasury a manager names stands, and the document is flagged', async () => {
+        const token = await approve('Stay 2');
+        const D = await newBox(100);
+        const m = await books();
+        const main = await accountOf('cash_main');
+        const A = await openOn(D, secretary, 100);
+        const sent = op('expense.create', { categoryId: await firstCategory('expense'), amount: 8, shiftId: A.id, treasuryId: main });
+        await one(sent, token);
+        await closeOn(A.id, 100, secretary);
+        const { id } = await opRow(sent.id);
+        // a manager's own choice is checked as online
+        const notOne = await resolve(id, { action: 'apply', body: { categoryId: await firstCategory('expense'), amount: 8, treasuryId: await firstCategory('expense') } });
+        expect(notOne.status).toBe(422);
+        expect(notOne.body.code).toBe('acc_not_treasury');
+        const done = await resolve(id, { action: 'apply' });
+        expect(done.body, JSON.stringify(done.body)).toMatchObject({ applied: true, reason: 'after_close' });
+        await settled(D, m, 100, { main: m.main - 8 });
+      });
+    });
+
+    describe('money going out', () => {
+      const transfer = async (D: number, extra: Record<string, unknown> = {}) => ({ kind: 'transfer', amount: 7, fromId: D, toId: await accountOf('cash_main'), ...extra });
+      const owner = () => w.c1.users.owner;
+
+      for (const named of [true, false]) {
+        it(`a transfer from its drawer, applied by a manager before the close, ${named ? 'naming its shift' : 'naming none'}: in that shift, counted once`, async () => {
+          const token = await approve(`Tr ${named} 1`);
+          const D = await newBox(100);
+          const m = await books();
+          const A = await openOn(D, owner(), 100);
+          const t = op('transfer.create', await transfer(D, named ? { shiftId: A.id } : {}), { staffId: owner() });
+          expect(await one(t, token)).toMatchObject({ state: 'review', reason: 'money_out' });
+          const applied = await resolve((await opRow(t.id)).id, { action: 'apply' });
+          expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true, open: false });
+          expect(await docSession('acc_cash_transfers', applied.body.result!['id'])).toBe(A.id);
+          const closed = await closeOn(A.id, 93, owner());
+          expect(closed.cash).toMatchObject({ cashOut: 7, other: 0 });
+          expect(closed.shift).toMatchObject({ expected: 93, variance: 0 });
+          await settled(D, m, 93, { main: m.main + 7 });
+        });
+      }
+
+      it("a transfer from a drawer in another user's shift, applied by a manager: not refused, and that shift's `other` counts it once", async () => {
+        const token = await approve('Tr theirs');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, w.c1.users.admin, 100);
+        const t = op('transfer.create', await transfer(D), { staffId: owner() });
         expect(await one(t, token)).toMatchObject({ state: 'review', reason: 'money_out' });
         const applied = await resolve((await opRow(t.id)).id, { action: 'apply' });
-        expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true, open: false });
-        expect(row<{ session_id: number }>(await w.c1.db.execute(sql`select session_id from acc_cash_transfers where id = ${applied.body.result!['id'] as number}`)).session_id).toBe(shiftId);
-        const c = await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer - 7 }, { at: ago(40), staffId: w.c1.users.owner }), token);
-        expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: null });
-        expect(c.result).toMatchObject({ expected: m.drawer - 7, variance: 0 });
-        expect(await books()).toEqual({ ...m, drawer: m.drawer - 7, main: m.main + 7 });
+        expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true });
+        expect(await docSession('acc_cash_transfers', applied.body.result!['id'])).toBeNull();
+        const closed = await closeOn(A.id, 93, w.c1.users.admin);
+        expect(closed.cash).toMatchObject({ cashOut: 0, other: -7 });
+        expect(closed.shift).toMatchObject({ expected: 93, variance: 0 });
+        await settled(D, m, 93, { main: m.main + 7 });
       });
 
-      it(`${how}: the close arrives first and waits; applying it lets the close through, and the drawer is the count`, async () => {
-        const token = await approve(`Tr ${named} 2`);
+      it('the same applied after the close: the cash left before the count, so A has −X, and the next open has +X: 5209 nets to 0', async () => {
+        const token = await approve('Tr after');
+        const D = await newBox(100);
         const m = await books();
-        const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(60), staffId: w.c1.users.owner });
-        await one(opened, token);
-        const t = op('transfer.create', await transferBody(named ? { shiftOp: opened.id } : {}), { at: ago(50), staffId: w.c1.users.owner });
+        const A = await openOn(D, owner(), 100);
+        const t = op('transfer.create', await transfer(D, { shiftId: A.id }), { staffId: owner() });
         await one(t, token);
-        const close = op('shift.close', { shiftOp: opened.id, counted: m.drawer - 7 }, { at: ago(40), staffId: w.c1.users.owner });
-        expect(await one(close, token)).toMatchObject({ state: 'review', reason: 'shift_unsettled' });
-        expect(await books()).toEqual(m);
-        expect((await resolve((await opRow(t.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true });
-        const c = await opRow(close.id);
-        expect(c, JSON.stringify(c)).toMatchObject({ applied: true, state: 'applied' });
-        expect(c.result).toMatchObject({ expected: m.drawer - 7, variance: 0 });
-        expect(await books()).toEqual({ ...m, drawer: m.drawer - 7, main: m.main + 7 });
+        const closed = await closeOn(A.id, 93, owner(), { varianceReason: 'عجز' });
+        expect(closed.shift).toMatchObject({ variance: -7 });
+        await settled(D, m, 93, { shortage: 7 });
+        const applied = await resolve((await opRow(t.id)).id, { action: 'apply' });
+        expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true, open: false, reason: 'after_close' });
+        expect(await docSession('acc_cash_transfers', applied.body.result!['id'])).toBeNull();
+        expect(await ledger(D)).toBe(86);
+        const B = await openOn(D, owner(), 93, 'وصلت عملية بعد الجرد');
+        await closeOn(B.id, 93, owner());
+        await settled(D, m, 93, { main: m.main + 7 });
       });
-    }
 
-    it('from an online shift that is open: inside that shift, and the online close counts it once', async () => {
-      const token = await approve('Tr online');
-      const m = await books();
-      const A = await onlineOpen(w.c1.users.owner, m.drawer);
-      const t = op('transfer.create', await transferBody({ shiftId: A.id }), { staffId: w.c1.users.owner });
-      expect(await one(t, token)).toMatchObject({ state: 'review', reason: 'money_out' });
-      expect((await resolve((await opRow(t.id)).id, { action: 'apply' })).body).toMatchObject({ applied: true });
-      const closed = await onlineClose(A.id, m.drawer - 7);
-      expect(closed.shift).toMatchObject({ expected: m.drawer - 7, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer - 7, main: m.main + 7 });
+      it('a withdrawal to the owner waits for a manager, and a hand-over to main from a named drawer applies by itself', async () => {
+        const token = await approve('Tr owner');
+        const D = await newBox(100);
+        const m = await books();
+        const toOwner = op('transfer.create', { kind: 'out', amount: 6, toId: await accountOf('owner_current'), drawerId: D }, { staffId: owner() });
+        expect(await one(toOwner, token)).toMatchObject({ state: 'review', applied: false, reason: 'money_out' });
+        expect(await one(op('transfer.create', { kind: 'out', amount: 4, drawerId: D }), token)).toMatchObject({ state: 'applied', applied: true, reason: null });
+        await settled(D, m, 96, { main: m.main + 4 });
+        expect((await resolve((await opRow(toOwner.id)).id, { action: 'apply', note: 'سحبها المالك' })).body).toMatchObject({ applied: true, open: false });
+        await settled(D, m, 90, { main: m.main + 4 });
+      });
     });
 
-    it('a transfer after the shift\'s count holds nothing: only what happened inside its window', async () => {
-      const token = await approve('Tr after');
-      const m = await books();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(60), staffId: w.c1.users.owner });
-      await one(opened, token);
-      const t = op('transfer.create', await transferBody({}), { at: ago(10), staffId: w.c1.users.owner });
-      await one(t, token);
-      const c = await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer }, { at: ago(40), staffId: w.c1.users.owner }), token);
-      expect(c, JSON.stringify(c)).toMatchObject({ applied: true, reason: null });
-      expect((await resolve((await opRow(t.id)).id, { action: 'dismiss', note: 'لم يحدث' })).body).toMatchObject({ resolution: 'dismissed' });
+    describe('shift.count', () => {
+      const counts = async (token = admin) => w.call<OfflineReviewPage>('GET', `${P.review}?open=false&kind=shift.count`, { center: w.c1, token });
+
+      it('posts nothing, ever; a replay runs once; a manager reads who counted what and when; the online close is what books a variance', async () => {
+        const token = await approve('Count 1');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, secretary, 100);
+        const at = ago(1);
+        const o = op('shift.count', { counted: 95, note: 'عدّ وقت الانقطاع', shiftId: A.id }, { at });
+        const r = await one(o, token);
+        expect(r, JSON.stringify(r)).toMatchObject({ state: 'applied', applied: true, reason: null });
+        expect(await one(o, token)).toEqual(r);
+        expect(row<{ n: number }>(await w.c1.db.execute(sql`select count(*)::int as n from offline_ops where op_uuid = ${o.id}`)).n).toBe(1);
+        await settled(D, m, 100);
+        expect((await shiftRow(A.id)).state).toBe('open');
+        expect(await opRow(o.id)).toMatchObject({ open: false });
+        const list = await counts();
+        const seen = list.body.rows.find((x) => x.opId === o.id)!;
+        expect(seen).toMatchObject({ kind: 'shift.count', staffId: secretary, staffName: 'secretary', deviceName: 'Count 1', at, body: { counted: 95, note: 'عدّ وقت الانقطاع', shiftId: A.id } });
+        expect(list.body.rows.every((x) => x.kind === 'shift.count')).toBe(true);
+        expect((await counts(await w.webToken(w.c1, 'secretary'))).status).toBe(403);
+        const closed = await closeOn(A.id, 100, secretary);
+        expect(closed.shift).toMatchObject({ expected: 100, variance: 0 });
+        await settled(D, m, 100);
+      });
+
+      it('refers to a drawer or a shift, and what it refers to is only information', async () => {
+        const token = await approve('Count 2');
+        const D = await newBox(100);
+        const m = await books();
+        expect(await one(op('shift.count', { counted: 100, drawerId: D }), token)).toMatchObject({ state: 'applied', reason: null });
+        expect(await one(op('shift.count', { counted: 100, shiftId: 99_999_903 }), token)).toMatchObject({ state: 'applied', reason: null });
+        expect(await one(op('shift.count', { counted: 100 }), token)).toMatchObject({ state: 'review', reason: 'invalid_body' });
+        expect(await one(op('shift.count', { counted: -1, drawerId: D }), token)).toMatchObject({ state: 'review', reason: 'invalid_body' });
+        await settled(D, m, 100);
+      });
+    });
+
+    describe('a void of a document with no shift', () => {
+      const asUser = (id: number) => ({ ...testOwner, id });
+
+      it("a receipt on a named drawer, voided by the shift then open on it: the cash leaves that drawer, and that shift's close is level", async () => {
+        const token = await approve('Void 1');
+        const D = await newBox(100);
+        const m = await books();
+        const r = await one(await pay(30, { drawerId: D }), token);
+        expect(await ledger(D)).toBe(130);
+        const A = await openOn(D, secretary, 130);
+        await withTenant(w.c1.db, () => runInTx((tx) => voidPayment(tx, r.result!['paymentId'] as number, 'إلغاء', { userId: secretary })), asUser(secretary));
+        expect(await ledger(D)).toBe(100);
+        const closed = await closeOn(A.id, 100, secretary);
+        expect(closed.cash).toMatchObject({ other: -30 });
+        expect(closed.shift).toMatchObject({ expected: 100, variance: 0 });
+        await settled(D, m, 100);
+      });
+
+      it("voided by someone with no shift: the normal rule, the method's treasury gives the cash back and the drawer keeps what is in it", async () => {
+        const token = await approve('Void 2');
+        const D = await newBox(100);
+        const m = await books();
+        const r = await one(await pay(30, { drawerId: D }), token);
+        await withTenant(w.c1.db, () => runInTx((tx) => voidPayment(tx, r.result!['paymentId'] as number, 'إلغاء', { userId: w.c1.users.owner })), asUser(w.c1.users.owner));
+        await settled(D, m, 130, { main: m.main - 30 });
+        const A = await openOn(D, secretary, 130);
+        await closeOn(A.id, 130, secretary);
+        await settled(D, m, 130, { main: m.main - 30 });
+      });
+
+      it("income on a named drawer, voided inside another user's shift on it: that shift counts it, and its close is level", async () => {
+        const token = await approve('Void 3');
+        const D = await newBox(100);
+        const m = await books();
+        const A = await openOn(D, w.c1.users.admin, 100);
+        const r = await one(op('income.create', { categoryId: await firstCategory('income'), amount: 20, drawerId: D }), token);
+        expect(await ledger(D)).toBe(120);
+        const admin1 = w.c1.users.admin;
+        await withTenant(w.c1.db, () => runInTx((tx) => voidCashDoc(tx, 'income', r.result!['id'] as number, { reason: 'إلغاء' }, { userId: admin1, canApprove: true, canTransfer: true })), asUser(admin1));
+        expect(await ledger(D)).toBe(100);
+        const closed = await closeOn(A.id, 100, admin1);
+        expect(closed.shift).toMatchObject({ expected: 100, variance: 0 });
+        await settled(D, m, 100);
+      });
+    });
+
+    describe('the snapshot', () => {
+      it('lists the shifts open now and the drawers, for a reception PC only', async () => {
+        const D = await newBox(100);
+        const A = await openOn(D, secretary, 100);
+        await onlineTake(secretary, 50);
+        const token = await approve('Snap 1');
+        const s = await snapshotOf(token);
+        expect(s.openShifts).toEqual([{ id: A.id, shiftNo: A.shiftNo, drawerId: D, userId: secretary, openedAt: expect.any(String), openingFloat: 100, expected: 150 }]);
+        expect(new Date(s.openShifts[0]!.openedAt).getTime()).toBe(new Date(A.openedAt).getTime());
+        expect(s.accounting.drawers.find((x) => x.id === D)).toMatchObject({ balance: 150 });
+        const door = await snapshotOf(await approve('Snap 2', w.c1, 'attendance'));
+        expect(door.openShifts).toEqual([]);
+        expect(door.accounting.drawers).toEqual([]);
+        await closeOn(A.id, 150, secretary);
+        expect((await snapshotOf(token)).openShifts).toEqual([]);
+      });
     });
   });
 
-  describe('17. forged authors', () => {
+  describe('14. forged authors', () => {
     const forged = (): string => Buffer.alloc(32, 9).toString('base64');
     const reviewRow = (id: number) => w.call<OfflineReviewRow>('GET', P.reviewOne(id), { center: w.c1, token: admin });
 
@@ -1291,13 +1338,15 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
       expect(await one(op('payment.collect', { studentId: s, amount: 5, method: 'cash' }), stolen)).toMatchObject({ state: 'review', reason: 'pc_revoked' });
       // a manager who applies it sees it, and the row goes on saying so
       const applied = await resolve((await opRow(revoked.id)).id, { action: 'apply', note: 'راجعتها' });
-      expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true, attribution: 'pin_proof_invalid', reason: 'attribution_failed' });
+      // what asks a manager to look comes first in `reason`; the failed proof stays on the row and in its flags
+      expect(applied.body, JSON.stringify(applied.body)).toMatchObject({ applied: true, attribution: 'pin_proof_invalid', reason: 'possible_duplicate' });
+      expect(applied.body.result!['flags']).toContain('attribution_failed');
       const log = row<{ changes: { attribution: string } }>(await w.c1.db.execute(sql`select changes from audit_log where model = 'offline-op' and action = 'apply' and record_id = ${(await opRow(revoked.id)).id}`));
       expect(log.changes.attribution).toBe('pin_proof_invalid');
     });
   });
 
-  describe('18. how much a PC can leave', () => {
+  describe('15. how much a PC can leave', () => {
     it('a revoked PC: every open row it kept counts, whatever its reason; a row a manager settled makes room', async () => {
       const token = await approve('Limit 1');
       const list = (await w.call<{ devices: { id: number; name: string }[] }>('GET', DESKTOP_PATHS.pcs, { center: w.c1, token: admin })).body;
@@ -1331,28 +1380,27 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('19. a shift\'s report', () => {
-    it("a synced payment is in the shift it was taken in, not in the one open at sync; a card payment of an offline shift is in that shift's window", async () => {
+  describe('16. a shift\'s report', () => {
+    it("a synced payment is in the shift that holds it, even when its time falls in another of its user's; a card payment is in the window it was taken", async () => {
       const token = await approve('Report 1');
       const m = await books();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: ago(120) });
-      const shiftId = (await one(opened, token)).result!['shiftId'] as number;
-      // the same user, online, before the rest arrives: the box holds the 45 by now, and they count it
-      const A = await onlineOpen(secretary, m.drawer + 45, 'زيادة');
+      const A = await onlineOpen(secretary, m.drawer);
+      const inA = new Date().toISOString();
+      await new Promise((done) => setTimeout(done, 5));
+      await onlineClose(A.id, m.drawer, secretary);
+      const B = await onlineOpen(secretary, m.drawer);
       const cardStudent = await owing(33);
-      const cash = op('payment.collect', { studentId: await owing(45), amount: 45, method: 'cash', shiftOp: opened.id }, { at: ago(110) });
-      const card = op('payment.collect', { studentId: cardStudent, amount: 33, method: 'card', shiftOp: opened.id }, { at: ago(100) });
+      const cash = op('payment.collect', { studentId: await owing(45), amount: 45, method: 'cash', shiftId: B.id }, { at: inA });
+      const card = op('payment.collect', { studentId: cardStudent, amount: 33, method: 'card' }, { at: inA });
       for (const o of [cash, card]) expect(await one(o, token), o.id).toMatchObject({ applied: true });
-      expect(await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 45 }, { at: ago(90) }), token)).toMatchObject({ applied: true });
-      const ofOffline = await withTenant(w.c1.db, () => shiftReport(w.c1.db, shiftId, 'ar'));
-      const ofOnline = await withTenant(w.c1.db, () => shiftReport(w.c1.db, A.id, 'ar'));
-      expect(ofOnline.lines.filter((l) => l.kind === 'payment')).toEqual([]);
-      expect(ofOnline.methods).toEqual([]);
-      expect(ofOffline.lines.filter((l) => l.kind === 'payment').map((l) => [l.method, l.amount]).sort()).toEqual([['card', 33], ['cash', 45]]);
-      expect(ofOffline.methods.map((x) => [x.method, x.collected]).sort()).toEqual([['card', 33], ['cash', 45]]);
+      const ofA = await withTenant(w.c1.db, () => shiftReport(w.c1.db, A.id, 'ar'));
+      const ofB = await withTenant(w.c1.db, () => shiftReport(w.c1.db, B.id, 'ar'));
+      expect(ofA.lines.filter((l) => l.kind === 'payment').map((l) => [l.method, l.amount])).toEqual([['card', 33]]);
+      expect(ofB.lines.filter((l) => l.kind === 'payment').map((l) => [l.method, l.amount])).toEqual([['cash', 45]]);
+      expect(ofB.methods.map((x) => [x.method, x.collected])).toEqual([['cash', 45]]);
       const when = row<{ at: Date }>(await w.c1.db.execute(sql`select created_at as at from payments where student_id = ${cardStudent}`)).at;
       expect(new Date(when).toISOString()).toBe(card.at);
-      await onlineClose(A.id, m.drawer + 45, secretary, 'تصحيح');
+      expect((await onlineClose(B.id, m.drawer + 45, secretary)).shift.variance).toBe(0);
       expect(await books()).toEqual({ ...m, drawer: m.drawer + 45 });
     });
 
@@ -1366,7 +1414,7 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
     });
   });
 
-  describe('20. smaller', () => {
+  describe('17. smaller', () => {
     it("a dismissal that loses the race to an apply is refused: what applied stays applied", async () => {
       const token = await approve('Race 1');
       const s = await owing(20);
@@ -1390,25 +1438,17 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
 
     it("yesterday's offline expense is not against today's limit; today's is", async () => {
       const token = await approve('Limit day');
-      const m = await books();
       const yesterday = addDays(today, -1);
-      const started = new Date().toISOString();
       const already = await withTenant(w.c1.db, () => runInTx((tx) => spentToday(tx, secretary)));
       await w.c1.db.execute(sql`update acc_settings set expense_limit = 50 where id = 1`);
       try {
-        const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer }, { at: `${yesterday}T09:00:00+03:00` });
-        await one(opened, token);
-        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 45, shiftOp: opened.id }, { at: `${yesterday}T10:00:00+03:00` }), token);
+        const e = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 45 }, { at: `${yesterday}T10:00:00+03:00` }), token);
         expect(e.result).toMatchObject({ state: 'pending' });
-        await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer - 45 }, { at: `${yesterday}T11:00:00+03:00` }), token);
         const spent = () => withTenant(w.c1.db, () => runInTx((tx) => spentToday(tx, secretary)));
         expect(await spent()).toBe(already);
-        const later = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer - 45 }, { at: started });
-        await one(later, token);
-        const f = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 5, shiftOp: later.id }), token);
+        const f = await one(op('expense.create', { categoryId: await firstCategory('expense'), amount: 5 }), token);
         expect(f.result).toMatchObject({ state: 'pending' });
         expect(await spent()).toBe(already + 5);
-        await one(op('shift.close', { shiftOp: later.id, counted: m.drawer - 50 }), token);
       } finally {
         await w.c1.db.execute(sql`update acc_settings set expense_limit = 100000 where id = 1`);
       }
@@ -1435,26 +1475,6 @@ describe.skipIf(!w.up)('offline: what the review found', () => {
       }
     });
 
-    it('a dismissed shift.close leaves an exit: a manager closes the shift online by what is there, and a later close finds it closed', async () => {
-      const token = await approve('Stranded');
-      const m = await books();
-      const opened = op('shift.open', { drawerId: await drawer(), openingFloat: m.drawer });
-      const began = await one(opened, token);
-      expect(began, JSON.stringify(began)).toMatchObject({ applied: true });
-      const shiftId = began.result!['shiftId'] as number;
-      await one(op('payment.collect', { studentId: await owing(30), amount: 30, method: 'cash', shiftOp: opened.id }), token);
-      const close = op('shift.close', { shiftOp: opened.id, counted: m.drawer + 30 }, { staffId: w.c1.users.teacher });
-      expect(await one(close, token)).toMatchObject({ state: 'review', reason: 'no_permission' });
-      expect((await resolve((await opRow(close.id)).id, { action: 'dismiss', note: 'خطأ' })).body).toMatchObject({ resolution: 'dismissed' });
-      expect(row<{ state: string }>(await w.c1.db.execute(sql`select state from cash_sessions where id = ${shiftId}`)).state).toBe('offline');
-      // its own cashier may not, a manager may
-      const refused = withTenant(w.c1.db, () => runInTx((tx) => closeShift(tx, shiftId, { counted: m.drawer + 30 }, { userId: secretary, canCloseOthers: false }, 'ar')));
-      await expect(refused).rejects.toMatchObject({ response: expect.objectContaining({ code: 'acc_shift_not_yours' }) });
-      const closed = await onlineClose(shiftId, m.drawer + 30);
-      expect(closed.shift).toMatchObject({ state: 'closed', expected: m.drawer + 30, variance: 0 });
-      expect(await books()).toEqual({ ...m, drawer: m.drawer + 30 });
-      expect(await one(op('shift.close', { shiftOp: opened.id, counted: m.drawer + 30 }), token)).toMatchObject({ state: 'review', reason: 'shift_closed' });
-    });
   });
 
   describe('smaller', () => {

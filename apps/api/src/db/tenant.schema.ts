@@ -573,6 +573,8 @@ export const payments = pgTable('payments', {
   /** an offline receipt: what its paper said (`OFF-<device>-<seq>`) and its PC (docs/DESKTOP-OFFLINE-PLAN.md) */
   offlineNo: text(),
   deviceId: integer(),
+  /** an offline receipt with no shift: the drawer its cash physically sits in, read when it posts (accounting/documents.ts); null = the shift's, or the method's treasury */
+  drawerId: integer(),
   /** «الحسابات»: the cash shift a cash receipt was taken in (docs/ACCOUNTING.md §5); null = none (or not cash) */
   sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
   /** «الحسابات»: where a void's cash went, fixed at the void (the shift then open, its drawer; else the method's treasury) */
@@ -2589,6 +2591,8 @@ export const invCashSales = pgTable('inv_cash_sales', {
   idempotencyKey: text().unique(),
   /** «الحسابات»: the cash shift a cash walk-in sale / return went through */
   sessionId: integer().references((): AnyPgColumn => cashSessions.id, { onDelete: 'restrict' }),
+  /** an offline sale with no shift: the drawer its cash physically sits in, as payments.drawer_id */
+  drawerId: integer(),
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
 }, (t) => [
@@ -2681,8 +2685,6 @@ export const accEntries = pgTable('acc_entries', {
   txId: bigint({ mode: 'number' }).notNull().default(sql`txid_current()`),
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
-  /** the PC, when an offline operation's transaction wrote it (migration 0028's default reads ecms.device_id) */
-  deviceId: integer().default(sql`nullif(current_setting('ecms.device_id', true), '')::integer`),
 }, (t) => [
   uniqueIndex('acc_entries_source_uq').on(t.sourceType, t.sourceId, t.purpose).where(sql`${t.kind} <> 'sync'`),
   index('acc_entries_source_idx').on(t.sourceType, t.sourceId),
@@ -2797,7 +2799,7 @@ export const cashSessions = pgTable('cash_sessions', {
   uniqueIndex('cash_sessions_open_drawer_uq').on(t.drawerId).where(sql`${t.state} = 'open'`),
   uniqueIndex('cash_sessions_open_user_uq').on(t.userId).where(sql`${t.state} = 'open'`),
   index('cash_sessions_opened_idx').on(t.openedAt),
-  check('cash_sessions_state_chk', sql`${t.state} in ('open','closed','offline')`),
+  check('cash_sessions_state_chk', sql`${t.state} in ('open','closed')`),
   check('cash_sessions_float_chk', sql`${t.openingFloat} >= 0`),
   check('cash_sessions_closed_chk', sql`(${t.state} = 'closed') = (${t.closedAt} is not null and ${t.counted} is not null)`),
 ]);
@@ -3052,7 +3054,7 @@ export const offlineOps = pgTable('offline_ops', {
   code: text(),
   message: text(),
   result: jsonb().$type<Record<string, unknown>>(),
-  /** what it made (`cash_session` for a shift.open: later operations find their shift here) */
+  /** what it made */
   recordModel: text(),
   recordId: integer(),
   receivedAt: ts().notNull().defaultNow(),
