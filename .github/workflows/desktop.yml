@@ -312,10 +312,13 @@ jobs:
         run: |
           npm run build:shared
           npx vitest run scripts/test/desktop-picker.spec.ts scripts/test/desktop-offline-vectors.spec.ts
+      # a failed spec does not hide what the Rust tests say
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        if: ${{ !cancelled() }}
         with:
           toolchain: stable
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ !cancelled() }}
         with:
           workspaces: apps/desktop/src-tauri -> target
           key: tests

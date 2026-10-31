@@ -90,6 +90,12 @@ Version **0.2.0**, never released. **Windows 10 and later is the release path**;
 - **IPC:** `capabilities/picker.json` grants the app's commands to the bundled pages in the windows `main` and `station` only.
   - It has no `remote` block, so pages served from a center get no Tauri API. A bundled page in a pop-up (the failure screen) has no IPC either, and needs none.
   - `build.rs` declares an app manifest, so the commands are ACL-checked even for local pages.
+  - `capabilities/offline.json` grants the offline store's commands (`src/offline/ipc.rs`) to local pages in `main`, with no `remote` block. A capability cannot tell one bundled page from another, so each command also checks that its caller's URL is on the app's origin under `/reception/`. A normal build has no such page, so nothing can call them yet.
+- **The offline store (`src/offline/`, `docs/DESKTOP-OFFLINE-PLAN.md` §10):** in `%USERPROFILE%\ECMS-Pro-Data\d<device>~<host>`.
+  - **What the encryption is for:** AES-256-GCM with a random key, wrapped by DPAPI for this Windows user. It protects a copied file. **It does not protect against another program running as the same Windows user,** which can unwrap the key just as it can read the token (below).
+  - **The PIN's lockout is the same kind of guard:** it slows a person at the keyboard. Whoever has the snapshot and the key can guess a PIN outside the app, and deleting `lockout.bin` forgets its count. A clock moved forward gets past a running lock.
+  - **The PIN** goes straight into scrypt, and is never stored or logged. **Its key** stays in memory only while someone is signed in and is wiped at sign-out. The page never receives a PIN's check. The copies the IPC layer and WebView2 hold of a typed PIN are out of the store's reach.
+  - **Nothing deletes a data set or a record.** Uninstalling leaves the folder, on both routes. To retire a PC with its data, delete the folder by hand, after its work is sent.
 - **No script in center pages:** the opener plugin's link-hijack script is disabled, no plugin with an init script is loaded, nothing calls `eval` or `ExecuteScript` (`scripts/test/desktop-picker.spec.ts` pins all three), and the updater runs in Rust.
 - **The token:** the device token goes from Rust to Windows Credential Manager and never back to a page.
 - **User agent:** ` ECMS-Pro-Desktop/<version>`, plus ` np/1` while silent printing is on. A hint between our own app and our own page, never a server trust signal.
@@ -184,6 +190,7 @@ The server part must be deployed first (`docs/OPS.md` §20.7) for the steps mark
 | `src-tauri/src/win.rs` | Windows only: registry, package identity, Credential Manager, printers, silent print, how a load ended |
 | `src-tauri/src/print.rs` | Silent printing: the request from a page, the fallback to the dialog |
 | `src-tauri/src/pc.rs`, `secure.rs`, `station.rs` | The PC's approval on the server, the token's store, this PC's settings |
+| `src-tauri/src/offline/` | The offline store: the journal, acks, numbers and their torn-end repair (`journal.rs`, `sealed_log.rs`), the snapshot (`snapshot.rs`), the PIN and lockout (`pin.rs`), the proof (`canon.rs`), the data set (`store.rs`), the page's commands (`ipc.rs`), the tests (`tests.rs`), and `vectors.json`, generated from the server's code by `scripts/test/desktop-offline-vectors.spec.ts` |
 | `ci/` | The Windows spike (`windows-spike.ps1`, `spike-server.mjs`), the MSIX wrapper (`make-msix.ps1`), the signing wrapper (`esign.ps1`) |
 | `src-tauri/src/center.rs` | Address normalization, the console host, `/api/boot` classification, the entry pages, plus unit tests |
 | `src-tauri/src/nav.rs` | Navigation policy and payment mode, plus unit tests |
@@ -208,6 +215,8 @@ npm run icons          # regenerate src-tauri/icons from apps/web/public/brand/m
 npm run build:linux    # .deb + AppImage → src-tauri/target/release/bundle/ (unsigned, no updater artifacts:
                        # src-tauri/unsigned.conf.json; a bare `tauri build` stops at the end without the updater key)
 ```
+
+On a PC with no Rust: Actions → «Desktop build» with `tests_only: true` runs `cargo test --lib --locked` and the desktop's specs on Windows, and builds no installer.
 
 Linux build prerequisites (Debian/Ubuntu): `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf`, plus Rust stable (1.80+).
 

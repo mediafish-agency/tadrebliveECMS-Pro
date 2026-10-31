@@ -137,12 +137,12 @@ describe('no IPC and no script for center pages', () => {
     const build = read('src-tauri/build.rs');
     const lib = read('src-tauri/src/lib.rs');
     const ipc = read('src-tauri/src/offline/ipc.rs');
-    const commands = [...ipc.matchAll(/#\[tauri::command\]\npub async fn (\w+)/g)].map((m) => m[1]!);
+    const commands = [...ipc.matchAll(/#\[tauri::command\]\r?\npub async fn (\w+)/g)].map((m) => m[1]!);
     expect(commands).toEqual(OFFLINE);
     for (const c of OFFLINE) {
       expect(build, c).toContain(`"${c}"`);
       expect(lib, c).toContain(`offline::ipc::${c}`);
-      const body = new RegExp(`pub async fn ${c}\\([\\s\\S]*?\\n}`).exec(ipc)?.[0] ?? '';
+      const body = new RegExp(`pub async fn ${c}\\([\\s\\S]*?\\r?\\n}`).exec(ipc)?.[0] ?? '';
       expect(body, `${c} checks its caller`).toContain('page_only(&app, &window)?');
     }
     // the page's path, under the app's own origin, and nothing else
