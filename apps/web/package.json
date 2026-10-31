@@ -6,6 +6,7 @@
     "ng": "ng",
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
+    "build:offline": "node ../../scripts/sync-taiga-icons.mjs && ng build --configuration offline",
     "watch": "ng build --watch --configuration development",
     "prebuild": "node ../../scripts/sync-taiga-icons.mjs && node ../../scripts/sync-learning-assets.mjs",
     "postbuild": "node ../../scripts/site-bundles.mjs dist/web/browser",

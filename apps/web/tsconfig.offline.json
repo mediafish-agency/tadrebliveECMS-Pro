@@ -1,0 +1,10 @@
+/* The bundled offline reception page (docs/DESKTOP-OFFLINE-PLAN.md): its own program, so nothing of it enters the production web build. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "resolveJsonModule": true
+  },
+  "files": ["src/offline/main.offline.ts"],
+  "include": ["src/**/*.d.ts"]
+}

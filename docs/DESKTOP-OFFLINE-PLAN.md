@@ -1,7 +1,7 @@
 # Desktop offline: the plan
 
 The whole reception screen keeps working on a Windows PC with no internet, and everything it did reaches the server when the PC reconnects.
-Status: **planned, nothing built.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was not read when this was written; check it before O1.
+Status: **O0 half done (§8), nothing shipped.** Branch `desktop-offline`. The earlier plan for D2–D6 is on the owner's Linux PC and was not read when this was written; check it before O1.
 
 ## 1. The owner's decisions (2026-10-31)
 | Question | Decision | What it costs |
@@ -79,3 +79,45 @@ Each step ends with its tests passing, and each step can stop without harming D1
 | **O5 real PC** | Cable pulled through a whole day: payments, shifts, books; duplicates; two PCs; an uninstall with work queued; a real thermal printer | The owner's checklist |
 
 Server changes deploy only with the owner's OK, as in `docs/OPS.md` §20.7. A desktop release goes through the Store (§20.8).
+
+## 8. O0 results (2026-10-31): the page half
+**The design holds: the real `PosPage` runs as a bundled page with no network, once the shell's CSP allows inline styles.** The shell itself has not run it.
+
+**How to repeat:** `npm run build:offline -w @ecms/web`, then `npx playwright test --project=chromium e2e/desktop-offline-pos.spec.ts`. The spec serves `apps/web/dist/offline` from a sub-folder, with the CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected first, and every other origin aborted. It runs on the installed Edge, the engine family of WebView2. The code is in `apps/web/src/offline`: `LocalApi` is the seam, and `FakeLocalApi` is canned data until the IPC layer replaces it.
+
+**Proved (2 tests, also 3 repeats each):**
+- The page opens in Arabic, right to left, with the real texts, the bundled font and icons, and no request for `/api` or `/i18n`, no `fetch`, and no other origin.
+- A require-shift banner, then opening a shift through its dialog.
+- A keyboard burst through `ScanRouter` opens the student's card, on the frozen prototype.
+- «تحصيل وطباعة»: one payment and exactly one `window.print` (stubbed), with the receipt in the print slot under print media.
+- A check-in. No console error and no CSP violation at the end.
+- The production web build still passes, with its budgets unchanged. The offline code has its own `tsconfig.offline.json` and is excluded from `tsconfig.app.json`.
+
+**What the shell's CSP broke:** only `style-src`.
+- Under `style-src 'self'`, Angular's and Taiga's run-time styles are refused. Nothing else is: `connect-src` refuses nothing because nothing fetches (the texts are compiled into the bundle), and icons load as CSS masks under `img-src 'self'`.
+- **The fix:** `style-src 'self' 'unsafe-inline'`. `script-src` stays `'self'`. A `CSP_NONCE` was tried and is not enough: inline styles without a nonce were still refused.
+- `tauri.conf.json`'s CSP covers every bundled page, so the picker gets this too. Those pages load no remote content, and `img-src` and `connect-src` stay closed. **The change is not made yet:** it goes in with O3.
+- `base-uri 'none'` forbids `<base>`: the page has none, uses a hash route, and sets `APP_BASE_HREF` itself.
+
+**Not proved:**
+- **The real shell and WebView2 have not run this page.** Also untested: Tauri's own CSP changes (from memory, not checked: it can add nonces or hashes to a directive, and a browser then ignores `'unsafe-inline'`; if so, `dangerousDisableAssetCspModification` covers `style-src`), the `tauri.localhost` origin, and IPC.
+- **The data folder on a normal Windows account, NSIS and MSIX: still open.** It is the other half of O0.
+- A real print, a real scanner (synthetic key events here), English, and every other part of the screen (`O3` below).
+
+**What `PosPage` drags in that needs a real answer:**
+| What | Now in the spike | Later |
+|---|---|---|
+| `AuthService` | `user` set to a canned user; no guard runs | O3's PIN sign-in; `logout()` posts to the API and goes to `/login`, which does not exist here |
+| `AppContext` | `boot` set to canned data | The center's name, logo and flags from the snapshot |
+| `Router` | One hash route | «الرجوع إلى النظام» (`back()`) must return to the live center through the shell |
+| `TourService` | Its chunk ships. No tour starts under automation, so this run proves nothing about it | Turn tours off offline, or answer `API.onboarding` |
+| `UserPrefs` | Not called in this flow | `PATCH settings/me` has no answer; keep it local |
+| Printing | `window.print` stubbed | `desktopPrintsNatively` needs the `np/1` user agent, and `nav.rs` honours `/__ecms_desktop/print` only on the center's page: the bundled page needs its own IPC call |
+| `localStorage` (inference) | Fresh | The bundled page has another origin than the center, so this desk's settings (paper, beep, scan gap) and preferences do not carry over |
+| Receipt QR | Printed from the canned link | Unsynced, the link leads nowhere: leave it off, and add «إيصال دون اتصال» |
+
+**The reception screen's calls the fake does not answer yet (O3):** the day's summary, closing a shift and its report, cash options, expenses, income, transfers, attachments and vouchers, the guest check, the day's sessions, marks, exam results, the book catalog, a student's books, checkout, delivery and the slip, and the name search (`RecordPicker`). An unanswered call logs a console error and answers 501, so a test can't pass over one.
+
+**Size:** JS and CSS 1.84 MB, of which 1.29 MB loads at start (259 kB compressed), plus fonts 124 kB. Taiga's icons are the problem: 4,080 files, 8.3 MB, of which the screen uses only a small part. **O3 ships a list of the icons it uses.** The whole folder is about 1.03 MB gzipped, or 0.63 MB without the icons.
+
+**Tooling:** the Angular CLI refuses Node below 22.22.3 (`.nvmrc`). This PC has 22.22.2, so the runs here used a checksum-verified portable 22.22.3 from the session's scratch folder, with nothing installed.

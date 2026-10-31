@@ -98,6 +98,56 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "offline": {
+              "browser": "src/offline/main.offline.ts",
+              "tsConfig": "tsconfig.offline.json",
+              "index": {
+                "input": "src/offline/index.offline.html",
+                "output": "index.html"
+              },
+              "outputPath": {
+                "base": "dist/offline",
+                "browser": ""
+              },
+              "assets": [
+                {
+                  "glob": "**/*.svg",
+                  "input": "public/assets/taiga-ui/icons",
+                  "output": "assets/taiga-ui/icons"
+                },
+                {
+                  "glob": "{mark.svg,tadreb-live.png,tadreb-live-light.png}",
+                  "input": "public/brand",
+                  "output": "brand"
+                }
+              ],
+              "styles": [
+                "@taiga-ui/styles/taiga-ui-theme.less",
+                "src/styles.scss"
+              ],
+              "scripts": [],
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "3MB",
+                  "maximumError": "5MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "12kB",
+                  "maximumError": "40kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              }
             }
           },
           "defaultConfiguration": "production"
