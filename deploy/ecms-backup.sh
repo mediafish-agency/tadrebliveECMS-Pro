@@ -41,7 +41,7 @@
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
-DB_HOST=${DB_HOST:-159.89.183.70}
+DB_HOST=${DB_HOST:-10.100.0.4}
 DB_PORT=${DB_PORT:-5432}
 DB_USER=${DB_USER:-ecms_app}
 PLATFORM_DB=${PLATFORM_DB:-ecms_platform}

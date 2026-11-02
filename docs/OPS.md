@@ -6,7 +6,8 @@ centers' websites) and the live Odoo addons. The plan behind it is docs/SAAS-DES
 ("Release 0", then Phase 1's milestones M1.0–M1.3, Phase 3's center sites §2.2). Commands run from the repository root
 on a developer machine unless they say `on the VPS`.
 
-Ground rules (unchanged): never build on the VPS; never restart the shared DB server (159.89.183.70); secrets live only
+Ground rules (unchanged): never build on the VPS; the ECMS databases live on their own DB server since 2026-11-02 (§1.1),
+and the old shared server (159.89.183.70) is never restarted nor written; secrets live only
 in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a chat.
 
 ## 1. The app VPS (measured 2026-10-08, read-only)
@@ -20,6 +21,47 @@ in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a ch
 | API | systemd `ecms-api`, `/srv/ecms/current` → `/srv/ecms/releases/<timestamp>` (5 kept), env `/etc/ecms/api.env` (root:ecms 0640) |
 | Data | `/var/lib/ecms` (imports, files), backups `/var/backups/ecms/<YYYY-MM-DD>/` |
 | Units | `deploy/systemd/ecms-backup.units.txt` (service + timer) is what is installed, plus the `EnvironmentFile=` line §6.2 adds. `deploy/systemd/ecms-api.service` is **ahead** of the installed unit until the resize: it already holds the 4 GB memory values (§8). `deploy/systemd/ecms-site.service` is installed once, by hand (§12.2). **`scripts/deploy.sh` ships code only: no unit, no Caddyfile, no backup script** (it restarts and checks ecms-site once its unit is installed). Each of those is installed by hand as described below. |
+
+### 1.1 The DB server (since 2026-11-02)
+
+| Item | Value |
+|---|---|
+| Host | `root@162.243.67.166` (`sql`, DigitalOcean), private address `10.100.0.4`, in the app VPS's VPC (`10.100.0.3`). PostgreSQL listens only on localhost and `10.100.0.4`; the app reaches it over the private network, never the internet. |
+| Size | 1 vCPU, 961 MiB RAM, 2 GiB swap (`/swapfile`, swappiness 10, added at the move); disk 33 GB. |
+| PostgreSQL | 18.6 (pgdg), cluster `18/main`. Its tuning is `ALTER SYSTEM` (`postgresql.auto.conf`, read after `conf.d`): shared_buffers 256MB, effective_cache_size 768MB, max_connections 150 and work_mem 4MB (both raised at the move: the API's pools are 30 × 3 + 5, plus ecms-site's 5). `conf.d/ecms.conf`: Cairo time zone, the TLS cert, TLS ≥ 1.2. |
+| TLS | Self-signed `/etc/postgresql/18/main/ecms-server.crt` (CN `ecms-db.mediafish.agency`, valid to 2036-10-30). The app pins it with verify-ca, hostname not checked (`apps/api/src/db/pg.ts`): `/etc/ecms/db-ca.pem` holds this cert and the old server's, `db-ca-new.pem` this one alone, `db-ca-old.pem` the old one. |
+| Access (`pg_hba.conf`) | `hostssl ecms_platform ecms_site_ro 10.100.0.3/32` and `hostssl /^ecms_ ecms_app 10.100.0.3/32` (scram-sha-256), then `reject` for both roles from anywhere else. The image's `host all all 10.100.0.0/20` line is commented out. Backups are `pg_hba.conf.bak-<UTC stamp>`. |
+| Roles | `ecms_app` (LOGIN CREATEDB, limit 120; TimeZone Africa/Cairo, statement_timeout 30s, idle_in_transaction 60s) and `ecms_site_ro` (limit 5, read-only, statement_timeout 5s). Both were copied with their password hashes, so the passwords did not change. |
+| Databases | `ecms_platform` and one `ecms_t_<slug>` per center, owned by `ecms_app`, builtin locale `C.UTF-8`, PUBLIC revoked (as `platform/provisioning.service.ts` creates them). |
+
+It holds ECMS only, unlike the old shared server, but a restart still stops every center: only with the owner's OK and
+off-peak. The owner has also installed Claude Code on it; with 1 GB of RAM a busy session there competes with
+PostgreSQL (2 GB is the safer size).
+
+### 1.2 The move from the shared server (2026-11-02), and switching back
+
+Run from the app VPS with `scripts/ops/dbmove/dbmove.sh` and `cutover.sh` (installed in `/root/dbmove/`). Every database
+call uses the API's own role over verify-ca TLS; nothing was written on the old server.
+- **Rehearsal** with the app live: 71 databases dumped in 16 s and restored in 77 s, then compared. The new server was
+  emptied again before the switch.
+- **Switch,** 11:56:17–11:58:06 Cairo (1 min 49 s down). `ecms-site` and `ecms-api` stopped (transcode paused), then:
+  - `pg_dump -Fc` of every `ecms_*` database;
+  - create each database as the API does, then `pg_restore --single-transaction`;
+  - compare old and new: every table's row count, the sequences, the object counts, the extensions and the database
+    ACL. Result: 0 differences, 57,612 rows;
+  - `DB_HOST` and `SITE_DATABASE_URL` in `api.env` point at `10.100.0.4`, and `db-ca.pem` is switched. The backups are
+    `api.env.old-20261102115617` and `db-ca.pem.old-20261102115617`;
+  - start, then the health check, `/api/boot` on demo and `ops/site-check.mjs`.
+- **After the switch:** a backup run passed (71 dumps and the off-site copy), the ads funnel reads, and the old server
+  has no ECMS session left. The dumps taken at the switch are `/var/backups/ecms/dbmove-final-20261102115617/`.
+  `.pgpass` has a line for each host.
+- **The old server still holds the ECMS databases as they were at the switch, now stale.** Never point the app back at
+  them without copying the new server's data there first. Removing them, the two roles and their four pg_hba lines
+  is the owner's decision, after a week on the new server.
+- **Switching back,** only right after a move, before the new server has taken writes that matter: copy
+  `api.env.old-<stamp>` back over `api.env` (`db-ca.pem` already pins both servers), then
+  `systemctl restart ecms-api ecms-site`. Later than that, copy the databases back first: the same scripts with the
+  hosts swapped.
 
 ## 2. Release 0, in order
 
@@ -1188,8 +1230,8 @@ over a live center:
 # on the VPS, as root; the connection settings the backup uses
 export PGPASSFILE=/srv/ecms/.pgpass PGSSLMODE=verify-ca PGSSLROOTCERT=/etc/ecms/db-ca.pem
 rclone --config /etc/ecms/rclone.conf copy ecms-offsite:db/daily/<day>/ecms_t_<slug>.dump /var/backups/ecms/restore/   # or the local copy
-createdb -h 159.89.183.70 -U ecms_app ecms_t_<slug>_restore
-pg_restore --no-owner -h 159.89.183.70 -U ecms_app -d ecms_t_<slug>_restore /var/backups/ecms/restore/ecms_t_<slug>.dump
+createdb -h 10.100.0.4 -U ecms_app ecms_t_<slug>_restore     # the DB server, §1.1
+pg_restore --no-owner -h 10.100.0.4 -U ecms_app -d ecms_t_<slug>_restore /var/backups/ecms/restore/ecms_t_<slug>.dump
 ```
 
 ### 6.4 Restore drill (quarterly)
@@ -1253,7 +1295,7 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | Key | Notes |
 |---|---|
 | `NODE_ENV`, `PORT`, `BIND`, `PLATFORM_HOST`, `TENANT_BASE_DOMAIN`, `PUBLIC_IP` | host and listener |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `PLATFORM_DB`, `TENANT_DB_PREFIX`, `TENANT_POOL_MAX`, `TENANT_POOLS_MAX` | the shared DB server (role limit 120) |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `PLATFORM_DB`, `TENANT_DB_PREFIX`, `TENANT_POOL_MAX`, `TENANT_POOLS_MAX` | the DB server, §1.1 (`10.100.0.4`; role limit 120) |
 | `JWT_SECRET` | 64 hex |
 | `DATA_DIR`, `IMPORT_DIR` | `/var/lib/ecms`, `/var/lib/ecms/imports` |
 | `ECMS_SECRET_KEY` | base64 of 32 bytes (`openssl rand -base64 32`); seals the centers' LMS secrets. Keep an offline copy. |
@@ -1309,6 +1351,9 @@ loopback, never through Caddy (404 on every host).
 
 ### 12.1 The read-only role `ecms_site_ro` (one-time DBA step, the shared DB server)
 
+Done on 159.89.183.70 in Phase 1. Since 2026-11-02 the role, its grants and its pg_hba line are on the DB server
+of §1.1, copied there by the move (§1.2); the steps below are kept as the record.
+
 The DB server is shared with other clients: **no restart, nothing touched but this role and one pg_hba line.**
 1. As the server's superuser in psql (`ssh -t root@159.89.183.70 'sudo -u postgres psql -d ecms_platform'`), once. The
    password (`openssl rand -hex 24`: hex, so it goes into the URL as it is — base64's `/` and `+` would need
@@ -1350,7 +1395,7 @@ The DB server is shared with other clients: **no restart, nothing touched but th
    and `tenant_domains` are column grants). The connection itself is proven by ecms-site's health check (§12.2).
 
 **Fallback until the DBA step is done:** the app role, forced read-only by the connection itself:
-`SITE_DATABASE_URL=postgres://ecms_app:<password>@159.89.183.70:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D5000%20-c%20lock_timeout%3D2000%20-c%20idle_in_transaction_session_timeout%3D30000`
+`SITE_DATABASE_URL=postgres://ecms_app:<password>@10.100.0.4:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D5000%20-c%20lock_timeout%3D2000%20-c%20idle_in_transaction_session_timeout%3D30000`
 (the password percent-encoded if it has URL characters). All four settings: node-postgres lets a URL's `options`
 replace the ones ecms-site sets on every connection (`apps/api/src/site/db.ts`), and the timeouts keep a stalled
 database or a migration's lock from pinning its two connections. It guards against bugs, not a compromise (ecms-site

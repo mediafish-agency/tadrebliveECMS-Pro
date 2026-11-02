@@ -731,6 +731,18 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - **PHASE 9 — CENTER LMS «التعلّم» (planned 2026-10-20; docs/PHASE9-LMS-PLAN.md).** Owner: full LMS per center via website/portal; videos with per-center storage limits (plans + console); question bank + quizzes with images/math/physics/chemistry/diagrams + rich editor; internal video protection + apply for free hardware DRM agreements; transcoding on the APP SERVER 162.243.84.124 (owner corrected; strict systemd guard rails CPUQuota 100%/MemoryMax 700M, sequential renditions, auto-pause, deploy pause; ≈2.5–4 h per lecture-hour; 4 GB RAM upgrade strongly recommended); math v1 LTR (KaTeX 0.19 + mhchem + MathLive); students sign in themselves (own mobile or code+PIN). Learner area in the portal (/portal/learn/**), public catalog /learn; tables lrn_*, perms learning:*; AES-128 HLS fMP4, per-session playlists/keys, watermark, 1 playback/2 devices, app-only lessons (Android/iOS via Phase 8 capture-guard). Owner items: DRM applications, worker install night + benchmark lecture, RAM upgrade, learning bucket, plan limit values, protection copy approval, LMS pricing per plan, lawyer addenda, build order.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
+## 6q. ECMS databases moved to their own DB server (owner 2026-11-02): DONE
+- The owner asked to move every ECMS database from the shared 159.89.183.70 to the new server 162.243.67.166 (private
+  `10.100.0.4`) and to leave the other clients' databases alone. Done with `scripts/ops/dbmove/` from the app VPS.
+- Rehearsal first, then the switch, with the owner's go («Now»): down 11:56:17–11:58:06 Cairo. All 71 databases (the
+  platform and 70 centers) were copied and compared with 0 differences (57,612 rows, sequences, objects, ACLs).
+- After the switch: public pages 200, `/api/boot` ok, site-check ok, a backup run plus the off-site copy ok, the funnel
+  ok, and no ECMS session left on the old server.
+- **Open, for the owner:**
+  - When to delete the stale ECMS copies, roles and pg_hba lines on the old server. A week on the new one is suggested.
+  - Whether to grow the new server to 2 GB: it has 1 GB, and the owner's Claude Code also runs there.
+- Records: docs/OPS.md §1.1–1.2; `deploy/ecms-backup.sh` now defaults to the new host.
+
 ## 6p. One lead per phone (owner 2026-10-31, urgent)
 **Board fix, same day (owner OK):** the board sorted by lead number, so a reopened lead sat under newer ones; «جديد» now sorts by the last contact (other columns: follow-up, then last contact), the board loads by it too, and cards and the lead page show the last contact and signup stage. `e2e/sales-workflow.spec.ts` drives forms, signup and console end to end. Open with the owner: WhatsApp and calls make no lead; a 4th form in a day is refused, not recorded; a center does not mark a lead Won without «تحويل إلى مركز».
 **LIVE 2026-10-31 (7c7ce227):** 107 leads, 107 phones, 27 merged into 25; every signup linked. Not yet seen by a person: the signed-in console screens; 2 spam leads have real centers. Sporadic connection timeouts to ecms.tadreb.live from the dev PC right after the deploy (before reaching the server; origin answered in 2 ms, no Caddy errors): watch.
@@ -785,5 +797,6 @@ cd apps/desktop && npm run build:linux                    # desktop .deb/AppImag
 
 ## Infra notes (do not break)
 - **App VPS** 162.243.84.124: 1 vCPU, 1 GB RAM, 2 GB swap. Caddy on-demand TLS, systemd `ecms-api`, `/etc/ecms/api.env` holds the secrets. The user installed Claude CLI there; it is NOT used for development because it would starve production.
-- **DB server** 159.89.183.70 (PostgreSQL 18) is shared with about 13 other client databases. It only has the `ecms_app` role (CONNECTION LIMIT 120) and the `hostssl ^ecms_` pg_hba rule. Never restart it.
+- **DB server (since 2026-11-02)** `root@162.243.67.166`, private `10.100.0.4` (PostgreSQL 18.6, 1 vCPU / 1 GB + 2 GB swap), ECMS only; the app connects over the private network with verify-ca TLS. Details and the way back: docs/OPS.md §1.1–1.2.
+- **Old shared DB server** 159.89.183.70 (about 13 other clients' databases): still holds stale ECMS copies from the switch plus the `ecms_app` / `ecms_site_ro` roles and their pg_hba lines, until the owner decides to remove them. Never restart it, never write to it.
 - **DNS** (Cloudflare, DNS-only): `ecms` and `*.ecms` point to 162.243.84.124.
