@@ -6,8 +6,8 @@ centers' websites) and the live Odoo addons. The plan behind it is docs/SAAS-DES
 ("Release 0", then Phase 1's milestones M1.0–M1.3, Phase 3's center sites §2.2). Commands run from the repository root
 on a developer machine unless they say `on the VPS`.
 
-Ground rules (unchanged): never build on the VPS; the ECMS databases live on their own DB server since 2026-11-02 (§1.1),
-and the old shared server (159.89.183.70) is never restarted nor written; secrets live only
+Ground rules (unchanged): never build on the VPS; the ECMS databases live on their own DB server since 2026-11-02 (§1.1);
+the old shared server (159.89.183.70) holds nothing of ECMS any more and is never restarted nor touched; secrets live only
 in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a chat.
 
 ## 1. The app VPS (measured 2026-10-08, read-only)
@@ -29,7 +29,7 @@ in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a ch
 | Host | `root@162.243.67.166` (`sql`, DigitalOcean), private address `10.100.0.4`, in the app VPS's VPC (`10.100.0.3`). PostgreSQL listens only on localhost and `10.100.0.4`; the app reaches it over the private network, never the internet. |
 | Size | 1 vCPU, 961 MiB RAM, 2 GiB swap (`/swapfile`, swappiness 10, added at the move); disk 33 GB. |
 | PostgreSQL | 18.6 (pgdg), cluster `18/main`. Its tuning is `ALTER SYSTEM` (`postgresql.auto.conf`, read after `conf.d`): shared_buffers 256MB, effective_cache_size 768MB, max_connections 150 and work_mem 4MB (both raised at the move: the API's pools are 30 × 3 + 5, plus ecms-site's 5). `conf.d/ecms.conf`: Cairo time zone, the TLS cert, TLS ≥ 1.2. |
-| TLS | Self-signed `/etc/postgresql/18/main/ecms-server.crt` (CN `ecms-db.mediafish.agency`, valid to 2036-10-30). The app pins it with verify-ca, hostname not checked (`apps/api/src/db/pg.ts`): `/etc/ecms/db-ca.pem` holds this cert and the old server's, `db-ca-new.pem` this one alone, `db-ca-old.pem` the old one. |
+| TLS | Self-signed `/etc/postgresql/18/main/ecms-server.crt` (CN `ecms-db.mediafish.agency`, valid to 2036-10-30). The app pins it with verify-ca, hostname not checked (`apps/api/src/db/pg.ts`): `/etc/ecms/db-ca.pem` (the same as `db-ca-new.pem`; the old server's cert was dropped from it on 2026-11-02, with effect from the next restart). |
 | Access (`pg_hba.conf`) | `hostssl ecms_platform ecms_site_ro 10.100.0.3/32` and `hostssl /^ecms_ ecms_app 10.100.0.3/32` (scram-sha-256), then `reject` for both roles from anywhere else. The image's `host all all 10.100.0.0/20` line is commented out. Backups are `pg_hba.conf.bak-<UTC stamp>`. |
 | Roles | `ecms_app` (LOGIN CREATEDB, limit 120; TimeZone Africa/Cairo, statement_timeout 30s, idle_in_transaction 60s) and `ecms_site_ro` (limit 5, read-only, statement_timeout 5s). Both were copied with their password hashes, so the passwords did not change. |
 | Databases | `ecms_platform` and one `ecms_t_<slug>` per center, owned by `ecms_app`, builtin locale `C.UTF-8`, PUBLIC revoked (as `platform/provisioning.service.ts` creates them). |
@@ -54,14 +54,17 @@ call uses the API's own role over verify-ca TLS; nothing was written on the old 
   - start, then the health check, `/api/boot` on demo and `ops/site-check.mjs`.
 - **After the switch:** a backup run passed (71 dumps and the off-site copy), the ads funnel reads, and the old server
   has no ECMS session left. The dumps taken at the switch are `/var/backups/ecms/dbmove-final-20261102115617/`.
-  `.pgpass` has a line for each host.
-- **The old server still holds the ECMS databases as they were at the switch, now stale.** Never point the app back at
-  them without copying the new server's data there first. Removing them, the two roles and their four pg_hba lines
-  is the owner's decision, after a week on the new server.
-- **Switching back,** only right after a move, before the new server has taken writes that matter: copy
-  `api.env.old-<stamp>` back over `api.env` (`db-ca.pem` already pins both servers), then
-  `systemctl restart ecms-api ecms-site`. Later than that, copy the databases back first: the same scripts with the
-  hosts swapped.
+- **Removed from the old server the same day, at the owner's request:**
+  - the 71 ECMS databases, dropped as `ecms_app`, so PostgreSQL would only drop that role's own databases, and without
+    FORCE;
+  - the `ecms_app` and `ecms_site_ro` roles, once nothing depended on them;
+  - the 5 ECMS lines of `pg_hba.conf` (backup `pg_hba.conf.bak-ecms-removal-<UTC stamp>`), then a reload, no restart.
+
+  The other 15 databases match the snapshot taken before (oid, name, owner) and their clients stayed connected. The
+  record is in `/root/ecms-removal-20261102/` on that server.
+- **On the app VPS:** `.pgpass` and `db-ca.pem` name only the new server. The last copy of the data as it was on the old
+  server is the switch dumps (local only; the backup's retention prunes only dated folders).
+- **There is no way back to the old server.** A future move uses the same scripts with new hosts.
 
 ## 2. Release 0, in order
 
@@ -1352,7 +1355,7 @@ loopback, never through Caddy (404 on every host).
 ### 12.1 The read-only role `ecms_site_ro` (one-time DBA step, the shared DB server)
 
 Done on 159.89.183.70 in Phase 1. Since 2026-11-02 the role, its grants and its pg_hba line are on the DB server
-of §1.1, copied there by the move (§1.2); the steps below are kept as the record.
+of §1.1, copied there by the move (§1.2), and gone from the old server; the steps below are kept as the record.
 
 The DB server is shared with other clients: **no restart, nothing touched but this role and one pg_hba line.**
 1. As the server's superuser in psql (`ssh -t root@159.89.183.70 'sudo -u postgres psql -d ecms_platform'`), once. The

@@ -738,9 +738,11 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   platform and 70 centers) were copied and compared with 0 differences (57,612 rows, sequences, objects, ACLs).
 - After the switch: public pages 200, `/api/boot` ok, site-check ok, a backup run plus the off-site copy ok, the funnel
   ok, and no ECMS session left on the old server.
-- **Open, for the owner:**
-  - When to delete the stale ECMS copies, roles and pg_hba lines on the old server. A week on the new one is suggested.
-  - Whether to grow the new server to 2 GB: it has 1 GB, and the owner's Claude Code also runs there.
+- **Old server cleaned the same day (owner: «remove it now», other databases untouched):** the 71 ECMS databases, the
+  two roles and the 5 pg_hba lines are gone; the 15 other databases match the snapshot taken before; reload, no restart.
+  A center created after the switch (`ecms_t_wael`) only ever existed on the new server.
+- **Open, for the owner:** whether to grow the new server to 2 GB. It has 1 GB, and the owner's Claude Code also runs
+  there.
 - Records: docs/OPS.md §1.1–1.2; `deploy/ecms-backup.sh` now defaults to the new host.
 
 ## 6p. One lead per phone (owner 2026-10-31, urgent)
@@ -798,5 +800,5 @@ cd apps/desktop && npm run build:linux                    # desktop .deb/AppImag
 ## Infra notes (do not break)
 - **App VPS** 162.243.84.124: 1 vCPU, 1 GB RAM, 2 GB swap. Caddy on-demand TLS, systemd `ecms-api`, `/etc/ecms/api.env` holds the secrets. The user installed Claude CLI there; it is NOT used for development because it would starve production.
 - **DB server (since 2026-11-02)** `root@162.243.67.166`, private `10.100.0.4` (PostgreSQL 18.6, 1 vCPU / 1 GB + 2 GB swap), ECMS only; the app connects over the private network with verify-ca TLS. Details and the way back: docs/OPS.md §1.1–1.2.
-- **Old shared DB server** 159.89.183.70 (about 13 other clients' databases): still holds stale ECMS copies from the switch plus the `ecms_app` / `ecms_site_ro` roles and their pg_hba lines, until the owner decides to remove them. Never restart it, never write to it.
+- **Old shared DB server** 159.89.183.70 (about 13 other clients' databases): nothing of ECMS left since 2026-11-02 (databases, roles and pg_hba lines removed at the owner's request). Never restart it, never touch it.
 - **DNS** (Cloudflare, DNS-only): `ecms` and `*.ecms` point to 162.243.84.124.
