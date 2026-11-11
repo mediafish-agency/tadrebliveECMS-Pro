@@ -731,6 +731,19 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - **PHASE 9 — CENTER LMS «التعلّم» (planned 2026-10-20; docs/PHASE9-LMS-PLAN.md).** Owner: full LMS per center via website/portal; videos with per-center storage limits (plans + console); question bank + quizzes with images/math/physics/chemistry/diagrams + rich editor; internal video protection + apply for free hardware DRM agreements; transcoding on the APP SERVER 162.243.84.124 (owner corrected; strict systemd guard rails CPUQuota 100%/MemoryMax 700M, sequential renditions, auto-pause, deploy pause; ≈2.5–4 h per lecture-hour; 4 GB RAM upgrade strongly recommended); math v1 LTR (KaTeX 0.19 + mhchem + MathLive); students sign in themselves (own mobile or code+PIN). Learner area in the portal (/portal/learn/**), public catalog /learn; tables lrn_*, perms learning:*; AES-128 HLS fMP4, per-session playlists/keys, watermark, 1 playback/2 devices, app-only lessons (Android/iOS via Phase 8 capture-guard). Owner items: DRM applications, worker install night + benchmark lecture, RAM upgrade, learning bucket, plan limit values, protection copy approval, LMS pricing per plan, lawyer addenda, build order.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
+## 6r. ST00578 «حنين عبدالعال» (ibrahiemel-tatawy) had no November LMS subscription (owner 2026-11-12): FIXED
+- Cause: on 11-04 the center changed her discount after a payment (RC-2026-000092), then refunded it to fix the price
+  (RF-2026-000001, «تعديل», November's charge ticked). A refunded month is never billed again for the same enrollment
+  (`REFUND_NOTE`, billing/plans.ts), so plan #1991 never billed November, RC-2026-000095 stayed credit, and the LMS
+  (settled monthly charges only) never subscribed her. The only such student among the center's 2,126 monthly plans.
+  The record had also been reused on 11-04 08:25 (renamed from «سلسبيل غريب محمد», new phones).
+- Fix, with the owner's choice «Repair»: `scripts/ops/oneoff/2026-11-12-rebill-st00578.mjs` (the live release's own
+  generator, applyCredit and audit; dry run first). It billed November on plan #1991 (550 − 150) and paid it from RC-95's
+  400. No receipt was voided and nothing was added to the accounts. The LMS then subscribed her: subscription 39099
+  (November chemistry course, group «سنتر»), create_subscription 200.
+- Open, for the owner: whether to stop this trap in the product. Options: a warning in the refund dialog when a monthly
+  charge is ticked, or a plan change that re-prices a month that already has a payment.
+
 ## 6q. ECMS databases moved to their own DB server (owner 2026-11-02): DONE
 - The owner asked to move every ECMS database from the shared 159.89.183.70 to the new server 162.243.67.166 (private
   `10.100.0.4`) and to leave the other clients' databases alone. Done with `scripts/ops/dbmove/` from the app VPS.
