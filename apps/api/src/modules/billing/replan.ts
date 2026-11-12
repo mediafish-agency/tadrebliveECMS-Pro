@@ -67,6 +67,8 @@ interface PlanRow {
   discountType: DiscountType;
   discountValue: number;
   prorateFirstMonth: boolean | null;
+  /** «تعديل الخطة»: the month the plan's current terms apply from (null: since its start) */
+  termsFrom: string | null;
 }
 
 interface ChargeRow {
@@ -128,7 +130,8 @@ export async function replanEnrollmentFromStart(tx: TenantConn, enrollmentId: nu
   const plans = await rows<PlanRow>(tx, sql`
     select sp.id, sp.state, sp.type, sp.amount::float8 as amount, sp.installments_count as "installmentsCount", sp.interval_months as "intervalMonths",
       sp.due_day as "dueDay", sp.registration_fee::float8 as "registrationFee", sp.start_date as "startDate", sp.end_date as "endDate",
-      sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", pp.prorate_first_month as "prorateFirstMonth"
+      sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", pp.prorate_first_month as "prorateFirstMonth",
+      sp.terms_from as "termsFrom"
     from student_plans sp left join payment_plans pp on pp.id = sp.plan_id
     where sp.enrollment_id = ${e.id} and sp.state in ('active', 'closed')
     order by sp.start_date, sp.id`);
@@ -141,7 +144,9 @@ export async function replanEnrollmentFromStart(tx: TenantConn, enrollmentId: nu
   const current = monthStart(today);
   const first = plans[0]!;
   const firstMonth = monthStart(first.startDate);
-  const single = plans.length === 1;
+  // a plan whose terms were edited («تعديل الخطة») billed its earlier months on other terms: it is plan history, so its
+  // months keep their amounts (rule 4 would rebuild them with the edited terms)
+  const single = plans.length === 1 && !first.termsFrom;
   const { academicYearEnd } = await loadCenter(tx);
   const result: ReplanResult = {
     studentPlanId: active.id, startDate: [active.startDate, single || active.startDate < S ? S : active.startDate],
@@ -189,7 +194,7 @@ export async function replanEnrollmentFromStart(tx: TenantConn, enrollmentId: nu
       const v = c.studentPlanId === active.id ? fresh?.get(key(c)) : undefined;
       if (single && !v) continue; // outside the rebuilt run (a guard: the bounds above match it)
       await tx.execute(sql`
-        update installments set state = 'open', note = null
+        update installments set state = 'open', note = null, group_id = ${e.groupId}
           ${v ? sql`, amount = ${v.amount}, discount_amount = ${v.discountAmount}, due_date = ${v.dueDate}::date, seq_no = ${v.seqNo}` : sql``}
         where id = ${c.id}`);
       result.restoredMonths.push(c.periodMonth!);

@@ -77,7 +77,8 @@ const enroll = async (w: { groupId: number }, sid: number, startDate = M0, disco
   return enrollmentIdOf(sid, w.groupId);
 };
 const pay = (studentId: number, amount: number) => inTx((tx) => collectPayment(tx, { studentId, amount, method: 'cash' }, null, actor));
-const edit = (planId: number, body: Parameters<typeof editStudentPlan>[2]) => inTx((tx) => editStudentPlan(tx, planId, body, 1));
+const edit = (planId: number, body: Parameters<typeof editStudentPlan>[2], canChangePrice = true) =>
+  inTx((tx) => editStudentPlan(tx, planId, body, 1, canChangePrice));
 /** Two groups of the same grade (a move between them). */
 async function twoGroups() {
   const a = await makeWorld({ startDate: month(-3) });
@@ -141,13 +142,13 @@ describe.skipIf(!dbUp)('a moved enrollment is billed once a month (2026-11-12)',
     await expectLedgerBalanced([sid]);
   });
 
-  it('ending the old group cancels its own enrollments’ months, not those of a student who moved out', async () => {
+  it('ending the old group cancels its own months, not those of a student who moved out (they moved with them)', async () => {
     const { a, b } = await twoGroups();
     const moved = await makeStudent(a.gradeId);
     const stays = await makeStudent(a.gradeId);
     const eMoved = await enroll(a, moved, M0);
     await enroll(a, stays, M0);
-    await legacyMove(eMoved, b.groupId); // its month still names group a
+    await inTenant(() => engine.update('enrollment', eMoved, { groupId: b.groupId }));
     await inTx((tx) => closeBillingAfter(tx, { groupId: a.groupId, after: addDays(M0, -1) }));
     expect(await ofMonth(moved, M0)).toHaveLength(1);
     expect(await ofMonth(stays, M0)).toEqual([]);
@@ -155,11 +156,12 @@ describe.skipIf(!dbUp)('a moved enrollment is billed once a month (2026-11-12)',
 });
 
 describe('repricedAmount (pure)', () => {
-  it('the new price, or the new price scaled by the charge’s own proration', () => {
-    expect(repricedAmount({ amount: 550, planAmount: 550 }, 550, 600)).toBe(600);
-    expect(repricedAmount({ amount: 275, planAmount: 550 }, 550, 600)).toBe(300);
-    expect(repricedAmount({ amount: 300, planAmount: null }, 300, 0)).toBe(0);
-    expect(repricedAmount({ amount: 0, planAmount: 0 }, 0, 400)).toBe(400);
+  it('the new price; prorated (as the generator does) only for the first month of a plan whose template prorates', () => {
+    const first = { periodMonth: '2026-11-01', planStart: '2026-11-16', prorate: true, schedule: [] };
+    expect(repricedAmount(first, 600)).toBe(prorateFirstMonth(600, '2026-11-16', []));
+    expect(repricedAmount({ ...first, prorate: false }, 600)).toBe(600);
+    expect(repricedAmount({ ...first, periodMonth: '2026-12-01' }, 600)).toBe(600);
+    expect(repricedAmount({ periodMonth: '2026-11-01', planStart: null, prorate: null }, 0)).toBe(0);
   });
 });
 
@@ -228,6 +230,45 @@ describe.skipIf(!dbUp)('«تعديل الخطة»: new price / discount from the
 
     await edit(plan.id, { amount: 300, discountType: 'fixed', discountValue: 100 });
     expect((await ofMonth(sid, M0)).map((c) => [c.id, c.amount, c.discountAmount])).toEqual([[kept[0]!.id, 300, 100]]);
+    // editing again never compounds (review #1): a new price, then the discount alone
+    await edit(plan.id, { amount: 400, discountType: 'fixed', discountValue: 100 });
+    await edit(plan.id, { amount: 400, discountType: 'fixed', discountValue: 50 });
+    expect((await ofMonth(sid, M0)).map((c) => [c.amount, c.discountAmount])).toEqual([[400, 50]]);
+  });
+
+  it('the price needs student-plan:update; the discount does not', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    const eid = await enroll(w, sid);
+    const plan = await activePlan(eid);
+    expect(await failure(edit(plan.id, { amount: 0, discountType: 'none', discountValue: 0 }, false))).toEqual({ status: 403, code: 'plan_edit_price_forbidden' });
+    const r = await edit(plan.id, { amount: 300, discountType: 'fixed', discountValue: 100 }, false);
+    expect(r.charges[0]!.after).toMatchObject({ amount: 300, discountAmount: 100 });
+  });
+
+  it('a later start-date change keeps the months billed before the edit (review #2)', async () => {
+    const w = await makeWorld({ startDate: month(-3) });
+    const sid = await makeStudent(w.gradeId);
+    const eid = await enroll(w, sid, month(-2));
+    await pay(sid, 900);
+    const plan = await activePlan(eid);
+    await edit(plan.id, { amount: 400, discountType: 'none', discountValue: 0 });
+    await inTenant(() => engine.update('enrollment', eid, { startDate: addDays(month(-2), 2) }));
+    const ms = await liveMonths(sid);
+    expect(ms.map((c) => [c.periodMonth, c.amount])).toEqual([[month(-2), 300], [month(-1), 300], [M0, 400]]);
+    await expectLedgerBalanced([sid]);
+  });
+
+  it('a reactivation keeps the price «تعديل الخطة» set (review #4)', async () => {
+    const w = await makeWorld({ startDate: month(-3) });
+    const sid = await makeStudent(w.gradeId);
+    const eid = await enroll(w, sid, month(-1));
+    await edit((await activePlan(eid)).id, { amount: 250, discountType: 'none', discountValue: 0 });
+    await inTenant(() => engine.update('enrollment', eid, { state: 'suspended' }));
+    await inTenant(() => engine.update('enrollment', eid, { state: 'active' }));
+    expect(await activePlan(eid)).toMatchObject({ amount: 250 });
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
+    expect((await ofMonth(sid, month(1))).map((c) => c.amount)).toEqual([250]);
   });
 
   it('a prorated first month stays prorated under a new price', async () => {
@@ -244,7 +285,7 @@ describe.skipIf(!dbUp)('«تعديل الخطة»: new price / discount from the
     const first = (await ofMonth(sid, M0))[0]!;
     expect(first.amount).toBe(prorateFirstMonth(300, start, []));
     await edit((await activePlan(eid)).id, { amount: 600, discountType: 'none', discountValue: 0 });
-    expect((await ofMonth(sid, M0))[0]!.amount).toBe(Math.round((600 * first.amount) / 300 * 100) / 100);
+    expect((await ofMonth(sid, M0))[0]!.amount).toBe(prorateFirstMonth(600, start, []));
   });
 
   it('the preview is the edit, and leaves nothing behind', async () => {
@@ -257,7 +298,7 @@ describe.skipIf(!dbUp)('«تعديل الخطة»: new price / discount from the
     const before = await chargesOf(sid);
     const audits = (await auditOf('student-plan', plan.id)).length;
 
-    const p = await inTenant(() => previewPlanEdit(plan.id, body, 1));
+    const p = await inTenant(() => previewPlanEdit(plan.id, body, 1, true));
     expect(await chargesOf(sid)).toEqual(before);
     expect(await activePlan(eid)).toMatchObject({ discountType: 'none', discountValue: 0 });
     expect((await auditOf('student-plan', plan.id)).length).toBe(audits);

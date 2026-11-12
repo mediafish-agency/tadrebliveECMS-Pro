@@ -10,6 +10,7 @@
 //   mkdir -p /srv/ecms/oneoff && ln -sfn /srv/ecms/current/api/node_modules /srv/ecms/oneoff/node_modules
 //   sudo -u ecms node --env-file=/etc/ecms/api.env /srv/ecms/oneoff/2026-11-12-plan-repair.mjs --dry-run
 //   sudo -u ecms node --env-file=/etc/ecms/api.env /srv/ecms/oneoff/2026-11-12-plan-repair.mjs --apply
+// `--doubles-only` (with either mode) does part 1 alone: it needs nothing of the new release.
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
@@ -18,7 +19,12 @@ const { baseConn, pg } = await import(`${R}/db/pg.js`);
 const { guardPoolClients } = await import(`${R}/db/tenant-pools.js`);
 const tenantSchema = await import(`${R}/db/tenant.schema.js`);
 const { applyCredit, audit, cancelCharges, lockStudents } = await import(`${R}/modules/billing/ledger.js`);
+const doublesOnly = process.argv.includes('--doubles-only');
 const { moveEnrollmentCharges } = await import(`${R}/modules/billing/plans.js`);
+if (!doublesOnly && typeof moveEnrollmentCharges !== 'function') {
+  console.error('this release has no moveEnrollmentCharges: deploy the plan-edit release first, or run --doubles-only');
+  process.exit(2);
+}
 
 const DB = 'ecms_t_ibrahiemel_tatawy';
 const MONTH = '2026-11-01';
@@ -97,7 +103,7 @@ try {
   }
 
   // 2. the enrollments whose current charges name another group
-  const todo = await q(db, sql`
+  const todo = doublesOnly ? [] : await q(db, sql`
     select distinct i.enrollment_id as "enrollmentId", e.group_id as "groupId"
     from installments i join enrollments e on e.id = i.enrollment_id
     where i.kind <> 'session' and i.state in ('open', 'paid') and i.group_id is distinct from e.group_id

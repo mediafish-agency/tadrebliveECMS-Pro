@@ -161,7 +161,7 @@ describe('posting: charges and receipts', () => {
     const plan = await inTenant(() => one<{ id: number }>(tdb(), sql`
       select sp.id from student_plans sp join enrollments e on e.id = sp.enrollment_id
       where e.student_id = ${s} and e.group_id = ${world.groupId} and sp.state = 'active'`));
-    const r = await inTx((tx) => editStudentPlan(tx, plan!.id, { amount: 300, discountType: 'fixed', discountValue: 100 }, 1));
+    const r = await inTx((tx) => editStudentPlan(tx, plan!.id, { amount: 300, discountType: 'fixed', discountValue: 100 }, 1, true));
     expect(r.released).toBe(100);
     // revenue 300 → 200; the 100 paid beyond it is credit again (2103)
     expect(-(await balance(w, 'rev_tuition', { student: s }))).toBe(200);

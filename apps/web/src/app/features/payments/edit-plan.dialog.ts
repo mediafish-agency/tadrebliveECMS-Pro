@@ -27,6 +27,8 @@ export interface EditPlanData {
   groupName: string | null;
   /** the plan's current terms (planTermsOf of the card): the form's first value */
   terms: PlanEditTerms;
+  /** student-plan:update: the monthly price may change (the API refuses it otherwise); else the discount only */
+  canChangePrice: boolean;
 }
 
 const DISCOUNT_TYPES: SelectionOption[] = studentPlanModel.fields['discountType']?.options ?? [];
@@ -64,8 +66,9 @@ const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountRea
           <tui-textfield>
             <label tuiLabel>{{ t('payments.planEdit.amount') }}</label>
             <input tuiInputNumber formControlName="amount" [min]="0" [postfix]="' ' + t('payments.collect.egp')"
-                   [attr.data-testid]="TID.planEdit.amount" />
+                   [readOnly]="!data.canChangePrice" [attr.data-testid]="TID.planEdit.amount" />
           </tui-textfield>
+          @if (!data.canChangePrice) { <p class="hint wide">{{ t('payments.planEdit.priceLocked') }}</p> }
 
           <tui-textfield tuiChevron [stringify]="discountTypeName">
             <label tuiLabel>{{ t('payments.plan.discountType') }}</label>
@@ -200,6 +203,7 @@ const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountRea
       font: var(--tui-typography-body-s); tui-icon { flex: none; font-size: 18px; color: var(--ecms-text-3); } }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3) var(--ecms-space-4); align-items: start; }
     .wide { grid-column: 1 / -1; }
+    .hint { margin: -0.25rem 0 0; font-size: 0.8125rem; color: var(--tui-text-secondary); }
     .field { display: flex; flex-direction: column; gap: var(--ecms-space-1); min-inline-size: 0; }
     .preview { margin-block-start: var(--ecms-space-5); display: flex; flex-direction: column; gap: var(--ecms-space-3); }
     .skel { display: flex; flex-direction: column; gap: var(--ecms-space-2); span { display: block; border-radius: var(--ecms-radius-s); } }
@@ -243,7 +247,7 @@ const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountRea
 })
 export class EditPlanDialog {
   private readonly ctx = dialogContext<EditPlanData, boolean>();
-  private readonly data = this.ctx.data;
+  protected readonly data = this.ctx.data;
   private billing = inject(BillingApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);

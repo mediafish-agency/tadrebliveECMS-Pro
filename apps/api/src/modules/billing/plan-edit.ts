@@ -3,14 +3,17 @@
  * value, reason, note) — from the current month (owner decision 2026-11-12). Instead of a second plan (which kept the
  * month at the old price, or billed it twice) or a refund (which locks the month for the enrollment for good).
  *
- * Under the student lock, in one transaction:
+ * The price itself changes only with student-plan:update (the accountant, the admin, the owner); the discount with the
+ * permissions of «تعيين خطة», which can set one too. Under the student lock, in one transaction:
  *  1. The targets: the enrollment's live monthly charges (open or paid) of the current month and later, whatever plan
  *     of the enrollment billed them (a month a mid-month «تعيين خطة» kept on the closed plan included); a plan without
  *     an enrollment: its own charges.
- *  2. Each target gets the new price, scaled by its own proration (amount ÷ the price of the plan that billed it: a
- *     prorated first month stays prorated), and the new discount on that (discountFor). repriceCharge: money paid beyond
- *     the new net goes back to credit, a charge now worth more reopens.
- *  3. The plan's snapshot takes the new terms (later months — the daily run, a re-plan — bill them).
+ *  2. Each target gets the new price — prorated when it is the first month of the plan that billed it and that plan's
+ *     template prorates its first month (exactly as the generator billed it) — and the new discount on that
+ *     (discountFor). repriceCharge: money paid beyond the new net goes back to credit, a charge now worth more reopens.
+ *  3. The plan's snapshot takes the new terms (later months — the daily run — bill them), and `terms_from` records the
+ *     month they apply from when the plan started earlier: a start-date re-plan then keeps the earlier months' amounts,
+ *     and a reactivation keeps an edited price.
  *  4. Credit is spent on the student's open dues (applyCredit), the change is audited on the plan.
  * The accounting follows by itself (the installments trigger queues the student; the sync posts the difference on the
  * day of the change), so does the LMS (its trigger re-queues a month whose settledness flipped). Payments and
@@ -25,7 +28,7 @@ import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, runInTx } from '../../core/tenancy/tenant-context.js';
 import { notifyBadges, withNotificationsSuppressed } from '../notifications/bus.js';
-import { discountFor, type DiscountType } from './billing.logic.js';
+import { discountFor, prorateFirstMonth, type DiscountType } from './billing.logic.js';
 import { monthStart } from './dates.js';
 import { applyCredit, audit, lockStudents, repriceCharge, studentBalance } from './ledger.js';
 import { one, pgArray, rows } from './sql.js';
@@ -39,6 +42,10 @@ const MSG = {
   },
   enrollmentNotActive: { ar: 'اشتراك الطالب في هذه المجموعة غير ساري', en: 'The student’s enrollment in this group is not active' },
   fixedOverAmount: { ar: 'قيمة الخصم أكبر من سعر الشهر', en: 'The discount is more than the monthly price' },
+  priceForbidden: {
+    ar: 'تغيير سعر الشهر متاح للمحاسب ومدير المركز والمالك. يمكنك تعديل الخصم فقط',
+    en: 'Only the accountant, an administrator or the owner can change the monthly price; you can change the discount',
+  },
   doubleMonth: {
     ar: 'على هذا الاشتراك مستحقان للشهر نفسه، فلا يمكن تعديل الخطة الآن. تواصل مع الدعم الفني لتصحيح المستحقات',
     en: 'This enrollment has two charges for the same month, so the plan cannot be edited now; contact support to correct the dues',
@@ -47,6 +54,7 @@ const MSG = {
 
 interface PlanRow extends PlanEditTerms {
   id: number;
+  startDate: string;
   studentId: number;
   enrollmentId: number | null;
   state: string;
@@ -63,8 +71,10 @@ interface ChargeRow {
   paidAmount: number;
   residual: number;
   state: string;
-  /** the price of the plan that billed it (its proration base) */
-  planAmount: number | null;
+  /** the plan that billed it: its start, whether its template prorates the first month; the group's schedule */
+  planStart: string | null;
+  prorate: boolean | null;
+  schedule: { day: number }[] | null;
 }
 
 const terms = (p: PlanEditTerms): PlanEditTerms => ({
@@ -87,19 +97,26 @@ function normalise(req: PlanEditRequest): PlanEditTerms {
 }
 
 /**
- * The gross a charge takes under the new price: the new price, scaled by the charge's own proration when it was billed
- * at less than its plan's price (a prorated first month).
+ * The gross a monthly charge takes under the new price: the new price, prorated like the generator does when the charge
+ * is the first month of the plan that billed it and that plan's template prorates the first month. From dates only, so
+ * editing twice never compounds.
  */
-export function repricedAmount(charge: { amount: number; planAmount: number | null }, oldPrice: number, newPrice: number): number {
-  const base = charge.planAmount ?? oldPrice;
-  if (!(base > 0) || Math.abs(charge.amount - base) < 0.005) return round2(newPrice);
-  return round2((newPrice * charge.amount) / base);
+export function repricedAmount(
+  charge: { periodMonth: string; planStart: string | null; prorate: boolean | null; schedule?: { day: number }[] | null },
+  newPrice: number,
+): number {
+  if (charge.prorate && charge.planStart && monthStart(charge.planStart) === charge.periodMonth) {
+    return prorateFirstMonth(round2(newPrice), charge.planStart, (charge.schedule ?? []).map((s) => s.day));
+  }
+  return round2(newPrice);
 }
 
 const settled = (c: { state: string; residual: number }): boolean => (c.state === 'open' || c.state === 'paid') && c.residual <= 0;
 
 /** «تعديل الخطة» (commit, or the preview's dry run). `tx` is the caller's transaction. */
-async function editCore(tx: TenantConn, studentPlanId: number, req: PlanEditRequest, userId: number | null): Promise<PlanEditResult> {
+async function editCore(
+  tx: TenantConn, studentPlanId: number, req: PlanEditRequest, userId: number | null, canChangePrice: boolean,
+): Promise<PlanEditResult> {
   const owner = await one<{ studentId: number }>(tx, sql`select student_id as "studentId" from student_plans where id = ${studentPlanId}`);
   if (!owner) throw apiError(404, 'student_plan_not_found', MSG.notFound);
   // the student first, like every money movement; then the plan row
@@ -107,7 +124,7 @@ async function editCore(tx: TenantConn, studentPlanId: number, req: PlanEditRequ
   const p = await one<PlanRow>(tx, sql`
     select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", sp.state, sp.type,
       sp.amount::float8 as amount, sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue",
-      sp.discount_reason as "discountReason", sp.discount_note as "discountNote",
+      sp.discount_reason as "discountReason", sp.discount_note as "discountNote", sp.start_date as "startDate",
       (select e.state from enrollments e where e.id = sp.enrollment_id) as "enrollmentState"
     from student_plans sp where sp.id = ${studentPlanId} for update of sp`);
   if (!p) throw apiError(404, 'student_plan_not_found', MSG.notFound);
@@ -117,16 +134,21 @@ async function editCore(tx: TenantConn, studentPlanId: number, req: PlanEditRequ
 
   const before = terms(p);
   const after = normalise(req);
+  if (after.amount !== before.amount && !canChangePrice) throw apiError(403, 'plan_edit_price_forbidden', MSG.priceForbidden);
   const from = monthStart(cairoToday());
   const owns = p.enrollmentId !== null ? sql`i.enrollment_id = ${p.enrollmentId}` : sql`i.student_plan_id = ${p.id}`;
   const targets = await rows<ChargeRow>(tx, sql`
     select i.id, i.period_month as "periodMonth", g.name as "groupName", i.amount::float8 as amount,
       i.discount_amount::float8 as "discountAmount", i.paid_amount::float8 as "paidAmount", i.residual::float8 as residual, i.state,
-      sp.amount::float8 as "planAmount"
+      sp.start_date as "planStart", pp.prorate_first_month as prorate, eg.schedule
     from installments i
     left join groups g on g.id = i.group_id
     left join student_plans sp on sp.id = i.student_plan_id
-    where ${owns} and i.kind = 'monthly' and i.state in ('open', 'paid') and i.period_month >= ${from}::date
+    left join payment_plans pp on pp.id = sp.plan_id
+    left join enrollments e on e.id = i.enrollment_id
+    left join groups eg on eg.id = e.group_id
+    where i.student_id = ${p.studentId} and ${owns} and i.kind = 'monthly' and i.state in ('open', 'paid')
+      and i.period_month >= ${from}::date
     order by i.period_month, i.id
     for update of i`);
 
@@ -138,16 +160,20 @@ async function editCore(tx: TenantConn, studentPlanId: number, req: PlanEditRequ
   let released = 0;
   const changed: ChargeRow[] = [];
   for (const c of targets) {
-    const amount = repricedAmount(c, before.amount, after.amount);
+    const amount = repricedAmount(c, after.amount);
     const discountAmount = discountFor(amount, { type: after.discountType as DiscountType, value: after.discountValue });
     if (amount === c.amount && discountAmount === c.discountAmount) continue;
     released = round2(released + await repriceCharge(tx, c, { amount, discountAmount }));
     changed.push(c);
   }
 
+  // the terms apply from this month: recorded when the plan billed earlier months on other terms
+  const termsChanged = after.amount !== before.amount || after.discountType !== before.discountType || after.discountValue !== before.discountValue;
+  const termsFrom = termsChanged && monthStart(p.startDate) < from ? from : null;
   await tx.execute(sql`
     update student_plans set amount = ${after.amount}, discount_type = ${after.discountType}, discount_value = ${after.discountValue},
-      discount_reason = ${after.discountReason}, discount_note = ${after.discountNote}, updated_at = now(), updated_by = ${userId}
+      discount_reason = ${after.discountReason}, discount_note = ${after.discountNote},
+      ${termsFrom ? sql`terms_from = ${termsFrom}::date,` : sql``} updated_at = now(), updated_by = ${userId}
     where id = ${p.id}`);
   await applyCredit(tx, [p.studentId]);
 
@@ -191,8 +217,10 @@ async function editCore(tx: TenantConn, studentPlanId: number, req: PlanEditRequ
 }
 
 /** POST /api/student-plans/:id/edit (inside the caller's transaction). */
-export function editStudentPlan(tx: TenantConn, studentPlanId: number, req: PlanEditRequest, userId: number | null): Promise<PlanEditResult> {
-  return editCore(tx, studentPlanId, req, userId);
+export function editStudentPlan(
+  tx: TenantConn, studentPlanId: number, req: PlanEditRequest, userId: number | null, canChangePrice: boolean,
+): Promise<PlanEditResult> {
+  return editCore(tx, studentPlanId, req, userId, canChangePrice);
 }
 
 class PlanEditPreviewDone extends Error {
@@ -206,12 +234,14 @@ class PlanEditPreviewDone extends Error {
  * charges, the snapshot, the audit row, the queues), notifications suppressed, a short lock timeout. Must not run
  * inside another transaction.
  */
-export async function previewPlanEdit(studentPlanId: number, req: PlanEditRequest, userId: number | null): Promise<PlanEditResult> {
+export async function previewPlanEdit(
+  studentPlanId: number, req: PlanEditRequest, userId: number | null, canChangePrice: boolean,
+): Promise<PlanEditResult> {
   if (ctx().tx) throw new Error('previewPlanEdit must not run inside a transaction: its dry run is rolled back');
   try {
     await withNotificationsSuppressed(() => runInTx(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '3s'`);
-      throw new PlanEditPreviewDone(await editCore(tx, studentPlanId, req, userId));
+      throw new PlanEditPreviewDone(await editCore(tx, studentPlanId, req, userId, canChangePrice));
     }));
   } catch (e) {
     if (e instanceof PlanEditPreviewDone) return e.result;

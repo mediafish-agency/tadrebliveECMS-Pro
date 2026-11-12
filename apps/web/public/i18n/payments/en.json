@@ -137,7 +137,8 @@
     "released": "Back to the student’s credit",
     "credit": "Student credit",
     "lmsSettled": "The platform subscription will be activated: {{months}}",
-    "lmsUnsettled": "The platform subscription will be removed in a few minutes unless paid: {{months}}"
+    "lmsUnsettled": "The platform subscription will be removed in a few minutes unless paid: {{months}}",
+    "priceLocked": "Only the accountant, an administrator or the owner can change the monthly price; you can change the discount."
   },
   "refund": {
     "title": "Refund the student",

@@ -69,6 +69,11 @@ export class StudentBilling {
     const u = this.auth.user();
     return !!u && !isTeacherLimited(u) && (userCan(u, 'student-plan:create') || userCan(u, 'payment:collect'));
   });
+  /** «تعديل الخطة»: the monthly price needs student-plan:update (the accountant, the admin, the owner); the discount does not */
+  readonly canChangePrice = computed(() => {
+    const u = this.auth.user();
+    return !!u && !isTeacherLimited(u) && userCan(u, 'student-plan:update');
+  });
   /** refunds (the «عمليات الاسترداد» section, the voucher) need payment:refund or refund:read — never a teacher-limited user */
   readonly canSeeVoucher = computed(() => {
     const u = this.auth.user();
@@ -150,6 +155,7 @@ export class StudentBilling {
         planName: p.plan?.display || this.planType(p['type']) || null,
         groupName: p.group?.display ?? null,
         terms: planTermsOf(p),
+        canChangePrice: this.canChangePrice(),
       })
       .then((ok) => ok && this.state.refresh());
   }

@@ -53,7 +53,7 @@ export class BillingController {
   @ReadOnlySafe() // a dry run, rolled back: open in read_only («اشتراك المركز», §4.3); the edit itself is not
   previewEdit(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(PlanEditSchema)) body: z.infer<typeof PlanEditSchema>): Promise<PlanEditResult> {
     assertMoneyAccess(...PLAN_PERMS);
-    return previewPlanEdit(id, body, actor().userId);
+    return previewPlanEdit(id, body, actor().userId, can('student-plan:update'));
   }
 
   /** POST /api/student-plans/:id/edit — «تعديل الخطة»: new price / discount from the current month (plan-edit.ts). */
@@ -64,7 +64,7 @@ export class BillingController {
     const { userId } = actor();
     const tenant = currentTenant();
     return runInTx(async (tx) => {
-      const r = await editStudentPlan(tx, id, body, userId);
+      const r = await editStudentPlan(tx, id, body, userId, can('student-plan:update'));
       afterCommit(() => lmsWake(tenant)); // a hint: a re-priced month may have settled or unsettled
       return r;
     });

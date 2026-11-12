@@ -44,6 +44,8 @@ export interface PlanPrefetch {
   academicYearEnd?: string | null;
   /** brand-new enrollment: there is no previous plan to close */
   fresh?: boolean;
+  /** the price instead of the template's (a reactivation keeps a price «تعديل الخطة» set) */
+  amount?: number;
 }
 
 export async function loadTemplate(conn: TenantConn, planId: number): Promise<PlanTemplate> {
@@ -266,7 +268,8 @@ export async function closeGeneralPlans(tx: TenantConn, studentId: number, from:
 export async function createStudentPlan(
   tx: TenantConn, input: PlanInput, userId: number | null = null, pre: PlanPrefetch = {},
 ): Promise<{ studentPlanId: number; installments: number }> {
-  const plan = pre.template?.id === input.planId ? pre.template : await loadTemplate(tx, input.planId);
+  const template = pre.template?.id === input.planId ? pre.template : await loadTemplate(tx, input.planId);
+  const plan = pre.amount !== undefined ? { ...template, amount: pre.amount } : template;
   const enr = !input.enrollmentId ? null
     : pre.enrollment?.id === input.enrollmentId ? pre.enrollment : await loadEnrollment(tx, input.enrollmentId, input.studentId);
   if (enr && !pre.fresh) await assertPlanChangeStart(tx, enr.id, input.startDate);
@@ -362,7 +365,7 @@ export async function moveEnrollmentCharges(
   const moved = await rows<{ id: number; groupId: number | null; kind: string; periodMonth: string | null }>(tx, sql`
     with doomed as (
       select i.id, i.group_id from installments i
-      where i.enrollment_id = ${enrollmentId} and i.kind <> 'session' and i.state in ('open', 'paid')
+      where i.student_id = ${owner.studentId} and i.enrollment_id = ${enrollmentId} and i.kind <> 'session' and i.state in ('open', 'paid')
         and i.group_id is distinct from ${groupId}
         and (case when i.kind = 'monthly' then i.period_month else i.due_date end) >= ${since}::date
       order by i.id for update
@@ -387,13 +390,12 @@ export async function moveEnrollmentCharges(
  * Plans and enrollments are left as they are. Returns the number of cancelled charges.
  * Called from the group afterUpdate hook: `closeBillingAfter(tx, { groupId, after: newEndDate })` when the end
  * date moves earlier, `closeBillingAfter(tx, { groupId, after: min(endDate, today) })` when the group closes.
- * The group's charges are its enrollments' (a student who moved to another group keeps their months, whatever group
- * an older charge still names); a charge without an enrollment goes by its group.
+ * A charge names the group it is billed in: a group move takes the current month and later along
+ * (moveEnrollmentCharges), so the months of a student who moved out are not this group's.
  */
 export async function closeBillingAfter(tx: TenantConn, opts: { groupId: number; after: string }): Promise<number> {
-  const where = sql`i.kind = 'monthly' and i.state in ('open', 'paid') and i.period_month > ${opts.after}::date
-    and (i.enrollment_id in (select e.id from enrollments e where e.group_id = ${opts.groupId})
-      or (i.enrollment_id is null and i.group_id = ${opts.groupId}))`;
+  const where = sql`i.group_id = ${opts.groupId} and i.kind = 'monthly' and i.state in ('open', 'paid')
+    and i.period_month > ${opts.after}::date`;
   const r = await cancelWhere(tx, where, 'group ended');
   if (r.studentIds.length) await applyCredit(tx, r.studentIds);
   return r.cancelled;
@@ -696,13 +698,13 @@ async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]
   };
 
   const fresh: (typeof installments.$inferInsert)[] = [];
-  const reopen: { id: number; row: PlannedInstallment }[] = [];
+  const reopen: { id: number; row: PlannedInstallment; groupId: number | null }[] = [];
   for (const m of missing) {
     const p = byPlan.get(m.planId);
     const row = p ? monthsOf(p).get(m.periodMonth) : undefined;
     if (!p || !row) continue; // the lookup and the generator follow the same rules: a guard only
     if (m.reopenId) {
-      reopen.push({ id: m.reopenId, row });
+      reopen.push({ id: m.reopenId, row, groupId: p.groupId });
     } else {
       fresh.push({
         studentPlanId: p.id, studentId: p.studentId, enrollmentId: p.enrollmentId, groupId: p.groupId, kind: 'monthly',
@@ -719,10 +721,12 @@ async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]
   }
   if (reopen.length) {
     billed.push(...await rows<{ studentId: number }>(tx, sql`
-      update installments i set state = 'open', note = null, due_date = v.due_date, amount = v.amount, discount_amount = v.discount_amount
+      update installments i set state = 'open', note = null, due_date = v.due_date, amount = v.amount, discount_amount = v.discount_amount,
+        group_id = coalesce(v.group_id, i.group_id)
       from unnest(${pgArray(reopen.map((r) => r.id))}::int[], ${pgArray(reopen.map((r) => r.row.dueDate))}::date[],
-                  ${pgArray(reopen.map((r) => r.row.amount))}::numeric[], ${pgArray(reopen.map((r) => r.row.discountAmount))}::numeric[])
-        as v(id, due_date, amount, discount_amount)
+                  ${pgArray(reopen.map((r) => r.row.amount))}::numeric[], ${pgArray(reopen.map((r) => r.row.discountAmount))}::numeric[],
+                  ${pgArray(reopen.map((r) => r.groupId))}::int[])
+        as v(id, due_date, amount, discount_amount, group_id)
       where i.id = v.id and i.state = 'cancelled' and i.note = ${FUTURE_MONTH_NOTE}
         and i.paid_amount = 0 and not exists (select 1 from payment_allocations pa where pa.installment_id = i.id)
       returning i.student_id as "studentId"`));
