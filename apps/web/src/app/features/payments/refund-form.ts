@@ -52,6 +52,14 @@ export function isTicked(c: Pick<RefundCandidate, 'id' | 'autoCancelled'>, chose
   return c.autoCancelled || chosen.has(c.id);
 }
 
+/**
+ * The user ticked a monthly charge: a refunded month is never billed again for that enrollment (a plan change skips it),
+ * so a price or discount change belongs in «تعديل الخطة», not in a refund. The withdrawal's own ticks do not count.
+ */
+export function ticksMonthly(candidates: readonly Pick<RefundCandidate, 'id' | 'kind' | 'autoCancelled'>[], chosen: ReadonlySet<number>): boolean {
+  return candidates.some((c) => c.kind === 'monthly' && !c.autoCancelled && chosen.has(c.id));
+}
+
 /** The user's ticks that are still candidates (a stale tick, e.g. after another refund, is dropped), sorted. */
 export function chosenIds(chosen: ReadonlySet<number>, preview: Pick<RefundPreview, 'candidates'> | null): number[] {
   const ids = new Set((preview?.candidates ?? []).map((c) => c.id));

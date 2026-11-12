@@ -3,9 +3,9 @@ import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_DEDUCTION_NOTE, REFUND_STATES, TID, canCollectAtPos, canRefund, installmentModel, isTeacherLimited, paymentModel, round2,
-  studentPlanModel,
-  type InstallmentRow, type RefundResponse, type RefundRow, type SelectionOption,
+  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_DEDUCTION_NOTE, REFUND_STATES, TID, cairoToday, canCollectAtPos, canRefund, installmentModel,
+  isTeacherLimited, paymentModel, round2, studentPlanModel, userCan,
+  type InstallmentRow, type RefundResponse, type RefundRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -14,6 +14,8 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { PaymentDialogs } from '../payments/payment-dialogs';
+import { planTermsOf } from '../payments/plan-edit';
+import { currentMonthDues } from '../payments/plan-preview';
 import { hasRefundable } from '../payments/refund-form';
 import { StudentFormState } from './student-form.state';
 
@@ -22,9 +24,12 @@ const PLAN_STATE = studentPlanModel.fields['state']?.options ?? [];
 const DISCOUNT_REASON = studentPlanModel.fields['discountReason']?.options ?? [];
 const PAYMENT_STATE = paymentModel.fields['state']?.options ?? [];
 
+type AccountPlan = StudentAccount['plans'][number];
+
 /**
  * «خطة الدفع والمدفوعات» tab: balance summary (due up to today, overdue, credit, next due), plan cards, installments,
- * payments (+ receipts), refunds («عمليات الاسترداد»: voucher, «إلغاء الاسترداد»), assign plan / collect / «استرداد».
+ * payments (+ receipts), refunds («عمليات الاسترداد»: voucher, «إلغاء الاسترداد»), assign plan / collect / «استرداد», and
+ * «تعديل الخطة» on the active monthly plan's card.
  * Monthly charges are billed up to the current month only.
  */
 @Component({
@@ -56,6 +61,14 @@ export class StudentBilling {
     return !!u && isTeacherLimited(u);
   });
   readonly canRefund = computed(() => canRefund(this.auth.user()));
+  /**
+   * «تعيين خطة» / «تعديل الخطة»: student-plan:create or payment:collect (the API's PLAN_PERMS), never a teacher-limited
+   * user.
+   */
+  readonly canManagePlans = computed(() => {
+    const u = this.auth.user();
+    return !!u && !isTeacherLimited(u) && (userCan(u, 'student-plan:create') || userCan(u, 'payment:collect'));
+  });
   /** refunds (the «عمليات الاسترداد» section, the voucher) need payment:refund or refund:read — never a teacher-limited user */
   readonly canSeeVoucher = computed(() => {
     const u = this.auth.user();
@@ -111,10 +124,34 @@ export class StudentBilling {
       .then((r) => r && this.state.refresh());
   }
 
+  /**
+   * «تعيين خطة»: the dialog preselects the student's only active enrollment (its own list of enrollments, which this
+   * account does not hold); the account's current-month charges tell it which group's month would keep its old price.
+   */
   assignPlan() {
     const id = this.state.studentId();
     if (!id) return;
-    void this.paymentDialogs.assignPlan({ studentId: id }).then((ok) => ok && this.state.refresh());
+    const acc = this.account();
+    const dues = acc ? currentMonthDues(acc.plans, acc.installments, cairoToday()) : null;
+    void this.paymentDialogs.assignPlan({ studentId: id, currentMonthDues: dues }).then((ok) => ok && this.state.refresh());
+  }
+
+  /** «تعديل الخطة» is offered on an active monthly plan (the API edits no other). */
+  protected editable(p: AccountPlan): boolean {
+    return p['state'] === 'active' && p['type'] === 'monthly';
+  }
+
+  /** «تعديل الخطة»: new monthly price / discount from the current month; the account is reloaded after the change. */
+  editPlan(p: AccountPlan) {
+    if (!this.editable(p)) return;
+    void this.paymentDialogs
+      .editPlan({
+        studentPlanId: p.id,
+        planName: p.plan?.display || this.planType(p['type']) || null,
+        groupName: p.group?.display ?? null,
+        terms: planTermsOf(p),
+      })
+      .then((ok) => ok && this.state.refresh());
   }
 
   /** «استرداد»: refresh the account; a withdrawal also changed the student's status and enrollments → reload the form. */

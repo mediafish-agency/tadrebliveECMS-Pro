@@ -18,6 +18,8 @@
   "billing": {
     "collect": "Receive payment",
     "assignPlan": "Assign plan",
+    "editPlan": "Edit plan",
+    "editPlanHint": "Change the monthly price or the discount from the current month",
     "loadError": "Couldn't load the student's account",
     "dueNow": "Due now",
     "dueToday": "Due up to today",

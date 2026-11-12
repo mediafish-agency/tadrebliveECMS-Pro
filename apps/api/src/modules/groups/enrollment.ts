@@ -10,7 +10,7 @@ import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
-import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate, moveEnrollmentCharges } from '../billing/plans.js';
 import { replanEnrollmentFromStart } from '../billing/replan.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { noteCapacity } from '../notifications/events.js';
@@ -230,9 +230,12 @@ export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number,
  * completed, back to the waitlist — closes the plan and cancels the charges from today (or the day after the
  * enrollment's end date when earlier), moving prepaid amounts to credit (closeEnrollmentPlans). A new start date of an
  * active enrollment re-plans its dues from that date (replanEnrollmentFromStart: a form edit, an import and the
- * list's «تعديل جماعي» alike); not active: the date only.
+ * list's «تعديل جماعي» alike); not active: the date only. A new group takes the enrollment's charges of the current
+ * month and later along (moveEnrollmentCharges), first.
  */
 export async function syncEnrollmentBilling(tx: TenantConn, enrollmentId: number, changed: Record<string, unknown>, userId: number | null): Promise<void> {
+  const groupId = changed['groupId'];
+  if (typeof groupId === 'number') await moveEnrollmentCharges(tx, enrollmentId, groupId, userId);
   const state = changed['state'];
   if (state === 'active') await ensureEnrollmentPlan(tx, enrollmentId, userId);
   else if (typeof state === 'string') await closeEnrollmentPlans(tx, enrollmentId, cairoToday());

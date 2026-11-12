@@ -311,6 +311,10 @@ export const API = {
   billing: {
     previewPlan: '/api/plans/preview',
     assignPlan: (studentId: number) => `/api/students/${studentId}/plans`,
+    /** POST PlanEditRequest (PlanEditResult): «تعديل الخطة», an active monthly plan's price / discount from the current month */
+    editPlan: (studentPlanId: number) => `/api/student-plans/${studentPlanId}/edit`,
+    /** POST PlanEditRequest (PlanEditResult): the same as a dry run, nothing is kept */
+    editPlanPreview: (studentPlanId: number) => `/api/student-plans/${studentPlanId}/edit/preview`,
     account: (studentId: number) => `/api/students/${studentId}/account`,
     collect: '/api/payments',
     void: (paymentId: number) => `/api/payments/${paymentId}/void`,

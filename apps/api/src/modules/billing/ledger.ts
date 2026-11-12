@@ -113,6 +113,28 @@ export async function cancelCharges(tx: TenantConn, installmentIds: readonly num
  * the latest payment's allocation first; the receipts never change. The charge's state is the caller's (it changes the
  * amounts in the same step). The caller holds the student lock. Returns the amount released.
  */
+/**
+ * Give a live charge a new amount / discount (and, optionally, due date and sequence number). Money paid beyond the new
+ * net goes back to credit (reducePaid: the latest payments' allocations first); a charge that is now worth more than
+ * what was paid on it reopens. The caller holds the student lock and applies credit afterwards. Returns what went back
+ * to credit.
+ */
+export async function repriceCharge(
+  tx: TenantConn, c: { id: number; paidAmount: number },
+  v: { amount: number; discountAmount: number; dueDate?: string; seqNo?: number },
+): Promise<number> {
+  const net = round2(v.amount - v.discountAmount);
+  const released = c.paidAmount > net ? await reducePaid(tx, c.id, Math.max(0, net)) : 0;
+  const paid = Math.min(c.paidAmount, Math.max(0, net));
+  await tx.execute(sql`
+    update installments set amount = ${v.amount}, discount_amount = ${v.discountAmount},
+      ${v.dueDate !== undefined ? sql`due_date = ${v.dueDate}::date,` : sql``}
+      ${v.seqNo !== undefined ? sql`seq_no = ${v.seqNo},` : sql``}
+      state = ${round2(net - paid) <= 0 ? 'paid' : 'open'}
+    where id = ${c.id}`);
+  return released;
+}
+
 export async function reducePaid(tx: TenantConn, installmentId: number, keep: number): Promise<number> {
   const allocs = await rows<{ paymentId: number; amount: number }>(tx, sql`
     select pa.payment_id as "paymentId", pa.amount::float8 as amount

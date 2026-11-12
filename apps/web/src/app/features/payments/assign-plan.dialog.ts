@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { TuiButton, TuiCalendar, TuiDataList, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiCalendar, TuiDataList, TuiIcon, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiInputNumber, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import {
-  PLAN_TYPES, cairoToday, installmentModel, round2, studentPlanModel,
+  PLAN_TYPES, TID, cairoToday, installmentModel, round2, studentPlanModel,
   type AssignPlanRequest, type M2O, type SelectionOption,
 } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
@@ -17,12 +17,20 @@ import { dialogContext } from '../../core/ui/dialogs';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi } from './billing-api';
 import { routeDismissThrough } from './dialog-guard';
-import { buildPlanRequest, planPreview, previewFor, type DiscountType, type PlanFormValue, type PlanPreview } from './plan-preview';
+import {
+  buildPlanRequest, generalPlanWarning, keepsCurrentMonth, planPreview, previewFor, soleActiveEnrollment,
+  type DiscountType, type EnrollmentChoice, type PlanFormValue, type PlanPreview,
+} from './plan-preview';
 
 export interface AssignPlanData {
   studentId: number;
-  /** preselect an enrollment */
+  /** preselect an enrollment (null: «بدون — خطة عامة»); left out, the student's only active enrollment is preselected */
   enrollmentId?: number | null;
+  /**
+   * the due date of each enrollment's live charge for the current month (currentMonthDues of the account): what a new
+   * monthly plan for that group leaves at its old price. Left out, any start after the 1st of the month counts.
+   */
+  currentMonthDues?: Readonly<Record<number, string>> | null;
 }
 
 const DISCOUNT_TYPES: SelectionOption[] = studentPlanModel.fields['discountType']?.options ?? [];
@@ -31,7 +39,9 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
 
 /**
  * تعيين خطة: plan template + start date + discount → server preview of the installments → confirm.
- * A monthly plan's preview lists its months up to the current one; later months are added as they start.
+ * A monthly plan's preview lists its months up to the current one; later months are added as they start. The student's
+ * only active enrollment is preselected; «بدون — خطة عامة» while they have a group warns that a general plan bills on top
+ * of the group's, and a monthly plan whose start leaves the current month at its old price points to «تعديل الخطة».
  * Opened through PaymentDialogs; resolves true once a plan was assigned. Esc / backdrop / × are refused while a
  * request is in flight.
  */
@@ -39,9 +49,10 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
   selector: 'ecms-assign-plan-dialog',
   imports: [
     ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiIcon, TuiInputDate, TuiInputNumber,
-    TuiLabel, TuiSelect, TuiSkeleton, TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
+    TuiLabel, TuiNotification, TuiSelect, TuiSkeleton, TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('payments'), MoneyPipe],
+  host: { '[attr.data-testid]': 'TID.assignPlan.dialog' },
   template: `
     <ng-container *transloco="let t">
       <header class="dlg-head">
@@ -56,7 +67,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
 
         <tui-textfield tuiChevron [stringify]="enrollmentName">
           <label tuiLabel>{{ t('payments.plan.enrollment') }}</label>
-          <input tuiSelect formControlName="enrollmentId" />
+          <input tuiSelect formControlName="enrollmentId" [attr.data-testid]="TID.assignPlan.enrollment" />
           <tui-data-list *tuiDropdown>
             <button tuiOption type="button" [value]="null">{{ t('payments.plan.noEnrollment') }}</button>
             @for (e of enrollments(); track e.id) { <button tuiOption type="button" [value]="e.id">{{ e.display }}</button> }
@@ -93,6 +104,21 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
           </tui-textfield>
         }
       </form>
+
+      @if (generalWarning() || keepsMonth()) {
+        <div class="warnings" aria-live="polite">
+          @if (generalWarning()) {
+            <div tuiNotification appearance="warning" size="s" icon="@tui.triangle-alert" [attr.data-testid]="TID.assignPlan.generalWarning">
+              {{ t('payments.plan.generalWarning') }}
+            </div>
+          }
+          @if (keepsMonth()) {
+            <div tuiNotification appearance="info" size="s" icon="@tui.info" [attr.data-testid]="TID.assignPlan.keepsMonth">
+              {{ t('payments.plan.keepsMonth') }}
+            </div>
+          }
+        </div>
+      }
 
       <section class="preview" aria-live="polite">
         @if (busy() && !preview()) {
@@ -156,6 +182,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
     .dlg-x { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3) var(--ecms-space-4); }
     .wide { grid-column: 1 / -1; }
+    .warnings { display: flex; flex-direction: column; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-4); }
     .preview { margin-block-start: var(--ecms-space-5); }
     .skel { display: flex; flex-direction: column; gap: var(--ecms-space-2); span { display: block; border-radius: var(--ecms-radius-s); } }
     .placeholder { display: flex; align-items: flex-start; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-4);
@@ -192,6 +219,7 @@ export class AssignPlanDialog {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   private money = inject(MoneyPipe);
+  protected readonly TID = TID;
 
   protected readonly discountTypes = DISCOUNT_TYPES;
   protected readonly discountReasons = DISCOUNT_REASONS;
@@ -221,24 +249,29 @@ export class AssignPlanDialog {
   /** Confirm assigns exactly what was previewed: changing anything requires a new preview */
   readonly canConfirm = computed(() => !this.busy() && this.preview() !== null);
 
-  /** the student's active enrollments (a plan may be tied to one group) */
+  /** the student's active enrollments (a plan may be tied to one group); the only active one is preselected */
   readonly enrollments = toSignal(
     this.api
-      .search<{ groupId: M2O | null }>('enrollment', {
+      .search<{ groupId: M2O | null; state: string }>('enrollment', {
         domain: { and: [['studentId', '=', this.data.studentId], ['state', 'in', ['active', 'waitlist']]] },
         fields: ['groupId', 'state'],
         limit: 50,
       })
       .pipe(
-        map((r) => r.records.map((e) => ({ id: e.id, display: e.groupId?.display ?? `#${e.id}` }))),
-        catchError(() => of([] as M2O[])),
+        map((r) => r.records.map((e): EnrollmentChoice => ({ id: e.id, display: e.groupId?.display ?? `#${e.id}`, state: String(e.state) }))),
+        catchError(() => of([] as EnrollmentChoice[])),
+        tap((list) => this.preselect(list)),
       ),
-    { initialValue: [] as M2O[] },
+    { initialValue: [] as EnrollmentChoice[] },
   );
 
   readonly previewTotal = computed(() => round2((this.preview() ?? []).reduce((s, r) => s + r.amount - r.discountAmount, 0)));
   /** a monthly plan: the preview lists the months up to now, each later month is added when it starts */
   readonly monthly = computed(() => this.plan()?.['type'] === 'monthly');
+  /** «بدون — خطة عامة» while the student has a group: the plan bills on top of the group's plan, it cancels nothing */
+  readonly generalWarning = computed(() => generalPlanWarning(this.formValue().enrollmentId, this.enrollments()));
+  /** a monthly plan for a group, starting after the current month's charge is due: that month keeps its old price */
+  readonly keepsMonth = computed(() => keepsCurrentMonth(this.request(), this.monthly(), cairoToday(), this.data.currentMonthDues));
 
   protected readonly enrollmentName = (id: number | null): string =>
     id === null ? this.i18n.t('payments.plan.noEnrollment') : (this.enrollments().find((e) => e.id === id)?.display ?? `#${id}`);
@@ -247,6 +280,14 @@ export class AssignPlanDialog {
 
   constructor() {
     routeDismissThrough(this.ctx, () => this.dismiss());
+  }
+
+  /** Preselect the only active enrollment, unless the caller chose one (or none) or the user already picked. */
+  private preselect(list: readonly EnrollmentChoice[]): void {
+    const ctrl = this.form.controls.enrollmentId;
+    if (this.data.enrollmentId !== undefined || ctrl.dirty || ctrl.value !== null) return;
+    const id = soleActiveEnrollment(list);
+    if (id !== null) ctrl.setValue(id);
   }
 
   protected planSubtitle = (r: PickedRecord): string | null => {

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
-import { type CollectPaymentResponse, type InstallmentPreview, type ReceiptData, type StudentAccount } from '@ecms/shared';
+import { type CollectPaymentResponse, type InstallmentPreview, type PlanEditResult, type ReceiptData, type StudentAccount } from '@ecms/shared';
 import { Can, ReadOnlySafe } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { apiError } from '../../core/http/errors.js';
@@ -9,9 +9,10 @@ import { afterCommit } from '../notifications/bus.js';
 import { lmsWake } from '../lms/lms-wake.js';
 import { actor, assertMoneyAccess } from './access.js';
 import { receiptData, studentAccount } from './account.js';
-import { AssignPlanSchema, CollectPaymentSchema, IdempotencyKeySchema, PreviewPlanSchema, VoidPaymentSchema } from './billing.schemas.js';
+import { AssignPlanSchema, CollectPaymentSchema, IdempotencyKeySchema, PlanEditSchema, PreviewPlanSchema, VoidPaymentSchema } from './billing.schemas.js';
 import { lockStudents, studentBalance } from './ledger.js';
 import { collectPayment, voidPayment, type VoidResult } from './payments.js';
+import { editStudentPlan, previewPlanEdit } from './plan-edit.js';
 import { createStudentPlan, previewPlan } from './plans.js';
 
 const PLAN_PERMS = ['student-plan:create', 'payment:collect'];
@@ -36,11 +37,36 @@ export class BillingController {
   assignPlan(@Param('studentId', ParseIntPipe) studentId: number, @Body(new ZodPipe(AssignPlanSchema)) body: z.infer<typeof AssignPlanSchema>) {
     assertMoneyAccess(...PLAN_PERMS);
     const { userId } = actor();
+    const tenant = currentTenant();
     return runInTx(async (tx) => {
       const [found] = await lockStudents(tx, [studentId]);
       if (!found) throw apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
       const created = await createStudentPlan(tx, { ...body, studentId }, userId);
+      afterCommit(() => lmsWake(tenant)); // a hint: the new charges may settle (or unsettle) a month
       return { ...created, balance: await studentBalance(tx, studentId) };
+    });
+  }
+
+  /** POST /api/student-plans/:id/edit/preview — what «تعديل الخطة» would do (a dry run, rolled back). */
+  @Post('student-plans/:id/edit/preview')
+  @HttpCode(200)
+  @ReadOnlySafe() // a dry run, rolled back: open in read_only («اشتراك المركز», §4.3); the edit itself is not
+  previewEdit(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(PlanEditSchema)) body: z.infer<typeof PlanEditSchema>): Promise<PlanEditResult> {
+    assertMoneyAccess(...PLAN_PERMS);
+    return previewPlanEdit(id, body, actor().userId);
+  }
+
+  /** POST /api/student-plans/:id/edit — «تعديل الخطة»: new price / discount from the current month (plan-edit.ts). */
+  @Post('student-plans/:id/edit')
+  @HttpCode(200)
+  editPlan(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(PlanEditSchema)) body: z.infer<typeof PlanEditSchema>): Promise<PlanEditResult> {
+    assertMoneyAccess(...PLAN_PERMS);
+    const { userId } = actor();
+    const tenant = currentTenant();
+    return runInTx(async (tx) => {
+      const r = await editStudentPlan(tx, id, body, userId);
+      afterCommit(() => lmsWake(tenant)); // a hint: a re-priced month may have settled or unsettled
+      return r;
     });
   }
 

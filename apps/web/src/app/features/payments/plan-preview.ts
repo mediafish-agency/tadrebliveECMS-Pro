@@ -64,3 +64,69 @@ export function previewFor(preview: PlanPreview | null, req: AssignPlanRequest |
   if (!preview || !req) return null;
   return preview.key === planRequestKey(req) ? preview.rows : null;
 }
+
+/* ------------------------------------------------------------------ the dialog's group choice and its warnings */
+
+/** An enrollment the plan may be tied to (the dialog's list: active or on the waitlist). */
+export interface EnrollmentChoice {
+  id: number;
+  display: string;
+  state: string;
+}
+
+/** The enrollment to preselect: the student's only active enrollment (waitlisted ones aside), else null. */
+export function soleActiveEnrollment(list: readonly Pick<EnrollmentChoice, 'id' | 'state'>[]): number | null {
+  const active = list.filter((e) => e.state === 'active');
+  return active.length === 1 ? active[0]!.id : null;
+}
+
+/** «بدون — خطة عامة» while the student has a group to choose: the plan bills on top of the group's plan. */
+export function generalPlanWarning(enrollmentId: number | null | undefined, enrollments: readonly unknown[]): boolean {
+  return enrollmentId == null && enrollments.length > 0;
+}
+
+/**
+ * The due date of each enrollment's live monthly charge for the current month (enrollment id → 'YYYY-MM-DD'), from the
+ * student's account (its plans carry their enrollment, its charges their plan). What «تعيين خطة» keeps.
+ */
+export function currentMonthDues(
+  plans: readonly Record<string, unknown>[],
+  installments: readonly { studentPlanId: number | null; kind: string; periodMonth?: string | null; dueDate: string; state: string }[],
+  today: string,
+): Record<number, string> {
+  const month = today.slice(0, 7);
+  const enrollmentOf = new Map<number, number>();
+  for (const p of plans) {
+    const id = Number(p['id']);
+    const e = p['enrollmentId'];
+    if (Number.isFinite(id) && typeof e === 'number') enrollmentOf.set(id, e);
+  }
+  const dues: Record<number, string> = {};
+  for (const i of installments) {
+    if (i.kind !== 'monthly' || (i.state !== 'open' && i.state !== 'paid') || i.studentPlanId == null) continue;
+    if (!i.periodMonth || i.periodMonth.slice(0, 7) !== month) continue;
+    const e = enrollmentOf.get(i.studentPlanId);
+    if (e !== undefined && (!dues[e] || i.dueDate < dues[e]!)) dues[e] = i.dueDate.slice(0, 10);
+  }
+  return dues;
+}
+
+/**
+ * A monthly plan for a group whose current month stays at its billed price: a plan change cancels only the charges due
+ * on or after its start date, and the new plan never bills a month twice — so a current-month charge due before the
+ * start date keeps the old price (hint: change it with «تعديل الخطة»). Without the account's dues (`dues` undefined),
+ * any start after the 1st of the current month.
+ */
+export function keepsCurrentMonth(
+  req: Pick<AssignPlanRequest, 'enrollmentId' | 'startDate'> | null,
+  monthly: boolean,
+  today: string,
+  dues?: Readonly<Record<number, string>> | null,
+): boolean {
+  if (!req || !monthly || !req.enrollmentId) return false;
+  if (dues) {
+    const due = dues[req.enrollmentId];
+    return !!due && due < req.startDate;
+  }
+  return req.startDate > `${today.slice(0, 7)}-01`;
+}

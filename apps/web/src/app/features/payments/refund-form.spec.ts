@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InstallmentRow, RefundCandidate } from '@ecms/shared';
-import { chosenIds, followMax, hasRefundable, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, hasRefundable, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, ticksMonthly, total } from './refund-form';
 import { voucherSign, voucherTotal } from './receipt-format';
 
 const cand = (id: number, autoCancelled = false): Pick<RefundCandidate, 'id' | 'autoCancelled'> => ({ id, autoCancelled });
@@ -59,6 +59,14 @@ describe('ticks', () => {
   it('sends the ticks that are still candidates, sorted', () => {
     expect(chosenIds(new Set([9, 3]), null)).toEqual([3, 9]);
     expect(chosenIds(new Set([9, 3, 4]), { candidates: [{ id: 3 }, { id: 9 }] as RefundCandidate[] })).toEqual([3, 9]);
+  });
+  it('warns when the user ticks a monthly charge (a refunded month is never billed again); the withdrawal’s ticks do not count', () => {
+    const list = [{ id: 1, kind: 'monthly', autoCancelled: false }, { id: 2, kind: 'full', autoCancelled: false }, { id: 3, kind: 'monthly', autoCancelled: true }];
+    expect(ticksMonthly(list, new Set([1]))).toBe(true);
+    expect(ticksMonthly(list, new Set([2]))).toBe(false);
+    expect(ticksMonthly(list, new Set([3]))).toBe(false);
+    expect(ticksMonthly(list, new Set())).toBe(false);
+    expect(ticksMonthly([], new Set([1]))).toBe(false);
   });
 });
 

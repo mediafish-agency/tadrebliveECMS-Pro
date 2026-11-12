@@ -86,13 +86,14 @@ export const studentPlanModel: ModelDef = {
     registrationFee: { type: 'money', label: { ar: 'رسوم التسجيل', en: 'Registration fee' }, readonly: true },
     startDate: { type: 'date', label: { ar: 'من', en: 'Start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
     endDate: { type: 'date', label: { ar: 'إلى', en: 'End' }, filter: true, sort: true, exp: true },
-    discountType: { type: 'selection', label: { ar: 'نوع الخصم', en: 'Discount type' }, options: [opt('none', 'بدون', 'None'), opt('percent', 'نسبة %', 'Percent'), opt('fixed', 'مبلغ ثابت', 'Fixed')], filter: true, exp: true },
-    discountValue: { type: 'decimal', label: { ar: 'قيمة الخصم', en: 'Discount' }, list: 'optional', exp: true },
+    // the price and the discount change only through «تعديل الخطة» (POST /api/student-plans/:id/edit), which re-prices the dues
+    discountType: { type: 'selection', label: { ar: 'نوع الخصم', en: 'Discount type' }, options: [opt('none', 'بدون', 'None'), opt('percent', 'نسبة %', 'Percent'), opt('fixed', 'مبلغ ثابت', 'Fixed')], readonly: true, filter: true, exp: true },
+    discountValue: { type: 'decimal', label: { ar: 'قيمة الخصم', en: 'Discount' }, readonly: true, list: 'optional', exp: true },
     discountReason: {
-      type: 'selection', label: { ar: 'سبب الخصم', en: 'Discount reason' }, filter: true, groupBy: true, exp: true,
+      type: 'selection', label: { ar: 'سبب الخصم', en: 'Discount reason' }, readonly: true, filter: true, groupBy: true, exp: true,
       options: [opt('siblings', 'خصم الإخوة', 'Siblings'), opt('orphan', 'يتيم', 'Orphan'), opt('excellence', 'تفوق', 'Excellence'), opt('staff', 'أبناء العاملين', 'Staff'), opt('other', 'أخرى', 'Other')],
     },
-    discountNote: { type: 'char', label: { ar: 'ملاحظة الخصم', en: 'Discount note' } },
+    discountNote: { type: 'char', label: { ar: 'ملاحظة الخصم', en: 'Discount note' }, readonly: true },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, filter: true, groupBy: true, list: true, exp: true,
       options: [opt('active', 'سارية', 'Active', 'ok'), opt('paused', 'متوقفة', 'Paused', 'warn'), opt('closed', 'مغلقة', 'Closed', 'info'), opt('cancelled', 'ملغاة', 'Cancelled', 'muted')],

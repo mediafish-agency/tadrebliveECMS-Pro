@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import type { CollectPaymentResponse, RefundResponse, RefundVoidResponse } from '@ecms/shared';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { AssignPlanDialog, type AssignPlanData } from './assign-plan.dialog';
+import type { EditPlanData } from './edit-plan.dialog';
 import { ReceivePaymentDialog, type ReceivePaymentData } from './receive-payment.dialog';
 import type { RefundDialogData } from './refund.dialog';
 import type { VoidRefundData } from './void-refund.dialog';
@@ -33,6 +34,15 @@ export class PaymentDialogs {
   }
 
   /**
+   * «تعديل الخطة» of an active monthly plan (new price / discount from the current month); resolves true when the plan was
+   * edited. Loaded on first use.
+   */
+  async editPlan(data: EditPlanData): Promise<boolean> {
+    const { EditPlanDialog } = await import('./edit-plan.dialog');
+    return (await this.dialogs.open<boolean, EditPlanData>(EditPlanDialog, { data, size: 'l', closable: false })) === true;
+  }
+
+  /**
    * «استرداد» (payment:refund); resolves to the refund made, or null when closed without one. Loaded on first use (only
    * money staff open it).
    */
@@ -48,4 +58,4 @@ export class PaymentDialogs {
   }
 }
 
-export type { AssignPlanData, ReceivePaymentData, RefundDialogData, VoidRefundData };
+export type { AssignPlanData, EditPlanData, ReceivePaymentData, RefundDialogData, VoidRefundData };

@@ -110,7 +110,34 @@
     "colAmount": "Amount",
     "colDiscount": "Discount",
     "colNet": "Net",
-    "total": "Total"
+    "total": "Total",
+    "generalWarning": "This is a general student plan: it is billed on top of the group’s plan and cancels no group’s fees",
+    "keepsMonth": "The current month keeps its previous price. To change this month’s price or discount, use “Edit plan”"
+  },
+  "planEdit": {
+    "title": "Edit plan",
+    "intro": "The new price and discount apply from the current month: this month’s dues and later ones are re-priced, and the coming months are billed on the new terms.",
+    "amount": "Monthly price",
+    "discountNote": "Discount note",
+    "errFixed": "The discount is more than the monthly price",
+    "errPercent": "A percent discount is at most 100%",
+    "preview": "Preview",
+    "previewHint": "Click “Preview” to see what changes before you confirm",
+    "confirm": "Confirm the change",
+    "done": "Plan updated",
+    "colMonth": "Month",
+    "colGroup": "Group",
+    "colAmount": "Amount",
+    "colDiscount": "Discount",
+    "colPaid": "Paid",
+    "colRemaining": "Remaining",
+    "colStatus": "Status",
+    "empty": "This month’s dues do not change; the new terms apply to the coming months",
+    "nothing": "Nothing changes: the new terms are the current ones and this month’s dues already match them",
+    "released": "Back to the student’s credit",
+    "credit": "Student credit",
+    "lmsSettled": "The platform subscription will be activated: {{months}}",
+    "lmsUnsettled": "The platform subscription will be removed in a few minutes unless paid: {{months}}"
   },
   "refund": {
     "title": "Refund the student",
@@ -160,7 +187,8 @@
     "withdrawnCount": "Groups withdrawn from: {{n}}",
     "closedPlansCount": "Payment plans closed: {{n}}",
     "creditAfter": "Student credit after the refund",
-    "print": "Print refund voucher"
+    "print": "Print refund voucher",
+    "monthlyWarning": "A refunded month is not billed again for this enrollment. To change the price or discount, use “Edit plan” instead of a refund"
   },
   "refundVoid": {
     "title": "Cancel the refund",

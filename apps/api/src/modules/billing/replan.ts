@@ -26,12 +26,12 @@
  * edit (lockOpenEnrollments).
  */
 import { sql } from 'drizzle-orm';
-import { cairoToday, round2 } from '@ecms/shared';
+import { cairoToday } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { installments } from '../../db/tenant.schema.js';
 import { generateInstallments, monthlyRunEnd, type DiscountType, type PlanType, type PlannedInstallment } from './billing.logic.js';
 import { minDate, monthStart } from './dates.js';
-import { applyCredit, audit, cancelCharges, lockStudents, reducePaid } from './ledger.js';
+import { applyCredit, audit, cancelCharges, lockStudents, repriceCharge } from './ledger.js';
 import { REFUND_NOTE } from './plans.js';
 import { loadCenter, one, pgArray, rows } from './sql.js';
 
@@ -162,11 +162,13 @@ export async function replanEnrollmentFromStart(tx: TenantConn, enrollmentId: nu
     result.cancelledMonths = months(before);
   }
 
-  // a month the student is billed for in this group by a live charge, or a refund took back from this enrollment
+  // a month the student is billed for in this group, or for this enrollment in any group (moved), by a live charge,
+  // or a refund took back from this enrollment
   const taken = async (period: string): Promise<boolean> => !!(await one<{ id: number }>(tx, sql`
     select id from installments
-    where student_id = ${e.studentId} and group_id = ${e.groupId} and kind = 'monthly' and period_month = ${period}::date
-      and (state <> 'cancelled' or (note = ${REFUND_NOTE} and enrollment_id = ${e.id}))
+    where student_id = ${e.studentId} and kind = 'monthly' and period_month = ${period}::date
+      and ((group_id = ${e.groupId} and state <> 'cancelled')
+        or (enrollment_id = ${e.id} and (state <> 'cancelled' or note = ${REFUND_NOTE})))
     limit 1`));
   // the last month a restored / added charge may bill (a closed group bills nothing more: only rule 1 applies)
   const lastMonth = minDate([current, ...[e.endDate, e.groupEndDate].filter((d): d is string => !!d).map(monthStart)]);
@@ -278,16 +280,7 @@ export async function replanEnrollmentFromStart(tx: TenantConn, enrollmentId: nu
   return result;
 }
 
-/**
- * Give a live charge new amount / discount / due date. Money paid beyond the new net amount goes back to credit (the
- * latest payments' allocations first); a charge that is now worth more reopens (credit is applied by the caller).
- */
+/** A charge of the rebuilt run gets the fresh run's amount / discount / due date / sequence (repriceCharge). */
 async function adjustCharge(tx: TenantConn, c: ChargeRow, v: PlannedInstallment): Promise<void> {
-  const net = round2(v.amount - v.discountAmount);
-  if (c.paidAmount > net) await reducePaid(tx, c.id, Math.max(0, net));
-  const paid = Math.min(c.paidAmount, Math.max(0, net));
-  await tx.execute(sql`
-    update installments set amount = ${v.amount}, discount_amount = ${v.discountAmount}, due_date = ${v.dueDate}::date, seq_no = ${v.seqNo},
-      state = ${round2(net - paid) <= 0 ? 'paid' : 'open'}
-    where id = ${c.id}`);
+  await repriceCharge(tx, c, { amount: v.amount, discountAmount: v.discountAmount, dueDate: v.dueDate, seqNo: v.seqNo });
 }

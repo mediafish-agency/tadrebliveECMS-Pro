@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { TuiButton, TuiCalendar, TuiCheckbox, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiCalendar, TuiCheckbox, TuiError, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, debounceTime, map, of, switchMap, tap } from 'rxjs';
@@ -19,7 +19,7 @@ import { isoToDay } from '../../core/ui/taiga.providers';
 import { BillingApi, newIdempotencyKey } from './billing-api';
 import { CollectSubmission } from '@ecms/client/payments/collect-submission';
 import { routeDismissThrough } from './dialog-guard';
-import { chosenIds, followMax, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, ticksMonthly, total } from './refund-form';
 
 export interface RefundDialogData {
   studentId: number;
@@ -45,7 +45,7 @@ type PreviewState = { status: 'loading' } | { status: 'ok'; preview: RefundPrevi
   selector: 'ecms-refund-dialog',
   imports: [
     FormsModule, ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiCheckbox, TuiError, TuiIcon, TuiInput, TuiInputDate, TuiLabel,
-    TuiSkeleton, TuiTextfield, TranslocoDirective, ...I18N_PIPES,
+    TuiNotification, TuiSkeleton, TuiTextfield, TranslocoDirective, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('payments'), MoneyPipe],
   templateUrl: './refund.dialog.html',
@@ -95,6 +95,8 @@ export class RefundDialog {
   readonly releasedTotal = computed(() => total(this.shown()?.released ?? []));
   readonly settledTotal = computed(() => total(this.shown()?.settled ?? []));
   readonly withdrawnGroups = computed(() => (this.shown()?.withdrawn ?? []).map((w) => w.groupName));
+  /** a ticked monthly charge: that month is never billed again for the enrollment (a price change is «تعديل الخطة») */
+  readonly monthlyTicked = computed(() => ticksMonthly(this.shown()?.candidates ?? [], this.chosen()));
   /** general plans (no group) the withdrawal closes */
   readonly closedPlans = computed(() => (this.shown()?.closedPlans ?? []).map((p) => this.planName(p)));
   /** «، » in Arabic, «, » in English */
