@@ -10,7 +10,8 @@
 //   mkdir -p /srv/ecms/oneoff && ln -sfn /srv/ecms/current/api/node_modules /srv/ecms/oneoff/node_modules
 //   sudo -u ecms node --env-file=/etc/ecms/api.env /srv/ecms/oneoff/2026-11-12-plan-repair.mjs --dry-run
 //   sudo -u ecms node --env-file=/etc/ecms/api.env /srv/ecms/oneoff/2026-11-12-plan-repair.mjs --apply
-// `--doubles-only` (with either mode) does part 1 alone: it needs nothing of the new release.
+// `--doubles-only` (with either mode) does part 1 alone: it needs nothing of the new release. `--moves-only` does part 2
+// alone (part 1 was applied on 2026-11-12 13:46 with --doubles-only, before the release).
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
@@ -20,6 +21,7 @@ const { guardPoolClients } = await import(`${R}/db/tenant-pools.js`);
 const tenantSchema = await import(`${R}/db/tenant.schema.js`);
 const { applyCredit, audit, cancelCharges, lockStudents } = await import(`${R}/modules/billing/ledger.js`);
 const doublesOnly = process.argv.includes('--doubles-only');
+const movesOnly = process.argv.includes('--moves-only');
 const { moveEnrollmentCharges } = await import(`${R}/modules/billing/plans.js`);
 if (!doublesOnly && typeof moveEnrollmentCharges !== 'function') {
   console.error('this release has no moveEnrollmentCharges: deploy the plan-edit release first, or run --doubles-only');
@@ -66,7 +68,7 @@ const report = { mode, doubles: [], moved: { enrollments: 0, charges: 0, skipped
 let exit = 0;
 try {
   // 1. the doubles
-  for (const d of DOUBLES) {
+  for (const d of movesOnly ? [] : DOUBLES) {
     report.doubles.push(await tx(async (t) => {
       const [s] = await q(t, sql`select id from students where code = ${d.code}`);
       if (!s) fail(`${d.code} not found`);

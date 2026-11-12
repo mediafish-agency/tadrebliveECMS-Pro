@@ -731,6 +731,27 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - **PHASE 9 — CENTER LMS «التعلّم» (planned 2026-10-20; docs/PHASE9-LMS-PLAN.md).** Owner: full LMS per center via website/portal; videos with per-center storage limits (plans + console); question bank + quizzes with images/math/physics/chemistry/diagrams + rich editor; internal video protection + apply for free hardware DRM agreements; transcoding on the APP SERVER 162.243.84.124 (owner corrected; strict systemd guard rails CPUQuota 100%/MemoryMax 700M, sequential renditions, auto-pause, deploy pause; ≈2.5–4 h per lecture-hour; 4 GB RAM upgrade strongly recommended); math v1 LTR (KaTeX 0.19 + mhchem + MathLive); students sign in themselves (own mobile or code+PIN). Learner area in the portal (/portal/learn/**), public catalog /learn; tables lrn_*, perms learning:*; AES-128 HLS fMP4, per-session playlists/keys, watermark, 1 playback/2 devices, app-only lessons (Android/iOS via Phase 8 capture-guard). Owner items: DRM applications, worker install night + benchmark lecture, RAM upgrade, learning bucket, plan limit values, protection copy approval, LMS pricing per plan, lawyer addenda, build order.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
+## 6s. A month billed twice after a group move; «تعديل الخطة» (owner 2026-11-12): DEPLOYED 1f72a933
+- Cause (ibrahiemel-tatawy): on 11-06..08 ~958 enrollments were moved to another group by editing the enrollment. Their
+  November charges kept the old group, and «تعيين خطة» from mid-month (billed months looked up by group) billed November
+  again. This hit ST01117, ST01106 and ST00821; ST00821 also had a stray general plan.
+- Fix (merge 1f72a933, review fixes 2790d51a, tenant migration 0028 `student_plans.terms_from`):
+  - a month is billed once per enrollment (plan change, monthly run, re-plan);
+  - a group move takes the current month's charges along;
+  - «تعديل الخطة» (POST /api/student-plans/:id/edit[/preview]) edits an active monthly plan's price and discount from
+    the current month. The price needs student-plan:update; the accounting and the LMS follow;
+  - warnings in «تعيين خطة» and the refund dialog.
+  - An independent review found 7 issues, all fixed with specs; e2e plan-edit (both projects).
+- Data (`scripts/ops/oneoff/2026-11-12-plan-repair.mjs`, dry runs first, owner's «apply» each time):
+  - 13:46: the extra November charges of the three students cancelled (all unpaid) and the general plan closed;
+  - 14:54: 952 enrollments' November charges moved to their current group;
+  - afterwards no doubled month and no charge on another group; the LMS made no call.
+- **Open, for the owner:**
+  - The help article 07 update (Edit plan, Assign plan, group moves, "don't refund to change a price") is not published.
+    cms-sync would also publish the paused mobile apps' content, because the platform setting `apps.mobile` lists every
+    center (OPS: stop). Decide the gate first.
+  - Center capacity is not checked when an enrollment's group is edited.
+
 ## 6r. ST00578 «حنين عبدالعال» (ibrahiemel-tatawy) had no November LMS subscription (owner 2026-11-12): FIXED
 - Cause: on 11-04 the center changed her discount after a payment (RC-2026-000092), then refunded it to fix the price
   (RF-2026-000001, «تعديل», November's charge ticked). A refunded month is never billed again for the same enrollment
