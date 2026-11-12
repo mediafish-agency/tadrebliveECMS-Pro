@@ -646,6 +646,53 @@ export interface AssignPlanRequest {
   discountNote?: string | null;
 }
 
+/**
+ * «تعديل الخطة»: new terms for an active monthly student plan (POST /api/student-plans/:id/edit[/preview]). They apply
+ * from the current month: the enrollment's live monthly charges of this month and later are re-priced (money paid
+ * beyond a new net goes back to credit, a charge now worth more reopens), and later months bill the new terms.
+ */
+export interface PlanEditRequest {
+  /** the monthly price */
+  amount: number;
+  discountType: 'none' | 'percent' | 'fixed';
+  discountValue: number;
+  discountReason?: string | null;
+  discountNote?: string | null;
+}
+
+export interface PlanEditTerms {
+  amount: number;
+  discountType: 'none' | 'percent' | 'fixed';
+  discountValue: number;
+  discountReason: string | null;
+  discountNote: string | null;
+}
+
+/** One re-priced charge (before → after). `after.state` is the state once the student's credit was applied. */
+export interface PlanEditCharge {
+  installmentId: number;
+  periodMonth: string;
+  groupName: string | null;
+  before: { amount: number; discountAmount: number; paidAmount: number; residual: number; state: string };
+  after: { amount: number; discountAmount: number; paidAmount: number; residual: number; state: string };
+}
+
+export interface PlanEditResult {
+  studentPlanId: number;
+  studentId: number;
+  before: PlanEditTerms;
+  after: PlanEditTerms;
+  charges: PlanEditCharge[];
+  /** money that went back to credit because a paid month is now worth less */
+  released: number;
+  /** the student's credit before and after (after = once credit was spent on open dues) */
+  creditBefore: number;
+  creditAfter: number;
+  /** months whose LMS access follows the change: settled now (subscribed) / no longer settled (removed after a grace) */
+  lms: { settled: string[]; unsettled: string[] };
+  balance: StudentBalance;
+}
+
 export interface InstallmentPreview {
   kind: string;
   seqNo: number;

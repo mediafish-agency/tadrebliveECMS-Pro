@@ -197,6 +197,13 @@
       "when": 1793368430370,
       "tag": "0027_pc_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794484358817,
+      "tag": "0028_plan_terms_from",
+      "breakpoints": true
     }
   ]
 }

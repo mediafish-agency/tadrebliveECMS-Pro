@@ -25,6 +25,15 @@ export const AssignPlanSchema = z.object(planFields)
   .refine(discountOk, { message: 'v.discount_percent', path: ['discountValue'] })
   .refine(endAfterStart, { message: 'v.end_before_start', path: ['endDate'] });
 
+/** «تعديل الخطة» (plan-edit.ts): the monthly price and the discount; a fixed discount above the price is refused there. */
+export const PlanEditSchema = z.object({
+  amount: z.number().min(0).max(1_000_000),
+  discountType: z.enum(['none', 'percent', 'fixed']),
+  discountValue: z.number().min(0).max(1_000_000),
+  discountReason: z.string().max(40).nullish(),
+  discountNote: z.string().max(500).nullish(),
+}).refine(discountOk, { message: 'v.discount_percent', path: ['discountValue'] });
+
 export const PreviewPlanSchema = z.object({ ...planFields, studentId: id.optional() })
   .refine(discountOk, { message: 'v.discount_percent', path: ['discountValue'] })
   .refine(endAfterStart, { message: 'v.end_before_start', path: ['endDate'] });

@@ -35,6 +35,7 @@
   &:hover { box-shadow: var(--ecms-elevation-2); }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ecms-space-2); margin-block-end: var(--ecms-space-3); }
   .plan-name { font-weight: 600; overflow-wrap: anywhere; }
+  .plan-head-end { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ecms-space-2); }
   dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
   dl div { display: flex; justify-content: space-between; gap: var(--ecms-space-3); font: var(--tui-typography-body-s); }
   dt { color: var(--ecms-text-2); }

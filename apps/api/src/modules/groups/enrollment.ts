@@ -10,7 +10,7 @@ import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
-import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate, moveEnrollmentCharges } from '../billing/plans.js';
 import { replanEnrollmentFromStart } from '../billing/replan.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { noteCapacity } from '../notifications/events.js';
@@ -173,8 +173,14 @@ interface EnrollmentBillingRow {
   hasPlan: boolean;
   /** inserted by the current transaction (engine create / import) — not a promotion or reactivation */
   createdNow: boolean;
-  /** terms of the enrollment's latest earlier plan (reactivation keeps the student's plan and discount) */
-  lastPlan: { planId: number | null; discountType: DiscountType; discountValue: number; discountReason: string | null; discountNote: string | null } | null;
+  /**
+   * terms of the enrollment's latest earlier plan (reactivation keeps the student's plan and discount, and the price
+   * when «تعديل الخطة» set one: termsFrom)
+   */
+  lastPlan: {
+    planId: number | null; discountType: DiscountType; discountValue: number; discountReason: string | null; discountNote: string | null;
+    amount: number; termsFrom: string | null;
+  } | null;
 }
 
 /**
@@ -197,7 +203,7 @@ export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number,
       g.start_date as "groupStartDate", g.default_plan_id as "defaultPlanId", e.created_at = now() as "createdNow",
       exists (select 1 from student_plans sp where sp.enrollment_id = e.id and sp.state = 'active') as "hasPlan",
       (select json_build_object('planId', sp.plan_id, 'discountType', sp.discount_type, 'discountValue', sp.discount_value::float8,
-          'discountReason', sp.discount_reason, 'discountNote', sp.discount_note)
+          'discountReason', sp.discount_reason, 'discountNote', sp.discount_note, 'amount', sp.amount::float8, 'termsFrom', sp.terms_from)
         from student_plans sp where sp.enrollment_id = e.id order by sp.id desc limit 1) as "lastPlan"
     from enrollments e join groups g on g.id = e.group_id where e.id = ${enrollmentId}`);
   if (!e || e.state !== 'active' || e.hasPlan) return;
@@ -221,7 +227,7 @@ export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number,
     discountValue: last?.discountValue ?? 0,
     discountReason: last?.discountReason ?? null,
     discountNote: last?.discountNote ?? null,
-  }, userId, { fresh: true });
+  }, userId, { fresh: true, ...(last?.termsFrom && last.planId ? { amount: last.amount } : {}) });
 }
 
 /**
@@ -230,9 +236,12 @@ export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number,
  * completed, back to the waitlist — closes the plan and cancels the charges from today (or the day after the
  * enrollment's end date when earlier), moving prepaid amounts to credit (closeEnrollmentPlans). A new start date of an
  * active enrollment re-plans its dues from that date (replanEnrollmentFromStart: a form edit, an import and the
- * list's «تعديل جماعي» alike); not active: the date only.
+ * list's «تعديل جماعي» alike); not active: the date only. A new group takes the enrollment's charges of the current
+ * month and later along (moveEnrollmentCharges), first.
  */
 export async function syncEnrollmentBilling(tx: TenantConn, enrollmentId: number, changed: Record<string, unknown>, userId: number | null): Promise<void> {
+  const groupId = changed['groupId'];
+  if (typeof groupId === 'number') await moveEnrollmentCharges(tx, enrollmentId, groupId, userId);
   const state = changed['state'];
   if (state === 'active') await ensureEnrollmentPlan(tx, enrollmentId, userId);
   else if (typeof state === 'string') await closeEnrollmentPlans(tx, enrollmentId, cairoToday());

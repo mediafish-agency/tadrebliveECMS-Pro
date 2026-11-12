@@ -80,6 +80,11 @@
                       </li>
                     }
                   </ul>
+                  @if (monthlyTicked()) {
+                    <div tuiNotification appearance="warning" size="s" icon="@tui.triangle-alert" role="status" [attr.data-testid]="TID.refund.monthlyWarning">
+                      {{ t('payments.refund.monthlyWarning') }}
+                    </div>
+                  }
                 } @else {
                   <p class="placeholder"><tui-icon icon="@tui.receipt-text" />{{ t('payments.refund.noCharges') }}</p>
                 }

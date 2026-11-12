@@ -3,8 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, shareReplay } from 'rxjs';
 import {
   API, type AssignPlanRequest, type CenterSettings, type CollectPaymentRequest, type CollectPaymentResponse,
-  type InstallmentPreview, type PublicReceiptData, type ReceiptData, type RefundPreview, type RefundPreviewRequest, type RefundRequest,
-  type RefundResponse, type RefundVoidResponse, type RefundVoucherData, type StudentAccount,
+  type InstallmentPreview, type PlanEditRequest, type PlanEditResult, type PublicReceiptData, type ReceiptData, type RefundPreview,
+  type RefundPreviewRequest, type RefundRequest, type RefundResponse, type RefundVoidResponse, type RefundVoucherData, type StudentAccount,
 } from '@ecms/shared';
 
 export type PlanPreviewRequest = AssignPlanRequest & { studentId: number };
@@ -27,6 +27,16 @@ export class BillingApi {
 
   assignPlan(studentId: number, req: AssignPlanRequest): Observable<unknown> {
     return this.http.post(API.billing.assignPlan(studentId), req);
+  }
+
+  /** What «تعديل الخطة» would do to an active monthly plan (a dry run on the server; nothing is kept). */
+  previewPlanEdit(studentPlanId: number, body: PlanEditRequest): Observable<PlanEditResult> {
+    return this.http.post<PlanEditResult>(API.billing.editPlanPreview(studentPlanId), body);
+  }
+
+  /** «تعديل الخطة»: the new monthly price / discount from the current month (the dues of this month and later are re-priced). */
+  editPlan(studentPlanId: number, body: PlanEditRequest): Observable<PlanEditResult> {
+    return this.http.post<PlanEditResult>(API.billing.editPlan(studentPlanId), body);
   }
 
   /** The Idempotency-Key makes retries / double clicks over slow links safe: the server returns the first result. */

@@ -1,9 +1,11 @@
 <div class="billing" *transloco="let t">
   <div class="toolbar">
     <h3 class="pane-title">{{ t('students.tabs.billing') }}</h3>
-    <button tuiButton appearance="secondary" type="button" iconStart="@tui.hand-coins" (click)="assignPlan()">
-      {{ t('students.billing.assignPlan') }}
-    </button>
+    @if (canManagePlans()) {
+      <button tuiButton appearance="secondary" type="button" iconStart="@tui.hand-coins" (click)="assignPlan()">
+        {{ t('students.billing.assignPlan') }}
+      </button>
+    }
     @if (canRefund()) {
       <button tuiButton appearance="secondary" type="button" iconStart="@tui.banknote-arrow-down" (click)="refund()" [disabled]="!refundable()"
               [tuiHint]="refundable() ? null : t('students.billing.refundHint')" [attr.data-testid]="TID.refund.open">
@@ -51,7 +53,15 @@
             <article class="plan">
               <header>
                 <strong class="plan-name">{{ p.plan?.display || planType(p['type']) }}</strong>
-                <ecms-status-badge [value]="str(p['state'])" [options]="PLAN_STATE" />
+                <span class="plan-head-end">
+                  <ecms-status-badge [value]="str(p['state'])" [options]="PLAN_STATE" />
+                  @if (canManagePlans() && editable(p)) {
+                    <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.pencil" (click)="editPlan(p)"
+                            [tuiHint]="t('students.billing.editPlanHint')" [attr.data-testid]="TID.planEdit.open(p.id)">
+                      {{ t('students.billing.editPlan') }}
+                    </button>
+                  }
+                </span>
               </header>
               <dl>
                 <div><dt>{{ t('students.billing.type') }}</dt><dd>{{ planType(p['type']) }}</dd></div>

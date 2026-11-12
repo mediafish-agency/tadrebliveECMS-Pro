@@ -224,6 +224,21 @@ export const TID = {
     voidReason: 'refund-void-reason', voidSubmit: 'refund-void-submit',
     /** the printed voucher, its title, its RF number, and the void banner */
     voucherDoc: 'refund-voucher', voucherTitle: 'refund-voucher-title', voucherNo: 'refund-voucher-no', voucherVoid: 'refund-voucher-void',
+    /** a ticked monthly charge: «الشهر المسترد لا يُحسب مرة أخرى…» (use «تعديل الخطة» to change a price) */
+    monthlyWarning: 'refund-monthly-warning',
+  },
+  /** «تعيين خطة» (assign-plan.dialog.ts): the general-plan warning and the «the current month keeps its price» hint */
+  assignPlan: {
+    dialog: 'assign-plan-dialog', enrollment: 'assign-plan-enrollment', generalWarning: 'assign-plan-general-warning',
+    keepsMonth: 'assign-plan-keeps-month',
+  },
+  /** «تعديل الخطة» (edit-plan.dialog.ts): the plan card's button (by student plan id), the dialog, its preview and confirm */
+  planEdit: {
+    open: (studentPlanId: number) => `plan-edit-open-${studentPlanId}`,
+    dialog: 'plan-edit-dialog', amount: 'plan-edit-amount', discountValue: 'plan-edit-discount-value', preview: 'plan-edit-preview',
+    /** the preview table and a re-priced month's row (by installment id); the «nothing changes this month» state */
+    table: 'plan-edit-table', row: (installmentId: number) => `plan-edit-row-${installmentId}`, empty: 'plan-edit-empty',
+    credit: 'plan-edit-credit', lms: 'plan-edit-lms', confirm: 'plan-edit-confirm',
   },
   /** the reception screen «شاشة الاستقبال» (/pos) */
   pos: {

@@ -508,6 +508,12 @@ export const studentPlans = pgTable('student_plans', {
   discountReason: text(),
   discountNote: text(),
   state: text().$type<'active' | 'paused' | 'closed' | 'cancelled'>().notNull().default('active'),
+  /**
+   * «تعديل الخطة» (billing/plan-edit.ts): the first month ('YYYY-MM-01') the plan's current amount / discount apply from;
+   * null = since its start. Months before it were billed on earlier terms: a start-date re-plan keeps their amounts, and a
+   * reactivation keeps the edited price.
+   */
+  termsFrom: day(),
   ...std,
 }, (t) => [
   uniqueIndex('student_plans_active_enrollment_uq').on(t.enrollmentId).where(sql`${t.state} = 'active' and ${t.enrollmentId} is not null`),

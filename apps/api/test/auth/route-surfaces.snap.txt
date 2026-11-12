@@ -474,6 +474,8 @@ DELETE  /api/settings/domains/:id                             tenant -       -  
 POST    /api/settings/domains/:id/verify                      tenant -       -    -     tenant
 GET     /api/settings/me                                      tenant console -    both  any
 PATCH   /api/settings/me                                      tenant console -    both  any
+POST    /api/student-plans/:id/edit                           tenant -       -    -     tenant
+POST    /api/student-plans/:id/edit/preview                   tenant -       -    -     tenant
 GET     /api/students/:studentId/account                      tenant -       -    -     tenant
 POST    /api/students/:studentId/plans                        tenant -       -    -     tenant
 GET     /api/students/:studentId/results                      tenant -       -    -     tenant

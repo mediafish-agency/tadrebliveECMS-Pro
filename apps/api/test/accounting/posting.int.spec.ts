@@ -19,6 +19,8 @@ import type { TenantConn } from '../../src/db/types.js';
 import { cancelCharges, applyCredit } from '../../src/modules/billing/ledger.js';
 import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
 import { refundStudent, voidRefund } from '../../src/modules/billing/refunds.js';
+import { editStudentPlan } from '../../src/modules/billing/plan-edit.js';
+import { enrollStudents } from '../../src/modules/groups/enrollment.js';
 import { one } from '../../src/modules/billing/sql.js';
 import { postingContext } from '../../src/accounting/post.js';
 import { syncStudents } from '../../src/accounting/sync-students.js';
@@ -147,6 +149,24 @@ describe('posting: charges and receipts', () => {
     expect(-(await balance(w, 'rev_tuition', { student: s }))).toBe(300);
     await expectLedgerBalanced(w);
     void r2;
+  });
+
+  it('«تعديل الخطة» on a month already recognised: the difference is posted on the day of the change', async (t) => {
+    need(t);
+    const s = await makeStudent(world.gradeId);
+    const month0 = `${today.slice(0, 8)}01`;
+    await inTx((tx) => enrollStudents(tx, world.groupId, { studentIds: [s], startDate: month0 }, 1));
+    expect(-(await balance(w, 'rev_tuition', { student: s }))).toBe(300);
+    await pay(s, 300);
+    const plan = await inTenant(() => one<{ id: number }>(tdb(), sql`
+      select sp.id from student_plans sp join enrollments e on e.id = sp.enrollment_id
+      where e.student_id = ${s} and e.group_id = ${world.groupId} and sp.state = 'active'`));
+    const r = await inTx((tx) => editStudentPlan(tx, plan!.id, { amount: 300, discountType: 'fixed', discountValue: 100 }, 1, true));
+    expect(r.released).toBe(100);
+    // revenue 300 → 200; the 100 paid beyond it is credit again (2103)
+    expect(-(await balance(w, 'rev_tuition', { student: s }))).toBe(200);
+    expect(await expectStudentReconciled(w, s)).toEqual({ ar: 0, credit: 100 });
+    await expectLedgerBalanced(w);
   });
 
   it('«استرداد» with a deduction, then its void', async (t) => {

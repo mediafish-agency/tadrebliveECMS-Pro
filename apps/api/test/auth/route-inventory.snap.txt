@@ -474,6 +474,8 @@ DELETE  /api/settings/domains/:id  tenant  can=settings:center  CenterDomainsCon
 POST    /api/settings/domains/:id/verify  tenant  can=settings:center  CenterDomainsController.verify
 GET     /api/settings/me  any  MySettingsController.get
 PATCH   /api/settings/me  any  access="read_only"  MySettingsController.patch
+POST    /api/student-plans/:id/edit  tenant  BillingController.editPlan
+POST    /api/student-plans/:id/edit/preview  tenant  access="read"  BillingController.previewEdit
 GET     /api/students/:studentId/account  tenant  BillingController.account
 POST    /api/students/:studentId/plans  tenant  BillingController.assignPlan
 GET     /api/students/:studentId/results  tenant  can=student:read  MarksController.results
