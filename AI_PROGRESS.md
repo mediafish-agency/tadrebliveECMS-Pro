@@ -731,6 +731,20 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - **PHASE 9 — CENTER LMS «التعلّم» (planned 2026-10-20; docs/PHASE9-LMS-PLAN.md).** Owner: full LMS per center via website/portal; videos with per-center storage limits (plans + console); question bank + quizzes with images/math/physics/chemistry/diagrams + rich editor; internal video protection + apply for free hardware DRM agreements; transcoding on the APP SERVER 162.243.84.124 (owner corrected; strict systemd guard rails CPUQuota 100%/MemoryMax 700M, sequential renditions, auto-pause, deploy pause; ≈2.5–4 h per lecture-hour; 4 GB RAM upgrade strongly recommended); math v1 LTR (KaTeX 0.19 + mhchem + MathLive); students sign in themselves (own mobile or code+PIN). Learner area in the portal (/portal/learn/**), public catalog /learn; tables lrn_*, perms learning:*; AES-128 HLS fMP4, per-session playlists/keys, watermark, 1 playback/2 devices, app-only lessons (Android/iOS via Phase 8 capture-guard). Owner items: DRM applications, worker install night + benchmark lecture, RAM upgrade, learning bucket, plan limit values, protection copy approval, LMS pricing per plan, lawyer addenda, build order.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
+## 6t. «إيقاف مؤقت» / «استئناف» of a month's LMS subscription (owner 2026-11-18): DEPLOYED 3e677e43
+- Staff suspend a month's tadreb.live subscription from the student's «المنصة» tab and resume it later. There is no
+  refund and no money change; the LMS bills at create, so the subscription stays counted.
+- The hold is per (student, LMS course), stored in `lms_holds` (tenant migration 0029), because the LMS has one
+  enrolment per student and course. In this center each month has its own course, so in practice a hold covers one
+  month.
+- While held, decide() keeps a paid month suspended (reason `staff_hold`, no notification) and never unsuspends,
+  creates or re-creates it. Unpaid months are revoked as usual.
+- Endpoints `POST /api/lms/subscriptions/:id/hold {reason?}` and `/release` (lms:sync, audited). The UI shows a
+  «موقوف مؤقتًا» chip with who, when and the reason.
+- Details: docs/LMS.md. Tests: state.spec, lms.int, web, and e2e lms 6b against the stub
+  (`E2E_LMS_API_URL=… stack.sh up`, `E2E_CONSOLE_HOST=off` for the dev-server specs).
+- Open: help 11's new paragraph waits for the same cms-sync decision as help 07 (the `apps.mobile` gate, §6s).
+
 ## 6s. A month billed twice after a group move; «تعديل الخطة» (owner 2026-11-12): DEPLOYED 1f72a933
 - Cause (ibrahiemel-tatawy): on 11-06..08 ~958 enrollments were moved to another group by editing the enrollment. Their
   November charges kept the old group, and «تعيين خطة» from mid-month (billed months looked up by group) billed November
