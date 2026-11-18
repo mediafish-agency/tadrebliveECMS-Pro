@@ -45,6 +45,8 @@ excerpt_en: Automatic enrollment in the month’s course on your tadreb.live lea
 
 ![صفحة الطالب ← «المنصة»: «رقم حساب المنصة»، وتحته اشتراكات الطالب في المنصة حسب الشهر](media:help.learning-platform.step4.desk.ar "browser: الخطوة 6: رقم حساب الطالب على المنصة")
 
+لإيقاف وصول الطالب إلى دورة شهر على المنصة مؤقتًا، اضغط «إيقاف مؤقت» على صف الشهر في صفحة الطالب ← «المنصة»، واكتب السبب إن أردت. يُوقف اشتراك الطالب في المنصة فورًا، ولا يُنشأ اشتراك لشهر آخر في الدورة نفسها، ولا يتغير شيء في المدفوعات أو المستحقات، ويبقى اشتراك المنصة محسوبًا. يظهر على الصف «موقوف مؤقتًا» مع اسم من أوقفه ووقته، ويستمر الإيقاف حتى تضغط «استئناف».
+
 ### 7. تابع اشتراكات المنصة
 
 «اشتراكات المنصة» تعرض حالة كل طالب: «مشترك»، و«قيد المزامنة»، و«تحتاج متابعة» (مثل «لا توجد دورة مرتبطة» أو «لا يوجد حساب على المنصة»)، مع «إعادة المحاولة» و«بحث في المنصة» و«تخطي».
@@ -89,6 +91,8 @@ there is one), or “No course”. You can also set a course per subject for a g
 The system looks for the student’s account by their mobile number, then the guardian’s. If it finds none, or more than one, enter the platform account number on the student’s page → “LMS”.
 
 ![The student page → LMS: the platform account number, and under it the student’s enrollments by month](media:help.learning-platform.step4.desk.en "browser: Step 6: the student’s account number on the platform")
+
+To stop a student’s access to a month’s course on the platform for a while, press “Suspend temporarily” on the month’s row on the student’s page → “LMS”, with a reason if you like. The subscription is suspended on the platform at once, no subscription is created for another month on the same course, nothing changes in payments or dues, and the subscription is still counted. The row shows “Temporarily suspended” with who did it and when; it lasts until you press “Resume”.
 
 ### 7. Follow the enrollments
 

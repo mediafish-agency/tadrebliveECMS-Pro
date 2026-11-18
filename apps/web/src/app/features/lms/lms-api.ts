@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, finalize, of, shareReplay, tap } from 'rxjs';
 import {
   API,
-  type LmsAccountUpdate, type LmsBulkRetryRequest, type LmsBulkRetryResult, type LmsCatalogResponse, type LmsLookupRequest,
+  type LmsAccountUpdate, type LmsBulkRetryRequest, type LmsBulkRetryResult, type LmsCatalogResponse, type LmsHoldRequest, type LmsLookupRequest,
   type LmsLookupResult, type LmsMappingsResponse, type LmsMappingsUpdate, type LmsMappingsUpdateResult, type LmsRetryRequest,
   type LmsSettingsDto, type LmsSettingsUpdate, type LmsStatus, type LmsStudentLms, type LmsSubscriptionRow, type LmsTestRequest,
   type LmsTestResult,
@@ -62,6 +62,15 @@ export class LmsApi {
   }
   skip(id: number): Observable<LmsSubscriptionRow> {
     return this.http.post<LmsSubscriptionRow>(API.lms.subscriptionSkip(id), {});
+  }
+  /** «إيقاف مؤقت» of the row's course for the student (every month of that course follows); `reason` is optional (≤ 200). */
+  hold(id: number, reason: string | null): Observable<LmsSubscriptionRow> {
+    const body: LmsHoldRequest = reason ? { reason } : {};
+    return this.http.post<LmsSubscriptionRow>(API.lms.subscriptionHold(id), body);
+  }
+  /** «استئناف»: the hold of the row's course is lifted. */
+  release(id: number): Observable<LmsSubscriptionRow> {
+    return this.http.post<LmsSubscriptionRow>(API.lms.subscriptionRelease(id), {});
   }
 
   student(studentId: number): Observable<LmsStudentLms> {

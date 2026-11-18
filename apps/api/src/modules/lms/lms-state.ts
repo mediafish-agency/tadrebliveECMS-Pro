@@ -41,6 +41,11 @@ export interface RowState {
   keyFp?: string | null;
   /** key fingerprint of the write in doubt (op_params.keyFp) */
   opKeyFp?: string | null;
+  /**
+   * «إيقاف مؤقت»: staff hold the row's course for this student (lms_holds). A paid month is kept suspended, never
+   * created, unsuspended or re-created while held; an unpaid one is revoked as usual.
+   */
+  held?: boolean;
 }
 
 /** The slot's mapping at the time of the call. */
@@ -115,6 +120,17 @@ export function decide(row: RowState, ctx: DecideContext): Decision {
     if (ctx.lifecycleWaitSec > 0) return { kind: 'defer', seconds: ctx.lifecycleWaitSec };
     return { kind: op };
   };
+  if (row.desired && row.held) {
+    switch (row.status) {
+      // a live subscription: suspended (staff hold); paid again before a remove ran: suspended instead
+      case 'active':
+      case 'removing':
+        return row.subscriptionId == null ? { kind: 'idle' } : lifecycle('suspend');
+      // suspended, removed, not created yet (a create bills and re-enrols the course unsuspended): nothing while held
+      default:
+        return { kind: 'idle' };
+    }
+  }
   if (row.desired) {
     switch (row.status) {
       case 'pending':
@@ -407,6 +423,10 @@ export function suspendResult(row: RowState, a: OpAnswer, c: AnswerContext): Res
   switch (o.kind) {
     case 'ok':
     case 'already_suspended':
+      // a staff hold of a paid month: no «access revoked after a void» notice
+      if (row.held && row.desired) {
+        return { patch: { status: 'suspended', statusReason: 'staff_hold', inDoubt: false, attempts: 0, nextSec: null, lastCode: code, lastError: null }, effects: {} };
+      }
       return {
         patch: { status: 'suspended', statusReason: row.statusReason === 'billed' ? 'billed' : 'window_expired', inDoubt: false, attempts: 0, nextSec: null, lastCode: code, lastError: null },
         effects: { notify: { kind: 'access_revoked', action: 'suspended', billable: 1 } },

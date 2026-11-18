@@ -1,6 +1,6 @@
 /**
  * lms_subscriptions rows as the REST layer shows them (LmsSubscriptionRow) and the staff actions on them: retry
- * (single, bulk) and skip. Staff actions only re-time a row and let the worker run it; a row the worker holds (lease)
+ * (single, bulk), skip, and «إيقاف مؤقت» / «استئناف» (holdRow / releaseRow: lms_holds of the row's course). Staff actions only re-time a row and let the worker run it; a row the worker holds (lease)
  * keeps its status. Rows of another (environment, instance) are frozen: no action applies to them.
  *
  * Retry of an in-doubt write older than LMS_TIMING.inDoubtConfirmHours needs confirmInDoubt: the LMS has forgotten
@@ -11,15 +11,16 @@ import { NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
   LMS_ATTENTION_STATUSES, LMS_RETRYABLE_STATUSES, LMS_SKIPPABLE_STATUSES, LMS_TIMING, lmsCanRetry,
-  type LmsBulkRetryResult, type LmsSubscriptionRow, type LmsSyncStatus,
+  type LmsBulkRetryResult, type LmsHold, type LmsSubscriptionRow, type LmsSyncStatus,
 } from '@ecms/shared';
 import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lmsSubscriptions } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
+import { audit } from '../billing/ledger.js';
 import { pgArray, rows, toIso } from '../billing/sql.js';
 import { afterCommit } from '../notifications/bus.js';
 import { lmsError } from './lms-errors.js';
-import { lmsKeyFingerprint } from './lms-runtime.js';
+import { heldSql, lmsKeyFingerprint } from './lms-runtime.js';
 import { loadSettings } from './lms-settings.js';
 import type { LmsBulkRetryBody } from './lms.schemas.js';
 import { lmsWake } from './lms-wake.js';
@@ -29,7 +30,7 @@ export type SubscriptionRowDb = typeof lmsSubscriptions.$inferSelect;
 const HOUR_MS = 3_600_000;
 const IN_DOUBT_CONFIRM_MS = LMS_TIMING.inDoubtConfirmHours * HOUR_MS;
 
-const retryable = (r: Pick<SubscriptionRowDb, 'status' | 'statusReason' | 'desired'>): boolean => lmsCanRetry(r);
+const retryable = (r: Pick<SubscriptionRowDb, 'status' | 'statusReason' | 'desired'>, held = false): boolean => lmsCanRetry({ ...r, held });
 const skippable = (r: Pick<SubscriptionRowDb, 'status' | 'subscriptionId' | 'inDoubt'>): boolean =>
   (LMS_SKIPPABLE_STATUSES as readonly string[]).includes(r.status) && r.subscriptionId == null && !r.inDoubt;
 /**
@@ -55,7 +56,7 @@ const keyStillOther = (r: Pick<SubscriptionRowDb, 'statusReason' | 'keyFp' | 'op
 /** The current key fingerprint of the saved settings (null without a public key). */
 export const settingsKeyFp = (s: { publicKey: string | null }): string | null => (s.publicKey ? lmsKeyFingerprint(s.publicKey) : null);
 
-export function rowDto(r: SubscriptionRowDb, currentKeyFp?: string | null): LmsSubscriptionRow {
+export function rowDto(r: SubscriptionRowDb, currentKeyFp?: string | null, hold: LmsHold | null = null): LmsSubscriptionRow {
   return {
     id: r.id, studentId: r.studentId, periodMonth: r.periodMonth, environment: r.environment, instanceId: r.instanceId,
     slotKey: r.slotKey, gradeId: r.gradeId ?? null, subjectId: r.subjectId ?? null, lmsCourseId: r.lmsCourseId ?? null,
@@ -65,8 +66,24 @@ export function rowDto(r: SubscriptionRowDb, currentKeyFp?: string | null): LmsS
     endDate: r.endDate ?? null, subscribedAt: toIso(r.subscribedAt), adopted: r.adopted, inDoubt: r.inDoubt, attempts: r.attempts,
     nextAttemptAt: toIso(r.nextAttemptAt), lastAttemptAt: toIso(r.lastAttemptAt), lastCode: r.lastCode ?? null,
     lastError: r.lastError ?? null, updatedAt: toIso(r.updatedAt)!,
-    canRetry: retryable(r) && !keyStillOther(r, currentKeyFp), canSkip: skippable(r), retryNeedsConfirm: needsConfirm(r),
+    canRetry: retryable(r, !!hold) && !keyStillOther(r, currentKeyFp), canSkip: skippable(r), retryNeedsConfirm: needsConfirm(r),
+    hold, canHold: r.lmsCourseId != null && !hold, canRelease: !!hold,
   };
+}
+
+/** The student's held courses in a scope (lms_holds), by LMS course id. */
+export async function holdsOf(conn: TenantConn, o: { studentId: number; environment: string; instanceId: number }): Promise<Map<number, LmsHold>> {
+  const r = await rows<LmsHold>(conn, sql`
+    select h.lms_course_id as "lmsCourseId", h.reason, u.name as by, to_char(h.held_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at
+    from lms_holds h left join users u on u.id = h.held_by
+    where h.student_id = ${o.studentId} and h.environment = ${o.environment} and h.instance_id = ${o.instanceId}`);
+  return new Map(r.map((h) => [h.lmsCourseId, h]));
+}
+
+/** A row as the REST layer shows it, with its course's hold. */
+async function dtoOf(conn: TenantConn, r: SubscriptionRowDb, currentKeyFp?: string | null): Promise<LmsSubscriptionRow> {
+  const holds = await holdsOf(conn, { studentId: r.studentId, environment: r.environment, instanceId: r.instanceId });
+  return rowDto(r, currentKeyFp, r.lmsCourseId != null ? holds.get(r.lmsCourseId) ?? null : null);
 }
 
 /** A student's rows of one scope, newest month first. */
@@ -119,8 +136,9 @@ const RETRY_SET = sql`
   attempts = 0, next_attempt_at = now(), updated_at = now()`;
 
 /** SQL (alias r) of lmsCanRetry: the retryable statuses, and rows whose LMS side still differs from the month. */
-const RETRYABLE_SQL = sql`((r.status = any(${pgArray([...LMS_RETRYABLE_STATUSES])}::text[]) and (r.status <> 'disabled' or r.status_reason = 'skipped'))
-  or (r.desired and r.status in ('suspended', 'removing', 'removed')) or (not r.desired and r.status in ('active', 'removing')))`;
+const RETRYABLE_SQL = sql`(((r.status = any(${pgArray([...LMS_RETRYABLE_STATUSES])}::text[]) and (r.status <> 'disabled' or r.status_reason = 'skipped'))
+  or (r.desired and r.status in ('suspended', 'removing', 'removed')) or (not r.desired and r.status in ('active', 'removing')))
+  and not (r.desired and r.status <> 'failed' and ${heldSql('r')}))`;
 
 /** POST API.lms.subscriptionRetry(id). */
 export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt: boolean): Promise<LmsSubscriptionRow> {
@@ -129,7 +147,8 @@ export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt:
     if (!got) throw notFound();
     const { row: r, leased, doubtAgeMs } = got;
     const s = await loadSettings(tx);
-    if (r.environment !== s.environment || r.instanceId !== s.instanceId || !retryable(r)) throw lmsError('lms_not_retryable', { status: r.status });
+    const held = r.lmsCourseId != null && (await holdsOf(tx, r)).has(r.lmsCourseId);
+    if (r.environment !== s.environment || r.instanceId !== s.instanceId || !retryable(r, held)) throw lmsError('lms_not_retryable', { status: r.status });
     if (keyStillOther(r, settingsKeyFp(s))) throw lmsError('lms_key_changed');
     const confirm = needsConfirm(r, doubtAgeMs);
     if (confirm && !confirmInDoubt) throw lmsError('lms_confirm_in_doubt');
@@ -152,7 +171,7 @@ export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt:
   // a waiting-for-mapping or skipped row is re-derived by reconcile
   await queuePairs(tdb(), [{ studentId: out.studentId, periodMonth: out.periodMonth }]);
   afterCommit(() => lmsWake(tenant));
-  return rowDto(out, fp);
+  return dtoOf(tdb(), out, fp);
 }
 
 /** POST API.lms.subscriptionsRetry: ids, a status, or 'attention'. In-doubt rows past the confirm limit are skipped. */
@@ -189,6 +208,62 @@ export async function skipRow(id: number): Promise<LmsSubscriptionRow> {
     if (r.environment !== s.environment || r.instanceId !== s.instanceId || !skippable(r) || leased) throw lmsError('lms_not_retryable', { status: r.status });
     await tx.execute(sql`update lms_subscriptions set status = 'disabled', status_reason = 'skipped', next_attempt_at = null, updated_at = now()
       where id = ${id}`);
-    return rowDto((await loadRow(tx, id))!);
+    return dtoOf(tx, (await loadRow(tx, id))!);
   });
+}
+
+/** Re-time the student's rows of the scope: the worker decides each again (a hold suspends, a release resumes / creates). */
+async function rearmStudent(conn: TenantConn, r: Pick<SubscriptionRowDb, 'studentId' | 'environment' | 'instanceId'>): Promise<void> {
+  await conn.execute(sql`update lms_subscriptions set next_attempt_at = now(), updated_at = now()
+    where student_id = ${r.studentId} and environment = ${r.environment} and instance_id = ${r.instanceId}`);
+}
+
+/**
+ * POST API.lms.subscriptionHold(id): «إيقاف مؤقت» of the row's course for the student (lms_holds; idempotent, audited).
+ * The worker then suspends a paid month's live subscription, keeps it suspended and creates no month of that course
+ * until «استئناف»; nothing changes in money. 409 lms_hold_no_course without a course; rows of another scope are frozen.
+ */
+export async function holdRow(tenant: TenantRecord, id: number, reason: string | null, actor: { userId: number | null; ip: string | null }): Promise<LmsSubscriptionRow> {
+  const out = await runInTx(async (tx) => {
+    const got = await lockRow(tx, id);
+    if (!got) throw notFound();
+    const r = got.row;
+    const s = await loadSettings(tx);
+    if (r.environment !== s.environment || r.instanceId !== s.instanceId) throw lmsError('lms_not_retryable', { status: r.status });
+    if (r.lmsCourseId == null) throw lmsError('lms_hold_no_course');
+    const added = await rows<{ id: number }>(tx, sql`
+      insert into lms_holds (student_id, environment, instance_id, lms_course_id, reason, held_by)
+      values (${r.studentId}, ${r.environment}, ${r.instanceId}, ${r.lmsCourseId}, ${reason?.trim() || null}, ${actor.userId})
+      on conflict (student_id, environment, instance_id, lms_course_id) do nothing returning id`);
+    if (added.length) {
+      await rearmStudent(tx, r);
+      await audit(tx, {
+        userId: actor.userId, model: 'lms-subscription', recordId: r.id, action: 'hold',
+        changes: { lmsCourseId: [null, r.lmsCourseId], reason: [null, reason?.trim() || null] }, ip: actor.ip,
+      });
+    }
+    return r;
+  });
+  afterCommit(() => lmsWake(tenant));
+  return dtoOf(tdb(), (await loadRow(tdb(), out.id))!, settingsKeyFp(await loadSettings(tdb())));
+}
+
+/** POST API.lms.subscriptionRelease(id): «استئناف» — the hold of the row's course is lifted (audited); the worker resumes. */
+export async function releaseRow(tenant: TenantRecord, id: number, actor: { userId: number | null; ip: string | null }): Promise<LmsSubscriptionRow> {
+  const out = await runInTx(async (tx) => {
+    const got = await lockRow(tx, id);
+    if (!got) throw notFound();
+    const r = got.row;
+    if (r.lmsCourseId == null) throw lmsError('lms_hold_no_course');
+    const gone = await rows<{ reason: string | null }>(tx, sql`
+      delete from lms_holds where student_id = ${r.studentId} and environment = ${r.environment} and instance_id = ${r.instanceId}
+        and lms_course_id = ${r.lmsCourseId} returning reason`);
+    if (gone.length) {
+      await rearmStudent(tx, r);
+      await audit(tx, { userId: actor.userId, model: 'lms-subscription', recordId: r.id, action: 'release', changes: { lmsCourseId: [r.lmsCourseId, null] }, ip: actor.ip });
+    }
+    return r;
+  });
+  afterCommit(() => lmsWake(tenant));
+  return dtoOf(tdb(), (await loadRow(tdb(), out.id))!, settingsKeyFp(await loadSettings(tdb())));
 }

@@ -56,6 +56,17 @@ describe('decide()', () => {
     ['unpaid conflict (not ours) → released locally', row({ desired: false, status: 'conflict' }), ctx(), 'local', { status: 'removed', reason: 'not_ours' }],
     ['unpaid, suspended → idle', row({ desired: false, status: 'suspended', subscriptionId: 8001 }), ctx(), 'idle'],
     ['unpaid, removed → idle', row({ desired: false, status: 'removed', subscriptionId: 8001 }), ctx(), 'idle'],
+    // «إيقاف مؤقت» (lms_holds): a paid month is kept suspended, never created / unsuspended / re-created; unpaid as usual
+    ['held, paid, active → suspend', row({ status: 'active', subscriptionId: 8001, held: true }), ctx(), 'suspend'],
+    ['held, paid, active, a lifecycle op 60 s ago → defer', row({ status: 'active', subscriptionId: 8001, held: true }), ctx({ lifecycleWaitSec: 70 }), 'defer', { seconds: 70 }],
+    ['held, paid, active under other keys → failed, never sent', row({ status: 'active', subscriptionId: 8001, keyFp: 'fp-old', held: true }), ctx(), 'local', { status: 'failed', reason: 'key_changed' }],
+    ['held, paid again before a remove ran → suspend', row({ status: 'removing', subscriptionId: 8001, held: true }), ctx(), 'suspend'],
+    ['held, paid, suspended → idle (no unsuspend)', row({ status: 'suspended', subscriptionId: 8001, held: true }), ctx(), 'idle'],
+    ['held, paid, removed → idle (no re-create)', row({ status: 'removed', subscriptionId: 8001, held: true }), ctx(), 'idle'],
+    ['held, paid, not created yet → idle (no create)', row({ held: true }), ctx(), 'idle'],
+    ['held, paid, no_account → idle', row({ status: 'no_account', held: true }), ctx(), 'idle'],
+    ['held, unpaid, active, young → remove as usual', row({ desired: false, status: 'removing', subscriptionId: 8001, subscribedAt: new Date(NOW - 2 * DAY), keyFp: FP, held: true }), ctx(), 'remove'],
+    ['held, in doubt → resend', row({ inDoubt: true, op: 'suspend', opKey: 'k', doubtSince: ago(1), opKeyFp: FP, subscriptionId: 8001, status: 'active', held: true }), ctx(), 'resend'],
   ];
   it.each(cases)('%s', (_name, r, c, kind, extra) => {
     const d = decide(r, c);
@@ -157,9 +168,26 @@ describe('answers', () => {
     expect(unsuspendResult(u, ok(), NEW).patch.status).toBe('active');
     expect(unsuspendResult(u, err(409, 'This subscription is not suspended.'), NEW).patch.status).toBe('active');
   });
+
+  it('a staff hold of a paid month: suspended with reason staff_hold, and no «access revoked after a void» notice', () => {
+    const held = row({ status: 'active', subscriptionId: 8001, held: true, op: 'suspend' });
+    for (const a of [ok(), err(409, 'This subscription is already suspended.')]) {
+      const res = suspendResult(held, a, NEW);
+      expect(res.patch).toMatchObject({ status: 'suspended', statusReason: 'staff_hold' });
+      expect(res.effects.notify).toBeUndefined();
+    }
+  });
 });
 
 describe('timing and staff actions', () => {
+  it('a held paid month needs no sync and offers no retry (it is suspended on purpose)', () => {
+    expect(lmsNeedsSync({ status: 'suspended', desired: true, held: true })).toBe(false);
+    expect(lmsCanRetry({ status: 'suspended', desired: true, held: true })).toBe(false);
+    expect(lmsNeedsSync({ status: 'suspended', desired: true })).toBe(true);
+    expect(lmsCanRetry({ status: 'failed', desired: true, held: true })).toBe(true);
+    expect(lmsCanRetry({ status: 'pending', desired: true, held: true })).toBe(false);
+  });
+
   it('backoff: 9 delays over about 16 h (inside the LMS 24 h key memory), then none', () => {
     const delays = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(backoffSec);
     expect(delays).toEqual([...LMS_TIMING.backoffSec]);

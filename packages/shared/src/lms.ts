@@ -148,6 +148,8 @@ export interface LmsRowFacts {
   status: string;
   statusReason?: string | null;
   desired: boolean;
+  /** «إيقاف مؤقت»: the row's course is held for the student (a paid month stays suspended on purpose) */
+  held?: boolean;
 }
 
 /**
@@ -156,6 +158,7 @@ export interface LmsRowFacts {
  * keeps retrying these; staff may retry them too.
  */
 export function lmsNeedsSync(r: LmsRowFacts): boolean {
+  if (r.held && r.desired) return false; // suspended / not created on purpose until «استئناف»
   return r.desired ? r.status === 'suspended' || r.status === 'removing' || r.status === 'removed' : r.status === 'active' || r.status === 'removing';
 }
 
@@ -164,6 +167,8 @@ export function lmsNeedsSync(r: LmsRowFacts): boolean {
  * and any row whose LMS side still differs from the month (lmsNeedsSync). LmsSubscriptionRow.canRetry is this.
  */
 export function lmsCanRetry(r: LmsRowFacts): boolean {
+  // «إيقاف مؤقت»: a held paid month waits / stays suspended on purpose; only a failed one is retried
+  if (r.held && r.desired && r.status !== 'failed') return false;
   if (r.status === 'disabled') return r.statusReason === 'skipped';
   return inList(LMS_RETRYABLE_STATUSES, r.status) || lmsNeedsSync(r);
 }
@@ -180,6 +185,8 @@ export function lmsStatusOptions(): SelectionOption[] {
 export const LMS_STATUS_REASONS = {
   /** staff «تخطي» */
   skipped: { ar: 'تم التخطي يدويًا', en: 'Skipped by staff' },
+  /** staff «إيقاف مؤقت» (lms_holds): a paid month kept suspended until «استئناف» */
+  staff_hold: { ar: 'أوقفه فريق المركز مؤقتًا', en: 'Suspended by staff' },
   /** the slot is mapped to «بدون دورة» */
   no_course: { ar: 'الصف مرتبط بخيار «بدون دورة»', en: 'Mapped to «No course»' },
   /** the integration is disabled (untouched rows) */
@@ -366,6 +373,7 @@ export type LmsErrorCode = (typeof LMS_ERROR_CODES)[number];
 /** Request-level refusals of /api/lms/* (no LMS call involved). */
 export const LMS_REQUEST_ERROR_CODES = [
   'lms_confirm_production', 'lms_confirm_in_doubt', 'lms_not_retryable', 'lms_account_in_use', 'lms_pending_revocations', 'lms_key_changed',
+  'lms_hold_no_course',
 ] as const;
 export type LmsRequestErrorCode = (typeof LMS_REQUEST_ERROR_CODES)[number];
 
@@ -435,6 +443,11 @@ export const LMS_ERRORS: Readonly<Record<LmsApiErrorCode, { status: number; mess
       en: 'The result of the previous attempt is unknown. Confirm the retry: it may create a second subscription.',
     },
   },
+  /** «إيقاف مؤقت» on a row without a course (no mapping yet, or «بدون دورة») */
+  lms_hold_no_course: {
+    status: 409,
+    message: { ar: 'لا توجد دورة على المنصة لهذا الشهر، فلا يوجد ما يُوقف.', en: 'This month has no LMS course, so there is nothing to suspend.' },
+  },
   /** retry / skip of a row whose status does not allow it */
   lms_not_retryable: {
     status: 409,
@@ -485,6 +498,8 @@ export const LMS_LIMITS = {
   secretMax: 512,
   /** LMS idempotency_key max length */
   idempotencyKeyMax: 128,
+  /** «إيقاف مؤقت»: the reason staff may give */
+  holdReasonMax: 200,
   /** get_catalog pages of 200, at most 25 pages (then LmsCatalogResponse.truncated) */
   catalogPageSize: 200,
   catalogMaxPages: 25,
@@ -843,6 +858,31 @@ export interface LmsSubscriptionRow {
   canSkip: boolean;
   /** a retry must send confirmInDoubt: true */
   retryNeedsConfirm: boolean;
+  /** «إيقاف مؤقت» of the row's course (lms_holds), or null */
+  hold: LmsHold | null;
+  /** «إيقاف مؤقت» / «استئناف» are offered */
+  canHold: boolean;
+  canRelease: boolean;
+}
+
+/**
+ * «إيقاف مؤقت» (POST API.lms.subscriptionHold): staff hold a student's course on the LMS — a paid month's subscription is
+ * suspended and stays so (no refund: the LMS bills at create), a month not created yet is not created, other courses
+ * sync as usual — until «استئناف» (POST API.lms.subscriptionRelease). Per course: the LMS has one enrolment per student
+ * and course, so every month of the student on that course follows.
+ */
+export interface LmsHold {
+  lmsCourseId: number;
+  reason: string | null;
+  /** the staff member's name */
+  by: string | null;
+  /** ISO */
+  at: string;
+}
+
+/** POST API.lms.subscriptionHold(id) body */
+export interface LmsHoldRequest {
+  reason?: string | null;
 }
 
 /** The cached automatic match of a student's account (valid for the current environment + instance only). */

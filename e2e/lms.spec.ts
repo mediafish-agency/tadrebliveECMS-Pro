@@ -17,6 +17,8 @@
  *   API with LMS_API_URL=http://127.0.0.1:3398/lms/api/developer ECMS_SECRET_KEY=<dev key> LMS_OFF_GRACE_SEC=0 LMS_SWEEP_MS=2000
  *   E2E_LMS_STUB=http://127.0.0.1:3398 E2E_PLATFORM_URL=http://ecms.localhost:4304 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… \
  *     npx playwright test e2e/lms.spec.ts
+ * Or on the e2e stack: E2E_LMS_API_URL=http://127.0.0.1:3398/lms/api/developer e2e/helpers/stack.sh up && e2e/helpers/stack.sh dev
+ * (the API then talks to the stub with the timings above), then the same playwright line with E2E_PLATFORM_URL=http://ecms.localhost:4300.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
@@ -76,7 +78,7 @@ function monthText(month: string): string {
 test('LMS: settings → courses by grade → paid month subscribes, void removes, manual account, follow-up list', async ({ page }) => {
   test.skip(!STUB, 'set E2E_LMS_STUB to the LMS stub server (fake-lms-server.ts) to run the LMS flow');
   test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to run this flow');
-  test.setTimeout(8 * 60_000);
+  test.setTimeout(11 * 60_000);
   const consoleErrors: string[] = [];
   /**
    * The browser itself logs every 4xx answer as «Failed to load resource». The one designed 409 of this flow (the
@@ -316,6 +318,36 @@ test('LMS: settings → courses by grade → paid month subscribes, void removes
       return 'waiting';
     }, { timeout: 60_000, intervals: [1000, 2000] }).toBe('active');
     await expect(page.getByTestId(TID.lms.subscriptions.openStudent)).toBeVisible();
+  });
+
+  await test.step('6b. «إيقاف مؤقت» on B\'s month: «موقوف مؤقتًا», suspended on the LMS; «استئناف» → «مشترك» (unsuspended)', async () => {
+    await page.goto(`${center.url}/m/student/${setup.b}?tab=lms`);
+    const row = await expectStudentRow(page, month, 'active');
+    const id = Number((await row.getAttribute('data-testid'))!.replace('lms-row-', ''));
+    await page.getByTestId(TID.lms.student.hold(id)).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('يبقى الاشتراك محسوبًا');
+    await dialog.getByTestId(TID.lms.student.holdReason).fill('مخالفة تعليمات الحضور');
+    const held = page.waitForResponse((r) => pathIs(r.url(), API.lms.subscriptionHold(id)));
+    await dialog.getByTestId('confirm-ok').click();
+    expect((await held).ok()).toBe(true);
+    await expect(page.getByTestId(TID.lms.student.held(id))).toContainText('موقوف مؤقتًا');
+    await expect(row).toContainText('مخالفة تعليمات الحضور');
+    await expectStudentRow(page, month, 'suspended');
+    const suspends = await stub<StubCall[]>(page, 'GET', '/__calls?callname=suspend_subscription');
+    expect(suspends.filter((c) => c.code === 200)).toHaveLength(1);
+    // held: no «إعادة المحاولة» although the month is paid and suspended
+    await expect(page.getByTestId(TID.lms.student.retry(id))).toHaveCount(0);
+
+    await page.getByTestId(TID.lms.student.release(id)).click();
+    const released = page.waitForResponse((r) => pathIs(r.url(), API.lms.subscriptionRelease(id)));
+    await page.getByTestId('confirm-ok').click();
+    expect((await released).ok()).toBe(true);
+    await expect(page.getByTestId(TID.lms.student.held(id))).toHaveCount(0);
+    // lifecycle calls on one subscription are spaced 130 s apart
+    await expectStudentRow(page, month, 'active', 200_000);
+    const unsuspends = await stub<StubCall[]>(page, 'GET', '/__calls?callname=unsuspend_subscription');
+    expect(unsuspends.filter((c) => c.code === 200)).toHaveLength(1);
   });
 
   await test.step('7. no console errors', async () => {

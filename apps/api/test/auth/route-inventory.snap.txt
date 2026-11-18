@@ -218,6 +218,8 @@ GET     /api/lms/status  tenant  LmsController.status
 GET     /api/lms/students/:id  tenant  LmsController.student
 PUT     /api/lms/students/:id/account  tenant  LmsController.account
 POST    /api/lms/students/:id/lookup  tenant  access="read"  LmsController.lookup
+POST    /api/lms/subscriptions/:id/hold  tenant  LmsController.hold
+POST    /api/lms/subscriptions/:id/release  tenant  LmsController.release
 POST    /api/lms/subscriptions/:id/retry  tenant  LmsController.retry
 POST    /api/lms/subscriptions/:id/skip  tenant  LmsController.skip
 POST    /api/lms/subscriptions/retry  tenant  LmsController.retryMany

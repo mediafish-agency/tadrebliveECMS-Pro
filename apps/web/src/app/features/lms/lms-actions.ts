@@ -7,6 +7,8 @@ import { ModelApi } from '../../core/api/model-api.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { EcmsDialogs } from '../../core/ui/dialogs';
+import { openHoldDialog } from './hold.dialog';
 import { LmsApi } from './lms-api';
 import { LmsStatusService } from './lms-status.service';
 import { inUseStudentIds } from './lms-summary';
@@ -21,6 +23,9 @@ const detailsOf = (e: unknown): Record<string, unknown> | undefined => (e as { e
  *   because the retry uses a new idempotency key and may create a second subscription;
  * - «تخطي»: asks, then the row is excluded (`disabled`, reason skipped);
  * - «إعادة المحاولة للمتعثرة»: every row that needs attention in the current scope;
+ * - «إيقاف مؤقت»: a dialog says what it does and takes an optional reason, then the row's course is held for the
+ *   student (every month of that course follows, so the caller reloads the student's rows);
+ * - «استئناف»: asks, then the hold is lifted;
  * - «رقم حساب المنصة»: a number another student already holds (409 lms_account_in_use) names them and asks before
  *   saving it anyway (`force`).
  * Each resolves to the server's answer, or null when cancelled or refused (a toast says why).
@@ -33,6 +38,7 @@ export class LmsRowActions {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   private models = inject(ModelApi);
+  private dialogs = inject(EcmsDialogs);
 
   /**
    * PUT API.lms.studentAccount (null clears). When the number is already another student's, the confirm dialog names
@@ -115,6 +121,29 @@ export class LmsRowActions {
     if (!ok) return null;
     try {
       return this.done(await firstValueFrom(this.api.skip(row.id)), 'lms.actions.skipped');
+    } catch (e) {
+      this.toast.error(e);
+      return null;
+    }
+  }
+
+  /** «إيقاف مؤقت» (HoldDialog: the reason, the request and its refusals); `what` = «الشهر · الدورة». */
+  async hold(row: Pick<LmsSubscriptionRow, 'id'>, what?: string): Promise<LmsSubscriptionRow | null> {
+    const held = await openHoldDialog(this.dialogs, { rowId: row.id, what: what || null });
+    return held ? this.done(held, 'lms.actions.held') : null;
+  }
+
+  /** «استئناف»: asks, then POST API.lms.subscriptionRelease. */
+  async release(row: Pick<LmsSubscriptionRow, 'id'>, what?: string): Promise<LmsSubscriptionRow | null> {
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('lms.actions.releaseTitle'),
+      message: [what, this.i18n.t('lms.actions.releaseMessage')].filter(Boolean).join('\n'),
+      confirmText: this.i18n.t('lms.actions.release'),
+      icon: 'circle-play',
+    });
+    if (!ok) return null;
+    try {
+      return this.done(await firstValueFrom(this.api.release(row.id)), 'lms.actions.released');
     } catch (e) {
       this.toast.error(e);
       return null;

@@ -34,7 +34,7 @@ import { LmsTransportError, type LmsCallResult, type LmsClient } from './lms-cli
 import { lmsErrorCodeOf } from './lms-errors.js';
 import { emptyBatch, failedReason, flushNotifications, type NotifyBatch, type RowRef } from './lms-notify.js';
 import { monthMappings, reconcileQueued, resolveSlot } from './lms-reconcile.js';
-import { REVOCATION_SQL, lmsClient, lmsKeyFingerprint, lmsShutdownSignal, lmsTiming, recordEvents, type ClientContext } from './lms-runtime.js';
+import { REVOCATION_SQL, heldSql, lmsClient, lmsKeyFingerprint, lmsShutdownSignal, lmsTiming, recordEvents, type ClientContext } from './lms-runtime.js';
 import { loadSettings, tryCredentials } from './lms-settings.js';
 import {
   backoffSec, createResult, decide, removeResult, suspendResult, unsuspendResult, waitingRecheckSec,
@@ -280,6 +280,7 @@ async function fixNext(d: Drain, id: number): Promise<void> {
       else now() + make_interval(secs => ${d.graceSec}) end
     where id = ${id} and next_attempt_at is null and lock_token is null and not in_doubt and (
       (desired and status in ('removing', 'suspended', 'removed'))
+      or (desired and status = 'active' and subscription_id is not null and ${heldSql('lms_subscriptions')})
       or (not desired and status in ('active', 'conflict', 'removing'))
       or (not desired and subscription_id is null and status in ('pending', 'no_mapping', 'no_account', 'ambiguous', 'failed')))`);
 }
@@ -289,11 +290,20 @@ async function queuePair(d: Drain, row: Pick<SubscriptionRowDb, 'studentId' | 'p
     on conflict (student_id, period_month) do update set due_at = excluded.due_at`);
 }
 
-const rowState = (r: SubscriptionRowDb): RowState => ({
+/** «إيقاف مؤقت»: the student's course `courseId` is held in this scope (lms_holds). */
+async function isHeld(d: Drain, row: Pick<SubscriptionRowDb, 'studentId'>, courseId: number | null | undefined): Promise<boolean> {
+  if (courseId == null) return false;
+  const r = await rows<{ held: boolean }>(d.db, sql`select exists (select 1 from lms_holds h where h.student_id = ${row.studentId}
+    and h.environment = ${d.scope.environment} and h.instance_id = ${d.scope.instanceId} and h.lms_course_id = ${courseId}) as held`);
+  return !!r[0]?.held;
+}
+
+const rowState = (r: SubscriptionRowDb, held = false): RowState => ({
   id: r.id, status: r.status, statusReason: r.statusReason ?? null, desired: r.desired, slotKey: r.slotKey, periodMonth: r.periodMonth,
   inDoubt: r.inDoubt, op: r.op ?? null, opKey: r.opKey ?? null, opSeq: r.opSeq, attempts: r.attempts, subscriptionId: r.subscriptionId ?? null,
   subscribedAt: r.subscribedAt ?? null, doubtSince: r.doubtSince ?? null, adopted: r.adopted, keyFp: r.keyFp ?? null,
   opKeyFp: typeof r.opParams?.['keyFp'] === 'string' ? (r.opParams['keyFp'] as string) : null,
+  held,
 });
 
 const refOf = (r: SubscriptionRowDb, courseName?: string | null): RowRef => ({
@@ -372,8 +382,11 @@ async function processRow(d: Drain, claimed: SubscriptionRowDb, depth = 0): Prom
   const [row] = await d.db.update(lmsSubscriptions).set({ lockedUntil: LEASE as unknown as Date })
     .where(sql`${lmsSubscriptions.id} = ${claimed.id} and ${lmsSubscriptions.lockToken} = ${d.token}`).returning();
   if (!row) return;
-  const decision = decide(rowState(row), {
-    nowMs: await dbNowMs(d), mapping: await slotTarget(d, row), shared: await sharedHolder(d, row),
+  const mapping = await slotTarget(d, row);
+  // a month not created yet is held by the course its mapping resolves to (a create would re-enrol that course)
+  const held = await isHeld(d, row, row.lmsCourseId ?? mapping?.courseId);
+  const decision = decide(rowState(row, held), {
+    nowMs: await dbNowMs(d), mapping, shared: await sharedHolder(d, row),
     lifecycleWaitSec: await lifecycleWait(d, row), keyFp: d.keyFp,
   });
   // integration disabled: only the money-relevant work (revocations, writes in doubt)
@@ -592,15 +605,18 @@ async function lifecycleFlow(d: Drain, row: SubscriptionRowDb, op: 'remove' | 's
   const opSeq = nextSeq(row);
   const key = lmsOpKey(d.tenant.id, row.id, opSeq);
   const params = { subscriptionId: row.subscriptionId!, keyFp: d.keyFp };
-  const held = await persistIntent(d, row, { op, opSeq, key, params, resend: false, desired: op === 'unsuspend' });
-  if (!held) return;
-  await sendLifecycle(d, held, op, key, params.subscriptionId, followUp, { prior: false, nowMs: await dbNowMs(d) });
+  // unsuspend: the month must still be paid; remove: unpaid; suspend: as decided (paid = a staff hold, unpaid = a revocation)
+  const desired = op === 'unsuspend' || (op === 'suspend' && row.desired);
+  const intent = await persistIntent(d, row, { op, opSeq, key, params, resend: false, desired });
+  if (!intent) return;
+  await sendLifecycle(d, intent, op, key, params.subscriptionId, followUp, { prior: false, nowMs: await dbNowMs(d) });
 }
 
 async function sendLifecycle(d: Drain, row: SubscriptionRowDb, op: 'remove' | 'suspend' | 'unsuspend', key: string, subscriptionId: number, followUp: boolean, c: AnswerContext): Promise<void> {
   const input = { subscriptionId, idempotencyKey: key };
   const a = await answerOf(() => (op === 'remove' ? d.client.remove(input) : op === 'suspend' ? d.client.suspend(input) : d.client.unsuspend(input)));
-  const st = rowState(row);
+  // a suspend of a paid month only ever comes from a staff hold
+  const st = rowState(row, op === 'suspend' && row.desired);
   const res = op === 'remove' ? removeResult(st, a, c) : op === 'suspend' ? suspendResult(st, a, c) : unsuspendResult(st, a, c);
   await applyResult(d, row, res);
   if (res.effects.followUp === 'suspend' && !followUp && !d.paused) {
