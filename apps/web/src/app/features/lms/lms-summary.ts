@@ -109,28 +109,60 @@ export interface RowActions {
   retry: boolean;
   /** «تخطي»: as the server allows it (never reached the LMS) */
   skip: boolean;
+  /** «إيقاف مؤقت» / «استئناف» of the row's course: as the server allows them (canHold / canRelease) */
+  hold: boolean;
+  release: boolean;
   /** the student's account is what is missing: «بحث في المنصة» is the main action, the retry secondary */
   accountFirst: boolean;
   /**
    * The month and the LMS disagree (lmsNeedsSync): 'off' = the month is no longer paid and the subscription is still
    * live (a remove / suspend to do), 'on' = the month is paid and the subscription is suspended / removed (an
-   * unsuspend / create to do); null otherwise.
+   * unsuspend / create to do); null otherwise. A paid month of a held course is suspended / not created on purpose: null.
    */
   needsSync: 'off' | 'on' | null;
 }
 
+/** The parts of a row rowActions reads (the student tab's rows; the flags default to false). */
+export type RowActionFacts = Pick<LmsSubscriptionRow, 'status' | 'statusReason' | 'desired'>
+  & Partial<Pick<LmsSubscriptionRow, 'canSkip' | 'canHold' | 'canRelease' | 'hold'>>;
+
 /** What a staff member with (or without) lms:sync may do on a row, and why it may still change. */
-export function rowActions(
-  r: Pick<LmsSubscriptionRow, 'status' | 'statusReason' | 'desired'> & Partial<Pick<LmsSubscriptionRow, 'canSkip'>>,
-  canSync: boolean,
-): RowActions {
-  const needs = lmsNeedsSync(r);
+export function rowActions(r: RowActionFacts, canSync: boolean): RowActions {
+  // «إيقاف مؤقت»: a held paid month is kept suspended / not created on purpose (no needs-sync line, no retry for it)
+  const facts = { status: r.status, statusReason: r.statusReason, desired: r.desired, held: !!r.hold };
+  const needs = lmsNeedsSync(facts);
   return {
-    retry: canSync && lmsCanRetry(r),
+    retry: canSync && lmsCanRetry(facts),
     skip: canSync && !!r.canSkip,
+    hold: canSync && !!r.canHold,
+    release: canSync && !!r.canRelease,
     accountFirst: r.status === 'no_account' || r.status === 'ambiguous',
     needsSync: needs ? (r.desired ? 'on' : 'off') : null,
   };
+}
+
+/**
+ * The worker is about to change the row, so the student tab keeps re-reading it (every few seconds, LmsStudentLms):
+ * - a write in doubt, a pending create, a removal under way — except a pending month of a held course, which is not
+ *   created until «استئناف» (it stays pending);
+ * - «إيقاف مؤقت» just applied: a paid month still live (active / removing with a subscription) until it is suspended;
+ * - «استئناف» just applied: a paid month still suspended by the hold (reason staff_hold) until it is active again.
+ */
+export function rowTransitional(
+  r: Pick<LmsSubscriptionRow, 'status' | 'statusReason' | 'desired' | 'inDoubt' | 'subscriptionId'> & Partial<Pick<LmsSubscriptionRow, 'hold'>>,
+): boolean {
+  if (r.inDoubt) return true;
+  if (r.desired && r.hold) return (r.status === 'active' || r.status === 'removing') && r.subscriptionId != null;
+  if (r.status === 'pending' || r.status === 'removing') return true;
+  return r.desired && r.status === 'suspended' && r.statusReason === 'staff_hold';
+}
+
+/** «نوفمبر 2026 · الدورة» of a row (the confirm dialogs), in the UI's locale; '' when neither is known. */
+export function rowLabel(r: { periodMonth: string | null; courseName: string | null }, locale: string): string {
+  const month = r.periodMonth
+    ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${r.periodMonth.slice(0, 10)}T12:00:00Z`))
+    : null;
+  return [month, r.courseName].filter(Boolean).join(' · ');
 }
 
 /** The students already holding a number (ApiError.details.studentIds of an lms_account_in_use refusal), cleaned. */

@@ -483,6 +483,9 @@ export const TID = {
       autoMatch: 'lms-auto-match', lookup: 'lms-lookup',
       /** a subscription row of the tab, and its retry button, by row id */
       row: (id: number) => `lms-row-${id}`, retry: (id: number) => `lms-row-retry-${id}`,
+      /** «إيقاف مؤقت» / «استئناف» of a row, its «موقوف مؤقتًا» chip, the reason field of the hold dialog */
+      hold: (id: number) => `lms-row-hold-${id}`, release: (id: number) => `lms-row-release-${id}`, held: (id: number) => `lms-row-held-${id}`,
+      holdReason: 'lms-hold-reason',
     },
     /** «بحث في المنصة» → candidates dialog */
     resolve: {

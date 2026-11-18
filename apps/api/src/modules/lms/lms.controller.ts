@@ -14,9 +14,9 @@ import { getCatalog, invalidateCatalog } from './lms-catalog.js';
 import { getMappings, putMappings } from './lms-mapping.js';
 import { assertManageLms, assertSeeLms, assertSyncLms } from './lms-runtime.js';
 import { loadSettings, lmsStatus, saveSettings, settingsDto, testSettings } from './lms-settings.js';
-import { retryRow, retryRows, skipRow } from './lms-subscriptions.js';
+import { holdRow, releaseRow, retryRow, retryRows, skipRow } from './lms-subscriptions.js';
 import {
-  LmsAccountUpdateSchema, LmsBulkRetrySchema, LmsCatalogQuerySchema, LmsLookupSchema, LmsMappingsUpdateSchema, LmsRetrySchema,
+  LmsAccountUpdateSchema, LmsBulkRetrySchema, LmsCatalogQuerySchema, LmsLookupSchema, LmsMappingsUpdateSchema, LmsHoldSchema, LmsRetrySchema,
   LmsSettingsUpdateSchema, LmsTestRequestSchema,
 } from './lms.schemas.js';
 
@@ -104,6 +104,22 @@ export class LmsController {
   skip(@Param('id', ParseIntPipe) id: number): Promise<LmsSubscriptionRow> {
     assertSyncLms();
     return skipRow(id);
+  }
+
+  /** POST /api/lms/subscriptions/:id/hold — «إيقاف مؤقت» of the row's course {reason?} (audited). */
+  @Post('subscriptions/:id/hold')
+  @HttpCode(200)
+  hold(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(LmsHoldSchema)) body: z.infer<typeof LmsHoldSchema>): Promise<LmsSubscriptionRow> {
+    assertSyncLms();
+    return holdRow(currentTenant(), id, body?.reason ?? null, actor());
+  }
+
+  /** POST /api/lms/subscriptions/:id/release — «استئناف» (audited). */
+  @Post('subscriptions/:id/release')
+  @HttpCode(200)
+  release(@Param('id', ParseIntPipe) id: number): Promise<LmsSubscriptionRow> {
+    assertSyncLms();
+    return releaseRow(currentTenant(), id, actor());
   }
 
   /** GET /api/lms/students/:id — the student tab «المنصة». */

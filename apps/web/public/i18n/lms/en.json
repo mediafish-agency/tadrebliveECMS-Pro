@@ -181,7 +181,23 @@
     "retryManyTitle": "Retry the stuck subscriptions?",
     "retryManyMessage": "Subscriptions needing attention: {{count}}. All of them are retried now.",
     "retriedMany": "Subscriptions rescheduled: {{queued}}",
-    "skippedInDoubt": "Subscriptions not retried because their result is unknown: {{count}}. Open each one to retry it."
+    "skippedInDoubt": "Subscriptions not retried because their result is unknown: {{count}}. Open each one to retry it.",
+    "hold": "Suspend temporarily",
+    "holdTitle": "Suspend this LMS subscription temporarily?",
+    "holdMessage": "The student loses access to this month's course on the LMS right away. The subscription stays billed and nothing is refunded. The hold covers all the student's months of this course, so no new subscription is created for it, and lasts until you press «Resume».",
+    "held": "LMS subscription suspended",
+    "release": "Resume",
+    "releaseTitle": "Resume this LMS subscription?",
+    "releaseMessage": "The student gets this month's course back on the LMS if the month is paid, and this course's months sync as usual again.",
+    "released": "LMS subscription resumed"
+  },
+  "hold": {
+    "chip": "Temporarily suspended",
+    "chipHint": "Staff suspended the student's access to this course on the LMS. No subscription is created for it and access does not come back until «Resume» is pressed.",
+    "by": "Suspended by {{by}} on {{when}}",
+    "at": "Suspended on {{when}}",
+    "reasonLine": "Reason:",
+    "reasonField": "Reason (optional)"
   },
   "subs": {
     "title": "LMS subscriptions",
@@ -218,6 +234,7 @@
     "nextAttempt": "Next attempt",
     "lastError": "Last error",
     "environment": "Environment",
-    "updatedAt": "Updated"
+    "updatedAt": "Updated",
+    "hold": "Temporary suspension"
   }
 }

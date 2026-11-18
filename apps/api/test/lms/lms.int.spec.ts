@@ -473,6 +473,83 @@ describe.skipIf(!ready)('LMS worker over real money flows', () => {
     expect(creates()).toHaveLength(3);
   });
 
+  it('«إيقاف مؤقت»: a paid month is suspended and stays so (drains, the daily pass, a void and a re-pay); «استئناف» resumes', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const [row] = await lmsRows([a.sid]);
+    const id = row!['id'] as number;
+    expect(row).toMatchObject({ status: 'active', desired: true, courseId: 9001 });
+    const sec = roleUser(['secretary']);
+    const held = await as(sec, () => api.hold(id, { reason: 'غياب متكرر' }));
+    expect(held).toMatchObject({ canHold: false, canRelease: true, canRetry: false, hold: { lmsCourseId: 9001, reason: 'غياب متكرر' } });
+    expect(await as(sec, () => api.hold(id, {}))).toMatchObject({ hold: { reason: 'غياب متكرر' } }); // idempotent
+
+    // lifecycle ops are spaced 130 s from the create
+    await age([id], 200);
+    await drain([a.sid]);
+    expect(writesOf('suspend_subscription').filter((c) => c.data['subscription_id'] === row!['subscriptionId'])).toHaveLength(1);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'suspended', statusReason: 'staff_hold', desired: true });
+    const revoked = await pool.query("select count(*)::int as n from notifications where kind = 'lms.access_revoked' and dedupe_key like $1", [`lms-revoked:${id}:%`]);
+    expect(revoked.rows[0].n).toBe(0);
+
+    // nothing undoes it: later drains, the daily pass, a void and a re-pay of the month
+    const unsuspends = () => writesOf('unsuspend_subscription').filter((c) => c.data['subscription_id'] === row!['subscriptionId']).length;
+    await age([id], 200);
+    await drain([a.sid]);
+    await asOwner(() => lmsDaily(conn, TENANT, cairoToday()));
+    await age([id], 200);
+    await drain([a.sid]);
+    await voidPay(a.payments[0]!);
+    await drain([a.sid]);
+    await payMonth(a.sid, M0);
+    await age([id], 400);
+    await drain([a.sid]);
+    expect(unsuspends()).toBe(0);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'suspended', desired: true });
+
+    // «استئناف»: the paid month is unsuspended
+    const released = await as(sec, () => api.release(id));
+    expect(released).toMatchObject({ hold: null, canHold: true, canRelease: false });
+    await age([id], 200);
+    await drain([a.sid]);
+    expect(unsuspends()).toBe(1);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'active', desired: true, subscriptionId: row!['subscriptionId'] });
+    const trail = await pool.query("select action from audit_log where model = 'lms-subscription' and record_id = $1 order by id", [id]);
+    expect(trail.rows.map((r: { action: string }) => r.action)).toEqual(['hold', 'release']);
+  });
+
+  it('«إيقاف مؤقت» holds the course: a month on the same course is not created while held, then created on «استئناف»; another course syncs', async () => {
+    await mapCell(grade, null, shiftMonth(M0, 1), 9001, 9501); // next month on the same course and group
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const [m0] = await lmsRows([a.sid]);
+    const sec = roleUser(['secretary']);
+    await as(sec, () => api.hold(m0!['id'] as number, {}));
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: a.sid, asOf: shiftMonth(M0, 1) }));
+    await payMonth(a.sid, shiftMonth(M0, 1));
+    const before = creates().length;
+    await drain([a.sid]);
+    const next = (await lmsRows([a.sid])).find((r) => r['periodMonth'] === shiftMonth(M0, 1))!;
+    expect(next).toMatchObject({ desired: true, subscriptionId: null });
+    expect(creates().length).toBe(before);
+    expect((await as(sec, () => api.student(a.sid))).rows.find((r) => r.id === next['id'])).toMatchObject({ hold: { lmsCourseId: 9001 }, canRetry: false });
+    await as(sec, () => api.release(m0!['id'] as number));
+    await age([m0!['id'] as number], 200);
+    await drain([a.sid]);
+    // released: the month is subscribed (a second create on the course within 2 min collapses and is deferred, as always)
+    fake.lms.advance(300);
+    await age([m0!['id'] as number, next['id'] as number], 200);
+    await drain([a.sid]);
+    const after = (await lmsRows([a.sid])).find((r) => r['id'] === next['id'])!;
+    expect(after).toMatchObject({ status: 'active', desired: true });
+    expect(after['subscriptionId']).not.toBeNull();
+
+    // no course (no mapping): refused
+    const ins = (await db.execute(sql.raw(`insert into lms_subscriptions (student_id, period_month, environment, instance_id, slot_key, status, desired)
+      values (${a.sid}, '${shiftMonth(M0, -7)}', 'test', 1001, 'nomap:g${grade}-${RUN}', 'no_mapping', true) returning id`))).rows[0] as { id: number };
+    expect(await failure(as(sec, () => api.hold(ins.id, {})))).toMatchObject({ status: 409, code: 'lms_hold_no_course' });
+  });
+
   it('void and re-pay inside the grace, or a void whose month credit covers again, make no call', async () => {
     const a = await paidStudent(grade, w);
     await drain([a.sid]);

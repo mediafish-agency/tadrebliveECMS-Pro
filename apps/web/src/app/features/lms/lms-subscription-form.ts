@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
+import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
+import { TuiBadge, TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import {
   LMS_ACCOUNT_SOURCES, LMS_ENVIRONMENT_LABELS, LMS_LINKS, LMS_STATUS_REASONS, LMS_SUBSCRIPTION_TYPES, LMS_SYNC_STATUSES, TID, isLmsSyncStatus,
   lmsStatusOptions, lmsSubscriptionModel, type LmsEnvironment, type LmsSubscriptionRow, type LmsSyncStatus, type M2O,
@@ -18,7 +18,7 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LmsRowActions } from './lms-actions';
 import { LmsApi } from './lms-api';
 import { LmsStatusService } from './lms-status.service';
-import { rowActions } from './lms-summary';
+import { rowActions, rowLabel } from './lms-summary';
 import { openResolveAccount } from './resolve-account.dialog';
 
 const m2o = (v: unknown): M2O | null => (v && typeof v === 'object' && 'id' in v ? (v as M2O) : null);
@@ -31,11 +31,15 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
  * FORM_OVERRIDES['lms-subscription'] (/m/lms-subscription/:id): one «اشتراك المنصة» row, read-only. The engine record
  * (registry fields) is completed with the row of GET API.lms.student (current environment + instance) for the actions
  * the server allows: «إعادة المحاولة» (confirms a retry in doubt), «بحث في المنصة» (account lookup → «رقم حساب المنصة»),
- * «تخطي», and «فتح الطالب» (the student's «المنصة» tab). Rows of an older environment / instance are frozen: no actions.
+ * «تخطي», «إيقاف مؤقت» / «استئناف» (the course's hold: «موقوف مؤقتًا», who, when, why), and «فتح الطالب» (the student's
+ * «المنصة» tab). Rows of an older environment / instance are frozen: no actions.
  */
 @Component({
   selector: 'ecms-lms-subscription-form',
-  imports: [RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiNotification, TuiSkeleton, EmptyState, StatusBadge, ...I18N_PIPES],
+  imports: [
+    RouterLink, TranslocoDirective, TuiBadge, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiNotification, TuiSkeleton, EmptyState, StatusBadge,
+    ...I18N_PIPES,
+  ],
   providers: [provideTranslocoScope('lms')],
   host: { class: 'ecms-canvas' },
   template: `
@@ -60,7 +64,13 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
         <div class="card sheet">
           <div class="head">
             <div class="status-block">
-              <ecms-status-badge [value]="v.status" [options]="statusOptions" [attr.data-testid]="TID.lms.status(v.status)" />
+              <span class="badges">
+                <ecms-status-badge [value]="v.status" [options]="statusOptions" [attr.data-testid]="TID.lms.status(v.status)" />
+                @if (row()?.hold; as h) {
+                  <span tuiBadge size="m" appearance="warning" class="held" [tuiHint]="t('lms.hold.chipHint')" [attr.data-testid]="TID.lms.student.held(row()!.id)">
+                    <tui-icon icon="@tui.circle-pause" />{{ t('lms.hold.chip') }}</span>
+                }
+              </span>
               <p class="status-hint">{{ statusHint(v.status) }}</p>
               @if (v.reason) { <p class="reason"><tui-icon icon="@tui.info" /><bdi>{{ v.reason }}</bdi></p> }
               @if (acts()?.needsSync; as dir) {
@@ -76,9 +86,17 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
                 <button tuiButton type="button" [appearance]="acts()?.accountFirst ? 'accent' : 'secondary'" size="s" iconStart="@tui.user-round-search" [disabled]="!!busy()"
                         (click)="resolve()" [attr.data-testid]="TID.lms.subscriptions.resolveAccount">{{ t('lms.form.resolve') }}</button>
               }
+              @if (acts()?.release) {
+                <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.circle-play" [loading]="busy() === 'release'" [disabled]="!!busy()"
+                        (click)="release()" [attr.data-testid]="TID.lms.student.release(row()!.id)">{{ t('lms.actions.release') }}</button>
+              }
               @if (acts()?.skip) {
                 <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.skip-forward" [loading]="busy() === 'skip'" [disabled]="!!busy()"
                         (click)="skip()" [attr.data-testid]="TID.lms.subscriptions.skip">{{ t('lms.actions.skip') }}</button>
+              }
+              @if (acts()?.hold) {
+                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.circle-pause" [loading]="busy() === 'hold'" [disabled]="!!busy()"
+                        (click)="hold()" [attr.data-testid]="TID.lms.student.hold(row()!.id)">{{ t('lms.actions.hold') }}</button>
               }
               <a tuiButton appearance="flat" size="s" iconStart="@tui.graduation-cap" [routerLink]="['/m/student', v.studentId]" [queryParams]="{ tab: 'lms' }"
                  [attr.data-testid]="TID.lms.subscriptions.openStudent">{{ t('lms.form.openStudent') }}</a>
@@ -99,6 +117,13 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
             @if (v.gradeName || v.subjectName) {
               <dt>{{ t('lms.form.grade') }}</dt>
               <dd><bdi>{{ v.gradeName }}</bdi>@if (v.subjectName) { <span class="sub"> · <bdi>{{ v.subjectName }}</bdi></span> }</dd>
+            }
+            @if (row()?.hold; as h) {
+              <dt>{{ t('lms.form.hold') }}</dt>
+              <dd>
+                {{ h.by ? t('lms.hold.by', { by: h.by, when: (h.at | appDate: 'datetime') }) : t('lms.hold.at', { when: (h.at | appDate: 'datetime') }) }}
+                @if (h.reason) { <span class="sub"> · {{ t('lms.hold.reasonLine') }} <bdi>{{ h.reason }}</bdi></span> }
+              </dd>
             }
             <dt>{{ t('lms.form.account') }}</dt>
             <dd>
@@ -138,6 +163,8 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
     .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ecms-space-3);
       padding-block-end: var(--ecms-space-4); border-block-end: 1px solid var(--ecms-border); }
     .status-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-inline-size: 0; flex: 1 1 280px; }
+    .badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
+    .held { gap: 4px; tui-icon { font-size: 16px; } }
     .status-hint { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; }
     .reason.sync { color: var(--ecms-info); tui-icon { color: currentColor; } }
     .reason { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ecms-text); font: var(--ecms-font-caption);
@@ -186,7 +213,7 @@ export class LmsSubscriptionForm {
   readonly row = computed<LmsSubscriptionRow | null>(() =>
     this.student.hasValue() ? (this.student.value().rows.find((r) => r.id === this.id()) ?? null) : null,
   );
-  readonly busy = signal<'retry' | 'skip' | null>(null);
+  readonly busy = signal<'retry' | 'skip' | 'hold' | 'release' | null>(null);
   readonly canResolve = computed(() => {
     const r = this.row();
     return !!r && ACCOUNT_STATUSES.includes(r.status);
@@ -219,7 +246,8 @@ export class LmsSubscriptionForm {
       gradeName: m2o(rec['gradeId'])?.display ?? null,
       subjectName: m2o(rec['subjectId'])?.display ?? null,
       status,
-      reason: known ? this.i18n.l(known) : reasonRaw,
+      // «موقوف مؤقتًا» already says the hold's own reason
+      reason: r?.hold && reasonRaw === 'staff_hold' ? null : known ? this.i18n.l(known) : reasonRaw,
       accountNumber: r?.accountNumber ?? str(rec['accountNumber']),
       accountSource: source ? this.i18n.l(LMS_ACCOUNT_SOURCES[source]) : null,
       subscriptionId: r?.subscriptionId ?? str(rec['subscriptionId']),
@@ -269,6 +297,36 @@ export class LmsSubscriptionForm {
     } finally {
       this.busy.set(null);
     }
+  }
+
+  /** «إيقاف مؤقت» of the row's course (HoldDialog) */
+  async hold(): Promise<void> {
+    const r = this.row();
+    if (!r) return;
+    this.busy.set('hold');
+    try {
+      if (await this.actions.hold(r, this.what())) this.reload();
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** «استئناف» */
+  async release(): Promise<void> {
+    const r = this.row();
+    if (!r) return;
+    this.busy.set('release');
+    try {
+      if (await this.actions.release(r, this.what())) this.reload();
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** «الشهر · الدورة» for the confirm dialogs */
+  private what(): string | undefined {
+    const v = this.view();
+    return (v && rowLabel(v, this.i18n.locale())) || undefined;
   }
 
   async resolve(): Promise<void> {

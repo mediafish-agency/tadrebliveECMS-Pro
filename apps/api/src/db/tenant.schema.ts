@@ -880,6 +880,26 @@ export const lmsSubscriptions = pgTable('lms_subscriptions', {
 ]);
 
 /**
+ * «إيقاف مؤقت» (lms-subscriptions.ts holdRow / releaseRow): staff hold a student's course on the LMS. While a row exists,
+ * the worker keeps a paid month of that course suspended and never creates, unsuspends or re-creates it (lms-state.ts
+ * decide); an unpaid one is revoked as usual. Per course, not per month: the LMS has one enrolment per student and course
+ * (a create would re-enrol it unsuspended). Deleted by «استئناف».
+ */
+export const lmsHolds = pgTable('lms_holds', {
+  id: id(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  environment: text().$type<LmsEnvironment>().notNull(),
+  instanceId: integer().notNull(),
+  lmsCourseId: integer().notNull(),
+  reason: text(),
+  heldBy: integer(),
+  heldAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('lms_holds_course_uq').on(t.studentId, t.environment, t.instanceId, t.lmsCourseId),
+  check('lms_holds_environment_chk', sql`${t.environment} in ('test', 'production')`),
+]);
+
+/**
  * Dirty set of (student, month) to reconcile. Filled by the installments triggers (migration 0006,
  * ecms_lms_enqueue()) on every money path, by mapping / account edits and by the daily safety pass. No FKs.
  */

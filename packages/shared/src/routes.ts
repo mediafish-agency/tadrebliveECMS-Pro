@@ -393,6 +393,10 @@ export const API = {
     subscriptionsRetry: '/api/lms/subscriptions/retry',
     /** POST, no body (LmsSubscriptionRow); lms:sync */
     subscriptionSkip: (id: number) => `/api/lms/subscriptions/${id}/skip`,
+    /** POST LmsHoldRequest (LmsSubscriptionRow): «إيقاف مؤقت» of the row's course; lms:sync, audited */
+    subscriptionHold: (id: number) => `/api/lms/subscriptions/${id}/hold`,
+    /** POST, no body (LmsSubscriptionRow): «استئناف»; lms:sync, audited */
+    subscriptionRelease: (id: number) => `/api/lms/subscriptions/${id}/release`,
     /** GET (LmsStudentLms); lms:sync */
     student: (studentId: number) => `/api/lms/students/${studentId}`,
     /** PUT LmsAccountUpdate (LmsStudentLms); lms:sync */

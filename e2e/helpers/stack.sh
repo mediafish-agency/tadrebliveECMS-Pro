@@ -128,7 +128,8 @@ case "$CMD" in
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       ${GA4_MP_URL:+GA4_MP_URL=$GA4_MP_URL} ${TIKTOK_EVENTS_URL:+TIKTOK_EVENTS_URL=$TIKTOK_EVENTS_URL} ${WA_GRAPH_URL:+WA_GRAPH_URL=$WA_GRAPH_URL} \
-      ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} ${E2E_FCM_URL:+FCM_API_BASE=$E2E_FCM_URL} node --env-file=.env dist/main.js
+      ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} ${E2E_FCM_URL:+FCM_API_BASE=$E2E_FCM_URL} \
+      ${E2E_LMS_API_URL:+LMS_API_URL=$E2E_LMS_API_URL LMS_OFF_GRACE_SEC=0 LMS_SWEEP_MS=2000} node --env-file=.env dist/main.js
     # ecms-site never gets the API's fake vendor URLs (its production env refuses plain http there)
     start site "$SITE_PORT" "$ROOT/apps/api" env -u GA4_MP_URL -u TIKTOK_EVENTS_URL -u WA_GRAPH_URL -u FCM_API_BASE -u GOOGLE_TOKEN_URL NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \

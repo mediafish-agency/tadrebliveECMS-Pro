@@ -50,6 +50,9 @@ export type LmsMappingsUpdateBody = z.infer<typeof LmsMappingsUpdateSchema>;
 /** POST API.lms.subscriptionRetry(id) */
 export const LmsRetrySchema = z.object({ confirmInDoubt: z.boolean().optional() }).strict().default({});
 
+/** POST API.lms.subscriptionHold */
+export const LmsHoldSchema = z.object({ reason: z.string().max(LMS_LIMITS.holdReasonMax).nullish() }).strict().default({});
+
 /** POST API.lms.subscriptionsRetry */
 export const LmsBulkRetrySchema = z.object({
   ids: z.array(id).max(LMS_LIMITS.bulkRetryMax).optional(),

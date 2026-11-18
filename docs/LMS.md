@@ -99,6 +99,20 @@ worker: claim due rows (FOR UPDATE SKIP LOCKED + lease, no transaction during HT
 | `suspended` | settled again: unsuspend 200 / 409 not suspended | `active` |
 | `removed` | settled again | `pending` (`op_seq+1`) |
 | untouched rows | integration disabled, staff «تخطي» | `disabled` (re-derived when re-enabled / retried) |
+| `active` / `removing` (settled) | staff «إيقاف مؤقت» (`lms_holds` of the row's course), then suspend 200 / 409 already suspended | `suspended` (`staff_hold`), no notification |
+| held, settled: `suspended` / `removed` / not created yet | any wake-up (drain, daily pass, reconcile, a void and a re-pay) | unchanged: no unsuspend, no re-create, no create |
+| held, unsettled | as any unsettled row (remove within 8 days, else suspend) | `removed` / `suspended` |
+| held | staff «استئناف» (the hold deleted) | decided again: unsuspend / create when settled |
+
+**«إيقاف مؤقت» (lms_holds, migration 0029).** Staff hold a student's LMS **course**, not one row: the LMS has one
+enrolment per student and course, so a later create for the same course would re-enrol it unsuspended. While the hold
+exists, `decide()` (lms-state.ts) keeps every settled month of that course suspended and never creates, unsuspends or
+re-creates one. An unsettled month is revoked as usual, and other courses sync as always. A held settled live
+subscription counts as a revocation (`REVOCATION_SQL`), so its suspend goes out even while the integration is disabled.
+
+There is no money effect: the LMS bills at create, so a suspended subscription stays billed. The endpoints are
+`POST /api/lms/subscriptions/:id/hold {reason?}` and `/release` (lms:sync, audited as `lms-subscription` hold /
+release). A held row offers no retry unless it failed.
 
 `LMS_ATTENTION_STATUSES` («تحتاج متابعة») = `no_mapping`, `no_account`, `ambiguous`, `failed`.
 

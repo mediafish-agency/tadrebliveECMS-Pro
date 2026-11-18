@@ -17,7 +17,7 @@ import { NotFoundException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import {
   normalizeEgMobile, toLatinDigits,
-  type LmsAccountCandidate, type LmsAccountSource, type LmsAutoMatch, type LmsEnvironment, type LmsLookupResult, type LmsStudentLms,
+  type LmsAccountCandidate, type LmsAccountSource, type LmsAutoMatch, type LmsEnvironment, type LmsHold, type LmsLookupResult, type LmsStudentLms,
 } from '@ecms/shared';
 import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lmsStudentAccounts } from '../../db/tenant.schema.js';
@@ -29,7 +29,7 @@ import { LmsTransportError, type LmsAccount, type LmsClient } from './lms-client
 import { lmsError, lmsErrorCodeOf, type LmsOutcome } from './lms-errors.js';
 import { lmsClient, recordEvents, type ClientContext } from './lms-runtime.js';
 import { credentialsOf, loadSettings, scopeOf } from './lms-settings.js';
-import { loadRowsOf, rowDto, settingsKeyFp, type SubscriptionRowDb } from './lms-subscriptions.js';
+import { holdsOf, loadRowsOf, rowDto, settingsKeyFp, type SubscriptionRowDb } from './lms-subscriptions.js';
 import { lmsWake } from './lms-wake.js';
 
 export interface StudentFacts {
@@ -197,11 +197,12 @@ export async function studentLms(conn: TenantConn, studentId: number): Promise<L
   const auto = scope ? validAuto(acc, scope, s) : null;
   const manual = acc?.manualAccountNumber ?? null;
   const list: SubscriptionRowDb[] = scope ? await loadRowsOf(conn, { studentId, ...scope }) : [];
+  const holds = scope ? await holdsOf(conn, { studentId, ...scope }) : new Map<number, LmsHold>();
   return {
     studentId, enabled: row.enabled, environment: row.environment, instanceId: row.instanceId ?? null,
     manualAccountNumber: manual, auto,
     effective: manual ? { accountNumber: manual, source: 'manual' } : auto ? { accountNumber: auto.accountNumber, source: auto.source } : null,
-    rows: list.map((r) => rowDto(r, settingsKeyFp(row))),
+    rows: list.map((r) => rowDto(r, settingsKeyFp(row), r.lmsCourseId != null ? holds.get(r.lmsCourseId) ?? null : null)),
   };
 }
 

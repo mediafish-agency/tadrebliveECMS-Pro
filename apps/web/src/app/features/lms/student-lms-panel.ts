@@ -15,10 +15,13 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LmsRowActions } from './lms-actions';
 import { LmsApi } from './lms-api';
 import { LmsStatusService } from './lms-status.service';
-import { accountLine, cleanAccountNumber, rowActions, type RowActions } from './lms-summary';
+import { accountLine, cleanAccountNumber, rowActions, rowLabel, rowTransitional, type RowActions } from './lms-summary';
 import { openResolveAccount } from './resolve-account.dialog';
 
-/** While a row is syncing (pending / removing / in doubt), the tab re-reads the student this often. */
+/**
+ * While a row is syncing (rowTransitional: pending / removing / in doubt, a hold or a release settling), the tab
+ * re-reads the student this often.
+ */
 const REFRESH_MS = 5000;
 /** … and stops after this many refreshes without any change (a removal retried for hours must not poll forever). */
 const MAX_IDLE_REFRESHES = 24;
@@ -33,7 +36,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
  * Student tab «المنصة» (lms:sync, while the integration is enabled): the student's «رقم حساب المنصة» (manual, always
  * wins; save / clear), the automatic match line («مطابَق تلقائيًا برقم محمول ولي الأمر»), «بحث في المنصة» (candidate
  * accounts, «استخدام هذا الحساب»), and one row per paid month of the current environment + instance with its status,
- * dates and the retry / skip actions the server allows.
+ * dates and the retry / skip / «إيقاف مؤقت» / «استئناف» actions the server allows. A month whose course staff hold shows
+ * «موقوف مؤقتًا» with who held it, when and why.
  */
 @Component({
   selector: 'ecms-student-lms-panel',
@@ -122,6 +126,14 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                       <td class="c-status">
                         <ecms-status-badge [value]="r.status" [options]="statusOptions" [attr.data-testid]="TID.lms.status(r.status)"
                                            [tuiHint]="hint(r)" />
+                        @if (r.hold; as h) {
+                          <span tuiBadge size="s" appearance="warning" class="held" [tuiHint]="t('lms.hold.chipHint')"
+                                [attr.data-testid]="TID.lms.student.held(r.id)"><tui-icon icon="@tui.circle-pause" />{{ t('lms.hold.chip') }}</span>
+                          <small class="held-by">
+                            {{ h.by ? t('lms.hold.by', { by: h.by, when: (h.at | appDate: 'datetime') }) : t('lms.hold.at', { when: (h.at | appDate: 'datetime') }) }}
+                          </small>
+                          @if (h.reason) { <small class="held-why">{{ t('lms.hold.reasonLine') }} <bdi>{{ h.reason }}</bdi></small> }
+                        }
                         @if (reason(r); as why) { <small class="why"><bdi>{{ why }}</bdi></small> }
                         @if (r.inDoubt) { <small class="doubt"><tui-icon icon="@tui.hourglass" />{{ t('lms.student.inDoubt') }}</small> }
                         @if (v.acts.needsSync; as dir) {
@@ -138,9 +150,17 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                           <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.rotate-cw" [loading]="busyRow() === r.id"
                                   [disabled]="busyRow() !== null" (click)="retry(r)" [attr.data-testid]="TID.lms.student.retry(r.id)">{{ t('lms.actions.retry') }}</button>
                         }
+                        @if (v.acts.release) {
+                          <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.circle-play" [loading]="busyRow() === r.id"
+                                  [disabled]="busyRow() !== null" (click)="release(r)" [attr.data-testid]="TID.lms.student.release(r.id)">{{ t('lms.actions.release') }}</button>
+                        }
                         @if (v.acts.skip) {
                           <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.skip-forward" [disabled]="busyRow() !== null"
                                   (click)="skip(r)" [tuiHint]="t('lms.actions.skip')">{{ t('lms.actions.skip') }}</button>
+                        }
+                        @if (v.acts.hold) {
+                          <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.circle-pause" [disabled]="busyRow() !== null"
+                                  (click)="hold(r)" [tuiHint]="t('lms.actions.hold')" [attr.data-testid]="TID.lms.student.hold(r.id)">{{ t('lms.actions.hold') }}</button>
                         }
                       </td>
                     </tr>
@@ -197,6 +217,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
       .c-status { small { display: flex; align-items: center; gap: 4px; margin-block-start: 4px; color: var(--ecms-text-2); max-inline-size: 280px; } }
       .c-status small.doubt { color: var(--ecms-warn); tui-icon { font-size: 14px; } }
       .c-status small.sync { color: var(--ecms-info); tui-icon { font-size: 14px; } }
+      .c-status .held { display: flex; inline-size: fit-content; gap: 4px; margin-block-start: 6px; tui-icon { font-size: 14px; } }
+      .c-status small.held-why { display: block; overflow-wrap: anywhere; }
       .c-actions { display: table-cell; button + button { margin-inline-start: 4px; } }
     }
     .nowrap { white-space: nowrap; }
@@ -221,7 +243,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
       .lms-table tbody tr:first-child { border-block-start: 0; }
       .lms-table td { display: block; padding: 0; border: 0; }
       .lms-table .c-month { grid-column: 1; grid-row: 1; font-weight: 600; }
-      .lms-table .c-status { grid-column: 2; grid-row: 1 / span 2; justify-self: end; text-align: end; small { justify-content: flex-end; } }
+      .lms-table .c-status { grid-column: 2; grid-row: 1 / span 2; justify-self: end; text-align: end; small { justify-content: flex-end; }
+        .held { margin-inline-start: auto; } }
       .lms-table .c-course { grid-column: 1; grid-row: 2; min-inline-size: 0; }
       .lms-table .c-period { grid-column: 1; grid-row: 3; color: var(--ecms-text-2); }
       .lms-table .c-actions { grid-column: 2; grid-row: 3; display: block; }
@@ -259,7 +282,7 @@ export class StudentLmsPanel {
     return d ? accountLine(d) : { key: 'lms.student.account.unknown', accountNumber: null, identifier: null };
   });
 
-  /** the rows with what the user may do on each (lmsCanRetry for the retry, the server's canSkip) */
+  /** the rows with what the user may do on each (lmsCanRetry for the retry, the server's canSkip / canHold / canRelease) */
   readonly rows = computed<{ row: LmsSubscriptionRow; acts: RowActions }[]>(() =>
     (this.data()?.rows ?? []).map((row) => ({ row, acts: rowActions(row, this.lms.canSync()) })),
   );
@@ -269,8 +292,8 @@ export class StudentLmsPanel {
   });
   /** a paid month waits for the student's account: «بحث في المنصة» is the tab's main action */
   readonly needsAccount = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'no_account' || r.status === 'ambiguous'));
-  /** rows the worker is about to change: the tab refreshes itself while there are any */
-  readonly transitional = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'pending' || r.status === 'removing' || r.inDoubt));
+  /** rows the worker is about to change (rowTransitional, a hold / release until it settles): the tab refreshes itself while there are any */
+  readonly transitional = computed(() => (this.data()?.rows ?? []).some(rowTransitional));
 
   constructor() {
     effect(() => {
@@ -298,7 +321,7 @@ export class StudentLmsPanel {
   private setData(d: LmsStudentLms, resetAccount = true): void {
     this.data.set(d);
     if (resetAccount) this.account.reset(d.manualAccountNumber ?? '');
-    const rows = JSON.stringify(d.rows.map((r) => [r.id, r.status, r.statusReason, r.inDoubt, r.attempts, r.desired]));
+    const rows = JSON.stringify(d.rows.map((r) => [r.id, r.status, r.statusReason, r.inDoubt, r.attempts, r.desired, !!r.hold]));
     if (rows !== this.lastRows) {
       this.lastRows = rows;
       this.idleRefreshes = 0;
@@ -324,6 +347,7 @@ export class StudentLmsPanel {
 
   /** the reason under the status: a known LmsStatusReason label, else the LMS's message for failures */
   protected reason(r: LmsSubscriptionRow): string | null {
+    if (r.hold && r.statusReason === 'staff_hold') return null; // «موقوف مؤقتًا» says it
     const known = r.statusReason ? LMS_STATUS_REASONS[r.statusReason as keyof typeof LMS_STATUS_REASONS] : undefined;
     if (known) return this.i18n.l(known);
     if (r.status === 'failed') return r.lastError || r.statusReason;
@@ -378,19 +402,47 @@ export class StudentLmsPanel {
   async skip(r: LmsSubscriptionRow): Promise<void> {
     this.busyRow.set(r.id);
     try {
-      const what = [this.monthText(r.periodMonth), r.courseName].filter(Boolean).join(' · ');
-      const next = await this.actions.skip(r, what);
+      const next = await this.actions.skip(r, this.what(r));
       if (next) this.replaceRow(next);
     } finally {
       this.busyRow.set(null);
     }
   }
 
-  private replaceRow(row: LmsSubscriptionRow): void {
-    this.data.update((d) => (d ? { ...d, rows: d.rows.map((x) => (x.id === row.id ? row : x)) } : d));
+  /** «إيقاف مؤقت»: every month of the student on that course follows, so the whole tab is read again */
+  async hold(r: LmsSubscriptionRow): Promise<void> {
+    this.busyRow.set(r.id);
+    try {
+      const next = await this.actions.hold(r, this.what(r));
+      if (next) {
+        this.replaceRow(next);
+        this.reload();
+      }
+    } finally {
+      this.busyRow.set(null);
+    }
   }
 
-  private monthText(m: string): string {
-    return new Intl.DateTimeFormat(this.i18n.locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${m.slice(0, 10)}T12:00:00Z`));
+  /** «استئناف» (the course's other months follow too: the tab is read again) */
+  async release(r: LmsSubscriptionRow): Promise<void> {
+    this.busyRow.set(r.id);
+    try {
+      const next = await this.actions.release(r, this.what(r));
+      if (next) {
+        this.replaceRow(next);
+        this.reload();
+      }
+    } finally {
+      this.busyRow.set(null);
+    }
+  }
+
+  /** «الشهر · الدورة» of a row (the confirm dialogs) */
+  private what(r: LmsSubscriptionRow): string {
+    return rowLabel(r, this.i18n.locale());
+  }
+
+  private replaceRow(row: LmsSubscriptionRow): void {
+    this.data.update((d) => (d ? { ...d, rows: d.rows.map((x) => (x.id === row.id ? row : x)) } : d));
   }
 }

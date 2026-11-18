@@ -18,6 +18,7 @@ import { skipsCenterJobs } from '../../auth/subscription-access.js';
 import type { TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import { rows } from '../billing/sql.js';
 import { notifyMappingMissing } from './lms-notify.js';
+import { heldSql } from './lms-runtime.js';
 import { loadSettings } from './lms-settings.js';
 import { lmsWake } from './lms-wake.js';
 
@@ -70,6 +71,7 @@ export async function lmsDaily(db: TenantDb | TenantConn, tenant: TenantRecord, 
         and (r.locked_until is null or r.locked_until < now()) and r.status <> 'failed'
         and ((r.in_doubt and r.op is not null and (r.op <> 'create' or r.doubt_since > now() - make_interval(hours => ${LMS_TIMING.inDoubtConfirmHours})))
           or (not r.in_doubt and ((not r.desired and r.status in ('active', 'removing'))
+            or (r.desired and r.status = 'active' and r.subscription_id is not null and ${heldSql('r')})
             or (r.desired and r.status in ('suspended', 'removing', 'removed') and ${working}))))`);
     out.rearmed = r.rowCount ?? 0;
   });

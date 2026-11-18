@@ -218,6 +218,8 @@ GET     /api/lms/status                                       tenant -       -  
 GET     /api/lms/students/:id                                 tenant -       -    -     tenant
 PUT     /api/lms/students/:id/account                         tenant -       -    -     tenant
 POST    /api/lms/students/:id/lookup                          tenant -       -    -     tenant
+POST    /api/lms/subscriptions/:id/hold                       tenant -       -    -     tenant
+POST    /api/lms/subscriptions/:id/release                    tenant -       -    -     tenant
 POST    /api/lms/subscriptions/:id/retry                      tenant -       -    -     tenant
 POST    /api/lms/subscriptions/:id/skip                       tenant -       -    -     tenant
 POST    /api/lms/subscriptions/retry                          tenant -       -    -     tenant

@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ForbiddenException, Logger } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { LMS_TIMING, canManageLms, canSeeLms, canSyncLms } from '@ecms/shared';
 import { env } from '../../config/env.js';
 import { currentUser } from '../../core/tenancy/tenant-context.js';
@@ -84,7 +84,17 @@ export const lmsKeyFingerprint = (publicKey: string): string => createHash('sha2
  * environment / instance needs a confirmation while some are left. (An unpaid `conflict` row is not one: it is only
  * released locally, the LMS subscription is not ours.)
  */
-export const REVOCATION_SQL = sql`((not r.desired and r.status in ('active', 'removing')) or r.in_doubt)`;
+/** SQL: the course of the lms_subscriptions row `alias` is held for its student («إيقاف مؤقت», lms_holds). */
+export const heldSql = (alias: string): SQL => {
+  const a = sql.raw(alias);
+  return sql`exists (select 1 from lms_holds h where h.student_id = ${a}.student_id and h.environment = ${a}.environment
+    and h.instance_id = ${a}.instance_id and h.lms_course_id = ${a}.lms_course_id)`;
+};
+
+/** A paid month's live subscription whose course staff hold: a suspend is owed (a revocation, worked even when disabled). */
+const HELD_LIVE_SQL = sql`(r.desired and r.status in ('active', 'removing') and r.subscription_id is not null and ${heldSql('r')})`;
+
+export const REVOCATION_SQL = sql`((not r.desired and r.status in ('active', 'removing')) or r.in_doubt or ${HELD_LIVE_SQL})`;
 
 /* ------------------------------------------------------------------ timing */
 
